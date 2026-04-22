@@ -1,0 +1,501 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Casa Coach — globals.css
+   Brand v2 (bone / ink / sage / clay · Fraunces / Inter / JetBrains Mono)
+   Source of truth: deliverables/brand-book.html §9
+
+   Strategy during sprints 1-2:
+     • CSS custom properties carry BOTH v1 names (--sand-*, --charcoal-*,
+       --warm-*, --sage-* old) AND v2 names (--cc-*). v1 names are wired
+       to the closest v2 value so legacy rules don't visually break.
+     • `cc-*` component utility classes below are the target surfaces —
+       mirror of admin/src/app/globals.css. New code should use them.
+     • Playfair is no longer loaded; `font-family: serif` falls back to
+       Fraunces via the Tailwind alias. h1/h2/h3 use Fraunces.
+     • Fonts are loaded in src/app/layout.tsx <head> (not here) — Next
+       App Router wants them there for preload hints.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* ─── Legacy app chrome (kept to avoid breaking usages) ─────────── */
+  --bg-primary: #FBF9F5;          /* was #FAFAF8, now aligned to bone-50 */
+  --bg-card: #FFFFFF;
+  --bg-sidebar: #1B2A3D;          /* legacy — sprint 2 swaps sidebar to light */
+  --bg-dark: #0F0F0C;             /* now ink-700 */
+
+  /* ─── v2 brand palette (authoritative) ──────────────────────────── */
+  --bone-50: #FBF9F5;
+  --bone-100: #F5F1E9;
+  --bone-200: #ECE5D7;
+  --bone-300: #D9CEB8;
+  --bone-400: #B9AA8C;
+  --bone-500: #8F8268;
+
+  --ink-50: #F6F6F4;
+  --ink-100: #E6E5E0;
+  --ink-200: #BFBEB6;
+  --ink-300: #7E7D74;
+  --ink-400: #4A4A43;
+  --ink-500: #2A2A25;
+  --ink-600: #1A1A16;
+  --ink-700: #0F0F0C;
+
+  --clay-50: #FAF0E9;
+  --clay-100: #F2DCCB;
+  --clay-200: #E2B89A;
+  --clay-300: #CC8B62;
+  --clay-400: #B06B43;
+  --clay-500: #8E5130;
+  --clay-600: #6A3B22;
+
+  /* Semantic aliases */
+  --cc-surface: #FBF9F5;
+  --cc-surface-2: #F5F1E9;
+  --cc-border: #ECE5D7;
+  --cc-text: #2A2A25;
+  --cc-text-muted: #7E7D74;
+  --cc-action: #3E5435;
+  --cc-attention: #CC8B62;
+  --cc-alert: #B06B43;
+  --cc-passive: #859677;
+
+  /* ─── Sage + warm CSS vars (legacy callers) ─────────────────────── */
+  /* The bone/ink blocks above already cover the replaced palettes.
+     sage + warm keep separate CSS-var names because they remain in
+     use by older component classes (e.g. card-luxury hover uses
+     var(--sage-600)). Remove after sprint 3 cleanup. */
+
+  /* sage v2 (olive) — overrides the v1 teal values */
+  --sage-50: #EEF1EC;
+  --sage-100: #D9E0D4;
+  --sage-200: #B2BFA9;
+  --sage-300: #859677;
+  --sage-400: #5C7150;
+  --sage-500: #3E5435;
+  --sage-600: #2A3A24;
+
+  /* warm → clay (kept for any `var(--warm-*)` in legacy CSS) */
+  --warm-400: #CC8B62;
+  --warm-500: #B06B43;
+
+  /* Status dots keep true traffic-light hues (universal affordance) */
+  --status-green: #22C55E;
+  --status-yellow: #EAB308;
+  --status-red: #EF4444;
+
+  /* ─── Motion ─────────────────────────────────────────────────────── */
+  --cc-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --cc-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --cc-dur-fast: 120ms;
+  --cc-dur-base: 200ms;
+  --cc-dur-slow: 320ms;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: 'Inter', -apple-system, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: 16px;
+  line-height: 1.6;
+  font-feature-settings: 'ss01', 'cv11';
+}
+
+h1, h2, h3 {
+  /* Fraunces v2 (Playfair retired in sprint 1 foundation) */
+  font-family: 'Fraunces', Georgia, serif;
+  font-optical-sizing: auto;
+  font-variation-settings: 'SOFT' 50, 'WONK' 0;
+}
+
+/* ─── Custom scrollbar ─────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--bone-300); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--ink-300); }
+
+/* ═══════════════════════════════════════════════════════════════════
+   Legacy component classes — kept working during sprints 1-2
+   (used in 228 places: card-luxury, btn-primary, status-dot-*,
+   semaphore-*). Visual output has already shifted to v2 tones via
+   the CSS var remapping above.
+   ═══════════════════════════════════════════════════════════════════ */
+
+.card-luxury {
+  background: white;
+  border-radius: 14px;  /* was 12px — aligned to cc-lg */
+  border: 1px solid var(--cc-border);
+  box-shadow: 0 1px 3px rgba(42,42,37,0.06), 0 1px 2px rgba(42,42,37,0.04);
+  transition: box-shadow var(--cc-dur-base) var(--cc-ease-out),
+              transform var(--cc-dur-base) var(--cc-ease-out);
+}
+
+.card-luxury:hover {
+  box-shadow: 0 4px 6px rgba(42,42,37,0.06), 0 2px 4px rgba(42,42,37,0.04);
+}
+
+.status-dot-green {
+  background-color: var(--status-green);
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15);
+}
+
+.status-dot-yellow {
+  background-color: var(--status-yellow);
+  box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.15);
+}
+
+.status-dot-red {
+  background-color: var(--status-red);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15);
+  animation: pulseRed 2s ease-in-out infinite;
+}
+
+@keyframes pulseRed {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15); }
+  50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.05); }
+}
+
+/* Page animations */
+.page-enter {
+  animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideInLeft {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+.animate-slide-in-left {
+  animation: slideInLeft 0.25s ease-out;
+}
+
+/* Semaphore cards — three distinct tones (brand book §3).
+   Sprint 7 revisit: flat editorial fills replace the diagonal gradients.
+   The old sage wash read "apagado" next to goldenrod and clay, so the
+   three states weren't pulling equal visual weight. Flat tone + solid
+   border of the next step up the ramp balances green / yellow / red.
+   Yellow still uses a tone OUTSIDE the brand palette by design — neither
+   raw amber nor full clay reads as "warning" cleanly, so we keep the
+   goldenrod family (#F5E7C0 fill, #D4B56C border). */
+.semaphore-green {
+  background: #D9E0D4;
+  border-color: #859677;
+}
+
+.semaphore-yellow {
+  background: #F5E7C0;
+  border-color: #D4B56C;
+}
+
+.semaphore-red {
+  background: #F2DCCB;
+  border-color: #B06B43;
+}
+
+/* Legacy button kept functional — wraps primary sage action */
+.btn-primary {
+  background-color: var(--cc-action);
+  color: white;
+  border-radius: 12px;
+  padding: 10px 20px;
+  font-weight: 500;
+  font-size: 14px;
+  transition: background-color var(--cc-dur-fast) var(--cc-ease-out),
+              transform var(--cc-dur-fast) var(--cc-ease-out);
+  border: none;
+  cursor: pointer;
+}
+
+.btn-primary:hover { background-color: var(--sage-600); }
+.btn-primary:active { transform: scale(0.98); }
+
+/* Overflow guards (viewport pinning) */
+html, body {
+  overflow-x: hidden;
+  max-width: 100vw;
+  width: 100%;
+}
+
+#__next, main, [role="main"] {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+@media (max-width: 768px) {
+  .card-luxury { border-radius: 12px; }
+}
+
+.safe-area-inset-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   v2 component utility classes — cc-*
+   Mirror of admin/src/app/globals.css. Reach for these in new code.
+   Sprint 2 migrates Button/Card/Badge to use them.
+   ═══════════════════════════════════════════════════════════════════ */
+
+@layer components {
+  .cc-kicker {
+    @apply inline-block text-[10px] font-medium uppercase tracking-[0.22em] text-bone-500;
+  }
+
+  .cc-num {
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 400;
+    font-style: italic;
+    color: var(--clay-300);
+  }
+
+  .cc-rule {
+    @apply h-px w-full bg-cc-border;
+  }
+
+  /* Cards */
+  .cc-card {
+    @apply bg-white border border-cc-border rounded-cc-lg shadow-cc-sm
+           transition duration-cc-fast ease-cc-out;
+  }
+  .cc-card-agora {
+    @apply rounded-cc-lg border border-sage-200 relative overflow-hidden;
+    background: linear-gradient(135deg, #EEF1EC 0%, #D9E0D4 100%);
+  }
+  .cc-card-agora::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--cc-action);
+  }
+  .cc-card-quiet {
+    background-color: var(--ink-700);
+    color: var(--bone-100);
+    @apply rounded-cc-lg p-5;
+  }
+
+  /* Buttons — sage primary, bone secondary, ghost ink, clay attention */
+  .cc-btn-primary {
+    @apply inline-flex items-center gap-2 text-white px-5 py-3 rounded-cc-md
+           text-sm font-medium transition duration-cc-fast ease-cc-out;
+    background-color: var(--cc-action);
+  }
+  .cc-btn-primary:hover:not(:disabled) { background-color: var(--sage-600); }
+  .cc-btn-primary:active:not(:disabled) { transform: scale(0.98); }
+
+  .cc-btn-secondary {
+    @apply inline-flex items-center gap-2 px-5 py-3 rounded-cc-md text-sm font-medium
+           bg-white border border-bone-300 text-ink-500
+           transition duration-cc-fast ease-cc-out;
+  }
+  .cc-btn-secondary:hover:not(:disabled) {
+    border-color: var(--bone-400);
+    background-color: var(--bone-50);
+  }
+
+  .cc-btn-ghost {
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-cc-sm text-[13px] font-medium
+           text-ink-400 transition duration-cc-fast ease-cc-out;
+  }
+  .cc-btn-ghost:hover:not(:disabled) {
+    color: var(--cc-text);
+    background-color: var(--bone-100);
+  }
+
+  .cc-btn-attention {
+    @apply inline-flex items-center gap-2 text-white px-5 py-3 rounded-cc-md text-sm font-medium
+           transition duration-cc-fast ease-cc-out;
+    background-color: var(--cc-alert);
+  }
+  .cc-btn-attention:hover:not(:disabled) { background-color: #8E5130; }
+
+  /* Inputs */
+  .cc-input {
+    @apply w-full px-3 py-2.5 rounded-cc-md border border-cc-border
+           bg-white text-sm text-cc-text
+           transition duration-cc-fast ease-cc-out
+           focus:outline-none focus:border-sage-300 focus:ring-2 focus:ring-sage-100
+           placeholder:text-bone-400;
+  }
+
+  .cc-label {
+    @apply block text-cc-kicker text-bone-500 mb-1.5;
+  }
+
+  /* Badges — brand-book §7 */
+  .cc-badge-alert {
+    @apply inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-1 rounded-full text-white;
+    background: var(--cc-alert);
+  }
+  .cc-badge-attention {
+    @apply inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-1 rounded-full text-white;
+    background: var(--cc-attention);
+  }
+  .cc-badge-passive {
+    @apply inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-1 rounded-full;
+    background: #EEF1EC;
+    color: var(--cc-action);
+  }
+  .cc-badge-meta {
+    @apply inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-1 rounded-full;
+    background: var(--bone-100);
+    color: var(--ink-400);
+  }
+  .cc-badge-role {
+    @apply inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-1 rounded-full;
+    background: var(--ink-700);
+    color: var(--bone-100);
+  }
+
+  /* Logo lockup bits */
+  .cc-logo-wordmark {
+    font-family: 'Fraunces', Georgia, serif;
+    font-variation-settings: 'SOFT' 30, 'WONK' 0, 'opsz' 144;
+    font-weight: 400;
+    letter-spacing: -0.015em;
+  }
+  .cc-logo-monogram {
+    font-family: 'Fraunces', Georgia, serif;
+    font-variation-settings: 'SOFT' 0, 'WONK' 0, 'opsz' 144;
+    font-weight: 500;
+    font-style: italic;
+  }
+}
+
+/* ─── Dark Mode ─────────────────────────────────────────────────────
+   Kept as-is during sprint 1 so existing dark surfaces keep working.
+   Sprint 2 rebuilds dark mode via the cc-* tokens.
+   ─────────────────────────────────────────────────────────────────── */
+.dark {
+  color-scheme: dark;
+}
+
+.dark body {
+  background-color: var(--ink-700);
+  color: var(--bone-100);
+}
+
+.dark .card-luxury {
+  background-color: var(--ink-600);
+  border-color: var(--ink-500);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.dark .card-luxury:hover {
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.dark .bg-white, .dark .bg-\[\#FAFAF8\], .dark .bg-surface {
+  background-color: var(--ink-600) !important;
+}
+
+.dark header {
+  background-color: var(--ink-600);
+}
+
+.dark nav.fixed.bottom-0 {
+  background-color: var(--ink-600);
+}
+
+.dark .text-ink-700, .dark .text-ink-600 {
+  color: var(--bone-50);
+}
+
+.dark .text-ink-500 {
+  color: var(--bone-100);
+}
+
+.dark .text-ink-500 {
+  color: var(--bone-200);
+}
+
+.dark .text-ink-400 {
+  color: var(--bone-300);
+}
+
+.dark .text-ink-300 {
+  color: var(--bone-400);
+}
+
+.dark .bg-bone-50, .dark .bg-bone-100 {
+  background-color: var(--ink-500);
+}
+
+.dark .bg-bone-200 {
+  background-color: var(--ink-400);
+}
+
+.dark .border-bone-200, .dark .border-bone-100 {
+  border-color: var(--ink-400);
+}
+
+.dark .border-bone-300 {
+  border-color: var(--ink-300);
+}
+
+.dark input, .dark select, .dark textarea {
+  background-color: var(--ink-500);
+  border-color: var(--ink-400);
+  color: var(--bone-50);
+}
+
+.dark input::placeholder, .dark textarea::placeholder {
+  color: var(--ink-200);
+}
+
+.dark input:focus, .dark select:focus, .dark textarea:focus {
+  border-color: var(--cc-action);
+}
+
+.dark .divide-bone-100 > :not([hidden]) ~ :not([hidden]),
+.dark .divide-bone-50 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--ink-500);
+}
+
+/* Dark mode parity — also flat, same weight ramp. */
+.dark .semaphore-green {
+  background: rgba(62,84,53,0.28);
+  border-color: rgba(133,150,119,0.45);
+}
+
+.dark .semaphore-yellow {
+  background: rgba(232,210,143,0.18);
+  border-color: rgba(212,181,108,0.45);
+}
+
+.dark .semaphore-red {
+  background: rgba(176,107,67,0.28);
+  border-color: rgba(176,107,67,0.55);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: var(--ink-400);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-300);
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

@@ -1,0 +1,235 @@
+/* Casa Coach Admin — Brand v2
+ *
+ * Fonts: Fraunces (display, variable with opsz + SOFT/WONK axes), Inter
+ * (body), JetBrains Mono (labels + code). Loaded from Google Fonts; the
+ * variable Fraunces URL keeps file size reasonable while giving us the
+ * editorial italic the brand book leans on.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Semantic CSS vars — mirror the tailwind `cc.*` tokens for use in
+   * places where a class isn't practical (e.g. inline styles in SVG).
+   */
+  --cc-surface: #FBF9F5;
+  --cc-surface-2: #F5F1E9;
+  --cc-border: #ECE5D7;
+  --cc-text: #2A2A25;
+  --cc-text-muted: #7E7D74;
+  --cc-action: #3E5435;
+  --cc-attention: #CC8B62;
+  --cc-alert: #B06B43;
+  --cc-passive: #859677;
+
+  /* Fraunces variable-font tuning for editorial look (brand-book.html
+   * line 30: `"SOFT" 50, "WONK" 0`). Applied via .font-display utility.
+   */
+  --cc-fraunces-settings: 'SOFT' 50, 'WONK' 0;
+  --cc-fraunces-settings-logo: 'SOFT' 30, 'WONK' 0;
+}
+
+html, body {
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-family: Inter, system-ui, sans-serif;
+  font-feature-settings: 'ss01', 'cv11';
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Display class (hero text, h1/h2). Optical sizing automatic, italic
+ * available via `italic` Tailwind utility.
+ */
+.font-display {
+  font-family: 'Fraunces', Georgia, serif;
+  font-optical-sizing: auto;
+  font-variation-settings: var(--cc-fraunces-settings);
+}
+
+/* Logo wordmark — slightly tighter SOFT axis for a more hardened look
+ * at signage sizes. Brand book §2.
+ */
+.cc-logo-wordmark {
+  font-family: 'Fraunces', serif;
+  font-variation-settings: var(--cc-fraunces-settings-logo);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+.cc-logo-monogram {
+  font-family: 'Fraunces', serif;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0, 'opsz' 144;
+  font-weight: 500;
+  font-style: italic;
+}
+
+/* Kicker: the small uppercase label above big headings. Brand book §4 */
+.cc-kicker {
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #8F8268; /* bone-500 */
+  font-weight: 500;
+  line-height: 14px;
+}
+
+/* Numeric quote marker — italic Fraunces in clay, used for section numbers */
+.cc-num {
+  font-family: 'Fraunces', serif;
+  font-weight: 400;
+  color: #CC8B62;
+  font-style: italic;
+}
+
+/* Horizontal rule token — super-thin bone-200 */
+.cc-rule {
+  height: 1px;
+  background: var(--cc-border);
+  border: 0;
+  margin: 0;
+}
+
+/* ─── Component primitives ─────────────────────────────────────────────
+ *
+ * These are thin replacements for what would otherwise be repeated every
+ * page. Keep the set small: Card, Buttons, Input, Label, Badge. Anything
+ * beyond becomes a real component in src/components/.
+ */
+@layer components {
+  .cc-card {
+    @apply bg-white border border-cc-border rounded-cc-lg shadow-cc-xs;
+  }
+
+  .cc-card-agora {
+    background: linear-gradient(135deg, #EEF1EC 0%, #D9E0D4 100%);
+    border: 1px solid #B2BFA9;
+    border-radius: 14px;
+    position: relative;
+    overflow: hidden;
+  }
+  .cc-card-agora::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--cc-action);
+  }
+
+  .cc-card-quiet {
+    @apply bg-ink-700 rounded-cc-lg;
+    color: #F5F1E9;
+  }
+
+  .cc-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 rounded-cc-xl
+           bg-cc-action text-white text-sm font-medium
+           transition duration-cc-base ease-cc-out
+           hover:bg-sage-600 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .cc-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 rounded-cc-xl
+           bg-white border border-bone-300 text-ink-500 text-sm font-medium
+           transition duration-cc-base ease-cc-out
+           hover:border-bone-400 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .cc-btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-cc-sm
+           text-ink-400 text-[13px] font-medium
+           transition duration-cc-fast ease-cc-out
+           hover:bg-bone-100 hover:text-ink-600 disabled:opacity-50;
+  }
+
+  .cc-btn-attention {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 rounded-cc-xl
+           text-white text-sm font-medium
+           transition duration-cc-base ease-cc-out
+           disabled:opacity-50 disabled:cursor-not-allowed;
+    background: var(--cc-alert);
+  }
+  .cc-btn-attention:hover:not(:disabled) {
+    background: #8E5130; /* clay-500 */
+  }
+
+  .cc-input {
+    @apply w-full px-3 py-2.5 rounded-cc-md border border-cc-border
+           bg-white text-sm text-cc-text
+           transition duration-cc-fast ease-cc-out
+           focus:outline-none focus:border-sage-300 focus:ring-2 focus:ring-sage-100
+           placeholder:text-bone-400;
+  }
+
+  .cc-label {
+    @apply block text-cc-kicker text-bone-500 mb-1.5;
+  }
+
+  /* Badge set from brand-book §7 */
+  .cc-badge-alert {
+    @apply inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-1 rounded-full text-white;
+    background: var(--cc-alert);
+  }
+  .cc-badge-attention {
+    @apply inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-1 rounded-full text-white;
+    background: var(--cc-attention);
+  }
+  .cc-badge-passive {
+    @apply inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-1 rounded-full;
+    background: #EEF1EC; /* sage-50 */
+    color: var(--cc-action);
+  }
+  .cc-badge-passive::before {
+    content: '';
+    width: 6px; height: 6px; border-radius: 9999px;
+    background: var(--cc-action);
+    display: inline-block;
+  }
+  .cc-badge-meta {
+    @apply inline-flex items-center text-[10.5px] font-medium px-2.5 py-1 rounded-full;
+    background: #F5F1E9; /* bone-100 */
+    color: #4A4A43;      /* ink-400 */
+  }
+  .cc-badge-role {
+    @apply inline-flex items-center text-[10.5px] font-medium px-2.5 py-1 rounded-full;
+    background: #0F0F0C; /* ink-700 */
+    color: #F5F1E9;      /* bone-100 */
+  }
+
+  /* Env indicator pill — top bar */
+  .cc-env-pill-prod {
+    @apply inline-flex items-center text-[10px] font-mono font-medium px-2 py-0.5 rounded-full tracking-widest uppercase;
+    background: #FAF0E9; /* clay-50 */
+    color: var(--cc-alert);
+  }
+  .cc-env-pill-staging {
+    @apply inline-flex items-center text-[10px] font-mono font-medium px-2 py-0.5 rounded-full tracking-widest uppercase;
+    background: #F2DCCB; /* clay-100 */
+    color: #8E5130;
+  }
+  .cc-env-pill-local {
+    @apply inline-flex items-center text-[10px] font-mono font-medium px-2 py-0.5 rounded-full tracking-widest uppercase;
+    background: #F5F1E9;
+    color: #4A4A43;
+  }
+}
+
+/* Honor reduced-motion preference — brand book §6 "princípios" */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Selection — use sage tint instead of browser default blue */
+::selection {
+  background: #D9E0D4;
+  color: var(--cc-text);
+}

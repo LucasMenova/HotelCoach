@@ -1,0 +1,1185 @@
+/**
+ * Maps between TypeScript (camelCase) and Supabase (snake_case).
+ * Each mapper has fromDb (row → type) and toDb (type → row).
+ */
+
+import type {
+  Expense, Supplier, PurchaseApproval, CapexProject,
+  SemaphoreArea, StaffMember, ScheduleEvent,
+  MaintenanceTicket, InventoryItem, Delivery,
+  PreventiveMaintenance, ShoppingItem,
+  ChecklistTemplate, ChecklistItem, ChecklistExecution, ChecklistItemExecution,
+  MonthlyBudget, BudgetCategory,
+  ResidentPreferences, HouseholdDocument, Protocol, DailyMenu, MenuMeal,
+  OccupancyLog, OccupancyStatus,
+  AnnualBudget, AnnualCategoryCell, CapexProvision, ProtocolStep,
+  DocumentCategory, DocumentAccess, ProtocolCategory,
+  WellnessSession as WS, WellnessExercise as WX,
+  GymEquipment as GE, GymEquipmentStatus as GES,
+  WellnessAutomation as WA, WellnessAutomationType as WAT,
+  WellnessAutomationLog as WAL,
+  Notification as Notif, StaffPerformance as SP,
+  MonthlyDigest as MD, MonthlyDigestHighlight as MDH,
+  PerformanceLevel, Role as AppRole, StaffRole,
+  TradingCard as TC, CardGame as CG, CardRarity as CR, CardCondition as CC,
+  StaffShift as SS, ShiftStatus, TimeClockEntry as TCE, TimeClockKind,
+  StaffCertification as SC, EmergencyContact as EC,
+} from './types'
+
+// ─── Generic helpers ────────────────────────────────────────────────
+
+type Row = Record<string, unknown>
+
+function str(v: unknown, fallback = ''): string { return v != null ? String(v) : fallback }
+function num(v: unknown, fallback = 0): number { return typeof v === 'number' ? v : Number(v) || fallback }
+function date(v: unknown): Date { return v ? new Date(v as string) : new Date() }
+function bool(v: unknown, fallback = false): boolean { return v != null ? Boolean(v) : fallback }
+function arr(v: unknown): string[] { return Array.isArray(v) ? v.map(String) : [] }
+
+// ─── Expense ────────────────────────────────────────────────────────
+
+export const expenseMapper = {
+  fromDb(r: Row): Expense {
+    return {
+      id: str(r.id), date: date(r.date), amount: num(r.amount),
+      category: str(r.category), subcategory: str(r.subcategory) || undefined,
+      supplierId: str(r.supplier_id) || undefined, supplierName: str(r.supplier_name) || undefined,
+      description: str(r.description), receiptPhotoUrl: str(r.receipt_photo_url) || undefined,
+      registeredBy: str(r.registered_by), status: str(r.status) as Expense['status'],
+      approvedBy: str(r.approved_by) || undefined,
+      expenseType: (str(r.expense_type) || 'opex') as Expense['expenseType'],
+      capexProjectId: str(r.capex_project_id) || undefined,
+      isGuestRelated: bool(r.is_guest_related),
+      guestOccupancyId: str(r.guest_occupancy_id) || undefined,
+    }
+  },
+  toDb(e: Expense, propertyId: string): Row {
+    return {
+      id: e.id, property_id: propertyId, date: e.date instanceof Date ? e.date.toISOString() : e.date,
+      amount: e.amount, category: e.category, subcategory: e.subcategory || null,
+      supplier_id: e.supplierId || null, supplier_name: e.supplierName || null,
+      description: e.description, receipt_photo_url: e.receiptPhotoUrl || null,
+      registered_by: e.registeredBy, status: e.status, approved_by: e.approvedBy || null,
+      expense_type: e.expenseType || 'opex', capex_project_id: e.capexProjectId || null,
+      is_guest_related: e.isGuestRelated || false, guest_occupancy_id: e.guestOccupancyId || null,
+    }
+  },
+}
+
+// ─── Supplier ───────────────────────────────────────────────────────
+
+export const supplierMapper = {
+  fromDb(r: Row): Supplier {
+    return {
+      id: str(r.id), name: str(r.name), serviceType: str(r.service_type),
+      phone: str(r.phone), email: str(r.email) || undefined,
+      rating: num(r.rating, 5), notes: str(r.notes) || undefined,
+      totalSpent: num(r.total_spent), lastContact: r.last_contact ? date(r.last_contact) : undefined,
+    }
+  },
+  toDb(s: Supplier, propertyId: string): Row {
+    return {
+      id: s.id, property_id: propertyId, name: s.name, service_type: s.serviceType,
+      phone: s.phone, email: s.email || null, rating: s.rating,
+      notes: s.notes || null, total_spent: s.totalSpent || 0,
+      last_contact: s.lastContact ? new Date(s.lastContact).toISOString() : null,
+    }
+  },
+}
+
+// ─── Purchase Approval ──────────────────────────────────────────────
+
+export const approvalMapper = {
+  fromDb(r: Row): PurchaseApproval {
+    return {
+      id: str(r.id), item: str(r.item), amount: num(r.amount),
+      category: str(r.category), supplierId: str(r.supplier_id) || undefined,
+      supplierName: str(r.supplier_name) || undefined,
+      justification: str(r.justification), requestedBy: str(r.requested_by),
+      requestedAt: date(r.requested_at), status: str(r.status) as PurchaseApproval['status'],
+      approvedBy: str(r.approved_by) || undefined,
+      approverComment: str(r.approver_comment) || undefined,
+      requestInfoComment: str(r.request_info_comment) || undefined,
+      photoUrls: arr(r.photo_urls), projectedSavings: r.projected_savings ? num(r.projected_savings) : undefined,
+      paybackMonths: r.payback_months ? num(r.payback_months) : undefined,
+      expenseType: (str(r.expense_type) || 'opex') as PurchaseApproval['expenseType'],
+      capexProjectId: str(r.capex_project_id) || undefined,
+    }
+  },
+  toDb(a: PurchaseApproval, propertyId: string): Row {
+    return {
+      id: a.id, property_id: propertyId, item: a.item, amount: a.amount,
+      category: a.category, supplier_id: a.supplierId || null,
+      supplier_name: a.supplierName || null, justification: a.justification,
+      requested_by: a.requestedBy,
+      requested_at: a.requestedAt instanceof Date ? a.requestedAt.toISOString() : a.requestedAt,
+      status: a.status, approved_by: a.approvedBy || null,
+      approver_comment: a.approverComment || null,
+      request_info_comment: a.requestInfoComment || null,
+      photo_urls: a.photoUrls || [], projected_savings: a.projectedSavings ?? null,
+      payback_months: a.paybackMonths ?? null,
+      expense_type: a.expenseType || 'opex', capex_project_id: a.capexProjectId || null,
+    }
+  },
+}
+
+// ─── CAPEX Project ──────────────────────────────────────────────────
+
+export const capexMapper = {
+  fromDb(r: Row): CapexProject {
+    return {
+      id: str(r.id), propertyId: str(r.property_id), name: str(r.name),
+      description: str(r.description), totalBudget: num(r.total_budget),
+      startDate: date(r.start_date), expectedEndDate: date(r.expected_end_date),
+      completedAt: r.completed_at ? date(r.completed_at) : undefined,
+      status: str(r.status) as CapexProject['status'],
+      businessCase: str(r.business_case), paybackMonths: r.payback_months ? num(r.payback_months) : undefined,
+      proposedBy: str(r.proposed_by), approvedBy: str(r.approved_by) || undefined,
+      photoUrls: arr(r.photo_urls), documentIds: arr(r.document_ids),
+    }
+  },
+  toDb(c: CapexProject, propertyId: string): Row {
+    return {
+      id: c.id, property_id: propertyId, name: c.name, description: c.description,
+      total_budget: c.totalBudget, start_date: new Date(c.startDate).toISOString(),
+      expected_end_date: new Date(c.expectedEndDate).toISOString(),
+      completed_at: c.completedAt ? new Date(c.completedAt).toISOString() : null,
+      status: c.status, business_case: c.businessCase,
+      payback_months: c.paybackMonths ?? null, proposed_by: c.proposedBy,
+      approved_by: c.approvedBy || null, photo_urls: c.photoUrls || [],
+      document_ids: c.documentIds || [],
+    }
+  },
+}
+
+// ─── Semaphore Area ─────────────────────────────────────────────────
+
+export const semaphoreMapper = {
+  fromDb(r: Row): SemaphoreArea {
+    return {
+      id: str(r.id), name: str(r.name), icon: str(r.icon),
+      status: str(r.status) as SemaphoreArea['status'],
+      summary: str(r.summary), details: arr(r.details),
+    }
+  },
+  toDb(a: SemaphoreArea, propertyId: string): Row {
+    return {
+      id: a.id, property_id: propertyId,
+      name: a.name, icon: a.icon, status: a.status,
+      summary: a.summary, details: a.details || [],
+    }
+  },
+}
+
+// ─── Maintenance Ticket ─────────────────────────────────────────────
+
+export const ticketMapper = {
+  fromDb(r: Row): MaintenanceTicket {
+    return {
+      id: str(r.id), title: str(r.title), description: str(r.description),
+      area: str(r.area), priority: str(r.priority) as MaintenanceTicket['priority'],
+      status: str(r.status) as MaintenanceTicket['status'],
+      photoUrl: str(r.photo_url), reportedBy: str(r.reported_by),
+      reportedByName: str(r.reported_by_name),
+      assignedTo: str(r.assigned_to) || undefined,
+      supplierId: str(r.supplier_id) || undefined, supplierName: str(r.supplier_name) || undefined,
+      createdAt: date(r.created_at), resolvedAt: r.resolved_at ? date(r.resolved_at) : undefined,
+      resolutionPhotoUrl: str(r.resolution_photo_url) || undefined,
+      resolutionNotes: str(r.resolution_notes) || undefined,
+    }
+  },
+  toDb(t: MaintenanceTicket, propertyId: string): Row {
+    return {
+      id: t.id, property_id: propertyId, title: t.title, description: t.description,
+      area: t.area, priority: t.priority, status: t.status,
+      photo_url: t.photoUrl || '', reported_by: t.reportedBy,
+      reported_by_name: t.reportedByName, assigned_to: t.assignedTo || null,
+      supplier_id: t.supplierId || null, supplier_name: t.supplierName || null,
+    }
+  },
+}
+
+// ─── Inventory Item ─────────────────────────────────────────────────
+
+export const inventoryMapper = {
+  fromDb(r: Row): InventoryItem {
+    return {
+      id: str(r.id), name: str(r.name),
+      category: str(r.category) as InventoryItem['category'],
+      currentQuantity: num(r.current_quantity), minimumThreshold: num(r.minimum_threshold),
+      unit: str(r.unit, 'unidade'), preferredBrand: str(r.preferred_brand) || undefined,
+      lastRestocked: r.last_restocked ? date(r.last_restocked) : undefined,
+      photoUrl: str(r.photo_url) || undefined,
+      status: str(r.status) as InventoryItem['status'],
+    }
+  },
+  toDb(i: InventoryItem, propertyId: string): Row {
+    return {
+      id: i.id, property_id: propertyId, name: i.name, category: i.category,
+      current_quantity: i.currentQuantity, minimum_threshold: i.minimumThreshold,
+      unit: i.unit, preferred_brand: i.preferredBrand || null, status: i.status,
+    }
+  },
+}
+
+// ─── Delivery ───────────────────────────────────────────────────────
+
+export const deliveryMapper = {
+  fromDb(r: Row): Delivery {
+    return {
+      id: str(r.id), trackingCode: str(r.tracking_code) || undefined,
+      description: str(r.description),
+      category: str(r.category) as Delivery['category'],
+      carrier: str(r.carrier), status: str(r.status) as Delivery['status'],
+      orderedAt: date(r.ordered_at),
+      estimatedArrival: r.estimated_arrival ? date(r.estimated_arrival) : undefined,
+      arrivedAt: r.arrived_at ? date(r.arrived_at) : undefined,
+      receivedBy: str(r.received_by) || undefined,
+      recipientId: str(r.recipient_id), recipientName: str(r.recipient_name),
+      supplier: str(r.supplier) || undefined, notes: str(r.notes) || undefined,
+      items: [], notifiedOwner: bool(r.notified_owner),
+      storageLocation: str(r.storage_location) || undefined,
+      photoUrl: str(r.photo_url) || undefined,
+    }
+  },
+  toDb(d: Delivery, propertyId: string): Row {
+    return {
+      id: d.id, property_id: propertyId, tracking_code: d.trackingCode || null,
+      description: d.description, category: d.category, carrier: d.carrier || '',
+      status: d.status, ordered_at: new Date(d.orderedAt).toISOString(),
+      estimated_arrival: d.estimatedArrival ? new Date(d.estimatedArrival).toISOString() : null,
+      arrived_at: d.arrivedAt ? new Date(d.arrivedAt).toISOString() : null,
+      received_by: d.receivedBy || null, recipient_id: d.recipientId,
+      recipient_name: d.recipientName, supplier: d.supplier || null,
+      notes: d.notes || null, notified_owner: d.notifiedOwner || false,
+      storage_location: d.storageLocation || null, photo_url: d.photoUrl || null,
+    }
+  },
+}
+
+// ─── Schedule Event ─────────────────────────────────────────────────
+
+export const eventMapper = {
+  fromDb(r: Row): ScheduleEvent {
+    return {
+      id: str(r.id), title: str(r.title),
+      type: str(r.type) as ScheduleEvent['type'],
+      startTime: date(r.start_time), endTime: r.end_time ? date(r.end_time) : undefined,
+      description: str(r.description) || undefined,
+      guestCount: r.guest_count ? num(r.guest_count) : undefined,
+      operationalImpact: arr(r.operational_impact),
+      color: str(r.color) || undefined,
+    }
+  },
+  toDb(e: ScheduleEvent, propertyId: string): Row {
+    return {
+      id: e.id, property_id: propertyId, title: e.title, type: e.type,
+      start_time: new Date(e.startTime).toISOString(),
+      end_time: e.endTime ? new Date(e.endTime).toISOString() : null,
+      description: e.description || null, guest_count: e.guestCount ?? null,
+      operational_impact: e.operationalImpact || [], color: e.color || null,
+    }
+  },
+}
+
+// ─── Preventive Maintenance ────────────────────────────────────────
+
+export const preventiveMapper = {
+  fromDb(r: Row): PreventiveMaintenance {
+    return {
+      id: str(r.id), name: str(r.name), area: str(r.area),
+      frequencyDays: num(r.frequency_days),
+      lastDone: r.last_done ? date(r.last_done) : undefined,
+      nextDue: date(r.next_due),
+      supplierId: str(r.supplier_id) || undefined,
+      supplierName: str(r.supplier_name) || undefined,
+      notes: str(r.notes) || undefined,
+      type: str(r.type),
+    }
+  },
+  toDb(pm: PreventiveMaintenance, propertyId: string): Row {
+    return {
+      id: pm.id, property_id: propertyId, name: pm.name, area: pm.area,
+      frequency_days: pm.frequencyDays,
+      last_done: pm.lastDone ? new Date(pm.lastDone).toISOString() : null,
+      next_due: new Date(pm.nextDue).toISOString(),
+      supplier_id: pm.supplierId || null, supplier_name: pm.supplierName || null,
+      notes: pm.notes || null, type: pm.type,
+    }
+  },
+}
+
+// ─── Shopping Item ─────────────────────────────────────────────────
+
+// ─── Guest ────────────────────────────────────────────────────────
+
+export const guestMapper = {
+  fromDb(r: Row) {
+    return {
+      id: str(r.id), name: str(r.name), type: str(r.type),
+      arrival: str(r.arrival), departure: str(r.departure),
+      restrictions: arr(r.restrictions), notes: str(r.notes),
+      photoUrl: str(r.photo_url) || undefined,
+    }
+  },
+  toDb(g: { id: string; name: string; type: string; arrival: string; departure: string; restrictions: string[]; notes: string; photoUrl?: string }, propertyId: string): Row {
+    return {
+      id: g.id, property_id: propertyId, name: g.name, type: g.type,
+      arrival: g.arrival, departure: g.departure,
+      restrictions: g.restrictions || [], notes: g.notes || '',
+      photo_url: g.photoUrl || null,
+    }
+  },
+}
+
+export const shoppingItemMapper = {
+  fromDb(r: Row): ShoppingItem {
+    return {
+      id: str(r.id), name: str(r.name), quantity: num(r.quantity),
+      unit: str(r.unit, 'unidade'),
+      store: str(r.store) || undefined,
+      purchased: bool(r.purchased),
+      price: r.price != null ? num(r.price) : undefined,
+      category: str(r.category) || undefined,
+    }
+  },
+  toDb(i: ShoppingItem, propertyId: string): Row {
+    return {
+      id: i.id, property_id: propertyId, name: i.name,
+      quantity: i.quantity, unit: i.unit,
+      store: i.store || null, purchased: i.purchased,
+      price: i.price ?? null, category: i.category || null,
+    }
+  },
+}
+
+// ─── Staff (profiles + staff_members join) ──────────────────────────
+// Staff data is split across two tables:
+//   profiles       → id, name, email, phone, role, staff_role, active
+//   staff_members  → id (FK), property_id, on_duty, tasks_today, tasks_completed
+// fromDb expects a merged row (use the joined-select below). toDbProfile /
+// toDbStaffMembers return the halves so callers can write each side.
+
+export const staffMapper = {
+  fromDb(profile: Row, staffRow: Row | null | undefined): StaffMember {
+    return {
+      id: str(profile.id),
+      name: str(profile.name),
+      email: str(profile.email),
+      phone: str(profile.phone),
+      role: str(profile.role) as StaffMember['role'],
+      staffRole: profile.staff_role ? (str(profile.staff_role) as StaffMember['staffRole']) : undefined,
+      avatar: str(profile.avatar) || undefined,
+      active: bool(profile.active, true),
+      onDuty: bool(staffRow?.on_duty, true),
+      tasksToday: num(staffRow?.tasks_today),
+      tasksCompleted: num(staffRow?.tasks_completed),
+    }
+  },
+  /** Profile-side upsert payload. */
+  toDbProfile(s: StaffMember, propertyId: string): Row {
+    return {
+      id: s.id, name: s.name, email: s.email, phone: s.phone,
+      role: s.role, staff_role: s.staffRole ?? null,
+      avatar: s.avatar ?? null, active: s.active,
+      property_id: propertyId,
+    }
+  },
+  /** staff_members-side upsert payload. */
+  toDbStaffMembers(s: StaffMember, propertyId: string): Row {
+    return {
+      id: s.id, property_id: propertyId,
+      on_duty: s.onDuty,
+      tasks_today: s.tasksToday,
+      tasks_completed: s.tasksCompleted,
+    }
+  },
+}
+
+// ─── Checklist Template + Items ─────────────────────────────────────
+
+export const checklistItemMapper = {
+  fromDb(r: Row): ChecklistItem {
+    return {
+      id: str(r.id), description: str(r.description),
+      referencePhotoUrl: str(r.reference_photo_url) || undefined,
+      required: bool(r.required),
+      order: num(r.sort_order),
+      notes: str(r.notes) || undefined,
+      estimatedMinutes: r.estimated_minutes != null ? num(r.estimated_minutes) : undefined,
+    }
+  },
+  toDb(i: ChecklistItem, templateId: string): Row {
+    return {
+      id: i.id, template_id: templateId,
+      description: i.description,
+      reference_photo_url: i.referencePhotoUrl ?? null,
+      required: i.required,
+      sort_order: i.order,
+      notes: i.notes ?? null,
+      estimated_minutes: i.estimatedMinutes ?? null,
+    }
+  },
+}
+
+export const checklistTemplateMapper = {
+  fromDb(r: Row): ChecklistTemplate {
+    return {
+      id: str(r.id), name: str(r.name), area: str(r.area),
+      recurrence: str(r.recurrence) as ChecklistTemplate['recurrence'],
+      assignedToRole: r.assigned_to_role ? (str(r.assigned_to_role) as ChecklistTemplate['assignedToRole']) : undefined,
+      estimatedMinutes: num(r.estimated_minutes),
+      description: str(r.description) || undefined,
+      items: Array.isArray(r.checklist_items)
+        ? r.checklist_items.map((i) => checklistItemMapper.fromDb(i as Row)).sort((a, b) => a.order - b.order)
+        : [],
+    }
+  },
+  toDb(t: ChecklistTemplate, propertyId: string): Row {
+    return {
+      id: t.id, property_id: propertyId,
+      name: t.name, area: t.area,
+      recurrence: t.recurrence,
+      assigned_to_role: t.assignedToRole ?? null,
+      estimated_minutes: t.estimatedMinutes,
+      description: t.description ?? null,
+    }
+  },
+}
+
+// ─── Checklist Execution + Item Executions ──────────────────────────
+
+export const checklistItemExecutionMapper = {
+  fromDb(r: Row): ChecklistItemExecution {
+    return {
+      itemId: str(r.item_id),
+      completed: bool(r.completed),
+      executionPhotoUrl: str(r.execution_photo_url) || undefined,
+      completedAt: r.completed_at ? date(r.completed_at) : undefined,
+      notes: str(r.notes) || undefined,
+    }
+  },
+  toDb(ie: ChecklistItemExecution, executionId: string): Row {
+    return {
+      execution_id: executionId,
+      item_id: ie.itemId,
+      completed: ie.completed,
+      execution_photo_url: ie.executionPhotoUrl ?? null,
+      completed_at: ie.completedAt?.toISOString() ?? null,
+      notes: ie.notes ?? null,
+    }
+  },
+}
+
+export const checklistExecutionMapper = {
+  fromDb(r: Row, templateName?: string): ChecklistExecution {
+    return {
+      id: str(r.id),
+      templateId: str(r.template_id),
+      templateName: templateName || str(r.area),
+      assignedTo: str(r.assigned_to),
+      assignedToName: str(r.assigned_to_name),
+      status: str(r.status) as ChecklistExecution['status'],
+      dueDate: date(r.due_date),
+      completedAt: r.completed_at ? date(r.completed_at) : undefined,
+      area: str(r.area),
+      completionPercentage: num(r.completion_percentage),
+      items: Array.isArray(r.checklist_item_executions)
+        ? r.checklist_item_executions.map((ie) => checklistItemExecutionMapper.fromDb(ie as Row))
+        : [],
+    }
+  },
+  toDb(e: ChecklistExecution, propertyId: string): Row {
+    return {
+      id: e.id, property_id: propertyId,
+      template_id: e.templateId,
+      assigned_to: e.assignedTo,
+      assigned_to_name: e.assignedToName,
+      status: e.status,
+      due_date: e.dueDate.toISOString(),
+      completed_at: e.completedAt?.toISOString() ?? null,
+      area: e.area,
+      completion_percentage: e.completionPercentage,
+    }
+  },
+}
+
+// ─── Monthly budget + categories ────────────────────────────────────
+
+export const budgetCategoryMapper = {
+  fromDb(r: Row): BudgetCategory {
+    return {
+      category: str(r.category),
+      budgeted: num(r.budgeted),
+      spent: num(r.spent),
+    }
+  },
+  toDb(c: BudgetCategory, budgetId: string): Row {
+    return {
+      budget_id: budgetId, category: c.category,
+      budgeted: c.budgeted, spent: c.spent,
+    }
+  },
+}
+
+export const monthlyBudgetMapper = {
+  fromDb(r: Row, categories: BudgetCategory[] = []): MonthlyBudget {
+    return {
+      month: str(r.month),
+      total: num(r.total),
+      totalSpent: num(r.total_spent),
+      categories,
+    }
+  },
+  toDb(b: MonthlyBudget, propertyId: string): Row {
+    return {
+      property_id: propertyId, month: b.month,
+      total: b.total, total_spent: b.totalSpent,
+    }
+  },
+}
+
+// ─── Monthly trend ──────────────────────────────────────────────────
+
+export const monthlyTrendMapper = {
+  fromDb(r: Row): { month: string; value: number } {
+    return { month: str(r.month), value: num(r.value) }
+  },
+  toDb(t: { month: string; value: number }, propertyId: string): Row {
+    return { property_id: propertyId, month: t.month, value: t.value }
+  },
+}
+
+// ─── Resident preferences ──────────────────────────────────────────
+// The detailed preferences tree is stored as JSONB to avoid churning
+// the schema every time a new field is added.
+
+export const preferencesMapper = {
+  fromDb(r: Row): ResidentPreferences {
+    const prefs = (r.preferences ?? {}) as Partial<ResidentPreferences>
+    return {
+      residentId: str(r.resident_id),
+      residentName: str(r.resident_name),
+      general: prefs.general ?? { favoriteDrinks: [], preferredWater: '', coffeePreference: '' },
+      environment: prefs.environment ?? { idealTemperature: 22, preferredFragrance: '', lightingPreference: '' },
+      bedroom: prefs.bedroom ?? { pillowType: '', sheetPreference: '', turndownNotes: '' },
+      food: prefs.food ?? { restrictions: [], favorites: [], dislikes: [] },
+      routine: prefs.routine ?? { wakeUpTime: '', morningRitual: '', nighttimeNotes: '' },
+      arrivalProtocol: prefs.arrivalProtocol ?? [],
+    }
+  },
+  toDb(p: ResidentPreferences, propertyId: string): Row {
+    return {
+      resident_id: p.residentId,
+      resident_name: p.residentName,
+      property_id: propertyId,
+      preferences: {
+        general: p.general,
+        environment: p.environment,
+        bedroom: p.bedroom,
+        food: p.food,
+        routine: p.routine,
+        arrivalProtocol: p.arrivalProtocol,
+      },
+    }
+  },
+}
+
+// ─── Household documents ───────────────────────────────────────────
+
+export const documentMapper = {
+  fromDb(r: Row): HouseholdDocument {
+    return {
+      id: str(r.id),
+      title: str(r.title),
+      category: str(r.category) as DocumentCategory,
+      description: str(r.description) || undefined,
+      fileName: str(r.file_name),
+      fileType: str(r.file_type) as HouseholdDocument['fileType'],
+      fileSize: str(r.file_size) || undefined,
+      uploadedAt: date(r.uploaded_at),
+      uploadedBy: str(r.uploaded_by),
+      expiresAt: r.expires_at ? date(r.expires_at) : undefined,
+      access: str(r.access) as DocumentAccess,
+      linkedTo: Array.isArray(r.linked_to) ? (r.linked_to as HouseholdDocument['linkedTo']) : undefined,
+      tags: arr(r.tags),
+      starred: bool(r.starred),
+      version: num(r.version, 1),
+    }
+  },
+  toDb(d: HouseholdDocument, propertyId: string): Row {
+    return {
+      id: d.id, property_id: propertyId,
+      title: d.title, category: d.category,
+      description: d.description ?? null,
+      file_name: d.fileName,
+      file_type: d.fileType,
+      file_size: d.fileSize ?? null,
+      uploaded_at: d.uploadedAt.toISOString(),
+      uploaded_by: d.uploadedBy,
+      expires_at: d.expiresAt?.toISOString() ?? null,
+      access: d.access,
+      linked_to: d.linkedTo ?? null,
+      tags: d.tags || [],
+      starred: d.starred,
+      version: d.version,
+    }
+  },
+}
+
+// ─── Protocols ─────────────────────────────────────────────────────
+
+export const protocolMapper = {
+  fromDb(r: Row): Protocol {
+    const steps = Array.isArray(r.steps) ? (r.steps as ProtocolStep[]) : []
+    return {
+      id: str(r.id),
+      title: str(r.title),
+      category: str(r.category) as ProtocolCategory,
+      description: str(r.description),
+      steps,
+      tags: arr(r.tags),
+      priority: str(r.priority, 'standard') as Protocol['priority'],
+      lastUpdated: date(r.last_updated),
+      updatedBy: str(r.updated_by),
+      version: num(r.version, 1),
+    }
+  },
+  toDb(p: Protocol, propertyId: string): Row {
+    return {
+      id: p.id, property_id: propertyId,
+      title: p.title, category: p.category,
+      description: p.description ?? null,
+      steps: p.steps,
+      tags: p.tags || [],
+      priority: p.priority,
+      last_updated: p.lastUpdated.toISOString(),
+      updated_by: p.updatedBy,
+      version: p.version,
+    }
+  },
+}
+
+// ─── Daily menus ───────────────────────────────────────────────────
+
+export const menuMapper = {
+  fromDb(r: Row): DailyMenu {
+    return {
+      id: str(r.id),
+      date: date(r.date),
+      meals: Array.isArray(r.meals) ? (r.meals as MenuMeal[]) : [],
+    }
+  },
+  toDb(m: DailyMenu, propertyId: string): Row {
+    return {
+      id: m.id, property_id: propertyId,
+      date: m.date instanceof Date ? m.date.toISOString().slice(0, 10) : String(m.date),
+      meals: m.meals,
+    }
+  },
+}
+
+// ─── Occupancy log ─────────────────────────────────────────────────
+
+export const occupancyMapper = {
+  fromDb(r: Row): OccupancyLog {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      date: date(r.date),
+      status: str(r.status) as OccupancyStatus,
+      guestCount: r.guest_count != null ? num(r.guest_count) : undefined,
+      notes: str(r.notes) || undefined,
+    }
+  },
+  toDb(o: OccupancyLog, propertyId?: string): Row {
+    return {
+      id: o.id,
+      property_id: propertyId ?? o.propertyId,
+      date: o.date instanceof Date ? o.date.toISOString().slice(0, 10) : String(o.date),
+      status: o.status,
+      guest_count: o.guestCount ?? null,
+      notes: o.notes ?? null,
+    }
+  },
+}
+
+// ─── Annual budget (parent + cells + capex provisions) ────────────
+
+export const annualBudgetMapper = {
+  /**
+   * Assembles the hierarchy from three flat result sets.
+   *   parent     → row from annual_budgets
+   *   cellRows   → rows from annual_budget_cells (month + category + budgeted + spent?)
+   *   provisions → rows from capex_provisions (month + capex_project_id + amount)
+   */
+  fromDb(
+    parent: Row,
+    cellRows: Row[] = [],
+    provisions: Row[] = [],
+  ): AnnualBudget {
+    const monthMap = new Map<number, AnnualCategoryCell[]>()
+    for (const c of cellRows) {
+      const month = num(c.month)
+      const list = monthMap.get(month) ?? []
+      list.push({
+        category: str(c.category),
+        budgeted: num(c.budgeted),
+        spent: num(c.spent),
+      })
+      monthMap.set(month, list)
+    }
+    return {
+      id: str(parent.id),
+      propertyId: str(parent.property_id),
+      year: num(parent.year),
+      status: str(parent.status, 'draft') as AnnualBudget['status'],
+      proposedBy: str(parent.proposed_by),
+      approvedBy: str(parent.approved_by) || undefined,
+      notes: str(parent.notes) || undefined,
+      months: Array.from({ length: 12 }, (_, i) => ({ month: i, categories: monthMap.get(i) ?? [] })),
+      capexProvisions: provisions.map((p): CapexProvision => ({
+        projectId: str(p.capex_project_id),
+        month: num(p.month),
+        amount: num(p.amount),
+      })),
+    }
+  },
+  toDbParent(a: AnnualBudget): Row {
+    return {
+      id: a.id, property_id: a.propertyId, year: a.year,
+      status: a.status,
+      proposed_by: a.proposedBy,
+      approved_by: a.approvedBy ?? null,
+      notes: a.notes ?? null,
+      updated_at: new Date().toISOString(),
+    }
+  },
+  /** Flatten months × categories into annual_budget_cells rows. */
+  toDbCells(a: AnnualBudget): Row[] {
+    const rows: Row[] = []
+    for (const row of a.months) {
+      for (const c of row.categories) {
+        rows.push({
+          annual_budget_id: a.id,
+          month: row.month,
+          category: c.category,
+          budgeted: c.budgeted,
+        })
+      }
+    }
+    return rows
+  },
+  toDbProvisions(a: AnnualBudget): Row[] {
+    return a.capexProvisions.map(p => ({
+      annual_budget_id: a.id,
+      capex_project_id: p.projectId,
+      month: p.month,
+      amount: p.amount,
+    }))
+  },
+}
+
+// ─── Wellness session ──────────────────────────────────────────────
+
+export const wellnessSessionMapper = {
+  fromDb(r: Row): WS {
+    return {
+      id: str(r.id),
+      userId: str(r.user_id),
+      userName: str(r.user_name),
+      propertyId: str(r.property_id),
+      startTime: date(r.start_time),
+      endTime: date(r.end_time),
+      durationMinutes: num(r.duration_minutes),
+      caloriesBurned: num(r.calories_burned),
+      moves: num(r.moves),
+      exercises: Array.isArray(r.exercises) ? (r.exercises as WX[]) : [],
+      equipmentUsed: arr(r.equipment_used),
+      source: str(r.source, 'manual') as WS['source'],
+      heartRateAvg: r.heart_rate_avg != null ? num(r.heart_rate_avg) : undefined,
+      heartRateMax: r.heart_rate_max != null ? num(r.heart_rate_max) : undefined,
+    }
+  },
+  toDb(s: WS, propertyId?: string): Row {
+    return {
+      id: s.id, property_id: propertyId ?? s.propertyId,
+      user_id: s.userId, user_name: s.userName,
+      start_time: s.startTime.toISOString(),
+      end_time: s.endTime.toISOString(),
+      duration_minutes: s.durationMinutes,
+      calories_burned: s.caloriesBurned,
+      moves: s.moves,
+      heart_rate_avg: s.heartRateAvg ?? null,
+      heart_rate_max: s.heartRateMax ?? null,
+      equipment_used: s.equipmentUsed || [],
+      exercises: s.exercises || [],
+      source: s.source,
+    }
+  },
+}
+
+// ─── Gym equipment ─────────────────────────────────────────────────
+
+export const gymEquipmentMapper = {
+  fromDb(r: Row): GE {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      name: str(r.name),
+      model: str(r.model),
+      area: str(r.area),
+      totalHoursUsed: num(r.total_hours_used),
+      lastUsed: r.last_used ? date(r.last_used) : undefined,
+      maintenanceIntervalHours: num(r.maintenance_interval_hours, 200),
+      nextMaintenanceDue: r.next_maintenance_due ? date(r.next_maintenance_due) : undefined,
+      status: str(r.status, 'operational') as GES,
+    }
+  },
+  toDb(e: GE, propertyId?: string): Row {
+    return {
+      id: e.id, property_id: propertyId ?? e.propertyId,
+      name: e.name, model: e.model, area: e.area,
+      total_hours_used: e.totalHoursUsed,
+      last_used: e.lastUsed?.toISOString() ?? null,
+      maintenance_interval_hours: e.maintenanceIntervalHours,
+      next_maintenance_due: e.nextMaintenanceDue?.toISOString() ?? null,
+      status: e.status,
+    }
+  },
+}
+
+// ─── Wellness automation + log ─────────────────────────────────────
+
+export const wellnessAutomationMapper = {
+  fromDb(r: Row): WA {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      type: str(r.type) as WAT,
+      enabled: bool(r.enabled, true),
+      delayMinutes: num(r.delay_minutes),
+      assignToRole: str(r.assign_to_role) as StaffRole,
+      config: (r.config ?? {}) as Record<string, unknown>,
+      description: str(r.description),
+    }
+  },
+  toDb(a: WA, propertyId?: string): Row {
+    return {
+      id: a.id, property_id: propertyId ?? a.propertyId,
+      type: a.type,
+      enabled: a.enabled,
+      delay_minutes: a.delayMinutes,
+      assign_to_role: a.assignToRole,
+      config: a.config,
+      description: a.description,
+    }
+  },
+}
+
+export const wellnessAutomationLogMapper = {
+  fromDb(r: Row): WAL {
+    return {
+      id: str(r.id),
+      automationId: str(r.automation_id),
+      automationType: str(r.automation_type) as WAT,
+      triggeredAt: date(r.triggered_at),
+      sessionId: str(r.session_id),
+      assignedToName: str(r.assigned_to_name),
+      description: str(r.description),
+    }
+  },
+  toDb(log: WAL, propertyId: string): Row {
+    return {
+      automation_id: log.automationId,
+      automation_type: log.automationType,
+      session_id: log.sessionId || null,
+      property_id: propertyId,
+      assigned_to_name: log.assignedToName,
+      description: log.description,
+      triggered_at: log.triggeredAt.toISOString(),
+    }
+  },
+}
+
+// ─── Notification ──────────────────────────────────────────────────
+
+export const notificationMapper = {
+  fromDb(r: Row): Notif {
+    const rawRecipient = r.recipient_role
+    const recipientRole = Array.isArray(rawRecipient)
+      ? (rawRecipient.map(String) as AppRole[])
+      : (str(rawRecipient) as AppRole)
+    return {
+      id: str(r.id),
+      type: str(r.type),
+      title: str(r.title),
+      message: str(r.message),
+      recipientRole,
+      recipientId: str(r.recipient_id) || undefined,
+      read: bool(r.read),
+      createdAt: date(r.created_at),
+      actionUrl: str(r.action_url) || undefined,
+      priority: str(r.priority, 'normal') as Notif['priority'],
+      icon: str(r.icon) || undefined,
+    }
+  },
+  toDb(n: Notif, propertyId: string): Row {
+    const recipientArr = Array.isArray(n.recipientRole) ? n.recipientRole : [n.recipientRole]
+    return {
+      id: n.id, property_id: propertyId,
+      type: n.type, title: n.title, message: n.message,
+      recipient_role: recipientArr,
+      recipient_id: n.recipientId || null,
+      action_url: n.actionUrl || null,
+      priority: n.priority,
+      icon: n.icon || null,
+      read: n.read,
+      created_at: n.createdAt.toISOString(),
+    }
+  },
+}
+
+// ─── Staff performance ─────────────────────────────────────────────
+
+export const staffPerformanceMapper = {
+  fromDb(r: Row): SP {
+    return {
+      staffId: str(r.staff_id),
+      currentScore: num(r.current_score),
+      level: str(r.level, 'good') as PerformanceLevel,
+      trend: num(r.trend),
+      monthlyHistory: Array.isArray(r.monthly_history) ? (r.monthly_history as SP['monthlyHistory']) : [],
+      recentReviews: Array.isArray(r.recent_reviews) ? (r.recent_reviews as SP['recentReviews']) : [],
+      strengths: arr(r.strengths),
+      improvements: arr(r.improvements),
+      suggestion: (r.suggestion ?? undefined) as SP['suggestion'],
+    }
+  },
+  toDb(p: SP, propertyId: string): Row {
+    return {
+      staff_id: p.staffId,
+      property_id: propertyId,
+      current_score: p.currentScore,
+      level: p.level,
+      trend: p.trend,
+      monthly_history: p.monthlyHistory,
+      recent_reviews: p.recentReviews,
+      strengths: p.strengths || [],
+      improvements: p.improvements || [],
+      suggestion: p.suggestion ?? null,
+      updated_at: new Date().toISOString(),
+    }
+  },
+}
+
+// ─── Monthly digest ────────────────────────────────────────────────
+
+// ─── Trading Cards ──────────────────────────────────────────────────
+
+export const tradingCardMapper = {
+  fromDb(r: Row): TC {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id) || undefined,
+      name: str(r.name),
+      game: (str(r.game) || 'pokemon') as CG,
+      set: str(r.set_name),
+      setCode: str(r.set_code),
+      number: str(r.number),
+      rarity: (str(r.rarity) || 'common') as CR,
+      condition: (str(r.condition) || 'near_mint') as CC,
+      quantity: num(r.quantity, 1),
+      purchasePrice: num(r.purchase_price),
+      currentValue: num(r.current_value),
+      imageUrl: str(r.image_url),
+      type: str(r.type),
+      graded: bool(r.graded),
+      gradingScore: r.grading_score != null ? num(r.grading_score) : undefined,
+      dateAdded: date(r.date_added),
+      notes: str(r.notes) || undefined,
+      cardmarketUrl: str(r.cardmarket_url) || undefined,
+      edition: str(r.edition) || undefined,
+      foilType: str(r.foil_type) || undefined,
+      sourceUrl: str(r.source_url) || undefined,
+    }
+  },
+  toDb(c: TC, propertyId: string): Row {
+    return {
+      id: c.id,
+      property_id: propertyId,
+      name: c.name,
+      game: c.game,
+      set_name: c.set,
+      set_code: c.setCode || null,
+      number: c.number || null,
+      rarity: c.rarity,
+      condition: c.condition,
+      quantity: c.quantity,
+      purchase_price: c.purchasePrice,
+      current_value: c.currentValue,
+      image_url: c.imageUrl || null,
+      type: c.type || null,
+      graded: c.graded,
+      grading_score: c.gradingScore ?? null,
+      date_added: c.dateAdded.toISOString(),
+      notes: c.notes ?? null,
+      cardmarket_url: c.cardmarketUrl ?? null,
+      edition: c.edition ?? null,
+      foil_type: c.foilType ?? null,
+      source_url: c.sourceUrl ?? null,
+    }
+  },
+}
+
+// ─── HR — D2 Phase 1 ────────────────────────────────────────────────
+
+export const staffShiftMapper = {
+  fromDb(r: Row): SS {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      staffId: str(r.staff_id),
+      startsAt: date(r.starts_at),
+      endsAt: date(r.ends_at),
+      role: str(r.role) || undefined,
+      status: (str(r.status) || 'scheduled') as ShiftStatus,
+      notes: str(r.notes) || undefined,
+      createdBy: str(r.created_by) || undefined,
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(s: SS, propertyId?: string): Row {
+    return {
+      id: s.id,
+      property_id: propertyId ?? s.propertyId,
+      staff_id: s.staffId,
+      starts_at: s.startsAt.toISOString(),
+      ends_at: s.endsAt.toISOString(),
+      role: s.role ?? null,
+      status: s.status,
+      notes: s.notes ?? null,
+      created_by: s.createdBy ?? null,
+    }
+  },
+}
+
+export const timeClockMapper = {
+  fromDb(r: Row): TCE {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      staffId: str(r.staff_id),
+      kind: (str(r.kind) || 'clock_in') as TimeClockKind,
+      at: date(r.at),
+      note: str(r.note) || undefined,
+      shiftId: str(r.shift_id) || undefined,
+      geoLat: r.geo_lat != null ? num(r.geo_lat) : undefined,
+      geoLng: r.geo_lng != null ? num(r.geo_lng) : undefined,
+      createdAt: date(r.created_at),
+    }
+  },
+  toDb(e: TCE, propertyId?: string): Row {
+    return {
+      id: e.id,
+      property_id: propertyId ?? e.propertyId,
+      staff_id: e.staffId,
+      kind: e.kind,
+      at: e.at.toISOString(),
+      note: e.note ?? null,
+      shift_id: e.shiftId ?? null,
+      geo_lat: e.geoLat ?? null,
+      geo_lng: e.geoLng ?? null,
+    }
+  },
+}
+
+export const certificationMapper = {
+  fromDb(r: Row): SC {
+    return {
+      id: str(r.id),
+      staffId: str(r.staff_id),
+      name: str(r.name),
+      issuer: str(r.issuer) || undefined,
+      issuedAt: r.issued_at ? new Date(String(r.issued_at)) : undefined,
+      expiresAt: r.expires_at ? new Date(String(r.expires_at)) : undefined,
+      documentUrl: str(r.document_url) || undefined,
+      category: str(r.category) || undefined,
+      notes: str(r.notes) || undefined,
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(c: SC): Row {
+    return {
+      id: c.id,
+      staff_id: c.staffId,
+      name: c.name,
+      issuer: c.issuer ?? null,
+      // Dates stored as `date` (YYYY-MM-DD, no time component)
+      issued_at: c.issuedAt ? c.issuedAt.toISOString().slice(0, 10) : null,
+      expires_at: c.expiresAt ? c.expiresAt.toISOString().slice(0, 10) : null,
+      document_url: c.documentUrl ?? null,
+      category: c.category ?? null,
+      notes: c.notes ?? null,
+    }
+  },
+}
+
+export const emergencyContactMapper = {
+  fromDb(r: Row): EC {
+    return {
+      id: str(r.id),
+      staffId: str(r.staff_id),
+      name: str(r.name),
+      relationship: str(r.relationship) || undefined,
+      phone: str(r.phone) || undefined,
+      email: str(r.email) || undefined,
+      isPrimary: bool(r.is_primary),
+      notes: str(r.notes) || undefined,
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(c: EC): Row {
+    return {
+      id: c.id,
+      staff_id: c.staffId,
+      name: c.name,
+      relationship: c.relationship ?? null,
+      phone: c.phone ?? null,
+      email: c.email ?? null,
+      is_primary: c.isPrimary,
+      notes: c.notes ?? null,
+    }
+  },
+}
+
+export const monthlyDigestMapper = {
+  fromDb(r: Row): MD {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      month: str(r.month),
+      generatedAt: date(r.generated_at),
+      totalSpent: num(r.total_spent),
+      budgetUsagePct: num(r.budget_usage_pct),
+      opex: num(r.opex),
+      capex: num(r.capex),
+      highlights: Array.isArray(r.highlights) ? (r.highlights as MDH[]) : [],
+    }
+  },
+  toDb(d: MD, propertyId?: string): Row {
+    return {
+      id: d.id, property_id: propertyId ?? d.propertyId,
+      month: d.month,
+      total_spent: d.totalSpent,
+      budget_usage_pct: d.budgetUsagePct,
+      opex: d.opex,
+      capex: d.capex,
+      highlights: d.highlights || [],
+      generated_at: d.generatedAt.toISOString(),
+    }
+  },
+}
