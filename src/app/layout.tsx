@@ -7,15 +7,14 @@ import { PropertyProvider } from '@/contexts/PropertyContext'
 import { Toaster } from 'react-hot-toast'
 
 export const metadata: Metadata = {
-  title: 'Casa Coach',
-  description: 'Sistema operacional da residência privada.',
+  title: 'Domus',
+  description: 'Hospitality OS — silent luxury.',
 }
 
-// Inline SVG favicon: sage-500 circle with an italic Fraunces "cc"
-// monogram. Keeps us free of public/favicon.ico drift and renders
-// crisply at any resolution. Uses encodeURIComponent to stay valid
-// in a data-URL. Matches the admin favicon 1:1.
-const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="%233E5435"/><text x="32" y="44" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-size="30" font-weight="500" font-style="italic" fill="%23FBF9F5">cc</text></svg>`
+// Favicon DOMUS — selo sage-500 + monograma "D" (Fraunces, §2.1b).
+// Italic em tamanhos ≥ 40px; em 32×32 o favicon renderiza melhor em
+// roman com peso 500 (legibilidade). Mesmo SVG usado pro apple-touch.
+const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="%233E5435"/><text x="32" y="44" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-size="40" font-weight="500" font-style="italic" letter-spacing="-0.02em" fill="%23FBF9F5">D</text></svg>`
 
 export default function RootLayout({
   children,
@@ -25,24 +24,22 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <head>
-        {/* Favicon — SVG first (modern browsers prefer it), ICO is
-            fallback in public/ for legacy browsers. */}
         <link rel="icon" href={`data:image/svg+xml;utf8,${FAVICON_SVG}`} type="image/svg+xml" />
         <link rel="apple-touch-icon" href={`data:image/svg+xml;utf8,${FAVICON_SVG}`} />
 
-        {/* Fonts — Casa Coach brand v2 (§4 of the brand book).
-            Fraunces replaces Playfair; Inter covers UI; JetBrains Mono
-            for numerical / technical labels. Variable-weight fonts
-            with opsz axis for Fraunces so large display sizes look
-            right without a second request. */}
+        {/* DOMUS typography stack (Brand Book §4):
+            · Fraunces    — display + wordmark (opsz variable 9→144).
+            · Inter       — UI, body, labels (pesos 400/500/600).
+            · IBM Plex Mono — dados, timestamps, IDs, carimbos.
+            Preconnect pro gstatic acelera o handshake inicial. */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Inter:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
         />
       </head>
-      <body className="min-h-screen bg-cc-surface">
+      <body className="min-h-screen bg-cc-surface antialiased">
         <AuthProvider>
           <ThemeProvider>
             <PropertyProvider>
@@ -54,22 +51,27 @@ export default function RootLayout({
           <Toaster
             position="top-right"
             toastOptions={{
-              // v2 tokens — matches .cc-card + .cc-border
+              // DOMUS dToast (§7.2) — ink-700 bg, bone-50 text, radius 10px
               style: {
-                background: '#FBF9F5',      // cc-surface (bone-50)
-                color: '#2A2A25',           // cc-text (ink-500)
-                borderRadius: '14px',       // cc-lg
-                border: '1px solid #ECE5D7', // cc-border (bone-200)
-                boxShadow: '0 4px 6px rgba(42,42,37,0.06), 0 2px 4px rgba(42,42,37,0.04)',
-                fontFamily: 'Inter, system-ui, sans-serif',
+                background: '#1C1C17',     // ink-700
+                color: '#FBF9F5',          // bone-50
+                borderRadius: '10px',
+                border: 'none',
+                padding: '14px 18px',
+                boxShadow: '0 4px 20px rgba(28,28,23,0.12)',
+                fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
                 fontSize: '14px',
+                fontWeight: 500,
+                letterSpacing: '-0.005em',
+                maxWidth: '420px',
               },
               success: {
-                iconTheme: { primary: '#3E5435', secondary: '#FBF9F5' }, // cc-action
+                iconTheme: { primary: '#C9D0BD', secondary: '#1C1C17' }, // sage-200 dot em fundo ink
               },
               error: {
-                iconTheme: { primary: '#B06B43', secondary: '#FBF9F5' }, // cc-alert
+                iconTheme: { primary: '#C17C74', secondary: '#FBF9F5' }, // alert-soft
               },
+              duration: 5000,
             }}
           />
         </AuthProvider>

@@ -1,4 +1,16 @@
-# Casa Coach — Development Guidelines
+# Domus — Development Guidelines
+
+> **Context:** Domus é um Hospitality OS para boutique hotels (5-30 quartos).
+> Rebrand completo efetivado em 23/04/2026 — a origem do código é um fork
+> da plataforma residencial Casa Coach (https://github.com/bernardobbm98-ui/casa-coach-template),
+> mas pro mercado Domus nasceu pronto na v1.0.
+>
+> **Herança técnica** — ainda convivem identificadores `casa-coach-*`,
+> `cc-*`, `hc-*` no código e no banco. Todos são tech debt a serem
+> renomeados em migrations futuras. O usuário final **nunca** vê esses
+> prefixos: superfície (UI, metadata, favicon, wordmark, emails) já é
+> 100% Domus. Veja seção "DOMUS Design System" abaixo pro brand book.
+
 
 ## Quick Start
 ```bash
@@ -24,12 +36,141 @@ npm run build  # verify before committing
 - Icons: Lucide React, `strokeWidth={1.5}`, `size={14-20}`
 - No emojis in UI — use Lucide icons consistently
 
-### Styling
-- Tailwind CSS with custom design tokens (see `globals.css`)
-- Color palette: `charcoal-*`, `sand-*`, `sage-*`, `warm-*`
-- Card component: `className="card-luxury"`
-- Status dots: `status-dot-green`, `status-dot-yellow`, `status-dot-red`
-- Dark mode: all overrides in `globals.css` under `.dark` selector
+### Styling — DOMUS Design System
+- Tailwind CSS com tokens DOMUS oficiais (Brand Book v1.0 · 04·2026)
+- Paleta canônica: `bone-*` (fundo) `ink-*` (texto) `sage-*` (marca) `clay-*` (ação)
+- Regra 95/5: bone ocupa 95% do plano, clay ≤ 5% (só CTA real)
+- Tokens semânticos em `globals.css` → use `--color-surface`, `--color-brand`, `--color-action`, `--color-alert-critical` em código novo
+- Legacy `cc-*` aliases (200+ call-sites) apontam pros mesmos hex — seguem funcionando
+- Card: `className="card-luxury"` ou `<Card>` (variants default/agora/quiet)
+- Status dots: `status-dot-green`, `status-dot-yellow`, `status-dot-red` (só em dots pequenos — não como fundo)
+- Dark mode: `.dark` selector em `globals.css` (ink-700 base)
+- Veja seção **DOMUS Design System** abaixo pro guia completo
+
+## DOMUS Design System
+
+Fonte de verdade: `tailwind.config.ts`, `src/styles/globals.css`,
+`src/components/brand/Logo.tsx`. Se houver divergência, o código vence.
+
+### Paleta (§3 do brand book)
+
+| Família | Uso | Tailwind | Token DOMUS |
+|---------|-----|----------|-------------|
+| **bone** | Fundo, repouso, papel | `bg-bone-50` (95% do plano) | `--color-surface` |
+| **ink** | Texto, estrutura | `text-ink-700` primário, `text-ink-400` secundário | `--color-ink-primary` |
+| **sage** | Marca, status "ready" | `bg-sage-500` (selo), `text-sage-700` | `--color-brand` |
+| **clay** | CTA, ação, aprovar | `bg-clay-400` (≤ 5%) | `--color-action` |
+| **alert-soft** | Crítico, com parcimônia | `#C17C74` | `--color-alert-critical` |
+
+**Valores oficiais** (do brand book — nunca redefinir):
+- sage-500 = `#3E5435` — selo institucional
+- clay-400 = `#CC8B62` — CTA primário
+- ink-700 = `#1C1C17` — texto primário (nunca `#000`)
+- bone-50 = `#FBF9F5` — fundo padrão
+
+### Tipografia (§4)
+
+Três famílias. Mais que isso é desperdício.
+
+- **Fraunces** (`font-display`) — display, títulos, wordmark. Variable opsz 9→144.
+- **Inter** (`font-sans`) — UI, body, labels. Pesos 400/500/600.
+- **IBM Plex Mono** (`font-mono`) — dados, timestamps, IDs, carimbos.
+
+**Classes utilitárias globais** (em `globals.css`):
+```
+.display   → Fraunces 400, tracking -0.015em, lh 1.02
+.wordmark  → Fraunces 500, tracking -0.025em, lh 1 (logo, marca)
+.monogram  → Fraunces italic 400 (selo D)
+.kicker    → Inter uppercase, tracking .14em, 11px (overlines)
+.num       → Fraunces 300, tabular-nums (01, 02, 03…)
+.mono-label → IBM Plex Mono 11px uppercase .06em (metadata fria)
+```
+
+**Escala** (§4.1) — seis tamanhos, nenhum extra:
+```
+text-domus-display-xl  56px
+text-domus-display-l   40px
+text-domus-display-m   28px
+text-domus-body-l      18px
+text-domus-body        15px
+text-domus-mono-s      12px
+```
+
+### Motion (§6)
+
+200-300ms. Sem bounce. Sem confete.
+
+- `duration: var(--duration-fast)` = 200ms — entrada, cross-fade
+- `duration: var(--duration-base)` = 260ms — navegação, estado
+- `duration: var(--duration-slow)` = 280ms — toast in
+- `timing-function: var(--easing-domus)` = `cubic-bezier(.2,.7,.2,1)`
+
+Tailwind: `duration-domus-fast` · `ease-domus`.
+
+### Forma / Radius
+
+- Controles (botão, pill): `rounded-full` (999px) — `--radius-control`
+- Cards, modais, panels: `rounded-[14px]` — `--radius-card`
+- Nada entre esses dois.
+
+### Componentes canônicos
+
+- `<Logo variant="primary|vertical|monogram|wordmark" theme="bone|ink|sage|mono" size={32} />` — `src/components/brand/Logo.tsx`
+- `<Button variant="primary|secondary|ghost|attention">` — clay / bone+rule / transparent / alert-critical
+- `<Card variant="default|agora|quiet">` — surface / sage-wash / ink-700
+- `<EmptyState title meta action />` — vazio editorial ("Nada requer você")
+- `dToast.notice({ kicker, body })` — toast DOMUS com selo + kicker + Fraunces body
+- `toast.success/error` (via react-hot-toast) — aceitos pra strings curtas, styling DOMUS já aplicado via `<Toaster>` em `layout.tsx`
+
+### Ícones (§5)
+
+- **Família única**: Lucide React
+- **Stroke**: `strokeWidth={1.5}` sempre (nunca 2, nunca preenchido)
+- **Tamanho**: 14px denso / 16-18px UI / 20-24px isolado
+- **Pareamento**: sempre com rótulo. Ícone isolado só em botões muito compactos.
+- **Cor**: `currentColor` (herda do texto) — nunca hard-code
+
+### Voz e copy (§1, §8)
+
+Quatro adjetivos — toda string passa por eles:
+
+1. **Calmo** — sem exclamação, sem "Oops!", sem emojis
+2. **Preciso** — horário exato, "3 de 10", nunca "aproximadamente"
+3. **Pessoal** — primeiro nome, nunca "usuário"
+4. **Disciplinado** — menos palavras, menos cor, menos opções
+
+**Regra da poda**: antes de gravar qualquer string, corte as duas palavras menos necessárias. Repita.
+- ❌ "Você tem 3 novas notificações importantes aguardando aprovação imediata."
+- ✅ "3 aprovações aguardam você."
+- ✅✅ "3 aprovações."
+
+**Don'ts**:
+- ❌ "Status: OK", "Parabéns!", "Dashboard", "Tudo em ordem meu senhor"
+- ❌ Emojis em UI (Lucide substitui em 100% dos casos)
+- ❌ Green bandeirinha, red de web genérico — só paleta DOMUS
+- ❌ Nomes completos ou "usuário/cliente" — primeiro nome
+
+### Empty states & erros (§8.2, §8.3)
+
+- **Vazio**: `<EmptyState title="Nada requer você." meta="próxima janela · 14:30" />`
+- **Erro**: `"Não foi possível salvar. Tente de novo em um momento."` + mono `código · E-402 · 08:12`. Sem rosto triste.
+
+### Checklist pra nova tela
+
+Ao criar uma página nova, confira:
+
+1. ✅ `bg-bone-50` como fundo (não branco puro, não cinza)
+2. ✅ Títulos em `font-display` (Fraunces) com `text-ink-700`
+3. ✅ Metadata em `.mono-label` (IBM Plex Mono, uppercase, 11px)
+4. ✅ Kickers em `.kicker` (Inter uppercase 11px)
+5. ✅ CTA primário usa `cc-btn-primary` (clay-400) — **uma ação por tela**
+6. ✅ Ícones Lucide com `strokeWidth={1.5}`, sempre com rótulo
+7. ✅ Cards: `card-luxury` ou `<Card>` — radius 14px, rule bone-300, visual plano
+8. ✅ Motion: `duration-domus-fast` + `ease-domus` — sem bounce
+9. ✅ Copy passou pela poda. Não tem emoji. Não tem "!".
+10. ✅ Empty state usa `<EmptyState>` com frase editorial
+11. ✅ Toast importa de `@/lib/dToast` ou react-hot-toast (styling auto)
+12. ✅ Clay não ultrapassa 5% do viewport (conta as barras de botão)
 
 ### Data Architecture
 - `DataContext` stores data per property in `Record<propertyId, PropertyBucket>`
@@ -70,13 +211,13 @@ npm run build  # verify before committing
 - **Event log**: append-only `event_log` table + `emitEvent()` helper. Every mutation emits a domain event (37 types declared in `supabase/functions/_shared/events.ts`).
 - **Client-side bridge**: `src/lib/client-events.ts` → `POST /platform/events/client` (allowlisted, JWT-stamped actor). Used by `DataContext` for optimistic writes that bypass edge functions.
 - **Cron** (pg_cron + pg_net, migration 010):
-  - `casa-coach-monthly-digest` — 1st of month 03:00 UTC
-  - `casa-coach-deviation-detect` — daily 07:00 UTC
-  - `casa-coach-preventive-due` — daily 09:00 UTC
+  - `casa-coach-monthly-digest` — 1st of month 03:00 UTC (nome legado; renomear em migration futura)
+  - `casa-coach-deviation-detect` — daily 07:00 UTC (idem)
+  - `casa-coach-preventive-due` — daily 09:00 UTC (idem)
 
 ## Deployments
 
-- **Main app** (this package, `src/`): deployed via Vercel — URL lives in `NEXT_PUBLIC_CASA_COACH_URL`
+- **Main app** (this package, `src/`): deployed via Vercel — URL lives in `NEXT_PUBLIC_CASA_COACH_URL` (nome legado da env var; o conteúdo é Domus)
 - **Admin app** (`admin/` workspace): separate Vercel project — URL lives in `NEXT_PUBLIC_ADMIN_URL`
   - Gated by `app_metadata.admin_access=true` (set via migration 011)
   - Schema-driven observability: entity browser, audit log, SQL console, OCR testbench, seed tool
@@ -87,4 +228,3 @@ npm run build  # verify before committing
 - 47 client-side mutations still write directly to the DB (via RLS) instead of going through edge functions — covered by `emitClientEvent` bridge but not the "pure" microservices pattern
 - No signup flow in the main app — users are created via admin app (or direct DB/Supabase dashboard)
 - 3 declared events never fire from a caller in the main app: CAPEX mutations go through DataContext only, no edge-function endpoints for capex/budget exist yet
-- Pokemon TCG API / Scryfall are free and unauthenticated (rate limited, client-side)

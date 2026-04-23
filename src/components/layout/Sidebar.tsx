@@ -16,8 +16,9 @@ import {
   Home, ClipboardList, Wrench, Package, UtensilsCrossed,
   ShoppingCart, Users, Building, Calendar, DollarSign,
   Settings, CheckSquare, Truck, Heart,
-  LogOut, Bell, BarChart2, Star, Layers, BookOpen, FolderOpen, CalendarClock,
-  MapPin, ChevronDown, Globe, Sun, Moon, Dumbbell, Plus, X, Shield
+  LogOut, Bell, BarChart2, Star, BookOpen, FolderOpen, CalendarClock,
+  MapPin, ChevronDown, Globe, Sun, Moon, Dumbbell, Plus, X, Shield, BedDouble,
+  CalendarCheck, Tag, UserCircle, Clock
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuth } from '@/contexts/AuthContext'
@@ -50,17 +51,17 @@ function NavLink({ item }: { item: NavItem }) {
         'relative flex items-center gap-3 px-3 py-2.5 rounded-cc-md text-sm font-medium',
         'transition duration-cc-fast ease-cc-out',
         active
-          ? 'bg-white text-sage-600 shadow-cc-xs'
-          : 'text-ink-400 hover:text-ink-600 hover:bg-white/60',
+          ? 'bg-white dark:bg-sage-500/20 text-sage-600 dark:text-sage-200 shadow-cc-xs'
+          : 'text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-white/60 dark:hover:bg-ink-500/50',
       )}
     >
       {active ? (
         <span
           aria-hidden
-          className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-sage-500"
+          className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-sage-500 dark:bg-sage-300"
         />
       ) : null}
-      <span className={cn('flex-shrink-0', active ? 'text-sage-500' : 'text-ink-300')}>
+      <span className={cn('flex-shrink-0', active ? 'text-sage-500 dark:text-sage-200' : 'text-ink-300 dark:text-bone-400')}>
         {item.icon}
       </span>
       <span className="flex-1">{item.label}</span>
@@ -76,34 +77,32 @@ function useNavItems() {
   const ownerNav: NavItem[] = [
     { label: t('nav.home'), href: '/owner', icon: <Home size={18} strokeWidth={1.5} /> },
     { label: t('nav.approvals'), href: '/owner/approvals', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
-    { label: t('nav.houseStatus'), href: '/owner/readiness', icon: <Star size={18} strokeWidth={1.5} /> },
-    { label: t('nav.requests'), href: '/owner/requests', icon: <Bell size={18} strokeWidth={1.5} /> },
-    { label: t('nav.wellness'), href: '/owner/wellness', icon: <Dumbbell size={18} strokeWidth={1.5} /> },
     { label: t('nav.financial'), href: '/owner/financial', icon: <DollarSign size={18} strokeWidth={1.5} /> },
     { label: t('nav.digest'), href: '/owner/digest', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
-    { label: t('nav.cards'), href: '/owner/cards', icon: <Layers size={18} strokeWidth={1.5} /> },
     { label: t('nav.schedule'), href: '/owner/schedule', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: t('nav.audit'), href: '/admin/audit', icon: <Shield size={18} strokeWidth={1.5} /> },
   ]
   const managerNav: NavItem[] = [
     { label: t('nav.dashboard'), href: '/manager', icon: <Home size={18} strokeWidth={1.5} /> },
+    { label: t('nav.today'), href: '/manager/today', icon: <Clock size={18} strokeWidth={1.5} /> },
+    { label: t('nav.reservations'), href: '/manager/reservations', icon: <CalendarCheck size={18} strokeWidth={1.5} /> },
+    { label: t('nav.rooms'), href: '/manager/rooms', icon: <BedDouble size={18} strokeWidth={1.5} /> },
+    { label: t('nav.rates'), href: '/manager/rates', icon: <Tag size={18} strokeWidth={1.5} /> },
+    { label: t('nav.guests'), href: '/manager/guests', icon: <UserCircle size={18} strokeWidth={1.5} /> },
     { label: t('nav.checklists'), href: '/manager/checklists', icon: <ClipboardList size={18} strokeWidth={1.5} /> },
     { label: t('nav.tasks'), href: '/manager/tasks', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
     { label: t('nav.timeline'), href: '/manager/timeline', icon: <CalendarClock size={18} strokeWidth={1.5} /> },
     { label: t('nav.maintenance'), href: '/manager/maintenance', icon: <Wrench size={18} strokeWidth={1.5} /> },
     { label: t('nav.inventory'), href: '/manager/inventory', icon: <Package size={18} strokeWidth={1.5} /> },
-    { label: t('nav.menu'), href: '/manager/menu', icon: <UtensilsCrossed size={18} strokeWidth={1.5} /> },
     { label: t('nav.shopping'), href: '/manager/shopping', icon: <ShoppingCart size={18} strokeWidth={1.5} /> },
     { label: t('nav.deliveries'), href: '/manager/deliveries', icon: <Package size={18} strokeWidth={1.5} /> },
     { label: t('nav.suppliers'), href: '/manager/suppliers', icon: <Truck size={18} strokeWidth={1.5} /> },
     { label: t('nav.staff'), href: '/manager/staff', icon: <Users size={18} strokeWidth={1.5} /> },
-    { label: t('nav.preferences'), href: '/manager/preferences', icon: <Heart size={18} strokeWidth={1.5} /> },
     { label: t('nav.wellness'), href: '/manager/wellness', icon: <Dumbbell size={18} strokeWidth={1.5} /> },
-    { label: t('nav.guests'), href: '/manager/guests', icon: <Building size={18} strokeWidth={1.5} /> },
+    { label: t('nav.cashClose'), href: '/manager/cash-close', icon: <DollarSign size={18} strokeWidth={1.5} /> },
     { label: t('nav.financial'), href: '/manager/financial', icon: <DollarSign size={18} strokeWidth={1.5} /> },
     { label: t('nav.schedule'), href: '/manager/schedule', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: t('nav.reports'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
-    { label: t('nav.protocols'), href: '/manager/protocols', icon: <BookOpen size={18} strokeWidth={1.5} /> },
     { label: t('nav.documents'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
   ]
   const staffNav: NavItem[] = [
@@ -137,17 +136,17 @@ export default function Sidebar() {
   const roleLabel = t(`role.${currentUser.role}`)
 
   return (
-    <aside className="hidden md:flex flex-col w-64 h-screen bg-sage-50 border-r border-cc-border fixed left-0 top-0 z-30">
+    <aside className="hidden md:flex flex-col w-64 h-screen bg-sage-50 dark:bg-ink-600 border-r border-cc-border dark:border-ink-500 fixed left-0 top-0 z-30">
       {/* Brand lockup — vertically aligned to page Header (h-14) */}
-      <div className="h-14 flex items-center px-5 border-b border-cc-border shrink-0">
+      <div className="h-14 flex items-center px-5 border-b border-cc-border dark:border-ink-500 shrink-0">
         <Logo size="md" subtitle={roleLabel} />
       </div>
 
       {/* Property Switcher */}
-      <div className="px-3 pt-3 pb-3 border-b border-cc-border">
+      <div className="px-3 pt-3 pb-3 border-b border-cc-border dark:border-ink-500">
         <button
           onClick={() => setShowPropertyPicker(!showPropertyPicker)}
-          className="w-full flex items-center gap-3 hover:bg-bone-100 rounded-cc-md px-2.5 py-2 transition duration-cc-fast ease-cc-out"
+          className="w-full flex items-center gap-3 hover:bg-bone-100 dark:hover:bg-ink-500/50 rounded-cc-md px-2.5 py-2 transition duration-cc-fast ease-cc-out"
         >
           <img
             src={currentProperty.photoUrl}
@@ -155,8 +154,8 @@ export default function Sidebar() {
             className="w-9 h-9 rounded-cc-sm object-cover flex-shrink-0"
           />
           <div className="flex-1 min-w-0 text-left">
-            <p className="text-ink-600 text-sm font-medium truncate">{currentProperty.name}</p>
-            <p className="text-ink-300 text-[10.5px] font-mono flex items-center gap-1 truncate mt-0.5">
+            <p className="text-ink-600 dark:text-bone-50 text-sm font-medium truncate">{currentProperty.name}</p>
+            <p className="text-ink-300 dark:text-bone-300 text-[10.5px] font-mono flex items-center gap-1 truncate mt-0.5">
               <MapPin size={9} strokeWidth={1.5} />
               {currentProperty.location}
             </p>
@@ -165,7 +164,7 @@ export default function Sidebar() {
             size={14}
             strokeWidth={1.5}
             className={cn(
-              'text-ink-300 transition duration-cc-fast',
+              'text-ink-300 dark:text-bone-300 transition duration-cc-fast',
               showPropertyPicker && 'rotate-180',
             )}
           />
@@ -183,8 +182,8 @@ export default function Sidebar() {
                 className={cn(
                   'w-full flex items-center gap-2.5 px-2 py-2 rounded-cc-md text-left transition duration-cc-fast',
                   prop.id === currentProperty.id
-                    ? 'bg-sage-50 text-sage-600'
-                    : 'text-ink-400 hover:bg-bone-100 hover:text-ink-600',
+                    ? 'bg-sage-50 dark:bg-sage-500/20 text-sage-600 dark:text-sage-200'
+                    : 'text-ink-400 dark:text-bone-300 hover:bg-bone-100 dark:hover:bg-ink-500/50 hover:text-ink-600 dark:hover:text-bone-50',
                 )}
               >
                 <img
@@ -205,7 +204,7 @@ export default function Sidebar() {
             {!showNewProperty ? (
               <button
                 onClick={() => setShowNewProperty(true)}
-                className="w-full flex items-center gap-2 px-2 py-2 rounded-cc-md text-ink-400 hover:text-ink-600 hover:bg-bone-100 transition duration-cc-fast mt-1"
+                className="w-full flex items-center gap-2 px-2 py-2 rounded-cc-md text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast mt-1"
               >
                 <Plus size={14} strokeWidth={1.5} />
                 <span className="text-xs">Nova propriedade</span>
@@ -216,7 +215,7 @@ export default function Sidebar() {
                   <span className="cc-kicker">Nova propriedade</span>
                   <button
                     onClick={() => setShowNewProperty(false)}
-                    className="text-ink-300 hover:text-ink-600"
+                    className="text-ink-300 dark:text-bone-400 hover:text-ink-600 dark:hover:text-bone-50"
                   >
                     <X size={12} strokeWidth={1.5} />
                   </button>
@@ -241,10 +240,10 @@ export default function Sidebar() {
                   onChange={(e) => setNewPropForm((p) => ({ ...p, type: e.target.value }))}
                   className="cc-input !py-1.5 !text-xs"
                 >
-                  <option value="primary">Residência principal</option>
-                  <option value="vacation">Casa de praia/campo</option>
-                  <option value="ranch">Fazenda</option>
-                  <option value="apartment">Apartamento</option>
+                  <option value="primary">Hotel principal</option>
+                  <option value="vacation">Resort / sazonal</option>
+                  <option value="ranch">Pousada rural</option>
+                  <option value="apartment">Aparthotel</option>
                 </select>
                 <button
                   onClick={() => {
@@ -280,7 +279,7 @@ export default function Sidebar() {
       {/* User */}
       <Link
         href="/settings"
-        className="block px-4 py-4 border-b border-cc-border hover:bg-bone-100 transition duration-cc-fast"
+        className="block px-4 py-4 border-b border-cc-border dark:border-ink-500 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
       >
         <div className="flex items-center gap-3">
           {currentUser.avatar ? (
@@ -295,10 +294,10 @@ export default function Sidebar() {
             </div>
           )}
           <div className="flex-1 min-w-0">
-            <p className="text-ink-600 text-sm font-medium truncate">
+            <p className="text-ink-600 dark:text-bone-50 text-sm font-medium truncate">
               {currentUser.name.split(' ')[0]}
             </p>
-            <p className="text-ink-300 text-xs">{roleLabel}</p>
+            <p className="text-ink-300 dark:text-bone-300 text-xs">{roleLabel}</p>
           </div>
         </div>
       </Link>
@@ -311,27 +310,27 @@ export default function Sidebar() {
       </nav>
 
       {/* Footer */}
-      <div className="px-3 py-4 border-t border-cc-border space-y-0.5">
+      <div className="px-3 py-4 border-t border-cc-border dark:border-ink-500 space-y-0.5">
         <div className="relative flex items-center gap-2 mb-2 px-1">
           <button
             onClick={() => setShowLangPicker(!showLangPicker)}
-            className="flex-1 flex items-center gap-2 px-2.5 py-2 rounded-cc-md text-xs font-medium text-ink-400 hover:text-ink-600 hover:bg-bone-100 transition duration-cc-fast"
+            className="flex-1 flex items-center gap-2 px-2.5 py-2 rounded-cc-md text-xs font-medium text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
             aria-label="Language"
           >
-            <Globe size={14} strokeWidth={1.5} className="text-ink-300 flex-shrink-0" />
+            <Globe size={14} strokeWidth={1.5} className="text-ink-300 dark:text-bone-400 flex-shrink-0" />
             <span className="flex-1 text-left">{langShort[language]}</span>
             <ChevronDown
               size={12}
               strokeWidth={1.5}
               className={cn(
-                'text-ink-300 transition duration-cc-fast',
+                'text-ink-300 dark:text-bone-400 transition duration-cc-fast',
                 showLangPicker && 'rotate-180',
               )}
             />
           </button>
           <button
             onClick={toggleTheme}
-            className="p-2 rounded-cc-md text-ink-400 hover:text-ink-600 hover:bg-bone-100 transition duration-cc-fast"
+            className="p-2 rounded-cc-md text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
           >
@@ -343,7 +342,7 @@ export default function Sidebar() {
           </button>
 
           {showLangPicker && (
-            <div className="absolute bottom-full left-0 right-0 mb-2 bg-white border border-cc-border rounded-cc-md shadow-cc-md overflow-hidden z-40">
+            <div className="absolute bottom-full left-0 right-0 mb-2 bg-white dark:bg-ink-600 border border-cc-border dark:border-ink-500 rounded-cc-md shadow-cc-md overflow-hidden z-40">
               {(Object.keys(languageLabels) as Language[]).map((lang) => (
                 <button
                   key={lang}
@@ -354,8 +353,8 @@ export default function Sidebar() {
                   className={cn(
                     'w-full flex items-center gap-2 px-3 py-2 text-xs text-left transition duration-cc-fast',
                     lang === language
-                      ? 'bg-sage-50 text-sage-600'
-                      : 'text-ink-400 hover:bg-bone-100 hover:text-ink-600',
+                      ? 'bg-sage-50 dark:bg-sage-500/20 text-sage-600 dark:text-sage-200'
+                      : 'text-ink-400 dark:text-bone-300 hover:bg-bone-100 dark:hover:bg-ink-500/50 hover:text-ink-600 dark:hover:text-bone-50',
                   )}
                 >
                   <span className="font-medium w-6">{langShort[lang]}</span>
@@ -378,9 +377,9 @@ export default function Sidebar() {
         />
         <button
           onClick={logout}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-cc-md text-sm font-medium text-ink-400 hover:text-ink-600 hover:bg-bone-100 transition duration-cc-fast"
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-cc-md text-sm font-medium text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
         >
-          <LogOut size={18} strokeWidth={1.5} className="text-ink-300" />
+          <LogOut size={18} strokeWidth={1.5} className="text-ink-300 dark:text-bone-400" />
           <span>{t('nav.logout')}</span>
         </button>
       </div>

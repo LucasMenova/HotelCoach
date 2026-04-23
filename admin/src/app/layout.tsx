@@ -3,12 +3,12 @@ import './globals.css'
 import { Toaster } from 'react-hot-toast'
 
 export const metadata: Metadata = {
-  title: 'Casa Coach — Admin',
+  title: 'Domus — Admin',
   description: 'Interno. Não para uso público.',
   robots: { index: false, follow: false },
   icons: {
-    // 32×32 inline SVG of the monograma in a sage circle — no external
-    // asset, no cache-busting headaches. Matches brand-book.html §2.
+    // 32×32 inline SVG do monograma DOMUS: "D" italic Fraunces num
+    // círculo sage-500 (§2.1b). Sem asset externo, sem cache-bust.
     icon: [
       {
         url:
@@ -16,10 +16,11 @@ export const metadata: Metadata = {
           encodeURIComponent(
             `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
               <circle cx="16" cy="16" r="16" fill="#3E5435"/>
-              <text x="16" y="21.5" text-anchor="middle"
+              <text x="16" y="22" text-anchor="middle"
                     font-family="Fraunces, Georgia, serif"
-                    font-size="14" font-weight="500"
-                    font-style="italic" fill="white">cc</text>
+                    font-size="20" font-weight="500"
+                    font-style="italic"
+                    letter-spacing="-0.025em" fill="#FBF9F5">D</text>
             </svg>`,
           ),
       },

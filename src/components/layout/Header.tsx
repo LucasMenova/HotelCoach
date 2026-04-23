@@ -6,8 +6,9 @@ import { usePathname } from 'next/navigation'
 import {
   Bell, Menu, X, Check, Home, ClipboardList, Wrench, Package,
   UtensilsCrossed, ShoppingCart, Users, Building, Calendar, DollarSign,
-  Settings, CheckSquare, Truck, Heart, BarChart2, Star, LogOut, Layers,
-  Clock, CircleCheck, BookOpen, FolderOpen, CalendarClock, Shield
+  Settings, CheckSquare, Truck, Heart, BarChart2, Star, LogOut,
+  Clock, CircleCheck, BookOpen, FolderOpen, CalendarClock, Shield, BedDouble,
+  CalendarCheck, Tag, UserCircle
 } from 'lucide-react'
 import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -54,32 +55,31 @@ export default function Header({ title }: { title?: string }) {
   const ownerNav = [
     { label: t('nav.home'), href: '/owner', icon: <Home size={18} strokeWidth={1.5} /> },
     { label: t('nav.approvals'), href: '/owner/approvals', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
-    { label: t('nav.houseStatus'), href: '/owner/readiness', icon: <Star size={18} strokeWidth={1.5} /> },
-    { label: t('nav.requests'), href: '/owner/requests', icon: <Bell size={18} strokeWidth={1.5} /> },
     { label: t('nav.financial'), href: '/owner/financial', icon: <DollarSign size={18} strokeWidth={1.5} /> },
-    { label: t('nav.cards'), href: '/owner/cards', icon: <Layers size={18} strokeWidth={1.5} /> },
     { label: t('nav.schedule'), href: '/owner/schedule', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: t('nav.audit'), href: '/admin/audit', icon: <Shield size={18} strokeWidth={1.5} /> },
   ]
 
   const managerNav = [
     { label: t('nav.dashboard'), href: '/manager', icon: <Home size={18} strokeWidth={1.5} /> },
+    { label: t('nav.today'), href: '/manager/today', icon: <Clock size={18} strokeWidth={1.5} /> },
+    { label: t('nav.reservations'), href: '/manager/reservations', icon: <CalendarCheck size={18} strokeWidth={1.5} /> },
+    { label: t('nav.rooms'), href: '/manager/rooms', icon: <BedDouble size={18} strokeWidth={1.5} /> },
+    { label: t('nav.rates'), href: '/manager/rates', icon: <Tag size={18} strokeWidth={1.5} /> },
+    { label: t('nav.guests'), href: '/manager/guests', icon: <UserCircle size={18} strokeWidth={1.5} /> },
     { label: t('nav.checklists'), href: '/manager/checklists', icon: <ClipboardList size={18} strokeWidth={1.5} /> },
     { label: t('nav.tasks'), href: '/manager/tasks', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
     { label: t('nav.timeline'), href: '/manager/timeline', icon: <CalendarClock size={18} strokeWidth={1.5} /> },
     { label: t('nav.maintenance'), href: '/manager/maintenance', icon: <Wrench size={18} strokeWidth={1.5} /> },
     { label: t('nav.inventory'), href: '/manager/inventory', icon: <Package size={18} strokeWidth={1.5} /> },
-    { label: t('nav.menu'), href: '/manager/menu', icon: <UtensilsCrossed size={18} strokeWidth={1.5} /> },
     { label: t('nav.shopping'), href: '/manager/shopping', icon: <ShoppingCart size={18} strokeWidth={1.5} /> },
     { label: t('nav.deliveries'), href: '/manager/deliveries', icon: <Package size={18} strokeWidth={1.5} /> },
     { label: t('nav.suppliers'), href: '/manager/suppliers', icon: <Truck size={18} strokeWidth={1.5} /> },
     { label: t('nav.staff'), href: '/manager/staff', icon: <Users size={18} strokeWidth={1.5} /> },
-    { label: t('nav.preferences'), href: '/manager/preferences', icon: <Heart size={18} strokeWidth={1.5} /> },
-    { label: t('nav.guests'), href: '/manager/guests', icon: <Building size={18} strokeWidth={1.5} /> },
+    { label: t('nav.cashClose'), href: '/manager/cash-close', icon: <DollarSign size={18} strokeWidth={1.5} /> },
     { label: t('nav.financial'), href: '/manager/financial', icon: <DollarSign size={18} strokeWidth={1.5} /> },
     { label: t('nav.schedule'), href: '/manager/schedule', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: t('nav.reports'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
-    { label: t('nav.protocols'), href: '/manager/protocols', icon: <BookOpen size={18} strokeWidth={1.5} /> },
     { label: t('nav.documents'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
   ]
 
@@ -97,19 +97,19 @@ export default function Header({ title }: { title?: string }) {
 
   return (
     <>
-      <header className="h-14 bg-cc-surface border-b border-cc-border flex items-center justify-between px-4 md:px-8 sticky top-0 z-20 backdrop-blur-[2px]">
+      <header className="h-14 bg-cc-surface dark:bg-ink-700 border-b border-cc-border dark:border-ink-500 flex items-center justify-between px-4 md:px-8 sticky top-0 z-20 backdrop-blur-[2px]">
         <div className="flex items-center gap-3">
           <button
             onClick={() => setShowMobileMenu(true)}
-            className="md:hidden p-2 -ml-2 rounded-lg hover:bg-bone-50 text-ink-500"
+            className="md:hidden p-2 -ml-2 rounded-lg hover:bg-bone-50 dark:hover:bg-ink-500/50 text-ink-500 dark:text-bone-200"
           >
             <Menu size={20} strokeWidth={1.5} />
           </button>
           {title && (
-            <h2 className="font-display text-lg text-ink-600 hidden md:block">{title}</h2>
+            <h2 className="font-display text-lg text-ink-600 dark:text-bone-50 hidden md:block">{title}</h2>
           )}
           {/* Mobile title */}
-          <h2 className="font-display text-base text-ink-600 md:hidden truncate">
+          <h2 className="font-display text-base text-ink-600 dark:text-bone-50 md:hidden truncate">
             {title || currentProperty.name}
           </h2>
         </div>
@@ -119,7 +119,7 @@ export default function Header({ title }: { title?: string }) {
           <div className="relative">
             <button
               onClick={() => setShowNotifications(!showNotifications)}
-              className="relative p-2 rounded-lg hover:bg-bone-50 text-ink-500 transition-colors"
+              className="relative p-2 rounded-lg hover:bg-bone-50 dark:hover:bg-ink-500/50 text-ink-500 dark:text-bone-200 transition-colors"
             >
               <Bell size={18} strokeWidth={1.5} />
               {unreadCount > 0 && (
@@ -204,7 +204,7 @@ export default function Header({ title }: { title?: string }) {
                   {currentUser.name.charAt(0)}
                 </div>
               )}
-              <span className="text-sm font-medium text-ink-500 hidden sm:block">
+              <span className="text-sm font-medium text-ink-500 dark:text-bone-100 hidden sm:block">
                 {currentUser.name.split(' ')[0]}
               </span>
             </Link>

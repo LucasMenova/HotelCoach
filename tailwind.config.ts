@@ -1,18 +1,17 @@
 import type { Config } from 'tailwindcss'
 
 // ═══════════════════════════════════════════════════════════════════════
-// Casa Coach — Tailwind config
+// DOMUS — Tailwind config
 //
-// Brand v2 tokens (bone / ink / sage / clay + semantic `cc-*` aliases)
-// live at the top of the `colors` object. Fraunces replaces Playfair for
-// display typography; JetBrains Mono is new for labels and numeric data.
+// Brand Book v1.0 · Abril 2026. Paleta bone/ink/sage/clay, Fraunces +
+// Inter + IBM Plex Mono. Valores HEX seguem o brand book ao pé da letra
+// (§9.1). Semantic aliases `cc-*` preservados por compatibilidade com
+// ~200 call-sites antigos; os novos usos preferem os tokens `domus-*`
+// (surface / brand / action / alert-critical).
 //
-// LEGACY palette (sand / charcoal / warm + old sage values) is kept
-// deliberately during sprints 1-2 so the ~69 files still referencing it
-// keep compiling. Sprint 2 runs the codemod that swaps them out; sprint 3
-// removes these legacy entries entirely.
+// Regra 95/5: bone domina 95% do plano; clay reservado pra ação real.
 //
-// Source of truth: deliverables/brand-book.html §9.
+// Source of truth: DOMUS Brand Book v1.0 §3 / §4 / §9.
 // ═══════════════════════════════════════════════════════════════════════
 
 const config: Config = {
@@ -25,18 +24,27 @@ const config: Config = {
   theme: {
     extend: {
       // ─── Typography ──────────────────────────────────────────────────
+      // Fraunces (display, variable opsz 9→144) · Inter (UI, body) ·
+      // IBM Plex Mono (dados, carimbos). Mais famílias = desperdício.
       fontFamily: {
-        display: ['Fraunces', 'Georgia', 'serif'],
-        sans: ['Inter', '-apple-system', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        display: ['Fraunces', 'ui-serif', 'Georgia', 'serif'],
+        sans: ['Inter', 'ui-sans-serif', '-apple-system', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', '"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
 
-        // Legacy alias: `font-serif` → Fraunces (so migrating pages that
-        // still use `font-serif` end up on the right face). Playfair is
-        // no longer loaded in <head>; fallback to Fraunces/Georgia.
-        serif: ['Fraunces', 'Georgia', 'serif'],
+        // Legacy alias: font-serif → Fraunces.
+        serif: ['Fraunces', 'ui-serif', 'Georgia', 'serif'],
       },
 
       fontSize: {
+        // DOMUS scale (§4.1) — seis tamanhos, nenhum extra.
+        'domus-kicker':     ['11px', { lineHeight: '14px', letterSpacing: '0.14em', fontWeight: '500' }],
+        'domus-mono-s':     ['12px', { lineHeight: '18px', letterSpacing: '0.04em' }],
+        'domus-body':       ['15px', { lineHeight: '1.55' }],
+        'domus-body-l':     ['18px', { lineHeight: '1.5' }],
+        'domus-display-m':  ['28px', { lineHeight: '1.05', letterSpacing: '-0.015em' }],
+        'domus-display-l':  ['40px', { lineHeight: '1.02', letterSpacing: '-0.015em' }],
+        'domus-display-xl': ['56px', { lineHeight: '1', letterSpacing: '-0.02em' }],
+        // Legacy cc-* (mantidos para callers existentes; mapeiam 1:1)
         'cc-kicker': ['10px', { lineHeight: '14px', letterSpacing: '0.22em', fontWeight: '500' }],
         'cc-caption': ['12px', { lineHeight: '18px' }],
         'cc-body': ['14px', { lineHeight: '22px' }],
@@ -47,93 +55,129 @@ const config: Config = {
         'cc-display-xl': ['96px', { lineHeight: '92px', letterSpacing: '-0.02em' }],
       },
 
+      letterSpacing: {
+        'display': '-0.015em',
+        'wordmark': '-0.025em',
+        'kicker': '0.14em',
+      },
+
+      lineHeight: {
+        'display': '1.02',
+      },
+
       // ─── Color ───────────────────────────────────────────────────────
+      // DOMUS §3 — valores EXATOS do brand book. Bone 50-500, Ink 300-800,
+      // Sage 100-700, Clay 200-600. Alert-critical usado com parcimônia.
       colors: {
-        // Brand v2 palette (authoritative)
+        // Bone — papel, repouso, fundo (neutro quente)
         bone: {
-          50: '#FBF9F5',
+          50:  '#FBF9F5',
           100: '#F5F1E9',
           200: '#ECE5D7',
           300: '#D9CEB8',
           400: '#B9AA8C',
           500: '#8F8268',
         },
+        // Ink — texto, estrutura, modo escuro (preto quente, nunca #000)
         ink: {
-          50: '#F6F6F4',
+          // 50/100/200 retidos só para callers antigos (map para sage-100/bone-300/bone-400)
+          50:  '#F6F6F4',
           100: '#E6E5E0',
           200: '#BFBEB6',
-          300: '#7E7D74',
-          400: '#4A4A43',
-          500: '#2A2A25',
-          600: '#1A1A16',
-          700: '#0F0F0C',
+          300: '#6E6A5E',   // DOMUS exato
+          400: '#4E4A3F',   // DOMUS exato
+          500: '#33302A',   // DOMUS exato (era #2A2A25)
+          600: '#25231F',   // DOMUS exato (era #1A1A16)
+          700: '#1C1C17',   // DOMUS exato (era #0F0F0C) — ink-primary
+          800: '#121210',   // DOMUS exato (dark mode)
         },
+        // Sage — marca institucional, accent primário (§3.3)
         sage: {
-          // v2 values — replace old sage entirely. The legacy value
-          // `sage-500` (#3D7C6F) was teal-ish; v2 uses #3E5435 which is
-          // the correct brand olive-green.
-          50: '#EEF1EC',
-          100: '#D9E0D4',
-          200: '#B2BFA9',
-          300: '#859677',
-          400: '#5C7150',
-          500: '#3E5435',
-          600: '#2A3A24',
+          50:  '#EEF1EC',   // soft (não-oficial, mantido p/ status-ready-soft)
+          100: '#E8EBE2',   // DOMUS exato
+          200: '#C9D0BD',   // DOMUS exato
+          300: '#A3AE90',   // DOMUS exato
+          400: '#6D7B5A',   // DOMUS exato
+          500: '#3E5435',   // DOMUS oficial — selo
+          600: '#2F4128',   // DOMUS exato
+          700: '#24321E',   // DOMUS exato
         },
+        // Clay — ação (aprovar, confirmar, alerta elegante). ≤ 5% da tela.
         clay: {
-          50: '#FAF0E9',
-          100: '#F2DCCB',
-          200: '#E2B89A',
-          300: '#CC8B62',
-          400: '#B06B43',
-          500: '#8E5130',
-          600: '#6A3B22',
+          50:  '#FAF0E9',   // soft (usado em status-soft; não-oficial DOMUS)
+          100: '#F7E4D3',   // soft extra
+          200: '#F0D8C6',   // DOMUS exato
+          300: '#E0B494',   // DOMUS exato
+          400: '#CC8B62',   // DOMUS oficial — CTA primário
+          500: '#A96E49',   // DOMUS exato (hover)
+          600: '#855637',   // DOMUS exato
+        },
+        // Alert — crítico soft (§3.6)
+        alert: {
+          soft: '#C17C74',
         },
 
-        // Semantic aliases — prefer these in components
-        'cc-surface': '#FBF9F5',
-        'cc-surface-2': '#F5F1E9',
-        'cc-border': '#ECE5D7',
-        'cc-text': '#2A2A25',
-        'cc-text-muted': '#7E7D74',
-        'cc-action': '#3E5435',
-        'cc-attention': '#CC8B62',
-        'cc-alert': '#B06B43',
-        'cc-passive': '#859677',
+        // ─── Semantic tokens (DOMUS) ──────────────────────────────────
+        // Preferidos em código novo. Sem cc-* prefix.
+        domus: {
+          surface:         '#FBF9F5', // bone-50
+          'surface-raised':'#F5F1E9', // bone-100
+          rule:            '#D9CEB8', // bone-300
+          'ink-primary':   '#1C1C17', // ink-700
+          'ink-secondary': '#4E4A3F', // ink-400
+          'ink-muted':     '#6E6A5E', // ink-300
+          brand:           '#3E5435', // sage-500
+          action:          '#CC8B62', // clay-400
+          'action-hover':  '#A96E49', // clay-500
+          'alert-critical':'#C17C74', // alert-soft
+        },
 
-        // Status tokens (semantic). Traffic-light dots still use raw
-        // reds/greens/yellows from `status.*-dot`, but soft/text/border
-        // pull from the brand palette so the UI stays coherent.
+        // Semantic aliases `cc-*` (legacy — 200+ files). Apontam pros
+        // valores DOMUS pra não haver drift visual; remover em sprint
+        // futuro quando todos os call-sites migrarem.
+        'cc-surface':    '#FBF9F5',
+        'cc-surface-2':  '#F5F1E9',
+        'cc-border':     '#D9CEB8',
+        'cc-text':       '#1C1C17',
+        'cc-text-muted': '#6E6A5E',
+        'cc-action':     '#3E5435',
+        'cc-attention':  '#CC8B62',
+        'cc-alert':      '#C17C74',
+        'cc-passive':    '#A3AE90',
+
+        // Status tokens — texto/border/soft puxam da paleta DOMUS.
+        // Dots mantêm cores universais (traffic-light) pra afordância
+        // imediata, mas são usados SÓ como dots pequenos, não como fundo.
         status: {
-          // Ready / success — sage-tinted
-          'ready': '#3E5435',
-          'ready-soft': '#EEF1EC',
-          'ready-text': '#2A3A24',
-          'ready-border': '#D9E0D4',
-          'ready-dot': '#22C55E',
+          // Ready / success — sage
+          'ready':        '#3E5435', // sage-500
+          'ready-soft':   '#E8EBE2', // sage-100 (DOMUS exato)
+          'ready-text':   '#24321E', // sage-700
+          'ready-border': '#C9D0BD', // sage-200
+          'ready-dot':    '#22C55E',
 
-          // Attention — clay-tinted (pending approval, "in progress")
-          'attention': '#CC8B62',
-          'attention-soft': '#FAF0E9',
-          'attention-text': '#8E5130',
-          'attention-border': '#F2DCCB',
-          'attention-dot': '#EAB308',
+          // Attention — clay (pending approval, "in progress")
+          'attention':        '#CC8B62', // clay-400
+          'attention-soft':   '#F0D8C6', // clay-200 (DOMUS exato)
+          'attention-text':   '#855637', // clay-600
+          'attention-border': '#E0B494', // clay-300
+          'attention-dot':    '#EAB308',
 
-          // Alert — clay-deep (errors, destructive)
-          'alert': '#B06B43',
-          'alert-soft': '#FAF0E9',
-          'alert-text': '#6A3B22',
-          'alert-border': '#F2DCCB',
-          'alert-dot': '#EF4444',
+          // Alert — alert-soft do brand book (§3.6)
+          'alert':        '#C17C74', // alert-soft
+          'alert-soft':   '#F0D8C6', // clay-200 (soft neutro)
+          'alert-text':   '#855637', // clay-600
+          'alert-border': '#C17C74',
+          'alert-dot':    '#EF4444',
 
-          // Progress — sage-lighter (active, in-motion)
-          'progress': '#5C7150',
-          'progress-soft': '#EEF1EC',
-          'progress-text': '#3E5435',
-          'progress-border': '#D9E0D4',
-          'progress-dot': '#859677',
+          // Progress — sage-lighter
+          'progress':        '#6D7B5A', // sage-400
+          'progress-soft':   '#E8EBE2', // sage-100
+          'progress-text':   '#3E5435', // sage-500
+          'progress-border': '#C9D0BD', // sage-200
+          'progress-dot':    '#A3AE90',
 
-          // Legacy flat aliases — used inline in legacy components.
+          // Legacy flat (usados em dots isolados)
           green: '#22C55E',
           yellow: '#EAB308',
           red: '#EF4444',
@@ -185,19 +229,27 @@ const config: Config = {
         'luxury-lg': '0 10px 15px rgba(42,42,37,0.08), 0 4px 6px rgba(42,42,37,0.04)',
       },
 
-      // ─── Motion ──────────────────────────────────────────────────────
+      // ─── Motion (DOMUS §6) ───────────────────────────────────────────
+      // 200-300ms, sem bounce. cubic-bezier(.2,.7,.2,1) é a easing oficial.
       transitionTimingFunction: {
+        'domus': 'cubic-bezier(.2,.7,.2,1)',
         'cc-out': 'cubic-bezier(0.22, 1, 0.36, 1)',
         'cc-in-out': 'cubic-bezier(0.65, 0, 0.35, 1)',
       },
       transitionDuration: {
+        'domus-fast': '200ms',   // entrada, cross-fade
+        'domus-base': '260ms',   // navegação, estado
+        'domus-slow': '280ms',   // toast
         'cc-fast': '120ms',
         'cc-base': '200ms',
         'cc-slow': '320ms',
       },
 
       // ─── Radius ──────────────────────────────────────────────────────
+      // §9.2: controles (botões, pills) = 999px; cards = 14px.
       borderRadius: {
+        'domus-control': '999px',
+        'domus-card': '14px',
         'cc-sm': '8px',
         'cc-md': '12px',
         'cc-lg': '14px',

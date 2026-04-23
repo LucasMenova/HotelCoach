@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
-  Home, ClipboardList, Wrench, Package, DollarSign, Users, CheckSquare, Layers
+  Home, ClipboardList, Wrench, Package, DollarSign, Users, CheckSquare, BedDouble
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -20,12 +20,12 @@ export default function MobileNav() {
     { label: t('nav.home'), href: '/owner', icon: <Home size={20} strokeWidth={1.5} /> },
     { label: t('nav.approvals'), href: '/owner/approvals', icon: <CheckSquare size={20} strokeWidth={1.5} /> },
     { label: t('nav.financial'), href: '/owner/financial', icon: <DollarSign size={20} strokeWidth={1.5} /> },
-    { label: t('nav.cards'), href: '/owner/cards', icon: <Layers size={20} strokeWidth={1.5} /> },
   ]
 
   const managerItems = [
     { label: t('nav.dashboard'), href: '/manager', icon: <Home size={20} strokeWidth={1.5} /> },
     { label: t('nav.checklists'), href: '/manager/checklists', icon: <ClipboardList size={20} strokeWidth={1.5} /> },
+    { label: t('nav.rooms'), href: '/manager/rooms', icon: <BedDouble size={20} strokeWidth={1.5} /> },
     { label: t('nav.maintenance'), href: '/manager/maintenance', icon: <Wrench size={20} strokeWidth={1.5} /> },
     { label: t('nav.inventory'), href: '/manager/inventory', icon: <Package size={20} strokeWidth={1.5} /> },
     { label: t('nav.staff'), href: '/manager/staff', icon: <Users size={20} strokeWidth={1.5} /> },

@@ -1,18 +1,16 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   Casa Coach — globals.css
-   Brand v2 (bone / ink / sage / clay · Fraunces / Inter / JetBrains Mono)
-   Source of truth: deliverables/brand-book.html §9
+   DOMUS — globals.css
+   Brand Book v1.0 · 04·2026
+   Source of truth: DOMUS Brand Book §3 / §4 / §9.
 
-   Strategy during sprints 1-2:
-     • CSS custom properties carry BOTH v1 names (--sand-*, --charcoal-*,
-       --warm-*, --sage-* old) AND v2 names (--cc-*). v1 names are wired
-       to the closest v2 value so legacy rules don't visually break.
-     • `cc-*` component utility classes below are the target surfaces —
-       mirror of admin/src/app/globals.css. New code should use them.
-     • Playfair is no longer loaded; `font-family: serif` falls back to
-       Fraunces via the Tailwind alias. h1/h2/h3 use Fraunces.
-     • Fonts are loaded in src/app/layout.tsx <head> (not here) — Next
-       App Router wants them there for preload hints.
+   • Paleta bone / ink / sage / clay nas hex EXATAS do brand book.
+   • Fraunces (display, opsz variable) · Inter (UI) · IBM Plex Mono (dados).
+   • Semantic tokens em duas camadas:
+       – --color-* (DOMUS oficial) — preferido em código novo
+       – --cc-*   (legado)         — apontam pros mesmos hex, remover
+                                       quando os 200+ call-sites migrarem.
+   • Classes utilitárias globais: .display .wordmark .kicker .num .mono-label
+   • Regra 95/5 — bone 95% · clay ≤ 5% do viewport.
    ═══════════════════════════════════════════════════════════════════════ */
 
 @tailwind base;
@@ -20,78 +18,100 @@
 @tailwind utilities;
 
 :root {
-  /* ─── Legacy app chrome (kept to avoid breaking usages) ─────────── */
-  --bg-primary: #FBF9F5;          /* was #FAFAF8, now aligned to bone-50 */
-  --bg-card: #FFFFFF;
-  --bg-sidebar: #1B2A3D;          /* legacy — sprint 2 swaps sidebar to light */
-  --bg-dark: #0F0F0C;             /* now ink-700 */
+  /* ─── Chrome app (legado, mantido com valores DOMUS) ──────────── */
+  --bg-primary: #FBF9F5;          /* bone-50 */
+  --bg-card: #FBF9F5;             /* bone-50 (branco puro evitado) */
+  --bg-sidebar: #1C1C17;          /* ink-700 */
+  --bg-dark: #121210;             /* ink-800 */
 
-  /* ─── v2 brand palette (authoritative) ──────────────────────────── */
-  --bone-50: #FBF9F5;
+  /* ─── BONE (§3.1) — papel, repouso, fundo ────────────────────── */
+  --bone-50:  #FBF9F5;
   --bone-100: #F5F1E9;
   --bone-200: #ECE5D7;
   --bone-300: #D9CEB8;
   --bone-400: #B9AA8C;
   --bone-500: #8F8268;
 
-  --ink-50: #F6F6F4;
+  /* ─── INK (§3.2) — texto, estrutura, dark mode ─────────────────
+     Escala DOMUS oficial 300-800. 50/100/200 retidos para callers
+     antigos (mapeiam aos vizinhos). */
+  --ink-50:  #F6F6F4;
   --ink-100: #E6E5E0;
   --ink-200: #BFBEB6;
-  --ink-300: #7E7D74;
-  --ink-400: #4A4A43;
-  --ink-500: #2A2A25;
-  --ink-600: #1A1A16;
-  --ink-700: #0F0F0C;
+  --ink-300: #6E6A5E;
+  --ink-400: #4E4A3F;
+  --ink-500: #33302A;
+  --ink-600: #25231F;
+  --ink-700: #1C1C17;   /* ink-primary */
+  --ink-800: #121210;
 
-  --clay-50: #FAF0E9;
-  --clay-100: #F2DCCB;
-  --clay-200: #E2B89A;
-  --clay-300: #CC8B62;
-  --clay-400: #B06B43;
-  --clay-500: #8E5130;
-  --clay-600: #6A3B22;
+  /* ─── SAGE (§3.3) — marca, status ready ────────────────────────── */
+  --sage-50:  #EEF1EC;  /* mantido p/ status-ready-soft histórico */
+  --sage-100: #E8EBE2;
+  --sage-200: #C9D0BD;
+  --sage-300: #A3AE90;
+  --sage-400: #6D7B5A;
+  --sage-500: #3E5435;  /* selo + brand oficial */
+  --sage-600: #2F4128;
+  --sage-700: #24321E;
 
-  /* Semantic aliases */
-  --cc-surface: #FBF9F5;
-  --cc-surface-2: #F5F1E9;
-  --cc-border: #ECE5D7;
-  --cc-text: #2A2A25;
-  --cc-text-muted: #7E7D74;
-  --cc-action: #3E5435;
-  --cc-attention: #CC8B62;
-  --cc-alert: #B06B43;
-  --cc-passive: #859677;
+  /* ─── CLAY (§3.4) — ação. ≤ 5% do plano ────────────────────────── */
+  --clay-50:  #FAF0E9;  /* soft extra (não-oficial) */
+  --clay-100: #F7E4D3;
+  --clay-200: #F0D8C6;
+  --clay-300: #E0B494;
+  --clay-400: #CC8B62;  /* CTA primário oficial */
+  --clay-500: #A96E49;  /* hover */
+  --clay-600: #855637;
 
-  /* ─── Sage + warm CSS vars (legacy callers) ─────────────────────── */
-  /* The bone/ink blocks above already cover the replaced palettes.
-     sage + warm keep separate CSS-var names because they remain in
-     use by older component classes (e.g. card-luxury hover uses
-     var(--sage-600)). Remove after sprint 3 cleanup. */
+  /* ─── DOMUS semantic tokens (§9.2) — preferidos em código novo ── */
+  --color-surface:         #FBF9F5;  /* bone-50 */
+  --color-surface-raised:  #F5F1E9;  /* bone-100 */
+  --color-rule:            #D9CEB8;  /* bone-300 */
+  --color-ink-primary:     #1C1C17;  /* ink-700 */
+  --color-ink-secondary:   #4E4A3F;  /* ink-400 */
+  --color-ink-muted:       #6E6A5E;  /* ink-300 */
+  --color-brand:           #3E5435;  /* sage-500 */
+  --color-action:          #CC8B62;  /* clay-400 */
+  --color-action-hover:    #A96E49;  /* clay-500 */
+  --color-alert-critical:  #C17C74;  /* alert-soft */
 
-  /* sage v2 (olive) — overrides the v1 teal values */
-  --sage-50: #EEF1EC;
-  --sage-100: #D9E0D4;
-  --sage-200: #B2BFA9;
-  --sage-300: #859677;
-  --sage-400: #5C7150;
-  --sage-500: #3E5435;
-  --sage-600: #2A3A24;
+  /* ─── Legacy cc-* aliases (200+ call-sites, apontam pro DOMUS) ── */
+  --cc-surface:     #FBF9F5;
+  --cc-surface-2:   #F5F1E9;
+  --cc-border:      #D9CEB8;
+  --cc-text:        #1C1C17;
+  --cc-text-muted:  #6E6A5E;
+  --cc-action:      #3E5435;
+  --cc-attention:   #CC8B62;
+  --cc-alert:       #C17C74;
+  --cc-passive:     #A3AE90;
 
-  /* warm → clay (kept for any `var(--warm-*)` in legacy CSS) */
+  /* warm → clay (legacy) */
   --warm-400: #CC8B62;
-  --warm-500: #B06B43;
+  --warm-500: #A96E49;
 
-  /* Status dots keep true traffic-light hues (universal affordance) */
-  --status-green: #22C55E;
+  /* Status dots keep traffic-light (afordância universal, só em dots pequenos) */
+  --status-green:  #22C55E;
   --status-yellow: #EAB308;
-  --status-red: #EF4444;
+  --status-red:    #EF4444;
 
-  /* ─── Motion ─────────────────────────────────────────────────────── */
-  --cc-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* ─── Motion (§6) — 200-300ms, sem bounce ───────────────────────── */
+  --easing-domus:   cubic-bezier(.2,.7,.2,1);
+  --duration-fast:  200ms;   /* entrada */
+  --duration-base:  260ms;   /* navegação, estado */
+  --duration-slow:  280ms;   /* toast in */
+
+  /* Legacy alias */
+  --cc-ease-out:    cubic-bezier(0.22, 1, 0.36, 1);
   --cc-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --cc-dur-fast: 120ms;
-  --cc-dur-base: 200ms;
-  --cc-dur-slow: 320ms;
+  --cc-dur-fast:    120ms;
+  --cc-dur-base:    200ms;
+  --cc-dur-slow:    320ms;
+
+  /* ─── Shape ──────────────────────────────────────────────────────── */
+  --radius-control: 999px;   /* botões, pills */
+  --radius-card:    14px;    /* cards, panels, modais */
 }
 
 * {
@@ -114,10 +134,101 @@ body {
 }
 
 h1, h2, h3 {
-  /* Fraunces v2 (Playfair retired in sprint 1 foundation) */
-  font-family: 'Fraunces', Georgia, serif;
+  /* Fraunces — opsz variável (9→144) escolhe peso ótico automaticamente */
+  font-family: 'Fraunces', ui-serif, Georgia, serif;
   font-optical-sizing: auto;
   font-variation-settings: 'SOFT' 50, 'WONK' 0;
+}
+
+::selection {
+  background: var(--sage-200);
+  color: var(--ink-700);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   DOMUS — classes utilitárias globais (§4.2)
+   Uso direto em JSX: <span className="kicker">§1 · Essência</span>
+   Sempre respeitam as tokens: nunca hex hard-coded aqui.
+   ═══════════════════════════════════════════════════════════════════ */
+
+.display {
+  font-family: 'Fraunces', ui-serif, Georgia, serif;
+  font-weight: 400;
+  font-variation-settings: 'opsz' 96;
+  letter-spacing: -0.015em;
+  line-height: 1.02;
+}
+
+.wordmark {
+  font-family: 'Fraunces', ui-serif, Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+.monogram {
+  font-family: 'Fraunces', ui-serif, Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.kicker {
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-ink-secondary);
+}
+
+.num {
+  font-family: 'Fraunces', ui-serif, Georgia, serif;
+  font-weight: 300;
+  font-variation-settings: 'opsz' 144;
+  font-variant-numeric: tabular-nums;
+}
+
+.mono-label {
+  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--color-ink-muted);
+  text-transform: uppercase;
+}
+
+.small-caps {
+  font-variant: all-small-caps;
+  letter-spacing: 0.08em;
+}
+
+/* DOMUS selo — reusável como span inline */
+.domus-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  background: var(--color-brand);
+  color: var(--color-surface);
+  font-family: 'Fraunces', ui-serif, Georgia, serif;
+  font-weight: 500;
+  font-style: normal;
+  font-size: 0.9em;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  font-variation-settings: 'opsz' 144;
+  flex-shrink: 0;
+}
+
+/* DOMUS divider — linha horizontal bone-300 com respiro */
+.domus-rule {
+  height: 1px;
+  background: var(--color-rule);
+  border: 0;
+  margin: 48px 0;
 }
 
 /* ─── Custom scrollbar ─────────────────────────────────────────────── */
@@ -134,16 +245,17 @@ h1, h2, h3 {
    ═══════════════════════════════════════════════════════════════════ */
 
 .card-luxury {
-  background: white;
-  border-radius: 14px;  /* was 12px — aligned to cc-lg */
-  border: 1px solid var(--cc-border);
-  box-shadow: 0 1px 3px rgba(42,42,37,0.06), 0 1px 2px rgba(42,42,37,0.04);
-  transition: box-shadow var(--cc-dur-base) var(--cc-ease-out),
-              transform var(--cc-dur-base) var(--cc-ease-out);
+  /* DOMUS Card (§7.3) — surface-raised sobre surface, radius 14px,
+     rule bone-300. Shadow mínima; visual plano é o default. */
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-rule);
+  box-shadow: 0 1px 2px rgba(28,28,23,0.04);
+  transition: box-shadow var(--duration-fast) var(--easing-domus);
 }
 
 .card-luxury:hover {
-  box-shadow: 0 4px 6px rgba(42,42,37,0.06), 0 2px 4px rgba(42,42,37,0.04);
+  box-shadow: 0 4px 12px rgba(28,28,23,0.06);
 }
 
 .status-dot-green {
@@ -210,20 +322,24 @@ h1, h2, h3 {
 }
 
 /* Legacy button kept functional — wraps primary sage action */
+/* DOMUS primary — clay-400 bg, bone-50 text, radius control (999px).
+   "Aprovar. Confirmar. Alertar com elegância." §7.1 */
 .btn-primary {
-  background-color: var(--cc-action);
-  color: white;
-  border-radius: 12px;
+  background-color: var(--color-action);
+  color: var(--color-surface);
+  border-radius: var(--radius-control);
   padding: 10px 20px;
   font-weight: 500;
   font-size: 14px;
-  transition: background-color var(--cc-dur-fast) var(--cc-ease-out),
-              transform var(--cc-dur-fast) var(--cc-ease-out);
+  transition: background-color var(--duration-fast) var(--easing-domus),
+              transform var(--duration-fast) var(--easing-domus);
   border: none;
   cursor: pointer;
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.005em;
 }
 
-.btn-primary:hover { background-color: var(--sage-600); }
+.btn-primary:hover { background-color: var(--color-action-hover); }
 .btn-primary:active { transform: scale(0.98); }
 
 /* Overflow guards (viewport pinning) */
@@ -269,70 +385,120 @@ html, body {
   }
 
   /* Cards */
+  /* DOMUS Card (§7.3) — surface raised, rule bone-300, radius 14px,
+     sem gradient/brilho. Visual plano é o default. */
   .cc-card {
-    @apply bg-white border border-cc-border rounded-cc-lg shadow-cc-sm
-           transition duration-cc-fast ease-cc-out;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card);
+    box-shadow: 0 1px 2px rgba(28,28,23,0.04);
+    transition: box-shadow var(--duration-fast) var(--easing-domus);
   }
+  .cc-card:hover {
+    box-shadow: 0 4px 12px rgba(28,28,23,0.06);
+  }
+
+  /* DOMUS Card agora — "em andamento", rule sage à esquerda.
+     Gradient removido (contradiz plano/silent luxury). */
   .cc-card-agora {
-    @apply rounded-cc-lg border border-sage-200 relative overflow-hidden;
-    background: linear-gradient(135deg, #EEF1EC 0%, #D9E0D4 100%);
+    background-color: var(--sage-100);
+    border: 1px solid var(--sage-200);
+    border-radius: var(--radius-card);
+    position: relative;
+    overflow: hidden;
   }
   .cc-card-agora::before {
     content: '';
     position: absolute;
     left: 0; top: 0; bottom: 0;
     width: 3px;
-    background: var(--cc-action);
+    background: var(--color-brand);
   }
+
+  /* DOMUS Card quiet — "nada requer você". Fundo ink-700, texto bone. */
   .cc-card-quiet {
     background-color: var(--ink-700);
     color: var(--bone-100);
-    @apply rounded-cc-lg p-5;
+    border-radius: var(--radius-card);
+    padding: 20px;
   }
 
   /* Buttons — sage primary, bone secondary, ghost ink, clay attention */
+  /* DOMUS primary — clay-400 + bone-50, pill radius.
+     "Uma ação única por tela" (§7.1). */
   .cc-btn-primary {
-    @apply inline-flex items-center gap-2 text-white px-5 py-3 rounded-cc-md
-           text-sm font-medium transition duration-cc-fast ease-cc-out;
-    background-color: var(--cc-action);
+    @apply inline-flex items-center gap-2 px-5 py-2.5 rounded-full
+           text-sm font-medium transition;
+    background-color: var(--color-action);
+    color: var(--color-surface);
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--easing-domus);
+    letter-spacing: -0.005em;
   }
-  .cc-btn-primary:hover:not(:disabled) { background-color: var(--sage-600); }
+  .cc-btn-primary:hover:not(:disabled) { background-color: var(--color-action-hover); }
   .cc-btn-primary:active:not(:disabled) { transform: scale(0.98); }
+  .cc-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
 
+  /* DOMUS secondary — bone com rule, ink-700 text. Ações adiáveis. */
   .cc-btn-secondary {
-    @apply inline-flex items-center gap-2 px-5 py-3 rounded-cc-md text-sm font-medium
-           bg-white border border-bone-300 text-ink-500
-           transition duration-cc-fast ease-cc-out;
+    @apply inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-medium
+           transition;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-rule);
+    color: var(--color-ink-primary);
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--easing-domus);
   }
   .cc-btn-secondary:hover:not(:disabled) {
     border-color: var(--bone-400);
-    background-color: var(--bone-50);
+    background-color: var(--color-surface-raised);
   }
+  .cc-btn-secondary:disabled { opacity: 0.55; cursor: not-allowed; }
 
+  /* DOMUS ghost — transparente, ink-500. "Nunca destrutivas." */
   .cc-btn-ghost {
-    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-cc-sm text-[13px] font-medium
-           text-ink-400 transition duration-cc-fast ease-cc-out;
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium
+           transition;
+    background-color: transparent;
+    color: var(--color-ink-secondary);
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--easing-domus);
   }
   .cc-btn-ghost:hover:not(:disabled) {
-    color: var(--cc-text);
-    background-color: var(--bone-100);
+    color: var(--color-ink-primary);
+    background-color: var(--color-surface-raised);
   }
+  .cc-btn-ghost:disabled { opacity: 0.55; cursor: not-allowed; }
 
+  /* Legacy `cc-btn-attention` — mapeado pra alert-critical. Usar com
+     parcimônia (destrutivas: cancelar, no-show). */
   .cc-btn-attention {
-    @apply inline-flex items-center gap-2 text-white px-5 py-3 rounded-cc-md text-sm font-medium
-           transition duration-cc-fast ease-cc-out;
-    background-color: var(--cc-alert);
+    @apply inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-medium
+           transition;
+    background-color: var(--color-alert-critical);
+    color: var(--color-surface);
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--easing-domus);
   }
-  .cc-btn-attention:hover:not(:disabled) { background-color: #8E5130; }
+  .cc-btn-attention:hover:not(:disabled) { background-color: #A05F57; }
+  .cc-btn-attention:disabled { opacity: 0.55; cursor: not-allowed; }
 
-  /* Inputs */
+  /* Inputs — bone-50 surface, bone-300 border, focus sage-100 ring */
   .cc-input {
-    @apply w-full px-3 py-2.5 rounded-cc-md border border-cc-border
-           bg-white text-sm text-cc-text
-           transition duration-cc-fast ease-cc-out
-           focus:outline-none focus:border-sage-300 focus:ring-2 focus:ring-sage-100
-           placeholder:text-bone-400;
+    @apply w-full px-3 py-2.5 text-sm transition;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-rule);
+    border-radius: 10px;  /* entre card (14) e control (999) */
+    color: var(--color-ink-primary);
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--easing-domus);
   }
+  .cc-input:focus {
+    outline: none;
+    border-color: var(--sage-400);
+    box-shadow: 0 0 0 3px var(--sage-100);
+  }
+  .cc-input::placeholder { color: var(--bone-400); }
 
   .cc-label {
     @apply block text-cc-kicker text-bone-500 mb-1.5;
@@ -378,118 +544,401 @@ html, body {
   }
 }
 
-/* ─── Dark Mode ─────────────────────────────────────────────────────
-   Kept as-is during sprint 1 so existing dark surfaces keep working.
-   Sprint 2 rebuilds dark mode via the cc-* tokens.
+/* ═══════════════════════════════════════════════════════════════════
+   DOMUS — Dark Mode (§2.2 · fundo ink-700 + texto bone)
+   ═══════════════════════════════════════════════════════════════════
+   Estratégia: re-mapear os tokens semânticos (--color-surface,
+   --color-brand, etc.) dentro de `.dark`. Todo componente que usa
+   esses tokens via CSS var passa a renderizar dark automaticamente.
+   Overrides pontuais pros aliases Tailwind (bg-bone-50, text-ink-700,
+   etc.) cobrem o legado.
    ─────────────────────────────────────────────────────────────────── */
+
 .dark {
   color-scheme: dark;
+
+  /* ─── Semantic tokens (overrides no dark) ─────────────────────── */
+  --color-surface:         #1C1C17;  /* ink-700 — fundo dominante */
+  --color-surface-raised:  #25231F;  /* ink-600 — cards, panels */
+  --color-rule:            #4E4A3F;  /* ink-400 — contornos com contraste */
+  --color-ink-primary:     #FBF9F5;  /* bone-50 — texto primário */
+  --color-ink-secondary:   #D9CEB8;  /* bone-300 — metadata */
+  --color-ink-muted:       #B9AA8C;  /* bone-400 — hints, placeholders */
+  --color-brand:           #6D7B5A;  /* sage-400 — mais claro p/ contraste em ink */
+  --color-action:          #E0B494;  /* clay-300 — mais claro, mantém legibilidade */
+  --color-action-hover:    #CC8B62;  /* clay-400 */
+  --color-alert-critical:  #C17C74;  /* alert-soft (inalterado) */
+
+  /* ─── Legacy cc-* aliases repontam ────────────────────────────── */
+  --cc-surface:     #1C1C17;
+  --cc-surface-2:   #25231F;
+  --cc-border:      #4E4A3F;
+  --cc-text:        #FBF9F5;
+  --cc-text-muted:  #B9AA8C;
+  --cc-action:      #6D7B5A;
+  --cc-attention:   #E0B494;
+  --cc-alert:       #C17C74;
+  --cc-passive:     #A3AE90;
+
+  /* Shape & motion continuam iguais — só as cores mudam no dark. */
 }
 
 .dark body {
-  background-color: var(--ink-700);
-  color: var(--bone-100);
+  background-color: var(--color-surface);
+  color: var(--color-ink-primary);
 }
 
-.dark .card-luxury {
-  background-color: var(--ink-600);
-  border-color: var(--ink-500);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
+/* ─── Card/surface aliases raw (classes diretas no JSX) ─────────── */
+.dark .bg-white,
+.dark .bg-\[\#FAFAF8\],
+.dark .bg-surface,
+.dark .bg-bone-50 {
+  background-color: var(--color-surface-raised) !important;
 }
 
-.dark .card-luxury:hover {
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.3);
+.dark .bg-bone-100,
+.dark .bg-cc-surface-2 {
+  background-color: #33302A !important;  /* ink-500 — surface interna */
 }
 
-.dark .bg-white, .dark .bg-\[\#FAFAF8\], .dark .bg-surface {
-  background-color: var(--ink-600) !important;
+.dark .bg-bone-200,
+.dark .bg-sand-100,
+.dark .bg-sand-50 {
+  background-color: #4E4A3F !important;  /* ink-400 — tile de destaque */
 }
 
-.dark header {
-  background-color: var(--ink-600);
+.dark .bg-sand-200 {
+  background-color: #4E4A3F !important;
 }
 
+/* bg-white/60 (sidebar hover) */
+.dark .bg-white\/60 {
+  background-color: rgba(37, 35, 31, 0.6) !important;
+}
+
+.dark .bg-white\/95,
+.dark .bg-white\/90,
+.dark .bg-white\/80 {
+  background-color: rgba(28, 28, 23, 0.9) !important;
+}
+
+/* bg-bone genérico (muito comum em modais) */
+.dark .bg-bone {
+  background-color: var(--color-surface-raised) !important;
+}
+
+.dark header,
 .dark nav.fixed.bottom-0 {
-  background-color: var(--ink-600);
+  background-color: var(--color-surface-raised);
+  border-color: var(--color-rule);
 }
 
-.dark .text-ink-700, .dark .text-ink-600 {
-  color: var(--bone-50);
+/* ─── Texto ────────────────────────────────────────────────────────
+   Escala invertida com contraste boosted. Todos usam !important pra
+   vencer utilities do Tailwind que ficam DEPOIS no bundle em build. */
+.dark .text-ink-800,
+.dark .text-ink-700,
+.dark .text-ink-600,
+.dark .text-cc-text {
+  color: #FBF9F5 !important;   /* bone-50 — texto primário */
 }
 
 .dark .text-ink-500 {
-  color: var(--bone-100);
+  color: #ECE5D7 !important;   /* bone-200 */
 }
 
-.dark .text-ink-500 {
-  color: var(--bone-200);
-}
-
-.dark .text-ink-400 {
-  color: var(--bone-300);
+.dark .text-ink-400,
+.dark .text-cc-text-muted {
+  color: #D9CEB8 !important;   /* bone-300 — metadata importante */
 }
 
 .dark .text-ink-300 {
-  color: var(--bone-400);
+  color: #D9CEB8 !important;   /* bone-300 — mesmo; ink-300 no light é bem apagado */
 }
 
-.dark .bg-bone-50, .dark .bg-bone-100 {
-  background-color: var(--ink-500);
+.dark .text-ink-200,
+.dark .text-ink-100 {
+  color: #B9AA8C !important;   /* bone-400 */
 }
 
-.dark .bg-bone-200 {
-  background-color: var(--ink-400);
+.dark .text-bone-500,
+.dark .text-bone-400 {
+  color: #D9CEB8 !important;   /* bone-300 — labels/mono 10-11px */
 }
 
-.dark .border-bone-200, .dark .border-bone-100 {
-  border-color: var(--ink-400);
+.dark .text-bone-300 {
+  color: #ECE5D7 !important;   /* bone-200 */
 }
 
-.dark .border-bone-300 {
-  border-color: var(--ink-300);
+/* Marca / ações — sage um pouco mais claro. */
+.dark .text-sage-500,
+.dark .text-sage-600,
+.dark .text-sage-700 {
+  color: #C9D0BD !important;   /* sage-200 */
 }
 
-.dark input, .dark select, .dark textarea {
-  background-color: var(--ink-500);
-  border-color: var(--ink-400);
+.dark .text-sage-400,
+.dark .text-sage-300 {
+  color: #C9D0BD !important;
+}
+
+.dark .text-sage-200,
+.dark .text-sage-100 {
+  color: #E8EBE2 !important;   /* sage-100 */
+}
+
+/* Clay — CTA, ação. */
+.dark .text-clay-500,
+.dark .text-clay-600 {
+  color: #E0B494 !important;   /* clay-300 */
+}
+
+.dark .text-clay-400 {
+  color: #E0B494 !important;
+}
+
+.dark .text-clay-300 {
+  color: #F0D8C6 !important;   /* clay-200 */
+}
+
+.dark .text-clay-200,
+.dark .text-clay-100 {
+  color: #F0D8C6 !important;
+}
+
+/* Status text tokens. */
+.dark .text-status-ready-text,
+.dark .text-status-progress-text {
+  color: #C9D0BD !important;
+}
+.dark .text-status-attention-text {
+  color: #E0B494 !important;
+}
+.dark .text-status-alert-text {
+  color: #E0B494 !important;
+}
+.dark .text-status-alert {
+  color: #C17C74 !important;
+}
+.dark .text-status-attention {
+  color: #E0B494 !important;
+}
+
+/* font-display dentro do dark — mesmo que não tenha text-ink-700
+   explícito, garante que herdou bone-50. Se o elemento tiver color
+   direta inline, o inline vence (e queremos isso pro logo/seal). */
+.dark h1,
+.dark h2,
+.dark h3,
+.dark .font-display {
+  color: inherit;
+}
+
+.dark {
+  color: var(--color-ink-primary);
+}
+
+/* ─── Cards / containers ──────────────────────────────────────────── */
+.dark .card-luxury,
+.dark .cc-card {
+  background-color: var(--color-surface-raised);
+  border-color: var(--color-rule);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.dark .card-luxury:hover,
+.dark .cc-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.dark .cc-card-agora {
+  background-color: rgba(62, 84, 53, 0.18);
+  border-color: rgba(109, 123, 90, 0.4);
+}
+
+.dark .cc-card-quiet {
+  background-color: #121210;  /* ink-800 */
   color: var(--bone-50);
 }
 
-.dark input::placeholder, .dark textarea::placeholder {
-  color: var(--ink-200);
+/* ─── Borders / rules / dividers ──────────────────────────────────── */
+.dark .border-bone-100,
+.dark .border-bone-200,
+.dark .border-cc-border {
+  border-color: var(--color-rule);
 }
 
-.dark input:focus, .dark select:focus, .dark textarea:focus {
-  border-color: var(--cc-action);
+.dark .border-bone-300,
+.dark .border-bone-400 {
+  border-color: var(--ink-300);
 }
 
+.dark .divide-bone-50 > :not([hidden]) ~ :not([hidden]),
 .dark .divide-bone-100 > :not([hidden]) ~ :not([hidden]),
-.dark .divide-bone-50 > :not([hidden]) ~ :not([hidden]) {
-  border-color: var(--ink-500);
+.dark .divide-bone-200 > :not([hidden]) ~ :not([hidden]),
+.dark .divide-cc-border > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--color-rule);
 }
 
-/* Dark mode parity — also flat, same weight ramp. */
+/* ─── Inputs / selects / textareas ────────────────────────────────── */
+.dark input,
+.dark select,
+.dark textarea,
+.dark .cc-input {
+  background-color: var(--color-surface-raised);
+  border-color: var(--color-rule);
+  color: var(--color-ink-primary);
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: var(--color-ink-muted);
+}
+
+.dark .cc-input:focus,
+.dark input:focus,
+.dark select:focus,
+.dark textarea:focus {
+  outline: none;
+  border-color: var(--sage-400);
+  box-shadow: 0 0 0 3px rgba(109, 123, 90, 0.25);
+}
+
+/* ─── Buttons ─────────────────────────────────────────────────────
+   Primary (clay) fica um pouco mais claro (clay-300) pra legibilidade
+   contra ink-700. Secondary ganha bg ink-600 e texto bone. Ghost fica
+   transparente com hover ink-600. */
+.dark .cc-btn-primary,
+.dark .btn-primary {
+  background-color: var(--color-action);
+  color: var(--ink-700);  /* texto escuro sobre clay-300 → mais legível */
+}
+
+.dark .cc-btn-primary:hover:not(:disabled),
+.dark .btn-primary:hover {
+  background-color: var(--color-action-hover);
+}
+
+.dark .cc-btn-secondary {
+  background-color: var(--color-surface-raised);
+  border-color: var(--color-rule);
+  color: var(--color-ink-primary);
+}
+
+.dark .cc-btn-secondary:hover:not(:disabled) {
+  border-color: var(--bone-400);
+  background-color: #33302A;  /* ink-500 */
+}
+
+.dark .cc-btn-ghost {
+  color: var(--color-ink-secondary);
+}
+
+.dark .cc-btn-ghost:hover:not(:disabled) {
+  color: var(--color-ink-primary);
+  background-color: var(--color-surface-raised);
+}
+
+.dark .cc-btn-attention {
+  background-color: var(--color-alert-critical);
+  color: var(--bone-50);
+}
+
+/* ─── Modal overlay — darker for dark mode ─────────────────────── */
+.dark .bg-ink-900\/55 {
+  background-color: rgba(0, 0, 0, 0.7);  /* mais profundo no dark */
+}
+
+/* ─── Status tiles / semaphore parity ────────────────────────────── */
 .dark .semaphore-green {
-  background: rgba(62,84,53,0.28);
-  border-color: rgba(133,150,119,0.45);
+  background: rgba(62, 84, 53, 0.28);
+  border-color: rgba(133, 150, 119, 0.45);
 }
 
 .dark .semaphore-yellow {
-  background: rgba(232,210,143,0.18);
-  border-color: rgba(212,181,108,0.45);
+  background: rgba(232, 210, 143, 0.18);
+  border-color: rgba(212, 181, 108, 0.45);
 }
 
 .dark .semaphore-red {
-  background: rgba(176,107,67,0.28);
-  border-color: rgba(176,107,67,0.55);
+  background: rgba(193, 124, 116, 0.22);
+  border-color: rgba(193, 124, 116, 0.5);
 }
 
+/* ─── Badge soft backgrounds no dark ──────────────────────────────
+   Opacity boosted pra 0.45 nos tons sage/clay — aparece claramente
+   contra ink-700 sem perder a característica "soft" do brand book.
+   O texto sobreposto já tá em sage-200/clay-300 (ver bloco acima). */
+.dark .bg-sage-100,
+.dark .bg-sage-50 {
+  background-color: rgba(62, 84, 53, 0.45);
+}
+
+.dark .bg-sage-200 {
+  background-color: rgba(109, 123, 90, 0.5);
+}
+
+.dark .bg-clay-100,
+.dark .bg-clay-50 {
+  background-color: rgba(204, 139, 98, 0.32);
+}
+
+.dark .bg-clay-200 {
+  background-color: rgba(224, 180, 148, 0.35);
+}
+
+.dark .bg-status-ready-soft {
+  background-color: rgba(62, 84, 53, 0.45);
+}
+
+.dark .bg-status-attention-soft {
+  background-color: rgba(204, 139, 98, 0.32);
+}
+
+.dark .bg-status-alert-soft {
+  background-color: rgba(193, 124, 116, 0.28);
+}
+
+.dark .bg-status-progress-soft {
+  background-color: rgba(62, 84, 53, 0.35);
+}
+
+/* Status solid badges (não-soft): garantir o texto branco */
+.dark .bg-sage-500,
+.dark .bg-sage-600,
+.dark .bg-status-ready {
+  color: #FBF9F5;
+}
+
+/* Badges que trazem o dot/emblema sólido verde/amarelo/vermelho —
+   mantêm os hex mas a borda soft fica visível. */
+.dark .border-status-ready-border {
+  border-color: rgba(109, 123, 90, 0.55);
+}
+.dark .border-status-attention-border {
+  border-color: rgba(204, 139, 98, 0.5);
+}
+.dark .border-status-alert-border {
+  border-color: rgba(193, 124, 116, 0.5);
+}
+
+/* ─── Borders sobre soft bgs ──────────────────────────────────────── */
+.dark .border-sage-200 { border-color: rgba(109, 123, 90, 0.5); }
+.dark .border-clay-200 { border-color: rgba(204, 139, 98, 0.4); }
+
+/* ─── Scrollbar ──────────────────────────────────────────────────── */
 .dark ::-webkit-scrollbar-thumb {
   background: var(--ink-400);
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
   background: var(--ink-300);
+}
+
+/* ─── Selection ──────────────────────────────────────────────────── */
+.dark ::selection {
+  background: var(--sage-400);
+  color: var(--ink-800);
 }
 
 /* Respect reduced motion */

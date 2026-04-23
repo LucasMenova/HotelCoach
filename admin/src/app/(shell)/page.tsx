@@ -164,7 +164,7 @@ export default async function Home() {
 
       <PageHeader
         kicker="Tech + product"
-        title="Casa Coach está {accent}."
+        title="Domus está {accent}."
         accent={insights.critical > 0 ? 'pedindo atenção' : 'operando'}
         lede="Painel pra equipe de tech e produto. Insights críticos primeiro, saúde da plataforma e métricas-chave de produto. Não é dashboard de governanta — esses insights moram no app do cliente."
       />

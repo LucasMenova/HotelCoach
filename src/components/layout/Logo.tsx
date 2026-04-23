@@ -1,21 +1,21 @@
 import clsx from 'clsx'
 
-// Casa Coach brand lockup — monograma in sage seal + Fraunces wordmark.
-// Brand book §2 "Opção B" is the recommended combination. Three layouts:
-//   - `horizontal` (default): seal beside wordmark
-//   - `stacked`: seal above wordmark
-//   - `seal`: seal only (for favicons, tight spaces)
+// DOMUS brand lockup — selo "D" Fraunces em sage-500 + wordmark "Domus".
+// Brand book §2 "Opção B" (recomendada). Três layouts:
+//   - `horizontal` (default): selo ao lado do wordmark
+//   - `stacked`: selo em cima do wordmark
+//   - `seal`: só o selo (favicon, espaço apertado)
 //
-// Sizes follow the minimum-scale guidance from brand book §2:
-//   - sm = min digital (120px wide horizontal), 20px seal
-//   - md = typical inline (header, login), 32px seal
-//   - lg = hero (landing pages), 56px seal
+// Escalas (§2.5):
+//   - sm = mínimo digital, selo 20px
+//   - md = uso padrão (header, login), selo 32px
+//   - lg = hero (landing), selo 56px
 //
-// Color defaults to sage-on-bone. `inverse` swaps to bone-on-ink for use
-// in the ink-700 footer or quiet cards (brand book §7).
+// `inverse` troca sage-on-bone por bone-on-ink (dark mode, footers ink-700).
 //
-// Source of this file is mirrored from the admin app (already on v2) so
-// the lockup is identical across surfaces.
+// Obs: há um `src/components/brand/Logo.tsx` mais recente com API mais
+// flexível (variants + themes). Este aqui é mantido por compatibilidade
+// com os call-sites existentes do Sidebar/Header.
 
 type Layout = 'horizontal' | 'stacked' | 'seal'
 type Size = 'sm' | 'md' | 'lg'
@@ -34,13 +34,21 @@ export function Logo({
   className?: string
 }) {
   const sealSize = size === 'sm' ? 20 : size === 'md' ? 32 : 56
-  const monogramSize = size === 'sm' ? 8 : size === 'md' ? 13 : 22
-  const wordmarkSize = size === 'sm' ? 13 : size === 'md' ? 20 : 34
+  // Monograma "D" — maior do que "hc" pq é 1 char só; ocupa ~62% do selo
+  const monogramSize = size === 'sm' ? 14 : size === 'md' ? 20 : 36
+  const wordmarkSize = size === 'sm' ? 14 : size === 'md' ? 22 : 36
 
-  const sealColor = inverse ? '#F5F1E9' : '#3E5435'
-  const monogramColor = inverse ? '#0F0F0C' : '#FFFFFF'
-  const wordmarkColor = inverse ? '#FBF9F5' : '#1A1A16'
-  const subtitleColor = inverse ? '#7E7D74' : '#8F8268'
+  // DOMUS tokens via CSS vars pra seguir dark/light automaticamente.
+  // O selo mantém sage-500 sólido em ambos os modos (identidade). O
+  // wordmark e o subtitle puxam dos semantic tokens.
+  const sealColor = inverse ? 'var(--bone-50)' : 'var(--sage-500)'
+  const monogramColor = inverse ? 'var(--sage-500)' : 'var(--bone-50)'
+  const wordmarkColor = 'var(--color-ink-primary)'   // bone-50 no dark, ink-700 no light
+  const subtitleColor = 'var(--color-ink-muted)'     // bone-400 no dark, ink-300/bone-500 no light
+
+  // Italic só em tamanhos grandes (≥ lg); roman nos tamanhos pequenos
+  // por causa da legibilidade no favicon/header.
+  const italic = size === 'lg'
 
   const Seal = (
     <div
@@ -52,14 +60,18 @@ export function Logo({
       }}
     >
       <span
-        className="cc-logo-monogram leading-none"
+        className="leading-none"
         style={{
           color: monogramColor,
           fontSize: monogramSize,
-          paddingTop: size === 'sm' ? 1 : 2,
+          fontFamily: 'Fraunces, ui-serif, Georgia, serif',
+          fontWeight: italic ? 400 : 500,
+          fontStyle: italic ? 'italic' : 'normal',
+          letterSpacing: '-0.025em',
+          fontVariationSettings: '"opsz" 144',
         }}
       >
-        cc
+        D
       </span>
     </div>
   )
@@ -71,17 +83,19 @@ export function Logo({
   const Wordmark = (
     <div className="flex flex-col leading-none">
       <span
-        className="cc-logo-wordmark"
         style={{
           color: wordmarkColor,
           fontSize: wordmarkSize,
-          letterSpacing: '-0.02em',
+          fontFamily: 'Fraunces, ui-serif, Georgia, serif',
+          fontWeight: 500,
+          letterSpacing: '-0.025em',
+          lineHeight: 1,
         }}
       >
-        Casa Coach
+        Domus
       </span>
       {subtitle ? (
-        <span className="cc-kicker mt-1.5" style={{ color: subtitleColor }}>
+        <span className="kicker mt-1.5" style={{ color: subtitleColor }}>
           {subtitle}
         </span>
       ) : null}
