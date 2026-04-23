@@ -15,9 +15,8 @@ set "LOG=%~dp0daily-commit.log"
 echo. >> "%LOG%"
 echo [%date% %time%] === Daily commit start === >> "%LOG%"
 
-REM Data YYYY-MM-DD pra compor a mensagem (evita dependencia de locale)
-for /f "tokens=2 delims==" %%a in ('wmic OS Get localdatetime /value 2^>nul') do set "DT=%%a"
-set "TODAY=%DT:~0,4%-%DT:~4,2%-%DT:~6,2%"
+REM Data YYYY-MM-DD via PowerShell (wmic foi depreciado no Win11)
+for /f "usebackq" %%a in (`powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"`) do set "TODAY=%%a"
 
 REM Estaging de tudo (respeita .gitignore — .env.local, .next, node_modules ficam de fora)
 git add . >> "%LOG%" 2>&1

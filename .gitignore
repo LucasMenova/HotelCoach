@@ -37,6 +37,9 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Scheduled-task logs (local only)
+scripts/daily-commit.log
+
 # Testing
 coverage/
 *.webloc
