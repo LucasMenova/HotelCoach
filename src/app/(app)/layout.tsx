@@ -42,7 +42,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
             <h1 className="font-display text-3xl text-ink-600 mb-3">Sem acesso a propriedades</h1>
             <p className="text-sm text-ink-500 mb-6">
-              Sua conta ainda não foi vinculada a nenhuma residência. Peça para um proprietário lhe dar acesso.
+              Sua conta ainda não foi vinculada a nenhum hotel. Peça para um proprietário lhe dar acesso.
             </p>
             <button
               onClick={async () => {

@@ -14,7 +14,7 @@ const client = new Anthropic()
 // Service role + cookie-read of current user to stamp the actor, same
 // pattern the identity edge function uses for login/logout events.
 async function emitOcrProcessed(
-  type: 'invoice' | 'card',
+  type: 'invoice',
   parsed: unknown,
   usage: Record<string, number>,
   success: boolean,
@@ -69,7 +69,7 @@ async function emitOcrProcessed(
       entity_type: 'ocr',
       entity_id: `ocr-${Date.now()}`,
       payload: {
-        type, // 'invoice' | 'card'
+        type, // 'invoice'
         success,
         usage,
         // Keep the parsed output in payload, truncated if it's a string
@@ -115,53 +115,18 @@ Regras:
 - Se a foto estiver ilegível, retorne {"erro": "Imagem ilegível, tente novamente com melhor iluminação"}
 - Retorne APENAS o JSON, sem markdown, sem explicação.`
 
-const CARD_SYSTEM = `You are an expert at identifying trading cards from the world's top 10 TCGs.
-
-SUPPORTED GAMES (use these exact game IDs):
-- "pokemon" — Pokémon TCG (name: top-left above illustration, HP top-right, Pokémon logo)
-- "magic" — Magic: The Gathering (name: top-center above art box, mana cost top-right, M/MTG branding)
-- "yugioh" — Yu-Gi-Oh! (name: top-center in large text, level stars below name, Konami logo)
-- "one_piece" — One Piece Card Game (name: top-center, OP-XX set code at bottom, Bandai)
-- "lorcana" — Disney Lorcana (name: top-center stylized, inkwell/lore cost top-left, Disney branding)
-- "digimon" — Digimon Card Game (name: top-center/left, play cost top-left, digivolution box)
-- "gundam" — Gundam Card Game (name: top above mech illustration, Bandai logo)
-- "star_wars" — Star Wars Unlimited (name: top above art, Star Wars branding, Fantasy Flight)
-- "dragon_ball" — Dragon Ball Super / Fusion World (name: top above character art, DB logo, Bandai)
-- "lol_riftbound" — League of Legends Riftbound (name: top above champion art, Riot Games)
-
-Return a JSON object:
-{
-  "cardName": "string (exact English name as in official database)",
-  "setName": "string | null",
-  "setCode": "string | null (e.g. 'SV1', 'OP-09', 'MKM', 'BT-17')",
-  "cardNumber": "string | null (e.g. '025/198')",
-  "game": "pokemon | magic | yugioh | one_piece | lorcana | digimon | gundam | star_wars | dragon_ball | lol_riftbound | unknown",
-  "language": "string (language printed on the card)",
-  "edition": "string | null (e.g. '1st Edition', 'Unlimited', 'Prerelease')",
-  "foilType": "string | null (e.g. 'holo', 'reverse holo', 'full art', 'foil', 'textured')",
-  "confidence": "high | medium | low"
-}
-
-Rules:
-- Use the EXACT English card name as known in the official database for that game.
-- If the card is in another language, translate the name to English.
-- For Yu-Gi-Oh, use the TCG (English) name, not the OCG (Japanese) name.
-- Identify the game primarily by card frame design and logo, not just the art.
-- If you cannot identify the card, return {"cardName": null, "confidence": "low", "game": "unknown"}
-- Return ONLY valid JSON, no markdown, no explanation.`
-
 export async function POST(request: NextRequest) {
   try {
     let image: string
     let mediaType: string
-    let type: 'invoice' | 'card'
+    let type: 'invoice'
 
     const contentType = request.headers.get('content-type') || ''
 
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData()
       const file = formData.get('file') as File | null
-      type = (formData.get('type') as string) as 'invoice' | 'card'
+      type = (formData.get('type') as string) as 'invoice'
       if (!file || !type) {
         return NextResponse.json({ error: 'Missing file or type' }, { status: 400 })
       }
@@ -193,7 +158,7 @@ export async function POST(request: NextRequest) {
         }, { status: 422 })
       }
     } else {
-      const body = await request.json() as { image: string; mediaType?: string; type: 'invoice' | 'card' }
+      const body = await request.json() as { image: string; mediaType?: string; type: 'invoice' }
       image = body.image
       mediaType = body.mediaType || 'image/jpeg'
       type = body.type
@@ -207,7 +172,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'ANTHROPIC_API_KEY not configured' }, { status: 500 })
     }
 
-    const systemPrompt = type === 'invoice' ? INVOICE_SYSTEM : CARD_SYSTEM
+    const systemPrompt = INVOICE_SYSTEM
     const detectedMediaType = mediaType
     const isPdf = detectedMediaType === 'application/pdf'
 
@@ -235,11 +200,9 @@ export async function POST(request: NextRequest) {
             contentBlock as never,
             {
               type: 'text',
-              text: type === 'invoice'
-                ? isPdf
-                  ? 'Esta é uma NF-e (nota fiscal eletrônica) em PDF. Extraia todos os dados.'
-                  : 'Extraia todos os dados desta nota fiscal / cupom fiscal.'
-                : 'Identify this trading card. Return the exact card name.',
+              text: isPdf
+                ? 'Esta é uma NF-e (nota fiscal eletrônica) em PDF. Extraia todos os dados.'
+                : 'Extraia todos os dados desta nota fiscal / cupom fiscal.',
             },
           ],
         },

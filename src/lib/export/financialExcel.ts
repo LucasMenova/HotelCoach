@@ -70,5 +70,5 @@ export async function exportAnnualExcel(
   const ws3 = XLSX.utils.aoa_to_sheet(capex)
   XLSX.utils.book_append_sheet(wb, ws3, 'CAPEX')
 
-  XLSX.writeFile(wb, `casa-coach-anual-${budget.year}.xlsx`)
+  XLSX.writeFile(wb, `hotel-coach-anual-${budget.year}.xlsx`)
 }

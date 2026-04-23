@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import Header from '@/components/layout/Header'
+import { PmsKpis } from '@/components/dashboard/PmsKpis'
 import { QuickStats } from '@/components/dashboard/QuickStats'
 import { StatusBadge, SemaphoreDot } from '@/components/shared/StatusBadge'
 import { formatTime } from '@/lib/utils'
@@ -68,6 +69,9 @@ export default function ManagerDashboard() {
             {totalTasks} {t('manager.tasksToday')} · {completedTasks} {t('manager.completedTasks')}{overdueTasks > 0 ? ` · ${overdueTasks} ${overdueTasks > 1 ? t('manager.overdueMultiple') : t('manager.overdueTasks')}` : ''}
           </p>
         </div>
+
+        {/* PMS KPIs — occupancy, arrivals/departures, outstanding, ADR/RevPAR */}
+        <PmsKpis />
 
         {/* Quick Stats */}
         <QuickStats stats={[

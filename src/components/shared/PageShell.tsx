@@ -1,5 +1,5 @@
 // PageShell — single source of truth for page canvas.
-// Every page in Casa Coach renders its content inside a <PageShell>.
+// Every page in DOMUS renders its content inside a <PageShell>.
 // Three tiers handle the full range:
 //
 //   tier="wide"    — dashboards, lists, reports        · 1440px  · px-6 → px-16

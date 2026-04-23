@@ -3,7 +3,7 @@
 //
 // Shows up to 3 pending approvals as compact rows (icon + item + amount),
 // the total R$, and a single "Revisar todas" primary CTA that goes to
-// /owner/approvals where the morador can approve/reject with details.
+// /owner/approvals where the owner can approve/reject with details.
 //
 // Design call: we REMOVED per-row approve/reject buttons here. The
 // audit said "owner home creates anxiety" — giving ambient authority

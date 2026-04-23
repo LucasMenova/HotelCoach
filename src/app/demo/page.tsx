@@ -24,7 +24,7 @@ const staff = [
 ]
 
 const allProfiles = [
-  ...owners.map(o => ({ ...o, description: 'Visão do morador' })),
+  ...owners.map(o => ({ ...o, description: 'Visão do proprietário' })),
   { ...manager, description: 'Painel operacional' },
   ...staff.map(s => ({ ...s, description: getStaffRoleLabel(s.user.staffRole || 'general') })),
 ]

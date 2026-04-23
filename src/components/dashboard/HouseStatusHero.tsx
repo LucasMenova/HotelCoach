@@ -2,12 +2,12 @@
 //
 // One sentence distilled from the semaphore state + a row of dots (one
 // per area), replacing the old 6-tile grid that sat at the top of the
-// owner home and screamed color at the morador. The grid still lives at
+// owner home and screamed color at the owner. The grid still lives at
 // /owner/readiness for the drill-down; this is the calm summary.
 //
 // Empty-dataset safe: if the semaphore array hasn't hydrated yet (fresh
 // login, DB still fetching), it shows neutral dots and a generic "A casa
-// está sendo monitorada" line so the morador never sees a blank square.
+// está sendo monitorada" line so the owner never sees a blank square.
 
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'

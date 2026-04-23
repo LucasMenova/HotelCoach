@@ -5,39 +5,16 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Property } from '@/lib/types'
 
-// Fictional demo properties — used as fallback when the DB is empty or
-// RLS returns no rows. IDs (sp-alphaville, rj-buzios, sp-fazenda) are
-// kept as stable slugs across mock data files so everything lines up
-// with the seeds; only the display names/locations are generic.
+// Neutral hotel fallback — used only before the DB load resolves. The
+// matching row is seeded by scripts/seed-hotel-coach.ts (id hc-demo-01).
 const defaultProperties: Property[] = [
   {
-    id: 'sp-alphaville',
-    name: 'Residência Principal',
+    id: 'hc-demo-01',
+    name: 'Hotel Boutique Demo',
     location: 'São Paulo, SP',
     type: 'primary',
-    photoUrl: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=400',
-    bedrooms: 6, bathrooms: 8, sqMeters: 850,
-    acquired: '2019',
-    status: 'active',
-  },
-  {
-    id: 'rj-buzios',
-    name: 'Casa de Praia',
-    location: 'Rio de Janeiro, RJ',
-    type: 'vacation',
-    photoUrl: 'https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?w=400',
-    bedrooms: 4, bathrooms: 5, sqMeters: 420,
-    acquired: '2021',
-    status: 'active',
-  },
-  {
-    id: 'sp-fazenda',
-    name: 'Fazenda do Campo',
-    location: 'Serra, SP',
-    type: 'ranch',
-    photoUrl: 'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?w=400',
-    bedrooms: 5, bathrooms: 6, sqMeters: 1200,
-    acquired: '2023',
+    photoUrl: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=400',
+    bedrooms: 0, bathrooms: 0, sqMeters: 0,
     status: 'active',
   },
 ]
@@ -77,7 +54,7 @@ const PropertyContext = createContext<PropertyContextType>({
   noAccess: false,
 })
 
-const STORAGE_KEY = 'casa-coach-property'
+const STORAGE_KEY = 'hotel-coach-property'
 
 export function PropertyProvider({ children }: { children: ReactNode }) {
   const { memberships, loading: authLoading, currentUser } = useAuth()

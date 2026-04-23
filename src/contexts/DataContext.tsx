@@ -15,7 +15,6 @@ import {
   wellnessSessionMapper, gymEquipmentMapper,
   wellnessAutomationMapper, wellnessAutomationLogMapper,
   notificationMapper, staffPerformanceMapper, monthlyDigestMapper,
-  tradingCardMapper,
   staffShiftMapper, timeClockMapper, certificationMapper, emergencyContactMapper,
 } from '@/lib/db-mappers'
 import { emitClientEvent } from '@/lib/client-events'
@@ -40,7 +39,6 @@ import { capexProjects } from '@/lib/mock-capex'
 import { occupancyLogs } from '@/lib/mock-occupancy'
 import { annualBudgets } from '@/lib/mock-annual-budget'
 import { wellnessSessions, gymEquipment, wellnessAutomations, wellnessAutomationLogs } from '@/lib/mock-wellness'
-import { tradingCards as mockTradingCards } from '@/lib/card-data'
 // staffPerformance seed — same pattern as other entities. Loaded as
 // initial state so the /manager/staff performance tab has content to
 // show before the DB (which starts empty) has any real rows. DB takes
@@ -55,7 +53,6 @@ import type {
   PreventiveMaintenance, ShoppingItem,
   HouseholdDocument, Protocol, StaffPerformance,
   Notification as AppNotification,
-  TradingCard,
   StaffShift, TimeClockEntry, StaffCertification, EmergencyContact,
 } from '@/lib/types'
 
@@ -97,7 +94,6 @@ interface PropertyBucket {
   shoppingItems: ShoppingItem[]
   notifications: AppNotification[]
   staffPerformance: StaffPerformance[]
-  tradingCards: TradingCard[]
   // HR — D2 Phase 1
   shifts: StaffShift[]
   timeClock: TimeClockEntry[]
@@ -144,7 +140,6 @@ function buildInitialData(): Record<string, PropertyBucket> {
       protocols: [],
       notifications: [],
       staffPerformance: [...mockStaffPerformance],
-      tradingCards: [...mockTradingCards],
       shifts: [], timeClock: [], certifications: [], emergencyContacts: [],
     },
     'rj-buzios': {
@@ -179,7 +174,6 @@ function buildInitialData(): Record<string, PropertyBucket> {
       protocols: [],
       notifications: [],
       staffPerformance: [],
-      tradingCards: [],
       shifts: [], timeClock: [], certifications: [], emergencyContacts: [],
     },
     'sp-fazenda': {
@@ -214,7 +208,6 @@ function buildInitialData(): Record<string, PropertyBucket> {
       protocols: [],
       notifications: [],
       staffPerformance: [],
-      tradingCards: [],
       shifts: [], timeClock: [], certifications: [], emergencyContacts: [],
     },
   }
@@ -272,10 +265,6 @@ interface DataContextType {
   upsertStaffPerformance: (p: StaffPerformance) => void
   preventiveMaintenance: PreventiveMaintenance[]
   shoppingItems: ShoppingItem[]; addShoppingItem: (i: ShoppingItem) => void; updateShoppingItem: (id: string, u: Partial<ShoppingItem>) => void
-  tradingCards: TradingCard[]
-  addTradingCard: (c: TradingCard) => void
-  updateTradingCard: (id: string, u: Partial<TradingCard>) => void
-  removeTradingCard: (id: string) => void
   // HR — D2 Phase 1
   shifts: StaffShift[]
   addShift: (s: StaffShift) => void
@@ -322,8 +311,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
           prefRes, docRes, protRes, menuRes, occRes, annualRes,
           // new tables (phase C.3)
           wsRes, geRes, waRes, walRes, notifRes, spRes, mdRes,
-          // Trading cards (D1 — migration 026)
-          tcRes,
           // HR — D2 Phase 1 (migration 027)
           shiftsRes, clockRes, certsRes, contactsRes,
         ] = await Promise.all([
@@ -360,9 +347,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
           supabase.from('notifications').select('*').eq('property_id', pid).order('created_at', { ascending: false }).limit(100),
           supabase.from('staff_performance').select('*').eq('property_id', pid),
           supabase.from('monthly_digests').select('*').eq('property_id', pid).order('month', { ascending: false }).limit(12),
-          // Trading cards — property-scoped collection (D1). Most recent
-          // additions first so the owner sees what they just scanned.
-          supabase.from('trading_cards').select('*').eq('property_id', pid).order('date_added', { ascending: false }),
           // HR (D2 Phase 1) — shifts today + 30d ahead; time clock last
           // 60d; certs + contacts for any staff in this property.
           supabase.from('staff_shifts').select('*').eq('property_id', pid)
@@ -405,7 +389,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
         // ─── Staff (profiles joined with staff_members) ───
         // "Staff" means the operational team — housekeepers, chefs,
-        // gardeners, etc. Owners (moradores) and managers (governantas)
+        // gardeners, etc. Owners and general managers
         // live in profiles too but are conceptually NOT staff — they're
         // the people staff REPORT to. Filter to role='staff' at the
         // source so every page that reads useData().staff gets the
@@ -462,9 +446,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const notificationsData = (notifRes.data || []).map((r) => notificationMapper.fromDb(r as Record<string, unknown>))
         const staffPerformanceData = (spRes.data || []).map((r) => staffPerformanceMapper.fromDb(r as Record<string, unknown>))
         const digestsData = (mdRes.data || []).map((r) => monthlyDigestMapper.fromDb(r as Record<string, unknown>))
-        // Trading cards (D1) — fall back to mock seed if the property has
-        // no rows yet so the owner sees something on first load.
-        const tradingCardsData = (tcRes.data || []).map((r) => tradingCardMapper.fromDb(r as Record<string, unknown>))
 
         // HR — D2 Phase 1
         const shiftsData = (shiftsRes.data || []).map((r) => staffShiftMapper.fromDb(r as Record<string, unknown>))
@@ -511,7 +492,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
             notifications: notificationsData.length ? notificationsData : p[pid]?.notifications || [],
             staffPerformance: staffPerformanceData.length ? staffPerformanceData : p[pid]?.staffPerformance || [],
             digests: digestsData.length ? digestsData : p[pid]?.digests || [],
-            tradingCards: tradingCardsData.length ? tradingCardsData : p[pid]?.tradingCards || [],
             shifts: shiftsData,
             timeClock: clockData,
             certifications: certsData,
@@ -537,7 +517,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
       digests: [], wellnessSessions: [], gymEquipment: [],
       wellnessAutomations: [], automationLogs: [], preventiveMaintenance: [], shoppingItems: [],
       documents: [], protocols: [], notifications: [], staffPerformance: [],
-      tradingCards: [],
       shifts: [], timeClock: [], certifications: [], emergencyContacts: [],
     }
     setAllData(prev => ({ ...prev, [pid]: empty }))
@@ -550,7 +529,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
     digests: [], wellnessSessions: [], gymEquipment: [],
     wellnessAutomations: [], automationLogs: [], preventiveMaintenance: [], shoppingItems: [],
     documents: [], protocols: [], notifications: [], staffPerformance: [],
-    tradingCards: [],
     shifts: [], timeClock: [], certifications: [], emergencyContacts: [],
   }
 
@@ -1266,42 +1244,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
           if (error) console.error('DB updateShoppingItem:', error.message)
         })
       }
-    },
-    // ─── Trading cards (D1) ────────────────────────────────────────
-    // Owner-only at the RLS layer; DataContext doesn't re-check role
-    // because the middleware already gated /owner/* routes to role=owner.
-    tradingCards: bucket.tradingCards,
-    addTradingCard: (c) => {
-      update('tradingCards', (p: TradingCard[]) => [c, ...p])
-      supabase.from('trading_cards').upsert(tradingCardMapper.toDb(c, pid)).then(({ error }) => {
-        if (error) console.error('DB addTradingCard:', error.message)
-      })
-    },
-    updateTradingCard: (id, u) => {
-      update('tradingCards', (p: TradingCard[]) => p.map(c => c.id === id ? { ...c, ...u } : c))
-      const dbUpdate: Record<string, unknown> = {}
-      if (u.name !== undefined) dbUpdate.name = u.name
-      if (u.quantity !== undefined) dbUpdate.quantity = u.quantity
-      if (u.condition !== undefined) dbUpdate.condition = u.condition
-      if (u.purchasePrice !== undefined) dbUpdate.purchase_price = u.purchasePrice
-      if (u.currentValue !== undefined) dbUpdate.current_value = u.currentValue
-      if (u.graded !== undefined) dbUpdate.graded = u.graded
-      if (u.gradingScore !== undefined) dbUpdate.grading_score = u.gradingScore ?? null
-      if (u.notes !== undefined) dbUpdate.notes = u.notes ?? null
-      if (u.imageUrl !== undefined) dbUpdate.image_url = u.imageUrl ?? null
-      if (u.cardmarketUrl !== undefined) dbUpdate.cardmarket_url = u.cardmarketUrl ?? null
-      if (u.sourceUrl !== undefined) dbUpdate.source_url = u.sourceUrl ?? null
-      if (Object.keys(dbUpdate).length > 0) {
-        supabase.from('trading_cards').update(dbUpdate).eq('id', id).then(({ error }) => {
-          if (error) console.error('DB updateTradingCard:', error.message)
-        })
-      }
-    },
-    removeTradingCard: (id) => {
-      update('tradingCards', (p: TradingCard[]) => p.filter(c => c.id !== id))
-      supabase.from('trading_cards').delete().eq('id', id).then(({ error }) => {
-        if (error) console.error('DB removeTradingCard:', error.message)
-      })
     },
     // ─── HR · D2 Phase 1 ──────────────────────────────────────────
     shifts: bucket.shifts,

@@ -216,31 +216,38 @@ export default function StaffPage() {
               </div>
             </div>
 
-            {/* Current month stats */}
+            {/* Current month stats — guard contra monthlyHistory vazio.
+                Se não há dados históricos ainda (staff novo, sem métricas
+                agregadas), pulamos o bloco em vez de crashar com toFixed
+                de undefined. Os campos opcionais também recebem fallback. */}
             {(() => {
               const latest = selectedPerf.monthlyHistory[selectedPerf.monthlyHistory.length - 1]
+              if (!latest) return null
+              const avgRating = latest.avgRating ?? 0
+              const onTime = latest.onTimePercentage ?? 0
+              const photoOk = latest.photoApprovalRate ?? 0
               return (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
                   <div className="card-luxury p-3 text-center">
                     <p className="text-[10px] text-ink-400 uppercase">{t('staff.tasks')}</p>
-                    <p className="font-display text-lg text-ink-700">{latest.tasksCompleted}/{latest.tasksAssigned}</p>
+                    <p className="font-display text-lg text-ink-700">{latest.tasksCompleted ?? 0}/{latest.tasksAssigned ?? 0}</p>
                   </div>
                   <div className="card-luxury p-3 text-center">
                     <p className="text-[10px] text-ink-400 uppercase">{t('staff.avgRating')}</p>
                     <p className="font-display text-lg text-ink-700 flex items-center justify-center gap-1">
-                      <Star size={14} strokeWidth={1.5} className="text-amber-400" fill="#FBBF24" /> {latest.avgRating.toFixed(1)}
+                      <Star size={14} strokeWidth={1.5} className="text-amber-400" fill="#FBBF24" /> {avgRating.toFixed(1)}
                     </p>
                   </div>
                   <div className="card-luxury p-3 text-center">
                     <p className="text-[10px] text-ink-400 uppercase">{t('staff.onTime')}</p>
-                    <p className={cn('font-display text-lg', latest.onTimePercentage >= 90 ? 'text-status-ready-text' : latest.onTimePercentage >= 75 ? 'text-status-attention-text' : 'text-status-alert-text')}>
-                      {latest.onTimePercentage}%
+                    <p className={cn('font-display text-lg', onTime >= 90 ? 'text-status-ready-text' : onTime >= 75 ? 'text-status-attention-text' : 'text-status-alert-text')}>
+                      {onTime}%
                     </p>
                   </div>
                   <div className="card-luxury p-3 text-center">
                     <p className="text-[10px] text-ink-400 uppercase">{t('staff.photosOk')}</p>
-                    <p className={cn('font-display text-lg', latest.photoApprovalRate >= 90 ? 'text-status-ready-text' : latest.photoApprovalRate >= 75 ? 'text-status-attention-text' : 'text-status-alert-text')}>
-                      {latest.photoApprovalRate}%
+                    <p className={cn('font-display text-lg', photoOk >= 90 ? 'text-status-ready-text' : photoOk >= 75 ? 'text-status-attention-text' : 'text-status-alert-text')}>
+                      {photoOk}%
                     </p>
                   </div>
                 </div>

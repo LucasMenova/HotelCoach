@@ -1,0 +1,1261 @@
+'use client'
+
+import Link from 'next/link'
+import { useParams, useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  ArrowLeft, LogIn, LogOut, Ban, Plus, X,
+  DollarSign, Mail, Phone, User as UserIcon, BedDouble,
+  UserX, Move, Pencil, Split,
+} from 'lucide-react'
+import toast from 'react-hot-toast'
+import Header from '@/components/layout/Header'
+import { useTheme } from '@/contexts/ThemeContext'
+import { useProperty } from '@/contexts/PropertyContext'
+import { useAuth } from '@/contexts/AuthContext'
+import { supabase } from '@/lib/supabase'
+import {
+  reservationMapper, reservationItemMapper, hotelGuestMapper,
+  roomMapper, roomTypeMapper, folioMapper, folioItemMapper,
+} from '@/lib/db-mappers'
+import { emitClientEvent } from '@/lib/client-events'
+import type {
+  Reservation, ReservationItem, HotelGuest, Room, RoomType,
+  Folio, FolioItem, FolioItemKind, FolioPaymentMethod,
+} from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+// Translate Supabase/Postgres errors into UX-friendly messages.
+// The RPCs raise 22023 for domain rule violations and the database
+// raises 23P01 when the exclusion constraint detects overbooking.
+// If the RPCs themselves haven't been installed yet, Postgres raises
+// 42883 (undefined_function) — caught so Lucas gets a clear prompt to
+// run migration 030.
+function translateRpcError(err: { code?: string; message?: string } | null, t: (k: string) => string): string {
+  if (!err) return t('common.error')
+  if (err.code === '42883') return t('res.rpcMissing')
+  if (err.code === '23P01') return t('res.overbookingBlocked')
+  return err.message || t('common.error')
+}
+
+type ChargeForm = {
+  kind: FolioItemKind
+  description: string
+  amount: string
+  paymentMethod: FolioPaymentMethod | ''
+}
+
+const emptyCharge: ChargeForm = {
+  kind: 'extra', description: '', amount: '', paymentMethod: '',
+}
+
+// Local-timezone-safe YMD (avoids toISOString() UTC drift at midnight)
+function toYmd(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+// Sign & ledger classification for each folio_item kind.
+// charges increase the balance, payments reduce it.
+//   - charges (sign +1, goes into total_charges): room, tax, extra, service, minibar, food_beverage, laundry
+//   - discount (sign -1, goes into total_charges as a negative): reduces what we bill
+//   - payment (sign -1, goes into total_payments): guest pays us
+//   - refund  (sign +1, reduces total_payments): we give money back to guest
+//   - adjustment: user-controlled sign (accept negative input) — treated as charge line
+function ledgerClassify(kind: FolioItemKind, raw: number): {
+  signedAmount: number           // what goes in folio_items.amount
+  chargesDelta: number           // delta to folios.total_charges
+  paymentsDelta: number          // delta to folios.total_payments
+} {
+  const abs = Math.abs(raw)
+  const sign = Math.sign(raw) || 1
+  switch (kind) {
+    case 'payment':
+      return { signedAmount: -abs, chargesDelta: 0, paymentsDelta: +abs }
+    case 'refund':
+      return { signedAmount: +abs, chargesDelta: 0, paymentsDelta: -abs }
+    case 'discount':
+      return { signedAmount: -abs, chargesDelta: -abs, paymentsDelta: 0 }
+    case 'adjustment':
+      return { signedAmount: abs * sign, chargesDelta: abs * sign, paymentsDelta: 0 }
+    default:
+      // room, tax, extra, service, minibar, food_beverage, laundry
+      return { signedAmount: +abs, chargesDelta: +abs, paymentsDelta: 0 }
+  }
+}
+
+export default function ReservationDetailPage() {
+  const params = useParams<{ id: string }>()
+  const router = useRouter()
+  const { t } = useTheme()
+  const { currentProperty } = useProperty()
+  const { currentUser, loading: authLoading } = useAuth()
+  const propertyId = currentProperty?.id
+  const reservationId = params.id
+
+  const [loading, setLoading] = useState(true)
+  const [res, setRes] = useState<Reservation | null>(null)
+  const [items, setItems] = useState<ReservationItem[]>([])
+  const [guest, setGuest] = useState<HotelGuest | null>(null)
+  const [folios, setFolios] = useState<Folio[]>([])
+  const [folio, setFolio] = useState<Folio | null>(null)
+  const [folioItems, setFolioItems] = useState<FolioItem[]>([])
+  const [rooms, setRooms] = useState<Room[]>([])
+  const [roomTypes, setRoomTypes] = useState<RoomType[]>([])
+  const [companionGuests, setCompanionGuests] = useState<HotelGuest[]>([])
+  const [showCharge, setShowCharge] = useState(false)
+  const [chargeForm, setChargeForm] = useState<ChargeForm>(emptyCharge)
+  const [showCancel, setShowCancel] = useState(false)
+  const [cancelReason, setCancelReason] = useState('')
+  const [showNoShow, setShowNoShow] = useState(false)
+  const [showMoveRoom, setShowMoveRoom] = useState(false)
+  const [moveRoomTarget, setMoveRoomTarget] = useState('')
+  const [showEdit, setShowEdit] = useState(false)
+  const [editForm, setEditForm] = useState({
+    checkInDate: '', checkOutDate: '', adults: '1', children: '0',
+  })
+  const [showSplit, setShowSplit] = useState(false)
+  const [splitTargetGuestId, setSplitTargetGuestId] = useState<string>('') // '' = company
+  const [splitSelectedItems, setSplitSelectedItems] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    // Aguardar auth resolver — sem session as queries com RLS retornam
+    // vazio e o detalhe renderiza sem dados (bug do "precisa dar F5").
+    if (authLoading || !currentUser) return
+    if (!propertyId || !reservationId) return
+    setLoading(true)
+
+    const { data: rData, error: rErr } = await supabase
+      .from('reservations').select('*')
+      .eq('id', reservationId).eq('property_id', propertyId).maybeSingle()
+    if (rErr) { toast.error(rErr.message); setLoading(false); return }
+    if (!rData) { toast.error(t('res.notFound')); router.push('/manager/reservations'); return }
+    const reservation = reservationMapper.fromDb(rData)
+    setRes(reservation)
+
+    const [itemsRes, foliosRes, roomsRes, typesRes] = await Promise.all([
+      supabase.from('reservation_items').select('*').eq('reservation_id', reservationId),
+      supabase.from('folios').select('*').eq('reservation_id', reservationId).order('opened_at'),
+      supabase.from('rooms').select('*').eq('property_id', propertyId).eq('active', true).order('number'),
+      supabase.from('room_types').select('*').eq('property_id', propertyId).order('display_order'),
+    ])
+    const loadedItems = (itemsRes.data ?? []).map(reservationItemMapper.fromDb)
+    setItems(loadedItems)
+    setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
+    setRoomTypes((typesRes.data ?? []).map(roomTypeMapper.fromDb))
+
+    if (reservation.primaryGuestId) {
+      const { data: gData } = await supabase
+        .from('hotel_guests').select('*')
+        .eq('id', reservation.primaryGuestId).maybeSingle()
+      if (gData) setGuest(hotelGuestMapper.fromDb(gData))
+    }
+
+    // All folios for this reservation (primary + any splits). We still
+    // highlight the "first" one as the default folio for the charge UI,
+    // but now the split modal needs the list too.
+    const allFolios = (foliosRes.data ?? []).map(folioMapper.fromDb)
+    setFolios(allFolios)
+    const primaryFolio = allFolios[0] ?? null
+    setFolio(primaryFolio)
+    if (primaryFolio) {
+      const { data: fiData } = await supabase
+        .from('folio_items').select('*')
+        .eq('folio_id', primaryFolio.id)
+        .order('posted_at')
+      setFolioItems((fiData ?? []).map(folioItemMapper.fromDb))
+    }
+
+    // Companion guests — everyone in guest_stays for this reservation's
+    // item(s) EXCEPT the primary. Used by the split-folio picker so Lucas
+    // can send a sub-folio to an accompanying guest.
+    const itemIds = loadedItems.map(it => it.id)
+    if (itemIds.length > 0) {
+      const { data: staysData } = await supabase
+        .from('guest_stays')
+        .select('hotel_guest_id, is_primary')
+        .in('reservation_item_id', itemIds)
+      const companionIds = Array.from(new Set(
+        (staysData ?? [])
+          .filter(s => !s.is_primary && s.hotel_guest_id !== reservation.primaryGuestId)
+          .map(s => s.hotel_guest_id as string)
+          .filter(Boolean),
+      ))
+      if (companionIds.length > 0) {
+        const { data: companionsData } = await supabase
+          .from('hotel_guests').select('*')
+          .in('id', companionIds)
+        setCompanionGuests((companionsData ?? []).map(hotelGuestMapper.fromDb))
+      } else {
+        setCompanionGuests([])
+      }
+    } else {
+      setCompanionGuests([])
+    }
+
+    setLoading(false)
+  }, [propertyId, reservationId, router, t, authLoading, currentUser])
+
+  useEffect(() => { load() }, [load])
+
+  const roomTypeById = useMemo(() => {
+    const m = new Map<string, RoomType>()
+    roomTypes.forEach(rt => m.set(rt.id, rt))
+    return m
+  }, [roomTypes])
+
+  const availableRooms = useMemo(() => {
+    if (!items[0]) return rooms
+    const typeId = items[0].roomTypeId
+    return rooms.filter(r =>
+      r.roomTypeId === typeId &&
+      r.status !== 'out_of_order' &&
+      r.status !== 'maintenance',
+    )
+  }, [rooms, items])
+
+  // Room assignment (initial or change). Uses move_reservation_room which
+  // handles both the null→room case (plain assign) and the room→room case
+  // (move). The EXCLUDE constraint on the server blocks overbooking.
+  const assignRoom = async (roomId: string) => {
+    if (!propertyId || !items[0] || !res) return
+    setBusy(true)
+    const { error } = await supabase.rpc('move_reservation_room', {
+      p_item_id: items[0].id,
+      p_new_room_id: roomId,
+    })
+    if (error) {
+      toast.error(translateRpcError(error, t))
+      setBusy(false); return
+    }
+
+    emitClientEvent({
+      type: 'room.assigned',
+      entityType: 'reservation_item', entityId: items[0].id, propertyId,
+      payload: { reservationId: res.id, roomId, actorId: currentUser?.id },
+    })
+    toast.success(t('res.roomAssigned'))
+    setBusy(false)
+    await load()
+  }
+
+  // Atomic check-in — server-side RPC posts any missing nightly charges,
+  // updates reservation/room/guest_stay and emits events in a single tx.
+  const checkIn = async () => {
+    if (!propertyId || !res || !items[0]) return
+    if (!items[0].roomId) { toast.error(t('res.assignRoomFirst')); return }
+    setBusy(true)
+    const { data, error } = await supabase.rpc('check_in_reservation', {
+      p_reservation_id: res.id,
+    })
+    if (error) {
+      toast.error(translateRpcError(error, t))
+      setBusy(false); return
+    }
+    const posted = (data as { postedNights?: number } | null)?.postedNights ?? 0
+    // Mirror the server event to the event log bridge so other surfaces
+    // that still listen via the client bridge pick up the change.
+    emitClientEvent({
+      type: 'reservation.checked_in',
+      entityType: 'reservation', entityId: res.id, propertyId,
+      payload: { roomId: items[0].roomId, postedNights: posted, actorId: currentUser?.id },
+    })
+    toast.success(posted > 0
+      ? `${t('res.checkedIn')} · ${t('res.nightlyPosted')}`
+      : t('res.checkedIn'))
+    setBusy(false)
+    await load()
+  }
+
+  // Atomic check-out — RPC tops up any missing nightlies first, then
+  // validates the folio balance server-side (returns 22023 if unpaid).
+  const checkOut = async () => {
+    if (!propertyId || !res || !items[0]) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('check_out_reservation', {
+      p_reservation_id: res.id,
+    })
+    if (error) {
+      // The RPC raises with "Folio balance …" when there's money owed;
+      // translate that into the existing balanceDue toast so the UX
+      // reads naturally instead of the raw SQL error.
+      if (error.message && /Folio balance/i.test(error.message)) {
+        toast.error(t('res.balanceDue'))
+      } else {
+        toast.error(translateRpcError(error, t))
+      }
+      setBusy(false)
+      await load()   // refresh so any freshly-posted nights show up
+      return
+    }
+    emitClientEvent({
+      type: 'reservation.checked_out',
+      entityType: 'reservation', entityId: res.id, propertyId,
+      payload: { postedNights: (data as { postedNights?: number } | null)?.postedNights ?? 0, actorId: currentUser?.id },
+    })
+    toast.success(t('res.checkedOut'))
+    setBusy(false)
+    await load()
+  }
+
+  const openCancel = () => { setCancelReason(''); setShowCancel(true) }
+
+  const confirmCancel = async () => {
+    if (!propertyId || !res) return
+    const reason = cancelReason.trim()
+    setBusy(true)
+    const { data, error } = await supabase.rpc('cancel_reservation', {
+      p_reservation_id: res.id,
+      p_reason: reason || null,
+    })
+    if (error) {
+      toast.error(translateRpcError(error, t))
+      setBusy(false); return
+    }
+    const roomReleased = !!(data as { roomReleased?: boolean } | null)?.roomReleased
+    emitClientEvent({
+      type: 'reservation.cancelled',
+      entityType: 'reservation', entityId: res.id, propertyId,
+      payload: { reason: reason || null, actorId: currentUser?.id },
+    })
+    toast.success(roomReleased ? `${t('res.cancelled')} · ${t('res.roomNowAvailable')}` : t('res.cancelled'))
+    setShowCancel(false); setCancelReason(''); setBusy(false)
+    await load()
+  }
+
+  // No-show — only for reservations whose arrival day has passed without
+  // check-in. The RPC voids the folio and releases the room atomically.
+  const openNoShow = () => setShowNoShow(true)
+
+  const confirmNoShow = async () => {
+    if (!propertyId || !res) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('mark_no_show', {
+      p_reservation_id: res.id,
+    })
+    if (error) {
+      toast.error(translateRpcError(error, t))
+      setBusy(false); return
+    }
+    const roomReleased = !!(data as { roomReleased?: boolean } | null)?.roomReleased
+    emitClientEvent({
+      type: 'reservation.no_show',
+      entityType: 'reservation', entityId: res.id, propertyId,
+      payload: { actorId: currentUser?.id },
+    })
+    toast.success(roomReleased
+      ? `${t('res.noShowDone')} · ${t('res.roomNowAvailable')}`
+      : t('res.noShowDone'))
+    setShowNoShow(false); setBusy(false)
+    await load()
+  }
+
+  // Move room — works for pending/assigned/in-house reservations. The
+  // EXCLUDE constraint enforces the date-range invariant even if the
+  // UI filter misses something.
+  const openMoveRoom = () => { setMoveRoomTarget(''); setShowMoveRoom(true) }
+
+  const confirmMoveRoom = async () => {
+    if (!propertyId || !res || !items[0]) return
+    if (!moveRoomTarget) { toast.error(t('res.pickRoom')); return }
+    if (moveRoomTarget === items[0].roomId) { toast.error(t('res.moveRoomSamePicker')); return }
+    setBusy(true)
+    const { error } = await supabase.rpc('move_reservation_room', {
+      p_item_id: items[0].id,
+      p_new_room_id: moveRoomTarget,
+    })
+    if (error) {
+      toast.error(translateRpcError(error, t))
+      setBusy(false); return
+    }
+    emitClientEvent({
+      type: 'room.assigned',
+      entityType: 'reservation_item', entityId: items[0].id, propertyId,
+      payload: { reservationId: res.id, roomId: moveRoomTarget, actorId: currentUser?.id },
+    })
+    toast.success(t('res.moveRoomDone'))
+    setShowMoveRoom(false); setMoveRoomTarget(''); setBusy(false)
+    await load()
+  }
+
+  // Edit reservation — only for tentative/confirmed (server RPC re-enforces).
+  // Prefills form with current dates/occupancy so the user mostly just changes
+  // whatever is different.
+  const openEdit = () => {
+    if (!res) return
+    setEditForm({
+      checkInDate: toYmd(res.checkInDate),
+      checkOutDate: toYmd(res.checkOutDate),
+      adults: String(res.adults),
+      children: String(res.children),
+    })
+    setShowEdit(true)
+  }
+
+  const confirmEdit = async () => {
+    if (!propertyId || !res) return
+    const adults = parseInt(editForm.adults, 10)
+    const children = parseInt(editForm.children, 10)
+
+    // Lightweight client-side guards — the RPC has the real logic, but
+    // catching obvious mistakes here avoids a round-trip.
+    if (!editForm.checkInDate || !editForm.checkOutDate) {
+      toast.error(t('res.editInvalidDates')); return
+    }
+    if (editForm.checkOutDate <= editForm.checkInDate) {
+      toast.error(t('res.editInvalidDates')); return
+    }
+    if (isNaN(adults) || adults < 1) {
+      toast.error(t('res.editOccupancyExceeded')); return
+    }
+    if (isNaN(children) || children < 0) {
+      toast.error(t('res.editOccupancyExceeded')); return
+    }
+
+    setBusy(true)
+    const { data, error } = await supabase.rpc('edit_reservation', {
+      p_reservation_id: res.id,
+      p_check_in_date: editForm.checkInDate,
+      p_check_out_date: editForm.checkOutDate,
+      p_adults: adults,
+      p_children: children,
+    })
+    if (error) {
+      // Map common server errors to friendly copy. Occupancy and status
+      // checks raise 22023 with specific English prefixes (see migration 031).
+      const msg = error.message ?? ''
+      if (/Cannot edit reservation in status/i.test(msg)) {
+        toast.error(t('res.editStatusLocked'))
+      } else if (/Tipo de quarto aceita at\u00e9|exceeds? max/i.test(msg)) {
+        toast.error(t('res.editOccupancyExceeded'))
+      } else if (/check_out.*posterior|check_out_date.*check_in_date/i.test(msg)) {
+        toast.error(t('res.editInvalidDates'))
+      } else {
+        toast.error(translateRpcError(error, t))
+      }
+      setBusy(false); return
+    }
+
+    const newTotal = (data as { newTotal?: number } | null)?.newTotal
+    emitClientEvent({
+      type: 'reservation.updated',
+      entityType: 'reservation', entityId: res.id, propertyId,
+      payload: {
+        checkInDate: editForm.checkInDate,
+        checkOutDate: editForm.checkOutDate,
+        adults, children,
+        newTotal,
+        actorId: currentUser?.id,
+      },
+    })
+    toast.success(t('res.editDone'))
+    setShowEdit(false); setBusy(false)
+    await load()
+  }
+
+  // Split folio — opens a modal where Lucas picks a target holder (a
+  // companion guest or "Company" = no guest) and checks which folio_items
+  // should move to the new folio. Server RPC validates everything.
+  const openSplit = () => {
+    setSplitTargetGuestId('')                  // default = company
+    setSplitSelectedItems(new Set())           // nothing selected yet
+    setShowSplit(true)
+  }
+
+  const toggleSplitItem = (itemId: string) => {
+    setSplitSelectedItems(prev => {
+      const next = new Set(prev)
+      if (next.has(itemId)) next.delete(itemId)
+      else next.add(itemId)
+      return next
+    })
+  }
+
+  const confirmSplit = async () => {
+    if (!propertyId || !folio) return
+    const idsToMove = Array.from(splitSelectedItems)
+    if (idsToMove.length === 0) {
+      toast.error(t('res.splitItemsEmpty')); return
+    }
+    if (idsToMove.length >= folioItems.length) {
+      toast.error(t('res.splitItemsAll')); return
+    }
+
+    setBusy(true)
+    const { data, error } = await supabase.rpc('split_folio', {
+      p_source_folio_id: folio.id,
+      p_new_primary_guest_id: splitTargetGuestId || null,
+      p_folio_item_ids: idsToMove,
+    })
+    if (error) {
+      const msg = error.message ?? ''
+      if (/Cannot split folio in status/i.test(msg)) {
+        toast.error(t('res.splitStatusLocked'))
+      } else if (/leave source folio empty|Cannot move all/i.test(msg)) {
+        toast.error(t('res.splitItemsAll'))
+      } else if (/folio_item_ids must not be empty/i.test(msg)) {
+        toast.error(t('res.splitItemsEmpty'))
+      } else {
+        toast.error(translateRpcError(error, t))
+      }
+      setBusy(false); return
+    }
+
+    const newFolioId = (data as { newFolioId?: string } | null)?.newFolioId
+    emitClientEvent({
+      type: 'folio.split',
+      entityType: 'folio', entityId: folio.id, propertyId,
+      payload: {
+        sourceFolioId: folio.id,
+        newFolioId,
+        newPrimaryGuestId: splitTargetGuestId || null,
+        movedCount: idsToMove.length,
+        actorId: currentUser?.id,
+      },
+    })
+    toast.success(t('res.splitDone'))
+    setShowSplit(false); setBusy(false)
+    await load()
+  }
+
+  const postCharge = async () => {
+    if (!propertyId || !folio) return
+    const raw = parseFloat(chargeForm.amount.replace(',', '.'))
+    if (isNaN(raw) || raw === 0) { toast.error(t('res.invalidAmount')); return }
+    if (!chargeForm.description.trim()) { toast.error(t('res.descRequired')); return }
+    setBusy(true)
+
+    const { signedAmount, chargesDelta, paymentsDelta } = ledgerClassify(chargeForm.kind, raw)
+    const id = `fi-${Date.now()}`
+
+    const { error } = await supabase.from('folio_items').insert({
+      id,
+      folio_id: folio.id,
+      property_id: propertyId,
+      kind: chargeForm.kind,
+      posted_at: new Date().toISOString(),
+      description: chargeForm.description.trim(),
+      quantity: 1,
+      unit_price: Math.abs(raw),
+      amount: signedAmount,
+      tax_amount: 0,
+      payment_method: chargeForm.paymentMethod || null,
+      fiscal_status: 'not_applicable',
+      posted_by: currentUser?.id ?? null,
+      metadata: {},
+    })
+    if (error) { toast.error(error.message); setBusy(false); return }
+
+    // Recompute folio totals using the ledger classification
+    const newCharges = folio.totalCharges + chargesDelta
+    const newPayments = folio.totalPayments + paymentsDelta
+    await supabase.from('folios').update({
+      total_charges: newCharges,
+      total_payments: newPayments,
+      balance: newCharges - newPayments,
+    }).eq('id', folio.id)
+
+    const isPaymentLike = chargeForm.kind === 'payment' || chargeForm.kind === 'refund'
+    emitClientEvent({
+      type: isPaymentLike ? 'folio.payment_posted' : 'folio.charge_posted',
+      entityType: 'folio_item', entityId: id, propertyId,
+      payload: {
+        folioId: folio.id, kind: chargeForm.kind,
+        amount: signedAmount, actorId: currentUser?.id,
+      },
+    })
+
+    const successMsg =
+      chargeForm.kind === 'payment' ? t('res.paymentPosted') :
+      chargeForm.kind === 'refund' ? t('res.refundPosted') :
+      chargeForm.kind === 'discount' ? t('res.discountApplied') :
+      t('res.chargePosted')
+    toast.success(successMsg)
+    setChargeForm(emptyCharge); setShowCharge(false); setBusy(false)
+    await load()
+  }
+
+  if (loading) {
+    return (
+      <div className="page-enter">
+        <Header title={t('res.title')} />
+        <div className="p-8 text-center text-sm text-ink-500">{t('common.loading')}</div>
+      </div>
+    )
+  }
+  if (!res) return null
+
+  const item = items[0]
+  const roomType = item ? roomTypeById.get(item.roomTypeId) : null
+  const assignedRoom = item?.roomId ? rooms.find(r => r.id === item.roomId) : null
+  const canCheckIn = res.status === 'confirmed' && item?.roomId
+  const canCheckOut = res.status === 'checked_in'
+  // Cancel is only available pre-check-in. Once the guest is in-house we
+  // require check-out first (RPC also enforces this server-side).
+  const canCancel = res.status === 'tentative' || res.status === 'confirmed'
+  // No-show: confirmed/tentative reservations whose check-in date has passed.
+  const todayYmd = toYmd(new Date())
+  const checkInYmd = toYmd(res.checkInDate)
+  const canNoShow = (res.status === 'confirmed' || res.status === 'tentative') &&
+                    checkInYmd <= todayYmd
+  // Move room: pre-check-out only; also requires at least one other room
+  // of the same type to move to.
+  const canMove = res.status !== 'cancelled' && res.status !== 'checked_out' && res.status !== 'no_show'
+  // Edit reservation: same window as cancel — tentative/confirmed. Once the
+  // guest is in-house, date changes need a different flow (extend-stay is
+  // a future sprint).
+  const canEdit = res.status === 'tentative' || res.status === 'confirmed'
+
+  return (
+    <div className="page-enter">
+      <Header title={t('res.title')} />
+
+      <div className="px-6 md:px-10 py-6 max-w-4xl mx-auto">
+        <Link href="/manager/reservations" className="text-xs text-ink-500 hover:text-ink-700 inline-flex items-center gap-1 mb-4">
+          <ArrowLeft size={12} strokeWidth={1.5} />
+          {t('res.backToList')}
+        </Link>
+
+        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
+          <div>
+            <div className="text-xs text-ink-400 font-mono">{res.confirmationCode}</div>
+            <h1 className="font-display text-3xl text-ink-700">
+              {guest?.fullName ?? t('res.noGuest')}
+            </h1>
+            <div className="text-sm text-ink-500 mt-1">
+              {res.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}
+              {' → '}
+              {res.checkOutDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}
+              {' · '}{res.nights} {res.nights === 1 ? 'noite' : 'noites'}
+            </div>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {canCheckIn && (
+              <button onClick={checkIn} disabled={busy} className="cc-btn-primary inline-flex items-center gap-1.5">
+                <LogIn size={14} strokeWidth={1.5} />
+                {t('res.doCheckIn')}
+              </button>
+            )}
+            {canCheckOut && (
+              <button onClick={checkOut} disabled={busy} className="cc-btn-primary inline-flex items-center gap-1.5">
+                <LogOut size={14} strokeWidth={1.5} />
+                {t('res.doCheckOut')}
+              </button>
+            )}
+            {canEdit && (
+              <button onClick={openEdit} disabled={busy} className="cc-btn-ghost inline-flex items-center gap-1.5">
+                <Pencil size={14} strokeWidth={1.5} />
+                {t('res.edit')}
+              </button>
+            )}
+            {canMove && item?.roomId && (
+              <button onClick={openMoveRoom} disabled={busy} className="cc-btn-ghost inline-flex items-center gap-1.5">
+                <Move size={14} strokeWidth={1.5} />
+                {t('res.moveRoom')}
+              </button>
+            )}
+            {canNoShow && (
+              <button onClick={openNoShow} disabled={busy} className="cc-btn-ghost inline-flex items-center gap-1.5 text-status-alert">
+                <UserX size={14} strokeWidth={1.5} />
+                {t('res.doNoShow')}
+              </button>
+            )}
+            {canCancel && (
+              <button onClick={openCancel} disabled={busy} className="cc-btn-ghost inline-flex items-center gap-1.5 text-status-alert">
+                <Ban size={14} strokeWidth={1.5} />
+                {t('res.doCancel')}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <InfoCard title={t('res.guest')} icon={UserIcon}>
+            {guest ? (
+              <>
+                <div className="font-medium text-ink-700">{guest.fullName}</div>
+                {guest.email && (
+                  <div className="text-xs text-ink-500 flex items-center gap-1 mt-1">
+                    <Mail size={11} strokeWidth={1.5} />{guest.email}
+                  </div>
+                )}
+                {guest.phone && (
+                  <div className="text-xs text-ink-500 flex items-center gap-1 mt-0.5">
+                    <Phone size={11} strokeWidth={1.5} />{guest.phone}
+                  </div>
+                )}
+                {guest.documentNumber && (
+                  <div className="text-xs text-ink-400 mt-0.5">
+                    {guest.documentType?.toUpperCase()} {guest.documentNumber}
+                  </div>
+                )}
+              </>
+            ) : <span className="text-ink-400 text-sm">—</span>}
+          </InfoCard>
+
+          <InfoCard title={t('res.room')} icon={BedDouble}>
+            {assignedRoom ? (
+              <>
+                <div className="font-medium text-ink-700">#{assignedRoom.number}</div>
+                <div className="text-xs text-ink-500">{roomType?.name}</div>
+                <div className="text-[10px] text-ink-400 mt-0.5 uppercase">{assignedRoom.status}</div>
+              </>
+            ) : (
+              <>
+                <div className="text-sm text-ink-500">{roomType?.name ?? '—'}</div>
+                <div className="text-[10px] text-ink-400 mt-0.5">{t('res.roomNotAssigned')}</div>
+                {res.status !== 'cancelled' && res.status !== 'checked_out' && availableRooms.length > 0 && (
+                  <select
+                    onChange={(e) => e.target.value && assignRoom(e.target.value)}
+                    defaultValue=""
+                    className="cc-input !py-1 !text-xs w-full mt-2"
+                    disabled={busy}
+                  >
+                    <option value="">{t('res.pickRoom')}</option>
+                    {availableRooms.map(r => (
+                      <option key={r.id} value={r.id}>#{r.number} ({r.status})</option>
+                    ))}
+                  </select>
+                )}
+              </>
+            )}
+          </InfoCard>
+
+          <InfoCard title={t('res.total')} icon={DollarSign}>
+            <div className="font-medium text-ink-700 text-lg tabular-nums">
+              R$ {res.totalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            </div>
+            <div className="text-xs text-ink-500 capitalize mt-0.5">{res.paymentStatus}</div>
+            {folio && (
+              <div className="text-[10px] text-ink-400 mt-0.5">
+                {t('res.balance')}: R$ {folio.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </div>
+            )}
+          </InfoCard>
+        </div>
+
+        {/* Folio */}
+        {folio && (
+          <div className="card-luxury mb-6">
+            <div className="p-4 border-b border-cc-border flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <h3 className="font-display text-lg text-ink-700">
+                  {t('res.folio')}
+                  {folios.length > 1 && (
+                    <span className="text-xs text-ink-400 font-sans font-normal ml-2">
+                      (1 de {folios.length})
+                    </span>
+                  )}
+                </h3>
+                <div className="text-[10px] text-ink-400 uppercase">
+                  {folio.status}
+                  {guest && ` · ${guest.fullName}`}
+                </div>
+              </div>
+              <div className="flex gap-2 flex-wrap">
+                {folio.status === 'open' && folioItems.length > 1 && (
+                  <button
+                    onClick={openSplit}
+                    disabled={busy}
+                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                  >
+                    <Split size={12} strokeWidth={1.5} />
+                    {t('res.split')}
+                  </button>
+                )}
+                {folio.status === 'open' && (
+                  <button
+                    onClick={() => setShowCharge(true)}
+                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                  >
+                    <Plus size={12} strokeWidth={1.5} />
+                    {t('res.addCharge')}
+                  </button>
+                )}
+              </div>
+            </div>
+            {folioItems.length === 0 ? (
+              <div className="p-6 text-center text-sm text-ink-400">{t('res.noCharges')}</div>
+            ) : (
+              <div className="divide-y divide-cc-border">
+                {folioItems.map(fi => (
+                  <div key={fi.id} className="p-3 flex items-center justify-between text-sm">
+                    <div>
+                      <div className="text-ink-700">{fi.description}</div>
+                      <div className="text-[10px] text-ink-400 uppercase mt-0.5">
+                        {fi.kind}{fi.paymentMethod && ` · ${fi.paymentMethod}`}
+                        {' · '}{fi.postedAt.toLocaleDateString('pt-BR')}
+                      </div>
+                    </div>
+                    <div className={cn(
+                      'tabular-nums font-medium',
+                      fi.amount < 0 ? 'text-sage-700' : 'text-ink-700',
+                    )}>
+                      R$ {fi.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </div>
+                  </div>
+                ))}
+                <div className="p-3 bg-sand-50 flex items-center justify-between text-sm font-medium">
+                  <span>{t('res.balance')}</span>
+                  <span className="tabular-nums">
+                    R$ {folio.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Folios adicionais — criados via split. Mostram resumo só;
+            detalhe completo vem em feature futura. Os splits herdam a
+            mesma reservation_id, então recarregam junto no load(). */}
+        {folios.length > 1 && (
+          <div className="card-luxury mb-6">
+            <div className="p-4 border-b border-cc-border">
+              <h3 className="font-display text-lg text-ink-700">
+                {t('res.folio')} · {folios.length - 1} {folios.length - 1 === 1 ? 'adicional' : 'adicionais'}
+              </h3>
+              <div className="text-[10px] text-ink-400 uppercase">Splits</div>
+            </div>
+            <div className="divide-y divide-cc-border">
+              {folios.slice(1).map((f, idx) => (
+                <div key={f.id} className="p-3 flex items-center justify-between text-sm">
+                  <div>
+                    <div className="text-ink-700 font-mono text-xs">{f.id}</div>
+                    <div className="text-[10px] text-ink-400 uppercase mt-0.5">
+                      {f.status}
+                      {f.primaryGuestId
+                        ? ` · guest ${f.primaryGuestId}`
+                        : ' · empresa'}
+                      {' · folio #'}{idx + 2}
+                    </div>
+                  </div>
+                  <div className="tabular-nums font-medium text-ink-700">
+                    R$ {f.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {res.specialRequests && (
+          <div className="card-luxury p-4 mb-6">
+            <div className="text-xs text-ink-500 mb-1">{t('res.specialRequests')}</div>
+            <div className="text-sm text-ink-700 whitespace-pre-wrap">{res.specialRequests}</div>
+          </div>
+        )}
+
+        <div className="text-[10px] text-ink-400 space-y-0.5">
+          <div>{t('res.createdAt')}: {res.createdAt.toLocaleString('pt-BR')}</div>
+          {res.confirmedAt && <div>{t('res.confirmedAt')}: {res.confirmedAt.toLocaleString('pt-BR')}</div>}
+          {res.checkedInAt && <div>{t('res.checkedInAt')}: {res.checkedInAt.toLocaleString('pt-BR')}</div>}
+          {res.checkedOutAt && <div>{t('res.checkedOutAt')}: {res.checkedOutAt.toLocaleString('pt-BR')}</div>}
+          {res.cancelledAt && <div>{t('res.cancelledAt')}: {res.cancelledAt.toLocaleString('pt-BR')}{res.cancelledReason && ` — ${res.cancelledReason}`}</div>}
+        </div>
+      </div>
+
+      {showCharge && folio && (
+        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
+          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="font-display text-xl text-ink-700">{t('res.addCharge')}</h2>
+              <button onClick={() => setShowCharge(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">{t('res.chargeKind')}</label>
+                <select
+                  value={chargeForm.kind}
+                  onChange={(e) => setChargeForm(p => ({ ...p, kind: e.target.value as FolioItemKind }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                >
+                  <option value="extra">{t('res.kind.extra')}</option>
+                  <option value="minibar">{t('res.kind.minibar')}</option>
+                  <option value="food_beverage">{t('res.kind.food_beverage')}</option>
+                  <option value="laundry">{t('res.kind.laundry')}</option>
+                  <option value="service">{t('res.kind.service')}</option>
+                  <option value="payment">{t('res.kind.payment')}</option>
+                  <option value="refund">{t('res.kind.refund')}</option>
+                  <option value="discount">{t('res.kind.discount')}</option>
+                  <option value="adjustment">{t('res.kind.adjustment')}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">{t('res.description')}</label>
+                <input
+                  value={chargeForm.description}
+                  onChange={(e) => setChargeForm(p => ({ ...p, description: e.target.value }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">{t('res.amount')} (R$)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  // adjustment accepts negative input (credit note); everything else is positive
+                  {...(chargeForm.kind === 'adjustment' ? {} : { min: '0' })}
+                  value={chargeForm.amount}
+                  onChange={(e) => setChargeForm(p => ({ ...p, amount: e.target.value }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                />
+                {chargeForm.kind === 'adjustment' && (
+                  <p className="text-[10px] text-ink-400 mt-1">{t('res.adjustmentAllowsNegative')}</p>
+                )}
+                {chargeForm.kind === 'discount' && (
+                  <p className="text-[10px] text-ink-400 mt-1">
+                    {t('res.discountApplied')} · {t('res.balance')} −
+                  </p>
+                )}
+              </div>
+
+              {(chargeForm.kind === 'payment' || chargeForm.kind === 'refund') && (
+                <div>
+                  <label className="text-xs text-ink-500 mb-1 block">{t('res.paymentMethod')}</label>
+                  <select
+                    value={chargeForm.paymentMethod}
+                    onChange={(e) => setChargeForm(p => ({ ...p, paymentMethod: e.target.value as FolioPaymentMethod | '' }))}
+                    className="cc-input !py-2 !text-sm w-full"
+                  >
+                    <option value="">—</option>
+                    <option value="cash">{t('res.pm.cash')}</option>
+                    <option value="pix">PIX</option>
+                    <option value="card_credit">{t('res.pm.card_credit')}</option>
+                    <option value="card_debit">{t('res.pm.card_debit')}</option>
+                    <option value="bank_transfer">{t('res.pm.bank_transfer')}</option>
+                    <option value="ota_prepaid">OTA</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-2 mt-6">
+              <button onClick={() => setShowCharge(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+                {t('common.cancel')}
+              </button>
+              <button onClick={postCharge} className="cc-btn-primary flex-1" disabled={busy}>
+                {busy ? t('common.saving') : t('common.save')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showCancel && (
+        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
+          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">{t('res.cancelTitle')}</h2>
+              <button onClick={() => setShowCancel(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-500 mb-3">
+              {res?.confirmationCode} · {guest?.fullName ?? t('res.noGuest')}
+            </p>
+            <label className="text-xs text-ink-500 mb-1 block">
+              {t('res.cancelReason')} <span className="text-ink-400">({t('common.optional')})</span>
+            </label>
+            <textarea
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              rows={3}
+              placeholder={t('res.cancelReasonPlaceholder')}
+              className="cc-input !py-2 !text-sm w-full resize-none"
+              autoFocus
+            />
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setShowCancel(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={confirmCancel}
+                className="cc-btn-primary flex-1 !bg-status-alert hover:!bg-status-alert/90"
+                disabled={busy}
+              >
+                {busy ? t('common.saving') : t('res.cancelConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showNoShow && (
+        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
+          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">{t('res.noShowTitle')}</h2>
+              <button onClick={() => setShowNoShow(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-500 mb-3">
+              {res?.confirmationCode} · {guest?.fullName ?? t('res.noGuest')}
+            </p>
+            <p className="text-sm text-ink-600 mb-5">{t('res.noShowDesc')}</p>
+            <div className="flex gap-2">
+              <button onClick={() => setShowNoShow(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={confirmNoShow}
+                className="cc-btn-primary flex-1 !bg-status-alert hover:!bg-status-alert/90"
+                disabled={busy}
+              >
+                {busy ? t('common.saving') : t('res.noShowConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showMoveRoom && (
+        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
+          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">{t('res.moveRoomTitle')}</h2>
+              <button onClick={() => setShowMoveRoom(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-500 mb-3">
+              {res?.confirmationCode} · {guest?.fullName ?? t('res.noGuest')}
+            </p>
+            <p className="text-xs text-ink-500 mb-3">{t('res.moveRoomDesc')}</p>
+            <label className="text-xs text-ink-500 mb-1 block">{t('res.pickRoom')}</label>
+            <select
+              value={moveRoomTarget}
+              onChange={(e) => setMoveRoomTarget(e.target.value)}
+              className="cc-input !py-2 !text-sm w-full"
+              autoFocus
+            >
+              <option value="">—</option>
+              {availableRooms
+                .filter(r => r.id !== item?.roomId)
+                .map(r => (
+                  <option key={r.id} value={r.id}>
+                    #{r.number} {r.floor && `· ${r.floor}º`} ({r.status})
+                  </option>
+                ))}
+            </select>
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setShowMoveRoom(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={confirmMoveRoom}
+                className="cc-btn-primary flex-1"
+                disabled={busy || !moveRoomTarget}
+              >
+                {busy ? t('common.saving') : t('res.moveRoomConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showEdit && res && (
+        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
+          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">{t('res.editTitle')}</h2>
+              <button onClick={() => setShowEdit(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-500 mb-3">
+              {res.confirmationCode} · {guest?.fullName ?? t('res.noGuest')}
+            </p>
+            <p className="text-xs text-ink-500 mb-4">{t('res.editDesc')}</p>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">{t('res.editCheckIn')}</label>
+                <input
+                  type="date"
+                  value={editForm.checkInDate}
+                  onChange={(e) => setEditForm(p => ({ ...p, checkInDate: e.target.value }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">{t('res.editCheckOut')}</label>
+                <input
+                  type="date"
+                  value={editForm.checkOutDate}
+                  onChange={(e) => setEditForm(p => ({ ...p, checkOutDate: e.target.value }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">{t('res.editAdults')}</label>
+                <input
+                  type="number"
+                  min="1"
+                  max={roomType?.maxAdults ?? 10}
+                  value={editForm.adults}
+                  onChange={(e) => setEditForm(p => ({ ...p, adults: e.target.value }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                />
+                {roomType && (
+                  <p className="text-[10px] text-ink-400 mt-1">máx {roomType.maxAdults}</p>
+                )}
+              </div>
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">{t('res.editChildren')}</label>
+                <input
+                  type="number"
+                  min="0"
+                  max={roomType?.maxChildren ?? 10}
+                  value={editForm.children}
+                  onChange={(e) => setEditForm(p => ({ ...p, children: e.target.value }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                />
+                {roomType && (
+                  <p className="text-[10px] text-ink-400 mt-1">máx {roomType.maxChildren}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex gap-2 mt-6">
+              <button onClick={() => setShowEdit(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={confirmEdit}
+                className="cc-btn-primary flex-1"
+                disabled={busy}
+              >
+                {busy ? t('common.saving') : t('res.editConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSplit && folio && (
+        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
+          <div className="bg-bone w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">{t('res.splitTitle')}</h2>
+              <button onClick={() => setShowSplit(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-500 mb-2">
+              {res.confirmationCode} · {guest?.fullName ?? t('res.noGuest')}
+            </p>
+            <p className="text-xs text-ink-500 mb-4">{t('res.splitDesc')}</p>
+
+            <div className="mb-4">
+              <label className="text-xs text-ink-500 mb-1 block">{t('res.splitTargetGuest')}</label>
+              <select
+                value={splitTargetGuestId}
+                onChange={(e) => setSplitTargetGuestId(e.target.value)}
+                className="cc-input !py-2 !text-sm w-full"
+              >
+                <option value="">{t('res.splitTargetGuestCompany')}</option>
+                {companionGuests.map(cg => (
+                  <option key={cg.id} value={cg.id}>{cg.fullName}</option>
+                ))}
+              </select>
+              {companionGuests.length === 0 && (
+                <p className="text-[10px] text-ink-400 mt-1">{t('res.splitNoOtherGuests')}</p>
+              )}
+            </div>
+
+            <label className="text-xs text-ink-500 mb-1 block">{t('res.splitItemsToMove')}</label>
+            <div className="border border-cc-border rounded-lg overflow-y-auto flex-1 divide-y divide-cc-border min-h-[200px]">
+              {folioItems.map(fi => {
+                const checked = splitSelectedItems.has(fi.id)
+                return (
+                  <label
+                    key={fi.id}
+                    className={cn(
+                      'flex items-center gap-3 p-3 text-sm cursor-pointer hover:bg-sand-50',
+                      checked && 'bg-sand-100',
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleSplitItem(fi.id)}
+                      className="flex-shrink-0"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-ink-700 truncate">{fi.description}</div>
+                      <div className="text-[10px] text-ink-400 uppercase mt-0.5">
+                        {fi.kind}{fi.paymentMethod && ` · ${fi.paymentMethod}`}
+                        {' · '}{fi.postedAt.toLocaleDateString('pt-BR')}
+                      </div>
+                    </div>
+                    <div className={cn(
+                      'tabular-nums text-sm flex-shrink-0',
+                      fi.amount < 0 ? 'text-sage-700' : 'text-ink-700',
+                    )}>
+                      R$ {fi.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </div>
+                  </label>
+                )
+              })}
+            </div>
+
+            {splitSelectedItems.size > 0 && (
+              <div className="mt-3 p-3 bg-sand-50 rounded-lg flex justify-between text-sm">
+                <span className="text-ink-500">
+                  {splitSelectedItems.size} {splitSelectedItems.size === 1 ? 'item' : 'items'} selecionado{splitSelectedItems.size === 1 ? '' : 's'}
+                </span>
+                <span className="tabular-nums font-medium">
+                  R$ {folioItems
+                    .filter(fi => splitSelectedItems.has(fi.id))
+                    .reduce((s, fi) => s + fi.amount, 0)
+                    .toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+            )}
+
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setShowSplit(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={confirmSplit}
+                className="cc-btn-primary flex-1"
+                disabled={busy || splitSelectedItems.size === 0 || splitSelectedItems.size >= folioItems.length}
+              >
+                {busy ? t('common.saving') : t('res.splitConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function InfoCard({
+  title, icon: Icon, children,
+}: {
+  title: string
+  icon: typeof UserIcon
+  children: React.ReactNode
+}) {
+  return (
+    <div className="card-luxury p-4">
+      <div className="flex items-center gap-2 mb-2">
+        <Icon size={14} strokeWidth={1.5} className="text-ink-400" />
+        <div className="text-xs text-ink-500 uppercase tracking-wide">{title}</div>
+      </div>
+      <div>{children}</div>
+    </div>
+  )
+}

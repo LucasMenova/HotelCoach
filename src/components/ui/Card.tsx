@@ -1,4 +1,4 @@
-// Casa Coach v2 — Card primitive.
+// DOMUS — Card primitive.
 // Brand book §7. Three variants:
 //   - default (white on bone, sage CTA)      : most surfaces
 //   - agora   (sage gradient + left rule)    : "em andamento", live work

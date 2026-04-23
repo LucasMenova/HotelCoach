@@ -1,13 +1,13 @@
 // EmptyDayHero — the "nothing needs you" variant of the owner home.
 //
 // Shown when: zero pending approvals AND every semaphore area is green.
-// Target session time: <15 seconds. The morador opens the app, sees
+// Target session time: <15 seconds. The owner opens the app, sees
 // there's nothing, closes. That's the design.
 //
-// Three text links at the bottom (Agenda / Financeiro / Cartas) for
-// when the calm morador still wants to peek at something out of
-// curiosity — they don't feel like "navigation", they feel like
-// options offered, in line with brand voice.
+// Two text links at the bottom (Agenda / Financeiro) for when the
+// calm owner still wants to peek at something out of curiosity —
+// they don't feel like "navigation", they feel like options offered,
+// in line with brand voice.
 
 import Link from 'next/link'
 import { StatusDot } from './StatusDot'
@@ -50,9 +50,6 @@ export function EmptyDayHero({ firstName, managerName }: Props) {
         </Link>
         <Link href="/owner/financial" className="text-ink-500 underline decoration-bone-300 underline-offset-4 hover:decoration-ink-500 transition-colors">
           {t('owner.section.financial')}
-        </Link>
-        <Link href="/owner/cards" className="text-ink-500 underline decoration-bone-300 underline-offset-4 hover:decoration-ink-500 transition-colors">
-          {t('nav.cards')}
         </Link>
       </nav>
     </section>

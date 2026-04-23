@@ -1,97 +1,366 @@
 'use client'
 
-import { useState } from 'react'
-import Header from '@/components/layout/Header'
-import { useData } from '@/contexts/DataContext'
-import { useTheme } from '@/contexts/ThemeContext'
-import { Plus, User, Calendar, AlertCircle, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { Plus, Users, X, Search, Mail, Phone, FileText, CheckCircle2, ChevronRight, Pencil } from 'lucide-react'
 import toast from 'react-hot-toast'
+import Header from '@/components/layout/Header'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { useTheme } from '@/contexts/ThemeContext'
+import { useProperty } from '@/contexts/PropertyContext'
+import { useAuth } from '@/contexts/AuthContext'
+import { supabase } from '@/lib/supabase'
+import { hotelGuestMapper } from '@/lib/db-mappers'
+import { emitClientEvent } from '@/lib/client-events'
+import type { HotelGuest, GuestDocumentType } from '@/lib/types'
 
-export default function GuestsPage() {
-  const { guests, addGuest } = useData()
+type GuestForm = {
+  fullName: string
+  email: string
+  phone: string
+  documentType: GuestDocumentType | ''
+  documentNumber: string
+  nationality: string
+  city: string
+  state: string
+  notes: string
+}
+
+const emptyForm: GuestForm = {
+  fullName: '', email: '', phone: '',
+  documentType: 'cpf', documentNumber: '',
+  nationality: 'BR', city: '', state: '',
+  notes: '',
+}
+
+export default function HotelGuestsPage() {
   const { t } = useTheme()
-  const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ name: '', type: 'Visitante', arrival: '', departure: '', restrictions: '', notes: '' })
+  const { currentProperty } = useProperty()
+  const { currentUser, loading: authLoading } = useAuth()
+  const propertyId = currentProperty?.id
 
-  const handleCreate = () => {
-    if (!form.name.trim()) { toast.error(t('guests.fillName')); return }
-    addGuest({
-      id: `g-new-${Date.now()}`, name: form.name.trim(), type: form.type,
-      arrival: form.arrival || 'A definir', departure: form.departure || 'A definir',
-      restrictions: form.restrictions ? form.restrictions.split(',').map(r => r.trim()).filter(Boolean) : [],
-      notes: form.notes,
+  const [loading, setLoading] = useState(true)
+  const [guests, setGuests] = useState<HotelGuest[]>([])
+  const [search, setSearch] = useState('')
+  const [showForm, setShowForm] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [form, setForm] = useState<GuestForm>(emptyForm)
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(async () => {
+    if (authLoading || !currentUser) return
+    if (!propertyId) return
+    setLoading(true)
+    const { data, error } = await supabase
+      .from('hotel_guests')
+      .select('*')
+      .eq('property_id', propertyId)
+      .order('created_at', { ascending: false })
+    if (error) toast.error(error.message)
+    setGuests((data ?? []).map(hotelGuestMapper.fromDb))
+    setLoading(false)
+  }, [propertyId, authLoading, currentUser])
+
+  useEffect(() => { load() }, [load])
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return guests
+    return guests.filter(g =>
+      g.fullName.toLowerCase().includes(q) ||
+      (g.email ?? '').toLowerCase().includes(q) ||
+      (g.phone ?? '').includes(q) ||
+      (g.documentNumber ?? '').includes(q),
+    )
+  }, [guests, search])
+
+  const openCreate = () => { setEditId(null); setForm(emptyForm); setShowForm(true) }
+  const openEdit = (g: HotelGuest) => {
+    setEditId(g.id)
+    setForm({
+      fullName: g.fullName,
+      email: g.email ?? '',
+      phone: g.phone ?? '',
+      documentType: g.documentType ?? '',
+      documentNumber: g.documentNumber ?? '',
+      nationality: g.nationality ?? 'BR',
+      city: g.city ?? '',
+      state: g.state ?? '',
+      notes: g.notes ?? '',
     })
-    toast.success(`${t('guests.visitOf')} "${form.name}" ${t('guests.registered')}`)
-    setForm({ name: '', type: 'Visitante', arrival: '', departure: '', restrictions: '', notes: '' }); setShowForm(false)
+    setShowForm(true)
+  }
+
+  const handleSave = async () => {
+    if (!propertyId) return
+    if (!form.fullName.trim()) { toast.error(t('guests.fillName')); return }
+    setSaving(true)
+
+    const id = editId ?? `hg-${Date.now()}`
+    const payload = {
+      id,
+      property_id: propertyId,
+      full_name: form.fullName.trim(),
+      email: form.email.trim() || null,
+      phone: form.phone.trim() || null,
+      document_type: form.documentType || null,
+      document_number: form.documentNumber.trim() || null,
+      document_country: 'BR',
+      nationality: form.nationality.trim() || null,
+      city: form.city.trim() || null,
+      state: form.state.trim() || null,
+      country: 'BR',
+      marketing_opt_in: false,
+      fnrh_sent: false,
+      notes: form.notes.trim() || null,
+    }
+
+    const { error } = editId
+      ? await supabase.from('hotel_guests').update(payload).eq('id', editId)
+      : await supabase.from('hotel_guests').insert(payload)
+
+    if (error) {
+      toast.error(error.message)
+      setSaving(false)
+      return
+    }
+
+    emitClientEvent({
+      type: editId ? 'guest.updated' : 'guest.registered',
+      entityType: 'hotel_guest',
+      entityId: id,
+      propertyId,
+      payload: {
+        fullName: form.fullName.trim(),
+        email: form.email.trim() || undefined,
+        documentType: form.documentType || undefined,
+        actorId: currentUser?.id,
+      },
+    })
+
+    toast.success(editId ? t('guests.updated') : t('guests.registered'))
+    setShowForm(false)
+    setForm(emptyForm)
+    setEditId(null)
+    setSaving(false)
+    await load()
   }
 
   return (
     <div className="page-enter">
-      <Header title={t('nav.guests')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
+      <Header title={t('guests.title')} />
+
+      <div className="px-6 md:px-10 py-6 max-w-7xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">{t('guests.title')}</h1>
-            <p className="text-sm text-ink-400">{guests.length} {t('guests.upcoming')}</p>
+            <h1 className="font-display text-3xl text-ink-700">{t('guests.title')}</h1>
+            <p className="text-sm text-ink-500 mt-1">{t('guests.subtitle')}</p>
           </div>
-          <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors">
-            <Plus size={16} strokeWidth={1.5} /><span className="hidden sm:inline">{t('guests.new')}</span>
+          <button
+            onClick={openCreate}
+            className="cc-btn-primary inline-flex items-center gap-2"
+          >
+            <Plus size={16} strokeWidth={1.5} />
+            {t('guests.new')}
           </button>
         </div>
 
-        {showForm && (
-          <div className="card-luxury p-5 mb-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-display text-base text-ink-600">{t('guests.newVisit')}</h3>
-              <button onClick={() => setShowForm(false)} className="p-1 hover:bg-bone-50 rounded-lg"><X size={16} strokeWidth={1.5} className="text-ink-400" /></button>
+        <div className="card-luxury p-3 mb-5 flex items-center gap-2">
+          <Search size={16} strokeWidth={1.5} className="text-ink-400 ml-1" />
+          <input
+            type="text"
+            placeholder={t('guests.searchPlaceholder')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="flex-1 bg-transparent text-sm outline-none text-ink-700 placeholder:text-ink-400"
+          />
+          {search && (
+            <button onClick={() => setSearch('')} className="text-ink-400 hover:text-ink-600">
+              <X size={14} strokeWidth={1.5} />
+            </button>
+          )}
+        </div>
+
+        {loading ? (
+          <div className="card-luxury p-10 text-center text-sm text-ink-500">{t('common.loading')}</div>
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={<Users size={24} strokeWidth={1.5} />}
+            title={search ? t('guests.noMatches') : t('guests.empty')}
+            description={search ? t('guests.tryDifferent') : t('guests.emptyDesc')}
+          />
+        ) : (
+          <div className="card-luxury divide-y divide-cc-border">
+            {filtered.map((g) => (
+              <div
+                key={g.id}
+                className="group p-4 hover:bg-sand-50 transition flex items-center gap-4"
+              >
+                <Link
+                  href={`/manager/guests/${g.id}`}
+                  className="flex items-center gap-4 flex-1 min-w-0"
+                >
+                  <div className="w-10 h-10 rounded-full bg-sage-100 text-sage-700 flex items-center justify-center font-medium shrink-0">
+                    {g.fullName.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="font-medium text-ink-700 truncate">{g.fullName}</p>
+                      {g.fnrhSent && (
+                        <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-sage-50 text-sage-700">
+                          <CheckCircle2 size={10} strokeWidth={2} /> FNRH
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 text-xs text-ink-500 mt-0.5 flex-wrap">
+                      {g.email && <span className="inline-flex items-center gap-1"><Mail size={11} strokeWidth={1.5} />{g.email}</span>}
+                      {g.phone && <span className="inline-flex items-center gap-1"><Phone size={11} strokeWidth={1.5} />{g.phone}</span>}
+                      {g.documentNumber && <span className="inline-flex items-center gap-1"><FileText size={11} strokeWidth={1.5} />{g.documentType?.toUpperCase()} {g.documentNumber}</span>}
+                    </div>
+                  </div>
+                </Link>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => openEdit(g)}
+                    className="p-1.5 text-ink-400 hover:text-ink-700 rounded-lg hover:bg-bone-100"
+                    aria-label={t('guests.edit')}
+                  >
+                    <Pencil size={14} strokeWidth={1.5} />
+                  </button>
+                  <Link
+                    href={`/manager/guests/${g.id}`}
+                    className="p-1.5 text-ink-400 hover:text-ink-700 rounded-lg hover:bg-bone-100"
+                    aria-label={t('guests.openDetail')}
+                  >
+                    <ChevronRight size={14} strokeWidth={1.5} />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {showForm && (
+        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
+          <div className="bg-bone w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="font-display text-xl text-ink-700">
+                {editId ? t('guests.edit') : t('guests.new')}
+              </h2>
+              <button onClick={() => setShowForm(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
             </div>
+
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <input type="text" placeholder={t('guests.visitorName')} value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" autoFocus />
-                <select value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
-                  <option value="Visitante">{t('guests.visitor')}</option><option value="Família">{t('guests.family')}</option><option value="Profissional">{t('guests.professional')}</option><option value="Evento">{t('guests.event')}</option>
-                </select>
+              <LabeledInput
+                label={t('guests.fullName')}
+                value={form.fullName}
+                onChange={(v) => setForm(p => ({ ...p, fullName: v }))}
+                required
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <LabeledInput
+                  label={t('guests.email')}
+                  type="email"
+                  value={form.email}
+                  onChange={(v) => setForm(p => ({ ...p, email: v }))}
+                />
+                <LabeledInput
+                  label={t('guests.phone')}
+                  value={form.phone}
+                  onChange={(v) => setForm(p => ({ ...p, phone: v }))}
+                />
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <input type="text" placeholder={t('guests.arrivalPlaceholder')} value={form.arrival} onChange={e => setForm(p => ({ ...p, arrival: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
-                <input type="text" placeholder={t('guests.departurePlaceholder')} value={form.departure} onChange={e => setForm(p => ({ ...p, departure: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+              <div className="grid grid-cols-[120px_1fr] gap-3">
+                <div>
+                  <label className="text-xs text-ink-500 mb-1 block">{t('guests.docType')}</label>
+                  <select
+                    value={form.documentType}
+                    onChange={(e) => setForm(p => ({ ...p, documentType: e.target.value as GuestDocumentType | '' }))}
+                    className="cc-input !py-2 !text-sm w-full"
+                  >
+                    <option value="">—</option>
+                    <option value="cpf">CPF</option>
+                    <option value="rg">RG</option>
+                    <option value="passport">{t('guests.passport')}</option>
+                    <option value="foreign_id">ID</option>
+                  </select>
+                </div>
+                <LabeledInput
+                  label={t('guests.docNumber')}
+                  value={form.documentNumber}
+                  onChange={(v) => setForm(p => ({ ...p, documentNumber: v }))}
+                />
               </div>
-              <input type="text" placeholder={t('guests.restrictionsPlaceholder')} value={form.restrictions} onChange={e => setForm(p => ({ ...p, restrictions: e.target.value }))} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
-              <input type="text" placeholder={t('notes')} value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
-              <button onClick={handleCreate} disabled={!form.name.trim()} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
-                <Plus size={14} strokeWidth={1.5} /> {t('guests.registerVisit')}
+              <div className="grid grid-cols-[1fr_80px] gap-3">
+                <LabeledInput
+                  label={t('guests.city')}
+                  value={form.city}
+                  onChange={(v) => setForm(p => ({ ...p, city: v }))}
+                />
+                <LabeledInput
+                  label="UF"
+                  value={form.state}
+                  onChange={(v) => setForm(p => ({ ...p, state: v.toUpperCase().slice(0, 2) }))}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">{t('guests.notes')}</label>
+                <textarea
+                  value={form.notes}
+                  onChange={(e) => setForm(p => ({ ...p, notes: e.target.value }))}
+                  rows={3}
+                  className="cc-input !py-2 !text-sm w-full resize-none"
+                  placeholder={t('guests.notesPlaceholder')}
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 mt-6">
+              <button
+                onClick={() => setShowForm(false)}
+                className="cc-btn-ghost flex-1"
+                disabled={saving}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={handleSave}
+                className="cc-btn-primary flex-1"
+                disabled={saving || !form.fullName.trim()}
+              >
+                {saving ? t('common.saving') : t('common.save')}
               </button>
             </div>
           </div>
-        )}
-
-        <div className="space-y-4">
-          {guests.map(guest => (
-            <div key={guest.id} className="card-luxury p-5">
-              <div className="flex items-start gap-4 mb-4">
-                <div className="w-12 h-12 rounded-full bg-bone-200 flex items-center justify-center flex-shrink-0">
-                  {guest.photoUrl ? <img src={guest.photoUrl} alt={guest.name} className="w-12 h-12 rounded-full object-cover" /> : <User size={20} strokeWidth={1.5} className="text-ink-400" />}
-                </div>
-                <div className="flex-1">
-                  <h3 className="font-medium text-ink-600">{guest.name}</h3>
-                  <span className="text-xs bg-sage-50 border border-sage-200 text-sage-700 px-2 py-0.5 rounded-full">{guest.type}</span>
-                  <div className="flex items-center gap-4 mt-2 text-xs text-ink-500">
-                    <span><Calendar size={11} strokeWidth={1.5} className="inline mr-1" />{t('guests.arrival')}: {guest.arrival}</span>
-                    <span>{t('guests.departure')}: {guest.departure}</span>
-                  </div>
-                </div>
-              </div>
-              {guest.restrictions.length > 0 && (
-                <div className="bg-status-attention-soft border border-status-attention-border rounded-lg p-3 mb-3">
-                  <div className="flex items-center gap-1.5 mb-2"><AlertCircle size={13} strokeWidth={1.5} className="text-status-attention" /><p className="text-xs font-medium text-status-attention-text">{t('guests.dietaryRestrictions')}</p></div>
-                  <div className="flex flex-wrap gap-1.5">{guest.restrictions.map((r, i) => <span key={i} className="text-xs bg-white border border-status-attention-border text-status-attention-text px-2 py-0.5 rounded-full">{r}</span>)}</div>
-                </div>
-              )}
-              {guest.notes && <p className="text-sm text-ink-500">{guest.notes}</p>}
-            </div>
-          ))}
         </div>
-      </div>
+      )}
+    </div>
+  )
+}
+
+function LabeledInput({
+  label, value, onChange, type = 'text', required = false,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  type?: string
+  required?: boolean
+}) {
+  return (
+    <div>
+      <label className="text-xs text-ink-500 mb-1 block">
+        {label}{required && <span className="text-status-alert ml-0.5">*</span>}
+      </label>
+      <input
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="cc-input !py-2 !text-sm w-full"
+      />
     </div>
   )
 }

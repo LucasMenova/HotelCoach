@@ -1,11 +1,17 @@
-# Casa Coach
+# Hotel Coach
 
-Luxury residence management system — multi-property hospitality OS for
-high-net-worth households (5-20 staff, R$30-60k/mo operational budget).
-Built with Next.js 14, TypeScript, Tailwind CSS, and Supabase.
+Hospitality OS / PMS for boutique hotels (5–30 rooms, scaling to 30–80).
+Forked from the Casa Coach residential luxury OS and being adapted into a
+full PMS with CRS, Front Desk, Folio, Fiscal BR (FNRH Digital + NFS-e
+Nacional + IBS/CBS via external emitter), native OTA connectors, and
+guest journey modules.
 
-> **Starting a new project from this?** Start with [`HANDOFF.md`](./HANDOFF.md)
-> — it walks you through creating your own Supabase + Vercel deploy from scratch.
+Tech: Next.js 14, TypeScript, Tailwind CSS, Supabase (Postgres + Auth +
+Edge Functions), Stripe.
+
+> **Project status:** Sprint Zero — ambiente base herdado do Casa Coach
+> ainda em processo de adaptação. Veja `../SPRINT_ZERO.md` para o plano
+> ágil completo.
 
 ## Tech Stack
 
@@ -52,7 +58,6 @@ src/
     layout/               # Sidebar, Header, MobileNav
     dashboard/            # QuickStats, SemaphoreCard, ApprovalCard
     financial/            # NotaFiscalScanner (OCR)
-    cards/                # CardScanner (Pokemon TCG API + OCR)
     shared/               # StatusBadge, EmptyState
 
   contexts/
@@ -63,11 +68,10 @@ src/
     NotificationContext.tsx
 
   lib/
-    mock-data.ts          # Primary residence mock data
-    property-data.ts      # Beach house + ranch mock data
-    protocols-data.ts     # House manual protocols
-    documents-data.ts     # Household documents
-    card-data.ts          # Trading card collection (Pokemon TCG API prices)
+    mock-data.ts          # Primary residence mock data (inherited seed)
+    property-data.ts      # Secondary-property mock data (inherited seed)
+    protocols-data.ts     # Operational protocols
+    documents-data.ts     # Document vault seed
     translations.ts       # i18n translations (400+ keys, 3 languages)
     types.ts              # TypeScript type definitions
     utils.ts              # Formatting, date helpers

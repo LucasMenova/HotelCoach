@@ -23,10 +23,28 @@ export type EventType =
   | 'automation.triggered' | 'automation.toggled' | 'webhook.received'
   // platform
   | 'notification.sent' | 'ocr.processed' | 'document.uploaded' | 'export.generated'
+  // PMS — reservations
+  | 'reservation.created' | 'reservation.confirmed' | 'reservation.updated'
+  | 'reservation.cancelled' | 'reservation.checked_in' | 'reservation.checked_out'
+  | 'reservation.no_show'
+  // PMS — rooms & inventory
+  | 'room.assigned' | 'room.status_changed' | 'room.housekeeping_updated'
+  | 'room_type.created' | 'room_type.updated'
+  // PMS — rates
+  | 'rate_plan.created' | 'rate_plan.updated' | 'rate_plan.retired'
+  | 'rate.updated'
+  // PMS — guests
+  | 'guest.registered' | 'guest.updated' | 'guest.fnrh_submitted'
+  // PMS — folios
+  | 'folio.opened' | 'folio.closed' | 'folio.settled' | 'folio.voided'
+  | 'folio.charge_posted' | 'folio.payment_posted' | 'folio.adjustment_posted'
+  | 'folio.split'
+  // PMS — cashier
+  | 'cash.closed'
 
 export interface EmitEventInput {
   type: EventType
-  sourceService: 'identity' | 'finance-intel' | 'operations' | 'wellness' | 'platform'
+  sourceService: 'identity' | 'finance-intel' | 'operations' | 'wellness' | 'platform' | 'pms'
   propertyId?: string | null
   actorId?: string | null
   actorRole?: string | null

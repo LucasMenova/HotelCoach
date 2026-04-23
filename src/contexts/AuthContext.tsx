@@ -135,10 +135,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setMemberships([])
       return
     }
-    const me = await fetchMe(token)
-    if (me?.profile) {
-      setCurrentUser(toUser(me.profile))
-      setMemberships(me.memberships || [])
+    // Direct DB queries (edge function identity/me not deployed yet).
+    // RLS allows users to read their own profile + memberships.
+    const { data: { user: authUser } } = await supabase.auth.getUser()
+    if (!authUser) { setCurrentUser(null); setMemberships([]); return }
+
+    const [profileRes, memberRes] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('id, name, email, phone, avatar, role, staff_role, active')
+        .eq('auth_user_id', authUser.id)
+        .maybeSingle(),
+      supabase
+        .from('property_memberships')
+        .select('property_id, role')
+        .eq('auth_user_id', authUser.id),
+    ])
+
+    if (profileRes.error) {
+      console.error('[auth] profile fetch failed:', profileRes.error)
+    }
+    if (memberRes.error) {
+      console.error('[auth] membership fetch failed:', memberRes.error)
+    }
+
+    if (profileRes.data) {
+      setCurrentUser(toUser(profileRes.data))
+      setMemberships((memberRes.data ?? []).map(m => ({
+        propertyId: m.property_id as string,
+        role: m.role as Role,
+      })))
     } else {
       setCurrentUser(null)
       setMemberships([])

@@ -21,9 +21,11 @@ import type {
   Notification as Notif, StaffPerformance as SP,
   MonthlyDigest as MD, MonthlyDigestHighlight as MDH,
   PerformanceLevel, Role as AppRole, StaffRole,
-  TradingCard as TC, CardGame as CG, CardRarity as CR, CardCondition as CC,
   StaffShift as SS, ShiftStatus, TimeClockEntry as TCE, TimeClockKind,
   StaffCertification as SC, EmergencyContact as EC,
+  Hotel, RoomType, Room, RatePlan, Rate, HotelGuest,
+  Reservation, ReservationItem, GuestStay, Folio, FolioItem,
+  NightlyBreakdown,
 } from './types'
 
 // ─── Generic helpers ────────────────────────────────────────────────
@@ -975,63 +977,6 @@ export const staffPerformanceMapper = {
 
 // ─── Monthly digest ────────────────────────────────────────────────
 
-// ─── Trading Cards ──────────────────────────────────────────────────
-
-export const tradingCardMapper = {
-  fromDb(r: Row): TC {
-    return {
-      id: str(r.id),
-      propertyId: str(r.property_id) || undefined,
-      name: str(r.name),
-      game: (str(r.game) || 'pokemon') as CG,
-      set: str(r.set_name),
-      setCode: str(r.set_code),
-      number: str(r.number),
-      rarity: (str(r.rarity) || 'common') as CR,
-      condition: (str(r.condition) || 'near_mint') as CC,
-      quantity: num(r.quantity, 1),
-      purchasePrice: num(r.purchase_price),
-      currentValue: num(r.current_value),
-      imageUrl: str(r.image_url),
-      type: str(r.type),
-      graded: bool(r.graded),
-      gradingScore: r.grading_score != null ? num(r.grading_score) : undefined,
-      dateAdded: date(r.date_added),
-      notes: str(r.notes) || undefined,
-      cardmarketUrl: str(r.cardmarket_url) || undefined,
-      edition: str(r.edition) || undefined,
-      foilType: str(r.foil_type) || undefined,
-      sourceUrl: str(r.source_url) || undefined,
-    }
-  },
-  toDb(c: TC, propertyId: string): Row {
-    return {
-      id: c.id,
-      property_id: propertyId,
-      name: c.name,
-      game: c.game,
-      set_name: c.set,
-      set_code: c.setCode || null,
-      number: c.number || null,
-      rarity: c.rarity,
-      condition: c.condition,
-      quantity: c.quantity,
-      purchase_price: c.purchasePrice,
-      current_value: c.currentValue,
-      image_url: c.imageUrl || null,
-      type: c.type || null,
-      graded: c.graded,
-      grading_score: c.gradingScore ?? null,
-      date_added: c.dateAdded.toISOString(),
-      notes: c.notes ?? null,
-      cardmarket_url: c.cardmarketUrl ?? null,
-      edition: c.edition ?? null,
-      foil_type: c.foilType ?? null,
-      source_url: c.sourceUrl ?? null,
-    }
-  },
-}
-
 // ─── HR — D2 Phase 1 ────────────────────────────────────────────────
 
 export const staffShiftMapper = {
@@ -1180,6 +1125,511 @@ export const monthlyDigestMapper = {
       capex: d.capex,
       highlights: d.highlights || [],
       generated_at: d.generatedAt.toISOString(),
+    }
+  },
+}
+
+// ─── PMS Core (migration 028) ───────────────────────────────────────
+// Helpers specific to PMS date handling. `date` columns (no time)
+// round-trip as 'YYYY-MM-DD'; `timestamptz` uses full ISO.
+
+function optDate(v: unknown): Date | undefined {
+  return v ? new Date(v as string) : undefined
+}
+function dateOnly(d: Date): string {
+  // Build YYYY-MM-DD from local calendar fields so check-in/out don't
+  // drift across timezones. `.toISOString().slice(0, 10)` would shift a
+  // São Paulo 00:00 date to the UTC day before.
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+export const hotelMapper = {
+  fromDb(r: Row): Hotel {
+    return {
+      propertyId: str(r.property_id),
+      legalName: str(r.legal_name) || undefined,
+      tradeName: str(r.trade_name) || undefined,
+      cnpj: str(r.cnpj) || undefined,
+      cadasturCode: str(r.cadastur_code) || undefined,
+      starRating: r.star_rating != null ? num(r.star_rating) : undefined,
+      totalRooms: num(r.total_rooms),
+      defaultCheckInTime: str(r.default_check_in_time, '15:00'),
+      defaultCheckOutTime: str(r.default_check_out_time, '11:00'),
+      timezone: str(r.timezone, 'America/Sao_Paulo'),
+      currency: str(r.currency, 'BRL'),
+      taxRegime: (r.tax_regime ? str(r.tax_regime) : undefined) as Hotel['taxRegime'],
+      nfseMunicipalityCode: str(r.nfse_municipality_code) || undefined,
+      pmsSystemId: str(r.pms_system_id) || undefined,
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(h: Hotel): Row {
+    return {
+      property_id: h.propertyId,
+      legal_name: h.legalName ?? null,
+      trade_name: h.tradeName ?? null,
+      cnpj: h.cnpj ?? null,
+      cadastur_code: h.cadasturCode ?? null,
+      star_rating: h.starRating ?? null,
+      total_rooms: h.totalRooms,
+      default_check_in_time: h.defaultCheckInTime,
+      default_check_out_time: h.defaultCheckOutTime,
+      timezone: h.timezone,
+      currency: h.currency,
+      tax_regime: h.taxRegime ?? null,
+      nfse_municipality_code: h.nfseMunicipalityCode ?? null,
+      pms_system_id: h.pmsSystemId ?? null,
+    }
+  },
+}
+
+export const roomTypeMapper = {
+  fromDb(r: Row): RoomType {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      code: str(r.code),
+      name: str(r.name),
+      description: str(r.description) || undefined,
+      maxOccupancy: num(r.max_occupancy, 2),
+      maxAdults: num(r.max_adults, 2),
+      maxChildren: num(r.max_children, 0),
+      baseSizeSqm: r.base_size_sqm != null ? num(r.base_size_sqm) : undefined,
+      defaultPrice: r.default_price != null ? num(r.default_price) : undefined,
+      amenities: arr(r.amenities),
+      photoUrls: arr(r.photo_urls),
+      active: bool(r.active, true),
+      displayOrder: num(r.display_order),
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(t: RoomType, propertyId?: string): Row {
+    return {
+      id: t.id,
+      property_id: propertyId ?? t.propertyId,
+      code: t.code,
+      name: t.name,
+      description: t.description ?? null,
+      max_occupancy: t.maxOccupancy,
+      max_adults: t.maxAdults,
+      max_children: t.maxChildren,
+      base_size_sqm: t.baseSizeSqm ?? null,
+      default_price: t.defaultPrice ?? null,
+      amenities: t.amenities,
+      photo_urls: t.photoUrls,
+      active: t.active,
+      display_order: t.displayOrder,
+    }
+  },
+}
+
+export const roomMapper = {
+  fromDb(r: Row): Room {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      roomTypeId: str(r.room_type_id),
+      number: str(r.number),
+      floor: str(r.floor) || undefined,
+      status: str(r.status, 'available') as Room['status'],
+      housekeepingStatus: str(r.housekeeping_status, 'clean') as Room['housekeepingStatus'],
+      active: bool(r.active, true),
+      notes: str(r.notes) || undefined,
+      lastCleanedAt: optDate(r.last_cleaned_at),
+      lastInspectedAt: optDate(r.last_inspected_at),
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(m: Room, propertyId?: string): Row {
+    return {
+      id: m.id,
+      property_id: propertyId ?? m.propertyId,
+      room_type_id: m.roomTypeId,
+      number: m.number,
+      floor: m.floor ?? null,
+      status: m.status,
+      housekeeping_status: m.housekeepingStatus,
+      active: m.active,
+      notes: m.notes ?? null,
+      last_cleaned_at: m.lastCleanedAt ? m.lastCleanedAt.toISOString() : null,
+      last_inspected_at: m.lastInspectedAt ? m.lastInspectedAt.toISOString() : null,
+    }
+  },
+}
+
+export const ratePlanMapper = {
+  fromDb(r: Row): RatePlan {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      code: str(r.code),
+      name: str(r.name),
+      description: str(r.description) || undefined,
+      mealPlan: str(r.meal_plan, 'ep') as RatePlan['mealPlan'],
+      refundable: bool(r.refundable, true),
+      minLos: num(r.min_los, 1),
+      maxLos: r.max_los != null ? num(r.max_los) : undefined,
+      advancePurchaseDays: num(r.advance_purchase_days),
+      currency: str(r.currency, 'BRL'),
+      active: bool(r.active, true),
+      validFrom: optDate(r.valid_from),
+      validTo: optDate(r.valid_to),
+      displayOrder: num(r.display_order),
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(p: RatePlan, propertyId?: string): Row {
+    return {
+      id: p.id,
+      property_id: propertyId ?? p.propertyId,
+      code: p.code,
+      name: p.name,
+      description: p.description ?? null,
+      meal_plan: p.mealPlan,
+      refundable: p.refundable,
+      min_los: p.minLos,
+      max_los: p.maxLos ?? null,
+      advance_purchase_days: p.advancePurchaseDays,
+      currency: p.currency,
+      active: p.active,
+      valid_from: p.validFrom ? dateOnly(p.validFrom) : null,
+      valid_to: p.validTo ? dateOnly(p.validTo) : null,
+      display_order: p.displayOrder,
+    }
+  },
+}
+
+export const rateMapper = {
+  fromDb(r: Row): Rate {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      ratePlanId: str(r.rate_plan_id),
+      roomTypeId: str(r.room_type_id),
+      date: date(r.date),
+      price: num(r.price),
+      allotment: r.allotment != null ? num(r.allotment) : undefined,
+      minLosOverride: r.min_los_override != null ? num(r.min_los_override) : undefined,
+      maxLosOverride: r.max_los_override != null ? num(r.max_los_override) : undefined,
+      stopSell: bool(r.stop_sell),
+      closedToArrival: bool(r.closed_to_arrival),
+      closedToDeparture: bool(r.closed_to_departure),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(r: Rate, propertyId?: string): Row {
+    return {
+      id: r.id,
+      property_id: propertyId ?? r.propertyId,
+      rate_plan_id: r.ratePlanId,
+      room_type_id: r.roomTypeId,
+      date: dateOnly(r.date),
+      price: r.price,
+      allotment: r.allotment ?? null,
+      min_los_override: r.minLosOverride ?? null,
+      max_los_override: r.maxLosOverride ?? null,
+      stop_sell: r.stopSell,
+      closed_to_arrival: r.closedToArrival,
+      closed_to_departure: r.closedToDeparture,
+    }
+  },
+}
+
+export const hotelGuestMapper = {
+  fromDb(r: Row): HotelGuest {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      fullName: str(r.full_name),
+      documentType: (r.document_type ? str(r.document_type) : undefined) as HotelGuest['documentType'],
+      documentNumber: str(r.document_number) || undefined,
+      documentCountry: str(r.document_country, 'BR'),
+      dateOfBirth: optDate(r.date_of_birth),
+      nationality: str(r.nationality) || undefined,
+      gender: (r.gender ? str(r.gender) : undefined) as HotelGuest['gender'],
+      email: str(r.email) || undefined,
+      phone: str(r.phone) || undefined,
+      addressLine1: str(r.address_line1) || undefined,
+      addressLine2: str(r.address_line2) || undefined,
+      city: str(r.city) || undefined,
+      state: str(r.state) || undefined,
+      country: str(r.country, 'BR'),
+      zipCode: str(r.zip_code) || undefined,
+      marketingOptIn: bool(r.marketing_opt_in),
+      fnrhSent: bool(r.fnrh_sent),
+      fnrhSentAt: optDate(r.fnrh_sent_at),
+      fnrhReference: str(r.fnrh_reference) || undefined,
+      notes: str(r.notes) || undefined,
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(g: HotelGuest, propertyId?: string): Row {
+    return {
+      id: g.id,
+      property_id: propertyId ?? g.propertyId,
+      full_name: g.fullName,
+      document_type: g.documentType ?? null,
+      document_number: g.documentNumber ?? null,
+      document_country: g.documentCountry,
+      date_of_birth: g.dateOfBirth ? dateOnly(g.dateOfBirth) : null,
+      nationality: g.nationality ?? null,
+      gender: g.gender ?? null,
+      email: g.email ?? null,
+      phone: g.phone ?? null,
+      address_line1: g.addressLine1 ?? null,
+      address_line2: g.addressLine2 ?? null,
+      city: g.city ?? null,
+      state: g.state ?? null,
+      country: g.country,
+      zip_code: g.zipCode ?? null,
+      marketing_opt_in: g.marketingOptIn,
+      fnrh_sent: g.fnrhSent,
+      fnrh_sent_at: g.fnrhSentAt ? g.fnrhSentAt.toISOString() : null,
+      fnrh_reference: g.fnrhReference ?? null,
+      notes: g.notes ?? null,
+    }
+  },
+}
+
+export const reservationMapper = {
+  fromDb(r: Row): Reservation {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      confirmationCode: str(r.confirmation_code),
+      channel: str(r.channel, 'direct') as Reservation['channel'],
+      externalRef: str(r.external_ref) || undefined,
+      status: str(r.status, 'tentative') as Reservation['status'],
+      primaryGuestId: str(r.primary_guest_id) || undefined,
+      checkInDate: date(r.check_in_date),
+      checkOutDate: date(r.check_out_date),
+      nights: num(r.nights),
+      adults: num(r.adults, 1),
+      children: num(r.children, 0),
+      currency: str(r.currency, 'BRL'),
+      subtotalAmount: num(r.subtotal_amount),
+      taxAmount: num(r.tax_amount),
+      extrasAmount: num(r.extras_amount),
+      discountAmount: num(r.discount_amount),
+      totalAmount: num(r.total_amount),
+      paymentStatus: str(r.payment_status, 'unpaid') as Reservation['paymentStatus'],
+      arrivalTimeEstimate: str(r.arrival_time_estimate) || undefined,
+      specialRequests: str(r.special_requests) || undefined,
+      internalNotes: str(r.internal_notes) || undefined,
+      sourceMetadata: (r.source_metadata && typeof r.source_metadata === 'object')
+        ? (r.source_metadata as Record<string, unknown>) : {},
+      createdAt: date(r.created_at),
+      confirmedAt: optDate(r.confirmed_at),
+      checkedInAt: optDate(r.checked_in_at),
+      checkedOutAt: optDate(r.checked_out_at),
+      cancelledAt: optDate(r.cancelled_at),
+      cancelledReason: str(r.cancelled_reason) || undefined,
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(v: Reservation, propertyId?: string): Row {
+    return {
+      id: v.id,
+      property_id: propertyId ?? v.propertyId,
+      confirmation_code: v.confirmationCode,
+      channel: v.channel,
+      external_ref: v.externalRef ?? null,
+      status: v.status,
+      primary_guest_id: v.primaryGuestId ?? null,
+      check_in_date: dateOnly(v.checkInDate),
+      check_out_date: dateOnly(v.checkOutDate),
+      nights: v.nights,
+      adults: v.adults,
+      children: v.children,
+      currency: v.currency,
+      subtotal_amount: v.subtotalAmount,
+      tax_amount: v.taxAmount,
+      extras_amount: v.extrasAmount,
+      discount_amount: v.discountAmount,
+      total_amount: v.totalAmount,
+      payment_status: v.paymentStatus,
+      arrival_time_estimate: v.arrivalTimeEstimate ?? null,
+      special_requests: v.specialRequests ?? null,
+      internal_notes: v.internalNotes ?? null,
+      source_metadata: v.sourceMetadata ?? {},
+      confirmed_at: v.confirmedAt ? v.confirmedAt.toISOString() : null,
+      checked_in_at: v.checkedInAt ? v.checkedInAt.toISOString() : null,
+      checked_out_at: v.checkedOutAt ? v.checkedOutAt.toISOString() : null,
+      cancelled_at: v.cancelledAt ? v.cancelledAt.toISOString() : null,
+      cancelled_reason: v.cancelledReason ?? null,
+    }
+  },
+}
+
+export const reservationItemMapper = {
+  fromDb(r: Row): ReservationItem {
+    return {
+      id: str(r.id),
+      reservationId: str(r.reservation_id),
+      propertyId: str(r.property_id),
+      roomTypeId: str(r.room_type_id),
+      roomId: str(r.room_id) || undefined,
+      ratePlanId: str(r.rate_plan_id) || undefined,
+      checkInDate: date(r.check_in_date),
+      checkOutDate: date(r.check_out_date),
+      nights: num(r.nights),
+      adults: num(r.adults, 1),
+      children: num(r.children, 0),
+      rateAmount: num(r.rate_amount),
+      taxAmount: num(r.tax_amount),
+      extrasAmount: num(r.extras_amount),
+      discountAmount: num(r.discount_amount),
+      totalAmount: num(r.total_amount),
+      nightlyBreakdown: Array.isArray(r.nightly_breakdown)
+        ? (r.nightly_breakdown as NightlyBreakdown[]) : [],
+      status: str(r.status, 'pending') as ReservationItem['status'],
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(i: ReservationItem, propertyId?: string): Row {
+    return {
+      id: i.id,
+      reservation_id: i.reservationId,
+      property_id: propertyId ?? i.propertyId,
+      room_type_id: i.roomTypeId,
+      room_id: i.roomId ?? null,
+      rate_plan_id: i.ratePlanId ?? null,
+      check_in_date: dateOnly(i.checkInDate),
+      check_out_date: dateOnly(i.checkOutDate),
+      nights: i.nights,
+      adults: i.adults,
+      children: i.children,
+      rate_amount: i.rateAmount,
+      tax_amount: i.taxAmount,
+      extras_amount: i.extrasAmount,
+      discount_amount: i.discountAmount,
+      total_amount: i.totalAmount,
+      nightly_breakdown: i.nightlyBreakdown ?? [],
+      status: i.status,
+    }
+  },
+}
+
+export const guestStayMapper = {
+  fromDb(r: Row): GuestStay {
+    return {
+      id: str(r.id),
+      hotelGuestId: str(r.hotel_guest_id),
+      reservationItemId: str(r.reservation_item_id),
+      propertyId: str(r.property_id),
+      isPrimary: bool(r.is_primary),
+      actualCheckInAt: optDate(r.actual_check_in_at),
+      actualCheckOutAt: optDate(r.actual_check_out_at),
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(s: GuestStay, propertyId?: string): Row {
+    return {
+      id: s.id,
+      hotel_guest_id: s.hotelGuestId,
+      reservation_item_id: s.reservationItemId,
+      property_id: propertyId ?? s.propertyId,
+      is_primary: s.isPrimary,
+      actual_check_in_at: s.actualCheckInAt ? s.actualCheckInAt.toISOString() : null,
+      actual_check_out_at: s.actualCheckOutAt ? s.actualCheckOutAt.toISOString() : null,
+    }
+  },
+}
+
+export const folioMapper = {
+  fromDb(r: Row): Folio {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      reservationId: str(r.reservation_id),
+      reservationItemId: str(r.reservation_item_id) || undefined,
+      primaryGuestId: str(r.primary_guest_id) || undefined,
+      status: str(r.status, 'open') as Folio['status'],
+      currency: str(r.currency, 'BRL'),
+      totalCharges: num(r.total_charges),
+      totalPayments: num(r.total_payments),
+      balance: num(r.balance),
+      openedAt: date(r.opened_at),
+      closedAt: optDate(r.closed_at),
+      settledAt: optDate(r.settled_at),
+      notes: str(r.notes) || undefined,
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(f: Folio, propertyId?: string): Row {
+    return {
+      id: f.id,
+      property_id: propertyId ?? f.propertyId,
+      reservation_id: f.reservationId,
+      reservation_item_id: f.reservationItemId ?? null,
+      primary_guest_id: f.primaryGuestId ?? null,
+      status: f.status,
+      currency: f.currency,
+      total_charges: f.totalCharges,
+      total_payments: f.totalPayments,
+      balance: f.balance,
+      opened_at: f.openedAt.toISOString(),
+      closed_at: f.closedAt ? f.closedAt.toISOString() : null,
+      settled_at: f.settledAt ? f.settledAt.toISOString() : null,
+      notes: f.notes ?? null,
+    }
+  },
+}
+
+export const folioItemMapper = {
+  fromDb(r: Row): FolioItem {
+    return {
+      id: str(r.id),
+      folioId: str(r.folio_id),
+      propertyId: str(r.property_id),
+      kind: str(r.kind) as FolioItem['kind'],
+      postedAt: date(r.posted_at),
+      description: str(r.description),
+      quantity: num(r.quantity, 1),
+      unitPrice: num(r.unit_price),
+      amount: num(r.amount),
+      taxAmount: num(r.tax_amount),
+      taxRate: r.tax_rate != null ? num(r.tax_rate) : undefined,
+      paymentMethod: (r.payment_method ? str(r.payment_method) : undefined) as FolioItem['paymentMethod'],
+      reference: str(r.reference) || undefined,
+      fiscalStatus: str(r.fiscal_status, 'not_applicable') as FolioItem['fiscalStatus'],
+      fiscalDocumentRef: str(r.fiscal_document_ref) || undefined,
+      postedBy: str(r.posted_by) || undefined,
+      metadata: (r.metadata && typeof r.metadata === 'object' && !Array.isArray(r.metadata))
+        ? (r.metadata as Record<string, unknown>) : {},
+      createdAt: date(r.created_at),
+    }
+  },
+  toDb(i: FolioItem, propertyId?: string): Row {
+    return {
+      id: i.id,
+      folio_id: i.folioId,
+      property_id: propertyId ?? i.propertyId,
+      kind: i.kind,
+      posted_at: i.postedAt.toISOString(),
+      description: i.description,
+      quantity: i.quantity,
+      unit_price: i.unitPrice,
+      amount: i.amount,
+      tax_amount: i.taxAmount,
+      tax_rate: i.taxRate ?? null,
+      payment_method: i.paymentMethod ?? null,
+      reference: i.reference ?? null,
+      fiscal_status: i.fiscalStatus,
+      fiscal_document_ref: i.fiscalDocumentRef ?? null,
+      posted_by: i.postedBy ?? null,
+      metadata: i.metadata ?? {},
     }
   },
 }

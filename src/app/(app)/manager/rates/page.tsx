@@ -1,0 +1,396 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Plus, Tag, X, Archive } from 'lucide-react'
+import toast from 'react-hot-toast'
+import Header from '@/components/layout/Header'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { useTheme } from '@/contexts/ThemeContext'
+import { useProperty } from '@/contexts/PropertyContext'
+import { useAuth } from '@/contexts/AuthContext'
+import { supabase } from '@/lib/supabase'
+import { ratePlanMapper, rateMapper, roomTypeMapper } from '@/lib/db-mappers'
+import { emitClientEvent } from '@/lib/client-events'
+import type { RatePlan, Rate, RoomType, MealPlan } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+type PlanForm = {
+  code: string
+  name: string
+  mealPlan: MealPlan
+  refundable: boolean
+  minLos: string
+  advancePurchaseDays: string
+}
+
+const emptyPlan: PlanForm = {
+  code: '', name: '', mealPlan: 'ep', refundable: true,
+  minLos: '1', advancePurchaseDays: '0',
+}
+
+function toYmd(d: Date): string {
+  return d.toISOString().slice(0, 10)
+}
+
+function addDays(d: Date, n: number): Date {
+  const x = new Date(d); x.setDate(x.getDate() + n); return x
+}
+
+export default function RatesPage() {
+  const { t } = useTheme()
+  const { currentProperty } = useProperty()
+  const { currentUser } = useAuth()
+  const propertyId = currentProperty?.id
+
+  const [loading, setLoading] = useState(true)
+  const [plans, setPlans] = useState<RatePlan[]>([])
+  const [roomTypes, setRoomTypes] = useState<RoomType[]>([])
+  const [rates, setRates] = useState<Rate[]>([])
+  const [showPlanForm, setShowPlanForm] = useState(false)
+  const [planForm, setPlanForm] = useState<PlanForm>(emptyPlan)
+  const [activePlan, setActivePlan] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const startDate = useMemo(() => {
+    const d = new Date(); d.setHours(0, 0, 0, 0); return d
+  }, [])
+  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(startDate, i)), [startDate])
+
+  const load = useCallback(async () => {
+    if (!propertyId) return
+    setLoading(true)
+    const endDate = addDays(startDate, 14)
+    const [plansRes, typesRes, ratesRes] = await Promise.all([
+      supabase.from('rate_plans').select('*').eq('property_id', propertyId).order('display_order'),
+      supabase.from('room_types').select('*').eq('property_id', propertyId).eq('active', true).order('display_order'),
+      supabase.from('rates').select('*')
+        .eq('property_id', propertyId)
+        .gte('date', toYmd(startDate))
+        .lt('date', toYmd(endDate)),
+    ])
+    if (plansRes.error) toast.error(plansRes.error.message)
+    if (typesRes.error) toast.error(typesRes.error.message)
+    if (ratesRes.error) toast.error(ratesRes.error.message)
+    const mappedPlans = (plansRes.data ?? []).map(ratePlanMapper.fromDb)
+    setPlans(mappedPlans)
+    setRoomTypes((typesRes.data ?? []).map(roomTypeMapper.fromDb))
+    setRates((ratesRes.data ?? []).map(rateMapper.fromDb))
+    if (!activePlan && mappedPlans.length) setActivePlan(mappedPlans[0].id)
+    setLoading(false)
+  }, [propertyId, startDate, activePlan])
+
+  useEffect(() => { load() }, [load])
+
+  const handleCreatePlan = async () => {
+    if (!propertyId) return
+    if (!planForm.code.trim() || !planForm.name.trim()) {
+      toast.error(t('rates.fillCodeName'))
+      return
+    }
+    setSaving(true)
+    const id = `rp-${Date.now()}`
+    const payload = {
+      id,
+      property_id: propertyId,
+      code: planForm.code.trim().toUpperCase(),
+      name: planForm.name.trim(),
+      meal_plan: planForm.mealPlan,
+      refundable: planForm.refundable,
+      min_los: Math.max(1, parseInt(planForm.minLos, 10) || 1),
+      advance_purchase_days: Math.max(0, parseInt(planForm.advancePurchaseDays, 10) || 0),
+      currency: 'BRL',
+      active: true,
+      display_order: plans.length,
+    }
+    const { error } = await supabase.from('rate_plans').insert(payload)
+    if (error) { toast.error(error.message); setSaving(false); return }
+
+    emitClientEvent({
+      type: 'rate_plan.created',
+      entityType: 'rate_plan', entityId: id, propertyId,
+      payload: { code: payload.code, name: payload.name, actorId: currentUser?.id },
+    })
+    toast.success(t('rates.planCreated'))
+    setPlanForm(emptyPlan); setShowPlanForm(false); setSaving(false)
+    await load()
+  }
+
+  const rateKey = (planId: string, typeId: string, date: Date) =>
+    `${planId}__${typeId}__${toYmd(date)}`
+
+  const rateMap = useMemo(() => {
+    const m = new Map<string, Rate>()
+    rates.forEach(r => m.set(rateKey(r.ratePlanId, r.roomTypeId, r.date), r))
+    return m
+  }, [rates])
+
+  const handleCellChange = async (planId: string, typeId: string, date: Date, raw: string) => {
+    if (!propertyId) return
+    const price = parseFloat(raw.replace(',', '.'))
+    if (isNaN(price) || price < 0) { toast.error(t('rates.invalidPrice')); return }
+    const ymd = toYmd(date)
+    const existing = rateMap.get(rateKey(planId, typeId, date))
+    const id = existing?.id ?? `rt-${planId}-${typeId}-${ymd}`
+    const payload = {
+      id,
+      property_id: propertyId,
+      rate_plan_id: planId,
+      room_type_id: typeId,
+      date: ymd,
+      price,
+      stop_sell: false,
+      closed_to_arrival: false,
+      closed_to_departure: false,
+    }
+    const { error } = await supabase
+      .from('rates')
+      .upsert(payload, { onConflict: 'rate_plan_id,room_type_id,date' })
+    if (error) { toast.error(error.message); return }
+    emitClientEvent({
+      type: 'rate.updated',
+      entityType: 'rate', entityId: id, propertyId,
+      payload: { planId, typeId, date: ymd, price, actorId: currentUser?.id },
+    })
+    await load()
+  }
+
+  const handleRetire = async (planId: string) => {
+    if (!propertyId) return
+    const { error } = await supabase.from('rate_plans').update({ active: false }).eq('id', planId)
+    if (error) { toast.error(error.message); return }
+    emitClientEvent({
+      type: 'rate_plan.retired',
+      entityType: 'rate_plan', entityId: planId, propertyId,
+      payload: { actorId: currentUser?.id },
+    })
+    toast.success(t('rates.planRetired'))
+    if (activePlan === planId) setActivePlan(null)
+    await load()
+  }
+
+  const activePlans = plans.filter(p => p.active)
+
+  return (
+    <div className="page-enter">
+      <Header title={t('rates.title')} />
+
+      <div className="px-6 md:px-10 py-6 max-w-7xl mx-auto">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h1 className="font-display text-3xl text-ink-700">{t('rates.title')}</h1>
+            <p className="text-sm text-ink-500 mt-1">{t('rates.subtitle')}</p>
+          </div>
+          <button onClick={() => setShowPlanForm(true)} className="cc-btn-primary inline-flex items-center gap-2">
+            <Plus size={16} strokeWidth={1.5} />
+            {t('rates.newPlan')}
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="card-luxury p-10 text-center text-sm text-ink-500">{t('common.loading')}</div>
+        ) : activePlans.length === 0 ? (
+          <EmptyState
+            icon={<Tag size={24} strokeWidth={1.5} />}
+            title={t('rates.emptyPlans')}
+            description={t('rates.emptyPlansDesc')}
+          />
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2 mb-4">
+              {activePlans.map(p => (
+                <button
+                  key={p.id}
+                  onClick={() => setActivePlan(p.id)}
+                  className={cn(
+                    'px-3 py-1.5 rounded-full text-xs border transition',
+                    activePlan === p.id
+                      ? 'bg-sage-600 text-bone border-sage-600'
+                      : 'bg-bone text-ink-600 border-cc-border hover:bg-sand-50',
+                  )}
+                >
+                  <span className="font-mono">{p.code}</span> · {p.name}
+                </button>
+              ))}
+            </div>
+
+            {activePlan && roomTypes.length > 0 && (
+              <div className="card-luxury overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-cc-border">
+                      <th className="text-left p-3 font-medium text-ink-500 sticky left-0 bg-bone z-10">
+                        {t('rates.roomType')}
+                      </th>
+                      {days.map(d => (
+                        <th key={toYmd(d)} className="p-2 font-medium text-ink-500 whitespace-nowrap">
+                          <div className="text-[10px] text-ink-400">{d.toLocaleDateString('pt-BR', { weekday: 'short' })}</div>
+                          <div>{d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {roomTypes.map(rt => (
+                      <tr key={rt.id} className="border-b border-cc-border last:border-0">
+                        <td className="p-3 sticky left-0 bg-bone z-10">
+                          <div className="font-mono text-ink-500">{rt.code}</div>
+                          <div className="text-ink-700">{rt.name}</div>
+                        </td>
+                        {days.map(d => {
+                          const r = rateMap.get(rateKey(activePlan, rt.id, d))
+                          return (
+                            <td key={toYmd(d)} className="p-1.5">
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                defaultValue={r?.price ?? ''}
+                                onBlur={(e) => {
+                                  const val = e.target.value.trim()
+                                  const currentVal = r?.price?.toString() ?? ''
+                                  if (val === currentVal || val === '') return
+                                  handleCellChange(activePlan, rt.id, d, val)
+                                }}
+                                placeholder="—"
+                                className="w-20 px-2 py-1 text-right bg-transparent border border-transparent hover:border-cc-border focus:border-sage-500 rounded outline-none text-ink-700 tabular-nums"
+                              />
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="mt-5">
+              <h3 className="text-sm text-ink-500 mb-2">{t('rates.managePlans')}</h3>
+              <div className="card-luxury divide-y divide-cc-border">
+                {activePlans.map(p => (
+                  <div key={p.id} className="p-3 flex items-center justify-between">
+                    <div>
+                      <div className="font-mono text-xs text-ink-500">{p.code}</div>
+                      <div className="text-sm text-ink-700">{p.name}</div>
+                      <div className="text-[10px] text-ink-400 mt-0.5">
+                        {t(`rates.meal.${p.mealPlan}`)} ·
+                        {p.refundable ? ' ' + t('rates.refundable') : ' ' + t('rates.nonRefundable')} ·
+                        {' '}LOS {p.minLos}+
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleRetire(p.id)}
+                      className="text-xs text-ink-500 hover:text-status-alert inline-flex items-center gap-1"
+                    >
+                      <Archive size={12} strokeWidth={1.5} />
+                      {t('rates.retire')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {showPlanForm && (
+        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
+          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="font-display text-xl text-ink-700">{t('rates.newPlan')}</h2>
+              <button onClick={() => setShowPlanForm(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="grid grid-cols-[100px_1fr] gap-3">
+                <div>
+                  <label className="text-xs text-ink-500 mb-1 block">{t('rates.code')}</label>
+                  <input
+                    value={planForm.code}
+                    onChange={(e) => setPlanForm(p => ({ ...p, code: e.target.value.toUpperCase() }))}
+                    placeholder="BAR"
+                    className="cc-input !py-2 !text-sm w-full uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-ink-500 mb-1 block">{t('rates.name')}</label>
+                  <input
+                    value={planForm.name}
+                    onChange={(e) => setPlanForm(p => ({ ...p, name: e.target.value }))}
+                    placeholder="Best Available Rate"
+                    className="cc-input !py-2 !text-sm w-full"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">{t('rates.mealPlan')}</label>
+                <select
+                  value={planForm.mealPlan}
+                  onChange={(e) => setPlanForm(p => ({ ...p, mealPlan: e.target.value as MealPlan }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                >
+                  <option value="ep">{t('rates.meal.ep')}</option>
+                  <option value="cp">{t('rates.meal.cp')}</option>
+                  <option value="ap">{t('rates.meal.ap')}</option>
+                  <option value="map">{t('rates.meal.map')}</option>
+                  <option value="ai">{t('rates.meal.ai')}</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-ink-500 mb-1 block">{t('rates.minLos')}</label>
+                  <input
+                    type="number" min="1"
+                    value={planForm.minLos}
+                    onChange={(e) => setPlanForm(p => ({ ...p, minLos: e.target.value }))}
+                    className="cc-input !py-2 !text-sm w-full"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-ink-500 mb-1 block">{t('rates.apDays')}</label>
+                  <input
+                    type="number" min="0"
+                    value={planForm.advancePurchaseDays}
+                    onChange={(e) => setPlanForm(p => ({ ...p, advancePurchaseDays: e.target.value }))}
+                    className="cc-input !py-2 !text-sm w-full"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 cursor-pointer text-sm text-ink-600">
+                <input
+                  type="checkbox"
+                  checked={planForm.refundable}
+                  onChange={(e) => setPlanForm(p => ({ ...p, refundable: e.target.checked }))}
+                  className="rounded border-cc-border"
+                />
+                {t('rates.isRefundable')}
+              </label>
+            </div>
+
+            <div className="flex gap-2 mt-6">
+              <button
+                onClick={() => setShowPlanForm(false)}
+                className="cc-btn-ghost flex-1"
+                disabled={saving}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={handleCreatePlan}
+                className="cc-btn-primary flex-1"
+                disabled={saving || !planForm.code.trim() || !planForm.name.trim()}
+              >
+                {saving ? t('common.saving') : t('common.save')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

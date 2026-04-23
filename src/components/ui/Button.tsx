@@ -1,15 +1,15 @@
-// Casa Coach v2 — Button primitive.
-// Brand book §7. Four variants:
-//   - primary   (sage)  : the single main action per surface
-//   - secondary (bone)  : reversible action
-//   - ghost     (ink)   : utility / escape hatch
-//   - attention (clay)  : approve/confirm with value ("Aprovar · R$ 8.420")
+// DOMUS — Button primitive.
+// Brand Book §7.1. Uma ação única por tela.
+//   - primary   (clay-400)        : CTA principal — aprovar, confirmar, criar
+//   - secondary (bone + rule)     : ação reversível ou alternativa
+//   - ghost     (transparent)     : utilitário, nunca destrutivo
+//   - attention (alert-critical)  : destrutivo/crítico (cancelar, no-show)
 //
-// Sizes: sm | md (default) | lg. All variants share the same padding
-// at a given size; color is the only differentiator.
+// Sizes: sm | md (default) | lg. Variam padding/font-size apenas.
+// Radius: pill (999px) em todos — §9.2 --radius-control.
 //
-// This wraps the `cc-btn-*` component classes defined in globals.css so
-// we get a React-friendly API without duplicating styles.
+// Wrapper sobre as classes `cc-btn-*` de globals.css; mudanças visuais
+// são todas feitas lá, este arquivo só expõe a API React.
 
 import { forwardRef } from 'react'
 import { cn } from '@/lib/utils'

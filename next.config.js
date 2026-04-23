@@ -9,8 +9,6 @@ const nextConfig = {
   images: {
     domains: [
       'images.unsplash.com',
-      'images.pokemontcg.io',
-      'cards.scryfall.io',
       'upload.wikimedia.org',
     ],
   },

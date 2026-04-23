@@ -1,4 +1,4 @@
-// Casa Coach v2 — Badge primitive.
+// DOMUS — Badge primitive.
 // Brand book §7. Five variants (see badges section):
 //   - alert     · "3"              : requires action (clay, white text)
 //   - attention · "em andamento"   : in progress (clay-300)

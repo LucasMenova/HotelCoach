@@ -1,9 +1,9 @@
 'use client'
 
-// Owner-scoped audit page — "o que aconteceu na minha casa?"
+// Owner-scoped audit page — "o que aconteceu no meu hotel?"
 //
 // This is distinct from the standalone admin dashboard (which operators
-// use to see every property across tenants). Here the morador can see
+// use to see every property across tenants). Here the owner can see
 // their own property's event trail without depending on the admin.
 //
 // Middleware gates /admin/* to role=owner, so only owners reach this
@@ -185,7 +185,7 @@ export default function OwnerAuditPage() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `casa-coach-audit-${currentProperty.id}-${Date.now()}.csv`
+    a.download = `hotel-coach-audit-${currentProperty.id}-${Date.now()}.csv`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
@@ -205,8 +205,8 @@ export default function OwnerAuditPage() {
               Auditoria · {currentProperty.name}
             </p>
             <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[26px] md:text-cc-display-sm lg:text-cc-display-md">
-              O que aconteceu na
-              <em className="text-clay-300 not-italic"> sua residência</em>.
+              O que aconteceu no
+              <em className="text-clay-300 not-italic"> seu hotel</em>.
             </h1>
             <p className="text-[13px] text-cc-text-muted mt-3 leading-relaxed">
               Histórico completo de atividade registrada em{' '}

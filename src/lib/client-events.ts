@@ -56,6 +56,24 @@ export type ClientEventType =
   // Platform
   | 'notification.sent'
   | 'document.uploaded'
+  // PMS — reservations
+  | 'reservation.created' | 'reservation.confirmed' | 'reservation.updated'
+  | 'reservation.cancelled' | 'reservation.checked_in' | 'reservation.checked_out'
+  | 'reservation.no_show'
+  // PMS — rooms
+  | 'room.assigned' | 'room.status_changed' | 'room.housekeeping_updated'
+  | 'room_type.created' | 'room_type.updated'
+  // PMS — rates
+  | 'rate_plan.created' | 'rate_plan.updated' | 'rate_plan.retired'
+  | 'rate.updated'
+  // PMS — guests
+  | 'guest.registered' | 'guest.updated' | 'guest.fnrh_submitted'
+  // PMS — folios
+  | 'folio.opened' | 'folio.closed' | 'folio.settled' | 'folio.voided'
+  | 'folio.charge_posted' | 'folio.payment_posted' | 'folio.adjustment_posted'
+  | 'folio.split'
+  // PMS — cashier
+  | 'cash.closed'
 
 export interface ClientEventInput {
   type: ClientEventType

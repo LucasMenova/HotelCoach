@@ -42,7 +42,7 @@ function getAreaTasks(areaId: string, inventoryItems: InventoryItem[], checklist
     case 'house':
       return [
         ...checklistExecutions
-          .filter(c => c.area === 'Toda a Residência')
+          .filter(c => c.area === 'Todo o Hotel')
           .map(c => ({
             id: c.id,
             name: c.templateName,

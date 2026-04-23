@@ -411,54 +411,6 @@ export interface StaffPerformance {
 
 export type DeliveryStatus = 'ordered' | 'shipped' | 'in_transit' | 'delivered' | 'received' | 'returned';
 
-// ─── Trading Cards (owner's personal collection) ─────────────────────
-// Wired to the trading_cards table in migration 026. The game + rarity
-// enums mirror the CHECK constraints on the DB column — adding a new
-// TCG requires updating both this union AND the migration.
-
-export type CardGame =
-  | 'pokemon' | 'magic' | 'yugioh' | 'one_piece' | 'gundam'
-  | 'lol_riftbound' | 'star_wars' | 'lorcana' | 'dragon_ball' | 'digimon'
-
-export type CardRarity =
-  | 'common' | 'uncommon' | 'rare' | 'holo'
-  | 'ultra_rare' | 'secret_rare' | 'illustration_rare'
-
-export type CardCondition = 'mint' | 'near_mint' | 'excellent' | 'good' | 'played'
-
-export interface TradingCard {
-  id: string
-  propertyId?: string
-  name: string
-  game: CardGame
-  set: string
-  setCode: string
-  number: string
-  rarity: CardRarity
-  condition: CardCondition
-  quantity: number
-  purchasePrice: number
-  currentValue: number
-  imageUrl: string
-  type: string
-  graded: boolean
-  gradingScore?: number
-  dateAdded: Date
-  notes?: string
-  cardmarketUrl?: string
-  edition?: string
-  foilType?: string
-  sourceUrl?: string
-}
-
-export interface CardSet {
-  code: string
-  name: string
-  game: CardGame
-  releaseDate: string
-  totalCards: number
-}
-
 // ─── HR — D2 Phase 1 (migration 027) ─────────────────────────────────
 
 export type ShiftStatus = 'scheduled' | 'confirmed' | 'completed' | 'no_show' | 'cancelled'
@@ -686,4 +638,272 @@ export interface WellnessAutomationLog {
   sessionId: string;
   assignedToName: string;
   description: string;
+}
+
+// ─── PMS Core — DOMUS (migration 028) ────────────────────────────────
+
+export type TaxRegime = 'mei' | 'simples_nacional' | 'lucro_presumido' | 'lucro_real';
+
+export interface Hotel {
+  propertyId: string;
+  legalName?: string;
+  tradeName?: string;
+  cnpj?: string;
+  cadasturCode?: string;
+  starRating?: number;
+  totalRooms: number;
+  defaultCheckInTime: string;   // 'HH:MM' or 'HH:MM:SS'
+  defaultCheckOutTime: string;
+  timezone: string;
+  currency: string;
+  taxRegime?: TaxRegime;
+  nfseMunicipalityCode?: string;
+  pmsSystemId?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface RoomType {
+  id: string;
+  propertyId: string;
+  code: string;
+  name: string;
+  description?: string;
+  maxOccupancy: number;
+  maxAdults: number;
+  maxChildren: number;
+  baseSizeSqm?: number;
+  defaultPrice?: number;
+  amenities: string[];
+  photoUrls: string[];
+  active: boolean;
+  displayOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type RoomStatus = 'available' | 'occupied' | 'reserved' | 'cleaning' | 'maintenance' | 'out_of_order';
+export type HousekeepingStatus = 'clean' | 'dirty' | 'inspected' | 'out_of_service';
+
+export interface Room {
+  id: string;
+  propertyId: string;
+  roomTypeId: string;
+  number: string;
+  floor?: string;
+  status: RoomStatus;
+  housekeepingStatus: HousekeepingStatus;
+  active: boolean;
+  notes?: string;
+  lastCleanedAt?: Date;
+  lastInspectedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type MealPlan = 'ep' | 'cp' | 'ap' | 'map' | 'ai';
+
+export interface RatePlan {
+  id: string;
+  propertyId: string;
+  code: string;
+  name: string;
+  description?: string;
+  mealPlan: MealPlan;
+  refundable: boolean;
+  minLos: number;
+  maxLos?: number;
+  advancePurchaseDays: number;
+  currency: string;
+  active: boolean;
+  validFrom?: Date;
+  validTo?: Date;
+  displayOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface Rate {
+  id: string;
+  propertyId: string;
+  ratePlanId: string;
+  roomTypeId: string;
+  date: Date;
+  price: number;
+  allotment?: number;         // null = sells to physical inventory
+  minLosOverride?: number;
+  maxLosOverride?: number;
+  stopSell: boolean;
+  closedToArrival: boolean;
+  closedToDeparture: boolean;
+  updatedAt: Date;
+}
+
+export type GuestDocumentType = 'cpf' | 'cnpj' | 'passport' | 'rg' | 'foreign_id';
+export type GuestGender = 'male' | 'female' | 'other' | 'prefer_not_say';
+
+export interface HotelGuest {
+  id: string;
+  propertyId: string;
+  fullName: string;
+  documentType?: GuestDocumentType;
+  documentNumber?: string;
+  documentCountry: string;    // ISO alpha-2
+  dateOfBirth?: Date;
+  nationality?: string;
+  gender?: GuestGender;
+  email?: string;
+  phone?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  country: string;
+  zipCode?: string;
+  marketingOptIn: boolean;
+  fnrhSent: boolean;
+  fnrhSentAt?: Date;
+  fnrhReference?: string;
+  notes?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type ReservationChannel =
+  | 'direct' | 'booking_com' | 'expedia' | 'airbnb' | 'decolar'
+  | 'agoda' | 'walk_in' | 'phone' | 'whatsapp' | 'email' | 'other';
+
+export type ReservationStatus =
+  | 'tentative' | 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show';
+
+export type ReservationPaymentStatus = 'unpaid' | 'partial' | 'paid' | 'refunded';
+
+export interface Reservation {
+  id: string;
+  propertyId: string;
+  confirmationCode: string;
+  channel: ReservationChannel;
+  externalRef?: string;
+  status: ReservationStatus;
+  primaryGuestId?: string;
+  checkInDate: Date;
+  checkOutDate: Date;
+  nights: number;
+  adults: number;
+  children: number;
+  currency: string;
+  subtotalAmount: number;
+  taxAmount: number;
+  extrasAmount: number;
+  discountAmount: number;
+  totalAmount: number;
+  paymentStatus: ReservationPaymentStatus;
+  arrivalTimeEstimate?: string;
+  specialRequests?: string;
+  internalNotes?: string;
+  sourceMetadata: Record<string, unknown>;
+  createdAt: Date;
+  confirmedAt?: Date;
+  checkedInAt?: Date;
+  checkedOutAt?: Date;
+  cancelledAt?: Date;
+  cancelledReason?: string;
+  updatedAt: Date;
+}
+
+export interface NightlyBreakdown {
+  date: string;               // 'YYYY-MM-DD'
+  price: number;
+  taxes?: number;
+}
+
+export type ReservationItemStatus =
+  | 'pending' | 'assigned' | 'in_house' | 'checked_out' | 'cancelled';
+
+export interface ReservationItem {
+  id: string;
+  reservationId: string;
+  propertyId: string;
+  roomTypeId: string;
+  roomId?: string;
+  ratePlanId?: string;
+  checkInDate: Date;
+  checkOutDate: Date;
+  nights: number;
+  adults: number;
+  children: number;
+  rateAmount: number;
+  taxAmount: number;
+  extrasAmount: number;
+  discountAmount: number;
+  totalAmount: number;
+  nightlyBreakdown: NightlyBreakdown[];
+  status: ReservationItemStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface GuestStay {
+  id: string;
+  hotelGuestId: string;
+  reservationItemId: string;
+  propertyId: string;
+  isPrimary: boolean;
+  actualCheckInAt?: Date;
+  actualCheckOutAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type FolioStatus = 'open' | 'closed' | 'settled' | 'voided';
+
+export interface Folio {
+  id: string;
+  propertyId: string;
+  reservationId: string;
+  reservationItemId?: string;
+  primaryGuestId?: string;
+  status: FolioStatus;
+  currency: string;
+  totalCharges: number;
+  totalPayments: number;
+  balance: number;
+  openedAt: Date;
+  closedAt?: Date;
+  settledAt?: Date;
+  notes?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type FolioItemKind =
+  | 'room' | 'tax' | 'extra' | 'service' | 'minibar' | 'food_beverage'
+  | 'laundry' | 'payment' | 'refund' | 'adjustment' | 'discount';
+
+export type FolioPaymentMethod =
+  | 'cash' | 'card_credit' | 'card_debit' | 'pix' | 'bank_transfer'
+  | 'voucher' | 'ota_prepaid' | 'other';
+
+export type FiscalStatus =
+  | 'not_applicable' | 'pending' | 'submitted' | 'accepted' | 'rejected' | 'cancelled';
+
+export interface FolioItem {
+  id: string;
+  folioId: string;
+  propertyId: string;
+  kind: FolioItemKind;
+  postedAt: Date;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;             // signed: charges positive, payments negative
+  taxAmount: number;
+  taxRate?: number;
+  paymentMethod?: FolioPaymentMethod;
+  reference?: string;
+  fiscalStatus: FiscalStatus;
+  fiscalDocumentRef?: string;
+  postedBy?: string;
+  metadata: Record<string, unknown>;
+  createdAt: Date;
 }

@@ -34,15 +34,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>('pt-BR')
 
   useEffect(() => {
-    const saved = localStorage.getItem('casa-coach-theme') as Theme | null
+    const saved = localStorage.getItem('hotel-coach-theme') as Theme | null
     if (saved) setThemeState(saved)
-    const savedLang = localStorage.getItem('casa-coach-lang') as Language | null
+    const savedLang = localStorage.getItem('hotel-coach-lang') as Language | null
     if (savedLang) setLanguageState(savedLang)
   }, [])
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')
-    localStorage.setItem('casa-coach-theme', theme)
+    localStorage.setItem('hotel-coach-theme', theme)
   }, [theme])
 
   const setTheme = (t: Theme) => setThemeState(t)
@@ -50,7 +50,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setLanguage = (l: Language) => {
     setLanguageState(l)
-    localStorage.setItem('casa-coach-lang', l)
+    localStorage.setItem('hotel-coach-lang', l)
   }
 
   const t = (key: string): string =>
