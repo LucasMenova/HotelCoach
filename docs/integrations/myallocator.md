@@ -99,12 +99,16 @@ Configurado em `vercel.json`:
 ```json
 {
   "crons": [
-    { "path": "/api/cron/myallocator-sync", "schedule": "*/10 * * * *" }
+    { "path": "/api/cron/myallocator-sync", "schedule": "0 9 * * *" }
   ]
 }
 ```
 
-A cada 10 minutos: itera todas `channel_connections` ativas com vendor=myallocator, calcula availability via `public_availability` RPC, faz push em batches de 1000 linhas.
+**Vercel Hobby plan**: 1× por dia (9h UTC = 6h BRT). Sufficiente pra hotel boutique. Pra sincronização mais frequente, upgrade pra Vercel Pro (permite */10) ou usar pg_cron no Supabase chamando `https://domus-nu-three.vercel.app/api/cron/myallocator-sync` com header de auth.
+
+**Botão "Sincronizar agora"** na UI compensa: hotel pode forçar sync imediato quando atualiza preço ou bloqueio.
+
+A cada execução: itera todas `channel_connections` ativas com vendor=myallocator, calcula availability via `public_availability` RPC, faz push em batches de 1000 linhas.
 
 Auth: header `Authorization: Bearer ${CRON_SECRET}` (Vercel envia automaticamente).
 
