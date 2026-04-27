@@ -8,7 +8,7 @@ import {
   UtensilsCrossed, ShoppingCart, Users, Building, Calendar, DollarSign,
   Settings, CheckSquare, Truck, Heart, BarChart2, Star, LogOut,
   Clock, CircleCheck, BookOpen, FolderOpen, CalendarClock, Shield, BedDouble,
-  CalendarCheck, Tag, UserCircle
+  CalendarCheck, Tag, UserCircle, Globe
 } from 'lucide-react'
 import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -66,6 +66,7 @@ export default function Header({ title }: { title?: string }) {
     { label: t('nav.reservations'), href: '/manager/reservations', icon: <CalendarCheck size={18} strokeWidth={1.5} /> },
     { label: t('nav.rooms'), href: '/manager/rooms', icon: <BedDouble size={18} strokeWidth={1.5} /> },
     { label: t('nav.rates'), href: '/manager/rates', icon: <Tag size={18} strokeWidth={1.5} /> },
+    { label: t('nav.channels'), href: '/manager/channels', icon: <Globe size={18} strokeWidth={1.5} /> },
     { label: t('nav.guests'), href: '/manager/guests', icon: <UserCircle size={18} strokeWidth={1.5} /> },
     { label: t('nav.checklists'), href: '/manager/checklists', icon: <ClipboardList size={18} strokeWidth={1.5} /> },
     { label: t('nav.tasks'), href: '/manager/tasks', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
