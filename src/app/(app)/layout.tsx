@@ -7,6 +7,7 @@ import MobileNav from '@/components/layout/MobileNav'
 import { useAuth } from '@/contexts/AuthContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { ShieldAlert, LogOut } from 'lucide-react'
+import { BellhopDash } from '@/components/loading/BellhopDash'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { currentUser, loading, logout } = useAuth()
@@ -21,8 +22,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (loading || propertyLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface">
-        <div className="w-8 h-8 border-2 border-sage-500 border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-surface px-4">
+        <BellhopDash caption="Carregando seu hotel · espaço, seta ou toque pra pular as malas" />
       </div>
     )
   }

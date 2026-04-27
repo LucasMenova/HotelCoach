@@ -174,20 +174,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true
 
+    // Safety: nunca deixe loading pendurado mais que 4s. Se houver erro de
+    // rede no getSession ou hydrate, ainda assim tira o spinner pra UI poder
+    // mostrar o login (que vai re-autenticar em tela). Sem isso, qualquer
+    // hiccup de Supabase trava o app inteiro.
+    const safety = setTimeout(() => {
+      if (active) {
+        console.warn('[auth] loading safety triggered — forçando setLoading(false)')
+        setLoading(false)
+      }
+    }, 4000)
+
     supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return
-      await hydrate(data.session?.access_token ?? null)
+      try {
+        await hydrate(data.session?.access_token ?? null)
+      } catch (e) {
+        console.warn('[auth] hydrate error:', e)
+      }
+      if (active) setLoading(false)
+    }).catch((e) => {
+      console.warn('[auth] getSession error:', e)
       if (active) setLoading(false)
     })
 
     const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (!active) return
-      await hydrate(session?.access_token ?? null)
+      try {
+        await hydrate(session?.access_token ?? null)
+      } catch (e) {
+        console.warn('[auth] hydrate(stateChange) error:', e)
+      }
       if (active) setLoading(false)
     })
 
     return () => {
       active = false
+      clearTimeout(safety)
       sub.subscription.unsubscribe()
     }
   }, [hydrate])

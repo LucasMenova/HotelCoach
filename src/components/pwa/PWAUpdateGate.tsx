@@ -22,10 +22,10 @@ import * as React from 'react'
 
 const RELOAD_FLAG = 'domus_sw_reloading'
 const NUKE_FLAG  = 'domus_sw_nuked'
-// Watchdog: se a página ficar suspensa (Suspense pendurado) por mais de 6s,
-// é quase sempre porque o SW antigo está servindo HTML cacheado com chunks
-// que não existem mais no servidor. Limpamos tudo e recarregamos.
-const NUKE_TIMEOUT_MS = 6000
+// Watchdog: se a página ficar suspensa por mais de 4s sem hidratar,
+// quase sempre é SW antigo servindo HTML com chunks defasados. Limpa
+// tudo e reload (1x por sessão).
+const NUKE_TIMEOUT_MS = 4000
 
 function shouldRegister(): boolean {
   if (typeof window === 'undefined') return false
