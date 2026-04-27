@@ -15,7 +15,7 @@ import { usePathname } from 'next/navigation'
 import {
   Home, ClipboardList, Wrench, Package, UtensilsCrossed,
   ShoppingCart, Users, Calendar, DollarSign,
-  Settings, CheckSquare, Truck,
+  CheckSquare, Truck,
   LogOut, BarChart2, FolderOpen, CalendarClock,
   ChevronDown, Globe, Sun, Moon, Dumbbell, Shield, BedDouble,
   CalendarCheck, Tag, UserCircle, Clock,
@@ -132,42 +132,41 @@ export default function Sidebar() {
         <Logo size="md" descriptor="Hotels" />
       </div>
 
-      {/* User */}
-      <Link
-        href="/settings"
-        className="block px-4 py-4 border-b border-cc-border dark:border-ink-500 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
-      >
-        <div className="flex items-center gap-3">
-          {currentUser.avatar ? (
-            <img
-              src={currentUser.avatar}
-              alt={currentUser.name}
-              className="w-9 h-9 rounded-full object-cover ring-2 ring-sage-200"
-            />
-          ) : (
-            <div className="w-9 h-9 rounded-full bg-sage-500 flex items-center justify-center text-white text-sm font-medium">
-              {currentUser.name.charAt(0)}
-            </div>
-          )}
-          <div className="flex-1 min-w-0">
-            <p className="text-ink-600 dark:text-bone-50 text-sm font-medium truncate">
-              {currentUser.name.split(' ')[0]}
-            </p>
-            <p className="text-ink-300 dark:text-bone-300 text-xs">{roleLabel}</p>
-          </div>
-        </div>
-      </Link>
-
-      {/* Nav */}
+      {/* Nav (ocupa o meio inteiro) */}
       <nav className="flex-1 px-3 py-4 overflow-y-auto space-y-0.5">
         {navItems.map((item) => (
           <NavLink key={item.href} item={item} />
         ))}
       </nav>
 
-      {/* Footer */}
-      <div className="px-3 py-4 border-t border-cc-border dark:border-ink-500 space-y-0.5">
-        <div className="relative flex items-center gap-2 mb-2 px-1">
+      {/* Footer — user card + controles compactos */}
+      <div className="px-3 py-3 border-t border-cc-border dark:border-ink-500 space-y-0.5">
+
+        {/* User card — discreto, leva pro /settings ao clicar */}
+        <Link
+          href="/settings"
+          className="flex items-center gap-3 px-2 py-2 rounded-cc-md hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast mb-1"
+        >
+          {currentUser.avatar ? (
+            <img
+              src={currentUser.avatar}
+              alt={currentUser.name}
+              className="w-8 h-8 rounded-full object-cover ring-1 ring-sage-200 shrink-0"
+            />
+          ) : (
+            <div className="w-8 h-8 rounded-full bg-sage-500 flex items-center justify-center text-white text-xs font-medium shrink-0">
+              {currentUser.name.charAt(0)}
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="text-ink-700 dark:text-bone-50 text-sm font-medium truncate leading-tight">
+              {currentUser.name.split(' ')[0]}
+            </p>
+            <p className="text-ink-400 dark:text-bone-300 text-[11px] leading-tight">{roleLabel}</p>
+          </div>
+        </Link>
+
+        <div className="relative flex items-center gap-2 mb-1 px-1">
           <button
             onClick={() => setShowLangPicker(!showLangPicker)}
             className="flex-1 flex items-center gap-2 px-2.5 py-2 rounded-cc-md text-xs font-medium text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
@@ -224,13 +223,6 @@ export default function Sidebar() {
           )}
         </div>
 
-        <NavLink
-          item={{
-            label: t('nav.settings'),
-            href: '/settings',
-            icon: <Settings size={18} strokeWidth={1.5} />,
-          }}
-        />
         <button
           onClick={logout}
           className="w-full flex items-center gap-3 px-3 py-2.5 rounded-cc-md text-sm font-medium text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
