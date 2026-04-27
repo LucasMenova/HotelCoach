@@ -16,76 +16,34 @@
  *
  * O hook só roda no client e em produção (ou se NEXT_PUBLIC_ENABLE_SW=1).
  * Em dev a gente pula por padrão pra evitar o cache atrapalhar HMR.
+ *
+ * Watchdog removido (rev 4): disparava em loop em condições normais de
+ * carregamento lento (rede 3G, hydrate demorado), criando experiência pior
+ * que o problema original. Cache stale é tratado pelo SW novo com
+ * skipWaiting + clientsClaim + cache versionado em sw.js.
  */
 
 import * as React from 'react'
 
 const RELOAD_FLAG = 'domus_sw_reloading'
-const NUKE_FLAG  = 'domus_sw_nuked'
-// Watchdog: se a página ficar suspensa por mais de 4s sem hidratar,
-// quase sempre é SW antigo servindo HTML com chunks defasados. Limpa
-// tudo e reload (1x por sessão).
-const NUKE_TIMEOUT_MS = 4000
 
 function shouldRegister(): boolean {
   if (typeof window === 'undefined') return false
   if (!('serviceWorker' in navigator)) return false
-  // Em dev, só registra se explicitamente pedido — caso contrário cache atrapalha HMR.
   if (process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ENABLE_SW !== '1') {
     return false
   }
   return true
 }
 
-async function nukeStaleCaches() {
-  try {
-    if ('serviceWorker' in navigator) {
-      const regs = await navigator.serviceWorker.getRegistrations()
-      await Promise.all(regs.map(r => r.unregister()))
-    }
-    if ('caches' in window) {
-      const keys = await caches.keys()
-      await Promise.all(keys.map(k => caches.delete(k)))
-    }
-  } catch {
-    // ignore — best effort
-  }
-}
-
 export function PWAUpdateGate() {
   React.useEffect(() => {
-    if (typeof window === 'undefined') return
-
-    // Marca que React hidratou (este componente é fora de qualquer Suspense
-    // ou Provider — se rodar, JS carregou ok).
-    document.body.setAttribute('data-domus-hydrated', '1')
-
-    // Watchdog: se app não conseguir hidratar por mais de 6s (sintoma de
-    // SW antigo cacheado com chunks defasados), limpa tudo e reload UMA vez.
-    let nuked = false
-    const watchdog = setTimeout(async () => {
-      if (nuked) return
-      try {
-        if (sessionStorage.getItem(NUKE_FLAG) === '1') return // só uma vez por sessão
-      } catch {}
-      // Se já tem conteúdo real renderizado, está OK
-      if (document.body.querySelector('[data-domus-hydrated="1"]')) return
-      nuked = true
-      try { sessionStorage.setItem(NUKE_FLAG, '1') } catch {}
-      console.warn('[domus] watchdog: limpando SW + cache (suspeita de cache stale)')
-      await nukeStaleCaches()
-      window.location.reload()
-    }, NUKE_TIMEOUT_MS)
-
-    if (!shouldRegister()) {
-      return () => clearTimeout(watchdog)
-    }
+    if (!shouldRegister()) return
 
     let registration: ServiceWorkerRegistration | null = null
 
     const promote = (sw: ServiceWorker | null) => {
       if (sw && sw.state === 'installed' && navigator.serviceWorker.controller) {
-        // Há um SW ativo + um novo aguardando: faz a troca.
         sw.postMessage({ type: 'SKIP_WAITING' })
       }
     }
@@ -97,14 +55,10 @@ export function PWAUpdateGate() {
     }
 
     const onControllerChange = () => {
-      // Evita loop: só recarrega se ainda não recarregou nesta janela.
       try {
         if (sessionStorage.getItem(RELOAD_FLAG) === '1') return
         sessionStorage.setItem(RELOAD_FLAG, '1')
-      } catch {
-        // ignore
-      }
-      // Reload silencioso. O splash da próxima carga camufla.
+      } catch {}
       window.location.reload()
     }
 
@@ -114,7 +68,6 @@ export function PWAUpdateGate() {
       .register('/sw.js', { scope: '/' })
       .then((reg) => {
         registration = reg
-        // Se já existe um waiting, promove imediatamente.
         if (reg.waiting && navigator.serviceWorker.controller) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' })
         }
@@ -124,22 +77,18 @@ export function PWAUpdateGate() {
         console.warn('[domus] SW registration failed:', err)
       })
 
-    // Sempre que a janela volta ao foco ou mudamos de rota, checamos por update.
     const checkForUpdate = () => {
       registration?.update().catch(() => {})
     }
     window.addEventListener('focus', checkForUpdate)
     window.addEventListener('online', checkForUpdate)
 
-    // Limpa flag de reload depois que a página carregou normalmente —
-    // assim, se houver outra atualização nesta sessão, recarrega de novo.
     const clearReloadFlag = setTimeout(() => {
       try { sessionStorage.removeItem(RELOAD_FLAG) } catch {}
     }, 4000)
 
     return () => {
       clearTimeout(clearReloadFlag)
-      clearTimeout(watchdog)
       window.removeEventListener('focus', checkForUpdate)
       window.removeEventListener('online', checkForUpdate)
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange)

@@ -13,6 +13,8 @@ interface AuthContextType {
   currentUser: User | null
   memberships: Membership[]
   loading: boolean
+  /** True após primeira tentativa de hydrate completar (sucesso ou falha) */
+  hydrated: boolean
   login: (email: string, password: string) => Promise<{ error: string | null }>
   logout: () => Promise<void>
   refreshProfile: () => Promise<void>
@@ -25,6 +27,7 @@ const AuthContext = createContext<AuthContextType>({
   currentUser: null,
   memberships: [],
   loading: true,
+  hydrated: false,
   login: async () => ({ error: 'not ready' }),
   logout: async () => {},
   refreshProfile: async () => {},
@@ -128,6 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [memberships, setMemberships] = useState<Membership[]>([])
   const [loading, setLoading] = useState(true)
+  const [hydrated, setHydrated] = useState(false)
 
   const hydrate = useCallback(async (token: string | null) => {
     if (!token) {
@@ -174,28 +178,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true
 
-    // Safety: nunca deixe loading pendurado mais que 4s. Se houver erro de
-    // rede no getSession ou hydrate, ainda assim tira o spinner pra UI poder
-    // mostrar o login (que vai re-autenticar em tela). Sem isso, qualquer
-    // hiccup de Supabase trava o app inteiro.
-    const safety = setTimeout(() => {
+    // finish: marca loading=false E hydrated=true. (app)/layout só redireciona
+    // quando hydrated=true E !currentUser — antes fica em SmartLoader.
+    // Isso evita o redirect prematuro que enviava user pra /login antes de
+    // hydrate(cookie válido) completar.
+    const finish = () => {
       if (active) {
-        console.warn('[auth] loading safety triggered — forçando setLoading(false)')
         setLoading(false)
+        setHydrated(true)
       }
-    }, 4000)
+    }
 
-    supabase.auth.getSession().then(async ({ data }) => {
+    // Promise.race timeout: getSession() pode pendurar em alguns cenários
+    // (Realtime channel concorrente, network glitch), travando o app em
+    // SmartLoader. Race com 5s — após isso assume sessão null e segue o
+    // fluxo (vai pra /login se cookie inválido, ou recupera depois).
+    const sessionPromise = Promise.race([
+      supabase.auth.getSession(),
+      new Promise<{ data: { session: null } }>((resolve) =>
+        setTimeout(() => {
+          console.warn('[auth] getSession timeout 5s — assumindo session=null')
+          resolve({ data: { session: null } })
+        }, 5000)
+      ),
+    ])
+
+    sessionPromise.then(async ({ data }) => {
       if (!active) return
       try {
         await hydrate(data.session?.access_token ?? null)
       } catch (e) {
         console.warn('[auth] hydrate error:', e)
       }
-      if (active) setLoading(false)
+      finish()
     }).catch((e) => {
       console.warn('[auth] getSession error:', e)
-      if (active) setLoading(false)
+      finish()
     })
 
     const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
@@ -205,12 +223,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         console.warn('[auth] hydrate(stateChange) error:', e)
       }
-      if (active) setLoading(false)
+      finish()
     })
 
     return () => {
       active = false
-      clearTimeout(safety)
       sub.subscription.unsubscribe()
     }
   }, [hydrate])
@@ -244,6 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       currentUser,
       memberships,
       loading,
+      hydrated,
       login,
       logout,
       refreshProfile,
@@ -251,7 +269,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isManager: currentUser?.role === 'manager',
       isStaff: currentUser?.role === 'staff',
     }),
-    [currentUser, memberships, loading, login, logout, refreshProfile],
+    [currentUser, memberships, loading, hydrated, login, logout, refreshProfile],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

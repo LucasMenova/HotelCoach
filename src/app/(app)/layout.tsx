@@ -10,23 +10,23 @@ import { ShieldAlert, LogOut } from 'lucide-react'
 import { SmartLoader } from '@/components/loading/SmartLoader'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { currentUser, loading, logout } = useAuth()
+  const { currentUser, loading, hydrated, logout } = useAuth()
   const { noAccess, loading: propertyLoading } = useProperty()
   const router = useRouter()
 
+  // Só redireciona depois que hydrate terminar (sucesso ou falha). Antes,
+  // se safety dispara loading=false mas hydrate ainda em flight, layout
+  // mostrava SmartLoader em vez de empurrar o user pra /login prematuro.
   useEffect(() => {
-    if (!loading && !currentUser) {
+    if (hydrated && !currentUser) {
       router.push('/')
     }
-  }, [currentUser, loading, router])
+  }, [currentUser, hydrated, router])
 
-  if (loading || propertyLoading) {
-    // SmartLoader: tela limpa por 1s, depois jogo. Imediato se offline.
+  if (loading || !hydrated || propertyLoading) {
     return <SmartLoader caption="Carregando seu hotel · espaço, seta ou toque pra pular as malas" />
   }
 
-  // Sem currentUser: useEffect dispara router.push('/'). SmartLoader cobre
-  // o gap sem flash branco e sem mostrar jogo se redirect for rápido.
   if (!currentUser) {
     return <SmartLoader caption="Redirecionando ao login…" delayMs={500} />
   }
