@@ -14,17 +14,14 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   Home, ClipboardList, Wrench, Package, UtensilsCrossed,
-  ShoppingCart, Users, Building, Calendar, DollarSign,
-  Settings, CheckSquare, Truck, Heart,
-  LogOut, Bell, BarChart2, Star, BookOpen, FolderOpen, CalendarClock,
-  MapPin, ChevronDown, Globe, Sun, Moon, Dumbbell, Plus, X, Shield, BedDouble,
-  CalendarCheck, Tag, UserCircle, Clock
+  ShoppingCart, Users, Calendar, DollarSign,
+  Settings, CheckSquare, Truck,
+  LogOut, BarChart2, FolderOpen, CalendarClock,
+  ChevronDown, Globe, Sun, Moon, Dumbbell, Shield, BedDouble,
+  CalendarCheck, Tag, UserCircle, Clock,
 } from 'lucide-react'
-import toast from 'react-hot-toast'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext'
-import { useProperty } from '@/contexts/PropertyContext'
-import type { Property } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Logo } from './Logo'
 
@@ -116,16 +113,8 @@ function useNavItems() {
 export default function Sidebar() {
   const { currentUser, logout } = useAuth()
   const { t, theme, toggleTheme, language, setLanguage } = useTheme()
-  const { currentProperty, allProperties, switchProperty, addProperty } = useProperty()
   const { ownerNav, managerNav, staffNav } = useNavItems()
-  const [showPropertyPicker, setShowPropertyPicker] = useState(false)
   const [showLangPicker, setShowLangPicker] = useState(false)
-  const [showNewProperty, setShowNewProperty] = useState(false)
-  const [newPropForm, setNewPropForm] = useState<{ name: string; location: string; type: string }>({
-    name: '',
-    location: '',
-    type: 'vacation',
-  })
   const langShort: Record<Language, string> = { 'pt-BR': 'PT', en: 'EN', es: 'ES' }
 
   if (!currentUser) return null
@@ -137,143 +126,10 @@ export default function Sidebar() {
 
   return (
     <aside className="hidden md:flex flex-col w-64 h-screen bg-sage-50 dark:bg-ink-600 border-r border-cc-border dark:border-ink-500 fixed left-0 top-0 z-30">
-      {/* Brand lockup — vertically aligned to page Header (h-14) */}
-      <div className="h-14 flex items-center px-5 border-b border-cc-border dark:border-ink-500 shrink-0">
-        <Logo size="md" subtitle={roleLabel} />
-      </div>
-
-      {/* Property Switcher */}
-      <div className="px-3 pt-3 pb-3 border-b border-cc-border dark:border-ink-500">
-        <button
-          onClick={() => setShowPropertyPicker(!showPropertyPicker)}
-          className="w-full flex items-center gap-3 hover:bg-bone-100 dark:hover:bg-ink-500/50 rounded-cc-md px-2.5 py-2 transition duration-cc-fast ease-cc-out"
-        >
-          <img
-            src={currentProperty.photoUrl}
-            alt={currentProperty.name}
-            className="w-9 h-9 rounded-cc-sm object-cover flex-shrink-0"
-          />
-          <div className="flex-1 min-w-0 text-left">
-            <p className="text-ink-600 dark:text-bone-50 text-sm font-medium truncate">{currentProperty.name}</p>
-            <p className="text-ink-300 dark:text-bone-300 text-[10.5px] font-mono flex items-center gap-1 truncate mt-0.5">
-              <MapPin size={9} strokeWidth={1.5} />
-              {currentProperty.location}
-            </p>
-          </div>
-          <ChevronDown
-            size={14}
-            strokeWidth={1.5}
-            className={cn(
-              'text-ink-300 dark:text-bone-300 transition duration-cc-fast',
-              showPropertyPicker && 'rotate-180',
-            )}
-          />
-        </button>
-
-        {showPropertyPicker && (
-          <div className="mt-2 space-y-1">
-            {allProperties.map((prop) => (
-              <button
-                key={prop.id}
-                onClick={() => {
-                  switchProperty(prop.id)
-                  setShowPropertyPicker(false)
-                }}
-                className={cn(
-                  'w-full flex items-center gap-2.5 px-2 py-2 rounded-cc-md text-left transition duration-cc-fast',
-                  prop.id === currentProperty.id
-                    ? 'bg-sage-50 dark:bg-sage-500/20 text-sage-600 dark:text-sage-200'
-                    : 'text-ink-400 dark:text-bone-300 hover:bg-bone-100 dark:hover:bg-ink-500/50 hover:text-ink-600 dark:hover:text-bone-50',
-                )}
-              >
-                <img
-                  src={prop.photoUrl}
-                  alt={prop.name}
-                  className="w-7 h-7 rounded-cc-sm object-cover flex-shrink-0"
-                />
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-medium truncate">{prop.name}</p>
-                  <p className="text-[10px] opacity-70 truncate">{prop.location}</p>
-                </div>
-                {prop.id === currentProperty.id ? (
-                  <div className="w-1.5 h-1.5 rounded-full bg-sage-500 flex-shrink-0" />
-                ) : null}
-              </button>
-            ))}
-
-            {!showNewProperty ? (
-              <button
-                onClick={() => setShowNewProperty(true)}
-                className="w-full flex items-center gap-2 px-2 py-2 rounded-cc-md text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast mt-1"
-              >
-                <Plus size={14} strokeWidth={1.5} />
-                <span className="text-xs">Nova propriedade</span>
-              </button>
-            ) : (
-              <div className="mt-2 p-3 bg-white border border-cc-border rounded-cc-md space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="cc-kicker">Nova propriedade</span>
-                  <button
-                    onClick={() => setShowNewProperty(false)}
-                    className="text-ink-300 dark:text-bone-400 hover:text-ink-600 dark:hover:text-bone-50"
-                  >
-                    <X size={12} strokeWidth={1.5} />
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  placeholder="Nome"
-                  value={newPropForm.name}
-                  onChange={(e) => setNewPropForm((p) => ({ ...p, name: e.target.value }))}
-                  className="cc-input !py-1.5 !text-xs"
-                  autoFocus
-                />
-                <input
-                  type="text"
-                  placeholder="Cidade, Estado"
-                  value={newPropForm.location}
-                  onChange={(e) => setNewPropForm((p) => ({ ...p, location: e.target.value }))}
-                  className="cc-input !py-1.5 !text-xs"
-                />
-                <select
-                  value={newPropForm.type}
-                  onChange={(e) => setNewPropForm((p) => ({ ...p, type: e.target.value }))}
-                  className="cc-input !py-1.5 !text-xs"
-                >
-                  <option value="primary">Hotel principal</option>
-                  <option value="vacation">Resort / sazonal</option>
-                  <option value="ranch">Pousada rural</option>
-                  <option value="apartment">Aparthotel</option>
-                </select>
-                <button
-                  onClick={() => {
-                    if (!newPropForm.name.trim() || !newPropForm.location.trim()) return
-                    addProperty({
-                      id: `prop-${Date.now()}`,
-                      name: newPropForm.name.trim(),
-                      location: newPropForm.location.trim(),
-                      type: newPropForm.type as Property['type'],
-                      photoUrl:
-                        'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?w=400',
-                      bedrooms: 0,
-                      bathrooms: 0,
-                      sqMeters: 0,
-                      status: 'active',
-                    })
-                    toast.success(`${newPropForm.name} adicionada`)
-                    setNewPropForm({ name: '', location: '', type: 'vacation' })
-                    setShowNewProperty(false)
-                    setShowPropertyPicker(false)
-                  }}
-                  disabled={!newPropForm.name.trim() || !newPropForm.location.trim()}
-                  className="cc-btn-primary w-full !py-1.5 !text-xs disabled:opacity-40"
-                >
-                  Adicionar
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+      {/* Brand lockup — descritor "Hotels" diferencia da solução residencial.
+          Single-tenant: cada hotel só vê seus próprios dados, sem switcher. */}
+      <div className="h-20 flex items-center px-5 border-b border-cc-border dark:border-ink-500 shrink-0">
+        <Logo size="md" descriptor="Hotels" />
       </div>
 
       {/* User */}

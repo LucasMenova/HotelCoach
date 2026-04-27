@@ -6,7 +6,7 @@ import { useData } from '@/contexts/DataContext'
 import { useLocalizedFormatters } from '@/lib/useLocalizedFormatters'
 import { useTheme } from '@/contexts/ThemeContext'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { Plus, Camera, MapPin, AlertCircle } from 'lucide-react'
+import { Plus, Camera, MapPin, AlertCircle, Wrench } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 export default function StaffTicketsPage() {
@@ -140,7 +140,13 @@ export default function StaffTicketsPage() {
           {maintenanceTickets.map(ticket => (
             <div key={ticket.id} className="card-luxury p-4">
               <div className="flex items-start gap-3">
-                <img src={ticket.photoUrl} alt="" className="w-14 h-14 rounded-xl object-cover flex-shrink-0" />
+                {ticket.photoUrl ? (
+                  <img src={ticket.photoUrl} alt="" className="w-14 h-14 rounded-xl object-cover flex-shrink-0" />
+                ) : (
+                  <div className="w-14 h-14 rounded-xl bg-bone-100 flex items-center justify-center flex-shrink-0">
+                    <Wrench size={18} strokeWidth={1.5} className="text-ink-300" />
+                  </div>
+                )}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-sm font-medium text-ink-600">{ticket.title}</p>

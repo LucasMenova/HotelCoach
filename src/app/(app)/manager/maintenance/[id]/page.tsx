@@ -51,12 +51,20 @@ export default function TicketDetailPage() {
               </div>
             </div>
 
-            {/* Photo */}
-            <img
-              src={ticket.photoUrl}
-              alt={ticket.title}
-              className="w-full h-56 object-cover rounded-xl mb-4"
-            />
+            {/* Photo — só renderiza se tiver URL válido (evita img broken
+                quando o ticket foi criado sem foto). */}
+            {ticket.photoUrl && (
+              <img
+                src={ticket.photoUrl}
+                alt={ticket.title}
+                className="w-full h-56 object-cover rounded-xl mb-4"
+                onError={(e) => {
+                  // Se a URL falhar (404, CORS, etc.), esconde silenciosamente
+                  // em vez de mostrar broken image. Mais elegante.
+                  ;(e.target as HTMLImageElement).style.display = 'none'
+                }}
+              />
+            )}
 
             <p className="text-sm text-ink-500 leading-relaxed">{ticket.description}</p>
 

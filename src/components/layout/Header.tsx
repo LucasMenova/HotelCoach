@@ -40,7 +40,7 @@ export default function Header({ title }: { title?: string }) {
   const unreadCount = notifications.filter((n) => !n.read).length
   const { currentUser, logout } = useAuth()
   const { t } = useTheme()
-  const { currentProperty, allProperties, switchProperty } = useProperty()
+  const { currentProperty } = useProperty()
   const { formatRelative } = useLocalizedFormatters()
   const [showNotifications, setShowNotifications] = useState(false)
   const [showMobileMenu, setShowMobileMenu] = useState(false)
@@ -232,38 +232,6 @@ export default function Header({ title }: { title?: string }) {
               >
                 <X size={18} strokeWidth={1.5} />
               </button>
-            </div>
-
-            {/* Property Switcher */}
-            <div className="px-3 pt-3 pb-3 border-b border-cc-border">
-              <p className="cc-kicker px-2 mb-2">propriedades</p>
-              <div className="space-y-1">
-                {allProperties.map((prop) => (
-                  <button
-                    key={prop.id}
-                    onClick={() => switchProperty(prop.id)}
-                    className={cn(
-                      'w-full flex items-center gap-2.5 px-2 py-2 rounded-cc-md text-left transition duration-cc-fast',
-                      prop.id === currentProperty.id
-                        ? 'bg-sage-50 text-sage-600'
-                        : 'text-ink-400 hover:bg-bone-100 hover:text-ink-600',
-                    )}
-                  >
-                    <img
-                      src={prop.photoUrl}
-                      alt={prop.name}
-                      className="w-8 h-8 rounded-cc-sm object-cover flex-shrink-0"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-medium truncate">{prop.name}</p>
-                      <p className="text-[10px] opacity-70 truncate">{prop.location}</p>
-                    </div>
-                    {prop.id === currentProperty.id ? (
-                      <div className="w-1.5 h-1.5 rounded-full bg-sage-500 flex-shrink-0" />
-                    ) : null}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* User */}

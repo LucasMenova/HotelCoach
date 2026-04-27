@@ -228,3 +228,11 @@ Ao criar uma página nova, confira:
 - 47 client-side mutations still write directly to the DB (via RLS) instead of going through edge functions — covered by `emitClientEvent` bridge but not the "pure" microservices pattern
 - No signup flow in the main app — users are created via admin app (or direct DB/Supabase dashboard)
 - 3 declared events never fire from a caller in the main app: CAPEX mutations go through DataContext only, no edge-function endpoints for capex/budget exist yet
+
+## Architecture decisions
+
+- **Single-tenant per session (2026-04-27)** — Domus passou a ser single-property: cada gerente entra e só enxerga o hotel dele, sem switcher na UI. RLS via `user_property_ids()` continua sendo a fonte de verdade. `useProperty().currentProperty` ainda é o único acessor — o array `allProperties` continua existindo no contexto, mas a UI de switching foi removida do Sidebar e do Header mobile drawer. `switchProperty()` e `addProperty()` ficam como no-ops mantidos por backward-compat de tipos.
+
+## Backlog (futuras sprints)
+
+- **Dashboard de Gerente-Geral de Rede de Hotéis** (multi-property roll-up) — tela separada que agrega ocupação, ADR, RevPAR, contas em aberto e alertas operacionais de várias propriedades simultâneas. Será uma rota nova (`/network` ou `/group`) acessada por uma role nova (`group_manager`) que tem `property_memberships` em N hotéis. Não usa o property switcher (que foi removido) — é uma view consolidada de tudo. Requer também: agregação SQL via RPC (não soma client-side), filtro por hotel/região, drill-down pra detalhe de cada propriedade.

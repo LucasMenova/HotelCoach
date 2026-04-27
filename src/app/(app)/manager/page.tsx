@@ -211,7 +211,13 @@ export default function ManagerDashboard() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {maintenanceTickets.filter(t => t.status !== 'resolved').map(ticket => (
                 <Link key={ticket.id} href={`/manager/maintenance/${ticket.id}`} className="card-luxury p-4 flex items-start gap-3 hover:shadow-luxury-md transition-shadow">
-                  <img src={ticket.photoUrl} alt={ticket.title} className="w-14 h-14 rounded-lg object-cover flex-shrink-0" />
+                  {ticket.photoUrl ? (
+                    <img src={ticket.photoUrl} alt={ticket.title} className="w-14 h-14 rounded-lg object-cover flex-shrink-0" />
+                  ) : (
+                    <div className="w-14 h-14 rounded-lg bg-bone-100 flex items-center justify-center flex-shrink-0">
+                      <Wrench size={18} strokeWidth={1.5} className="text-ink-300" />
+                    </div>
+                  )}
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-ink-600 line-clamp-2">{ticket.title}</p>
                     <p className="text-xs text-ink-400 mt-1">{ticket.area} · {formatRelative(ticket.createdAt)}</p>

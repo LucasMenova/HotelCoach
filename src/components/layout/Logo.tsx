@@ -25,12 +25,16 @@ export function Logo({
   size = 'md',
   inverse = false,
   subtitle,
+  descriptor,
   className,
 }: {
   layout?: Layout
   size?: Size
   inverse?: boolean
+  /** Kicker uppercase abaixo do wordmark (uso legado — role, etc.) */
   subtitle?: string
+  /** Descritor editorial italic sage (§2.1 brand book — ex: "Hotels", "Estates") */
+  descriptor?: string
   className?: string
 }) {
   const sealSize = size === 'sm' ? 20 : size === 'md' ? 32 : 56
@@ -94,6 +98,22 @@ export function Logo({
       >
         Domus
       </span>
+      {descriptor ? (
+        <span
+          className="mt-1"
+          style={{
+            fontFamily: 'Fraunces, ui-serif, Georgia, serif',
+            fontStyle: 'italic',
+            fontWeight: 400,
+            fontSize: Math.round(wordmarkSize * 0.5),
+            letterSpacing: '0.02em',
+            color: inverse ? '#C9D0BD' : '#3E5435',  // sage-200 / sage-500
+            lineHeight: 1,
+          }}
+        >
+          {descriptor}
+        </span>
+      ) : null}
       {subtitle ? (
         <span className="kicker mt-1.5" style={{ color: subtitleColor }}>
           {subtitle}
