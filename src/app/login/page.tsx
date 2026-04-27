@@ -7,7 +7,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { BellhopDash } from '@/components/loading/BellhopDash'
+import { SmartLoader } from '@/components/loading/SmartLoader'
 
 function dashboardPathFor(role: 'owner' | 'manager' | 'staff' | 'guest' | undefined): string {
   if (role === 'owner') return '/owner'
@@ -219,13 +219,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-surface flex items-center justify-center">
-          <BellhopDash />
-        </div>
-      }
-    >
+    <Suspense fallback={<SmartLoader />}>
       <LoginForm />
     </Suspense>
   )

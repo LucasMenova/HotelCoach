@@ -7,7 +7,7 @@ import MobileNav from '@/components/layout/MobileNav'
 import { useAuth } from '@/contexts/AuthContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { ShieldAlert, LogOut } from 'lucide-react'
-import { BellhopDash } from '@/components/loading/BellhopDash'
+import { SmartLoader } from '@/components/loading/SmartLoader'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { currentUser, loading, logout } = useAuth()
@@ -21,22 +21,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [currentUser, loading, router])
 
   if (loading || propertyLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-surface px-4">
-        <BellhopDash caption="Carregando seu hotel · espaço, seta ou toque pra pular as malas" />
-      </div>
-    )
+    // SmartLoader: tela limpa por 1s, depois jogo. Imediato se offline.
+    return <SmartLoader caption="Carregando seu hotel · espaço, seta ou toque pra pular as malas" />
   }
 
-  // Sem currentUser depois de loading false: o useEffect acima já vai
-  // disparar router.push('/'). Mostramos BellhopDash em vez de tela branca
-  // pra cobrir o gap até a navegação completar.
+  // Sem currentUser: useEffect dispara router.push('/'). SmartLoader cobre
+  // o gap sem flash branco e sem mostrar jogo se redirect for rápido.
   if (!currentUser) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-surface px-4">
-        <BellhopDash caption="Redirecionando ao login…" />
-      </div>
-    )
+    return <SmartLoader caption="Redirecionando ao login…" delayMs={500} />
   }
 
   // User is authenticated but has no property memberships — show a dedicated
