@@ -19,7 +19,11 @@
  *   chat_send_message, chat_create_thread, chat_mark_read.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Send, Plus, Search, ArrowLeft, MessageCircle, Users } from 'lucide-react'
+import {
+  Send, Plus, Search, ArrowLeft, MessageCircle, Users,
+  Sparkles, ChefHat, Wrench, Bell, Crown,
+  Briefcase,
+} from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
@@ -27,6 +31,30 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 import PushPermissionBubble from '@/components/chat/PushPermissionBubble'
+
+// Setores: agrupam staff_roles + roles administrativas em "departamentos"
+// pra criar grupos rápidos. Cada setor cria uma thread group única
+// (idempotente — se já existir, abre a existente).
+type Sector = {
+  id: string
+  label: string
+  icon: React.ReactNode
+  matches: (p: Profile) => boolean
+}
+const SECTORS: Sector[] = [
+  { id: 'leadership',  label: 'Liderança',          icon: <Crown size={16} strokeWidth={1.5} />,
+    matches: (p) => p.role === 'owner' || p.role === 'manager' },
+  { id: 'governance',  label: 'Governança',         icon: <Sparkles size={16} strokeWidth={1.5} />,
+    matches: (p) => ['housekeeper', 'housekeeping'].includes(p.staff_role ?? '') },
+  { id: 'kitchen',     label: 'Cozinha & A&B',      icon: <ChefHat size={16} strokeWidth={1.5} />,
+    matches: (p) => ['chef', 'food_beverage'].includes(p.staff_role ?? '') },
+  { id: 'maintenance', label: 'Manutenção',         icon: <Wrench size={16} strokeWidth={1.5} />,
+    matches: (p) => ['maintenance', 'pool_tech', 'gardener'].includes(p.staff_role ?? '') },
+  { id: 'reception',   label: 'Recepção',           icon: <Bell size={16} strokeWidth={1.5} />,
+    matches: (p) => ['front_desk', 'driver'].includes(p.staff_role ?? '') },
+  { id: 'all_staff',   label: 'Toda a equipe',      icon: <Briefcase size={16} strokeWidth={1.5} />,
+    matches: () => true },
+]
 
 type Thread = {
   id: string
@@ -106,6 +134,8 @@ export default function ChatPage() {
   const [composerText, setComposerText] = useState('')
   const [sending, setSending] = useState(false)
   const [showNew, setShowNew] = useState(false)
+  const [newTab, setNewTab] = useState<'people' | 'sectors'>('people')
+  const [creatingSector, setCreatingSector] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const scrollerRef = useRef<HTMLDivElement>(null)
 
@@ -120,8 +150,12 @@ export default function ChatPage() {
   const loadInitial = useCallback(async () => {
     if (authLoading || !currentUser || !propertyId) return
 
-    const [profRes, threadsRes, allProfRes] = await Promise.all([
-      supabase.from('profiles').select('id').eq('auth_user_id', currentUser.id).maybeSingle(),
+    // currentUser.id JÁ é o profile.id estável ('fernanda', 'maria' etc.)
+    // — vem do AuthContext que mapeia auth.uid() → profile via auth_user_id.
+    // Não precisamos de outra query.
+    setMyProfileId(currentUser.id)
+
+    const [threadsRes, allProfRes] = await Promise.all([
       supabase.rpc('chat_list_threads'),
       supabase.from('profiles')
         .select('id, name, email, role, staff_role, avatar, active')
@@ -130,7 +164,6 @@ export default function ChatPage() {
         .order('name'),
     ])
 
-    if (profRes.data?.id) setMyProfileId(profRes.data.id)
     if (threadsRes.data?.threads) setThreads(threadsRes.data.threads)
     if (allProfRes.data) setProfiles(allProfRes.data)
   }, [authLoading, currentUser, propertyId])
@@ -298,6 +331,54 @@ export default function ChatPage() {
       return
     }
     // Recarrega lista + abre nova thread
+    const r = await supabase.rpc('chat_list_threads')
+    if (r.data?.threads) setThreads(r.data.threads)
+    setActiveThreadId(data.thread_id)
+    setShowNew(false)
+  }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Criar grupo por setor de trabalho
+  // Idempotente: se já existe um grupo com mesmo título nesta property
+  // e que inclui exatamente os mesmos participantes, abre em vez de criar.
+  // ──────────────────────────────────────────────────────────────────
+  const startSectorGroup = async (sector: Sector) => {
+    if (!myProfileId || !propertyId) return
+    setCreatingSector(sector.id)
+
+    const members = profiles.filter(sector.matches)
+    const memberIds = members.map(p => p.id)
+    if (memberIds.length < 2) {
+      toast.error('Setor sem membros suficientes pra grupo.')
+      setCreatingSector(null)
+      return
+    }
+
+    const title = sector.label
+    const existing = threads.find(t =>
+      t.type === 'group' && t.title === title &&
+      t.participants.length === memberIds.length &&
+      memberIds.every(id => t.participants.some(p => p.profile_id === id))
+    )
+    if (existing) {
+      setActiveThreadId(existing.id)
+      setShowNew(false)
+      setCreatingSector(null)
+      return
+    }
+
+    const { data, error } = await supabase.rpc('chat_create_thread', {
+      p_property_id: propertyId,
+      p_type: 'group',
+      p_participant_profile_ids: memberIds.filter(id => id !== myProfileId),
+      p_title: title,
+      p_initial_message: null,
+    })
+    setCreatingSector(null)
+    if (error || !data?.ok) {
+      toast.error('Não foi possível criar grupo.')
+      return
+    }
     const r = await supabase.rpc('chat_list_threads')
     if (r.data?.threads) setThreads(r.data.threads)
     setActiveThreadId(data.thread_id)
@@ -564,7 +645,7 @@ export default function ChatPage() {
       {/* Bubble pra ativar notificações (latência zero, esconde se denied/subscribed) */}
       <PushPermissionBubble />
 
-      {/* Modal: Nova conversa */}
+      {/* Modal: Nova conversa (abas Pessoas + Setores) */}
       {showNew && (
         <div
           role="dialog"
@@ -582,29 +663,99 @@ export default function ChatPage() {
               <Users size={18} strokeWidth={1.5} className="text-sage-700 dark:text-sage-300" />
               <h2 className="font-display text-xl text-ink-700 dark:text-bone-50">Nova conversa</h2>
             </div>
+
+            {/* Tabs */}
+            <div className="flex gap-1 mb-3 p-1 rounded-full bg-bone-200 dark:bg-ink-700">
+              <button
+                type="button"
+                onClick={() => setNewTab('people')}
+                className={cn(
+                  'flex-1 px-3 py-1.5 text-xs font-medium rounded-full',
+                  'transition-colors duration-domus-fast ease-domus',
+                  newTab === 'people'
+                    ? 'bg-bone-50 dark:bg-ink-500 text-ink-700 dark:text-bone-50 shadow-sm'
+                    : 'text-ink-400 dark:text-bone-300 hover:text-ink-700 dark:hover:text-bone-50'
+                )}
+              >
+                Pessoas
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewTab('sectors')}
+                className={cn(
+                  'flex-1 px-3 py-1.5 text-xs font-medium rounded-full',
+                  'transition-colors duration-domus-fast ease-domus',
+                  newTab === 'sectors'
+                    ? 'bg-bone-50 dark:bg-ink-500 text-ink-700 dark:text-bone-50 shadow-sm'
+                    : 'text-ink-400 dark:text-bone-300 hover:text-ink-700 dark:hover:text-bone-50'
+                )}
+              >
+                Grupos por setor
+              </button>
+            </div>
+
             <div className="max-h-[50vh] overflow-y-auto -mx-2">
-              {otherProfiles.length === 0 ? (
-                <div className="px-2 py-4 text-sm text-ink-400 dark:text-bone-300">
-                  Nenhum outro membro nesta propriedade.
-                </div>
-              ) : otherProfiles.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => startDirect(p.id)}
-                  className="w-full text-left px-2 py-3 flex items-center gap-3
-                             hover:bg-bone-100 dark:hover:bg-ink-700 rounded-[10px]
-                             transition-colors duration-domus-fast ease-domus"
-                >
-                  <Avatar name={p.name} src={p.avatar} size={36} />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium text-ink-700 dark:text-bone-50">{p.name}</div>
-                    <div className="kicker text-ink-400 dark:text-bone-400">
-                      {p.role}{p.staff_role ? ` · ${p.staff_role}` : ''}
-                    </div>
+              {newTab === 'people' ? (
+                otherProfiles.length === 0 ? (
+                  <div className="px-2 py-4 text-sm text-ink-400 dark:text-bone-300">
+                    Nenhum outro membro nesta propriedade.
                   </div>
-                </button>
-              ))}
+                ) : otherProfiles.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => startDirect(p.id)}
+                    className="w-full text-left px-2 py-3 flex items-center gap-3
+                               hover:bg-bone-100 dark:hover:bg-ink-700 rounded-[10px]
+                               transition-colors duration-domus-fast ease-domus"
+                  >
+                    <Avatar name={p.name} src={p.avatar} size={36} />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-ink-700 dark:text-bone-50">{p.name}</div>
+                      <div className="kicker text-ink-400 dark:text-bone-400">
+                        {p.role}{p.staff_role ? ` · ${p.staff_role}` : ''}
+                      </div>
+                    </div>
+                  </button>
+                ))
+              ) : (
+                SECTORS.map(s => {
+                  const members = profiles.filter(s.matches)
+                  const count = members.length
+                  const enabled = count >= 2
+                  const busy = creatingSector === s.id
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => enabled && !busy && startSectorGroup(s)}
+                      disabled={!enabled || busy}
+                      className={cn(
+                        'w-full text-left px-2 py-3 flex items-center gap-3 rounded-[10px]',
+                        'transition-colors duration-domus-fast ease-domus',
+                        enabled && !busy
+                          ? 'hover:bg-bone-100 dark:hover:bg-ink-700 cursor-pointer'
+                          : 'opacity-50 cursor-not-allowed'
+                      )}
+                    >
+                      <span aria-hidden className="w-9 h-9 rounded-full bg-sage-100 dark:bg-sage-800
+                                                    text-sage-700 dark:text-sage-200
+                                                    flex items-center justify-center flex-shrink-0">
+                        {s.icon}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium text-ink-700 dark:text-bone-50">{s.label}</div>
+                        <div className="kicker text-ink-400 dark:text-bone-400">
+                          {count === 0 ? 'sem membros' :
+                           count === 1 ? '1 pessoa · grupo precisa de 2+' :
+                           `${count} pessoas`}
+                          {busy ? ' · criando…' : ''}
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })
+              )}
             </div>
             <div className="mt-4 flex justify-end">
               <button
