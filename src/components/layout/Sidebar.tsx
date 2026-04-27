@@ -18,7 +18,7 @@ import {
   CheckSquare, Truck,
   LogOut, BarChart2, FolderOpen, CalendarClock,
   ChevronDown, Globe, Sun, Moon, Dumbbell, Shield, BedDouble,
-  CalendarCheck, Tag, UserCircle, Clock,
+  CalendarCheck, Tag, UserCircle, Clock, MessageCircle,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext'
@@ -73,6 +73,7 @@ function useNavItems() {
   const { t } = useTheme()
   const ownerNav: NavItem[] = [
     { label: t('nav.home'), href: '/owner', icon: <Home size={18} strokeWidth={1.5} /> },
+    { label: t('nav.chat'), href: '/owner/chat', icon: <MessageCircle size={18} strokeWidth={1.5} /> },
     { label: t('nav.approvals'), href: '/owner/approvals', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
     { label: t('nav.financial'), href: '/owner/financial', icon: <DollarSign size={18} strokeWidth={1.5} /> },
     { label: t('nav.digest'), href: '/owner/digest', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
@@ -81,6 +82,7 @@ function useNavItems() {
   ]
   const managerNav: NavItem[] = [
     { label: t('nav.dashboard'), href: '/manager', icon: <Home size={18} strokeWidth={1.5} /> },
+    { label: t('nav.chat'), href: '/manager/chat', icon: <MessageCircle size={18} strokeWidth={1.5} /> },
     { label: t('nav.today'), href: '/manager/today', icon: <Clock size={18} strokeWidth={1.5} /> },
     { label: t('nav.reservations'), href: '/manager/reservations', icon: <CalendarCheck size={18} strokeWidth={1.5} /> },
     { label: t('nav.rooms'), href: '/manager/rooms', icon: <BedDouble size={18} strokeWidth={1.5} /> },
@@ -106,6 +108,7 @@ function useNavItems() {
   ]
   const staffNav: NavItem[] = [
     { label: t('nav.home'), href: '/staff', icon: <Home size={18} strokeWidth={1.5} /> },
+    { label: t('nav.chat'), href: '/staff/chat', icon: <MessageCircle size={18} strokeWidth={1.5} /> },
     { label: t('staffDash.myTasks'), href: '/staff/tasks', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
     { label: t('staffDash.tickets'), href: '/staff/tickets', icon: <Wrench size={18} strokeWidth={1.5} /> },
   ]

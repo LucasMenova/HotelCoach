@@ -1,18 +1,17 @@
 /**
- * POST /api/push/subscribe — registra endpoint Web Push do navegador.
+ * POST /api/push/subscribe — registra Web Push subscription do device atual.
  *
- * STUB — Sprint 4B (Chat + Push). Implementação completa quando montarmos
- * o sistema de chat. Por hora, persiste a subscription mas não dispara nada.
+ * Body: { endpoint, keys: { p256dh, auth }, user_agent? }
  *
- * Body:
- *   { endpoint, keys: { p256dh, auth }, user_agent? }
+ * O endpoint chama o RPC push_register_subscription (SECURITY DEFINER) que
+ * faz UPSERT em push_subscriptions com auth_user_id = auth.uid() e
+ * conflict-resolution por endpoint UNIQUE.
  *
- * Quando ligado:
- *   - Persiste em push_subscriptions (auth_user_id, endpoint, keys, ua).
- *   - Dedup por endpoint (UNIQUE constraint).
- *   - Limpa subscriptions expiradas via cron (410 Gone do FCM/APNs).
+ * O cliente precisa estar logado (cookie Supabase). Sem cookie → 401.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { createServerClient } from '@supabase/ssr'
+import { cookies } from 'next/headers'
 
 type SubscribeBody = {
   endpoint?: string
@@ -31,6 +30,36 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  // TODO Sprint 4B: persistir em push_subscriptions
-  return NextResponse.json({ ok: true, queued: true, persisted: false }, { status: 200 })
+  const cookieStore = cookies()
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll: () => cookieStore.getAll(),
+        setAll: () => {}, // read-only
+      },
+    },
+  )
+
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) {
+    return NextResponse.json({ ok: false, error: 'unauthenticated' }, { status: 401 })
+  }
+
+  const { data, error } = await supabase.rpc('push_register_subscription', {
+    p_endpoint: body.endpoint,
+    p_p256dh: body.keys.p256dh,
+    p_auth_secret: body.keys.auth,
+    p_user_agent: body.user_agent ?? request.headers.get('user-agent') ?? null,
+  })
+
+  if (error || !data?.ok) {
+    return NextResponse.json(
+      { ok: false, error: error?.message || data?.error || 'rpc_failed' },
+      { status: 500 },
+    )
+  }
+
+  return NextResponse.json({ ok: true, id: data.id })
 }
