@@ -21,6 +21,11 @@
 import * as React from 'react'
 
 const RELOAD_FLAG = 'domus_sw_reloading'
+const NUKE_FLAG  = 'domus_sw_nuked'
+// Watchdog: se a página ficar suspensa (Suspense pendurado) por mais de 6s,
+// é quase sempre porque o SW antigo está servindo HTML cacheado com chunks
+// que não existem mais no servidor. Limpamos tudo e recarregamos.
+const NUKE_TIMEOUT_MS = 6000
 
 function shouldRegister(): boolean {
   if (typeof window === 'undefined') return false
@@ -32,9 +37,49 @@ function shouldRegister(): boolean {
   return true
 }
 
+async function nukeStaleCaches() {
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations()
+      await Promise.all(regs.map(r => r.unregister()))
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys()
+      await Promise.all(keys.map(k => caches.delete(k)))
+    }
+  } catch {
+    // ignore — best effort
+  }
+}
+
 export function PWAUpdateGate() {
   React.useEffect(() => {
-    if (!shouldRegister()) return
+    if (typeof window === 'undefined') return
+
+    // Marca que React hidratou (este componente é fora de qualquer Suspense
+    // ou Provider — se rodar, JS carregou ok).
+    document.body.setAttribute('data-domus-hydrated', '1')
+
+    // Watchdog: se app não conseguir hidratar por mais de 6s (sintoma de
+    // SW antigo cacheado com chunks defasados), limpa tudo e reload UMA vez.
+    let nuked = false
+    const watchdog = setTimeout(async () => {
+      if (nuked) return
+      try {
+        if (sessionStorage.getItem(NUKE_FLAG) === '1') return // só uma vez por sessão
+      } catch {}
+      // Se já tem conteúdo real renderizado, está OK
+      if (document.body.querySelector('[data-domus-hydrated="1"]')) return
+      nuked = true
+      try { sessionStorage.setItem(NUKE_FLAG, '1') } catch {}
+      console.warn('[domus] watchdog: limpando SW + cache (suspeita de cache stale)')
+      await nukeStaleCaches()
+      window.location.reload()
+    }, NUKE_TIMEOUT_MS)
+
+    if (!shouldRegister()) {
+      return () => clearTimeout(watchdog)
+    }
 
     let registration: ServiceWorkerRegistration | null = null
 
@@ -94,6 +139,7 @@ export function PWAUpdateGate() {
 
     return () => {
       clearTimeout(clearReloadFlag)
+      clearTimeout(watchdog)
       window.removeEventListener('focus', checkForUpdate)
       window.removeEventListener('online', checkForUpdate)
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange)

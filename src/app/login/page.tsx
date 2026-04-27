@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { BellhopDash } from '@/components/loading/BellhopDash'
 
 function dashboardPathFor(role: 'owner' | 'manager' | 'staff' | 'guest' | undefined): string {
   if (role === 'owner') return '/owner'
@@ -221,7 +222,7 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-surface flex items-center justify-center">
-          <Loader2 size={24} strokeWidth={1.5} className="animate-spin text-sage-500" />
+          <BellhopDash />
         </div>
       }
     >

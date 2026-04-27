@@ -66,6 +66,15 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-cc-surface antialiased">
+        {/* Watchdog inline: roda ANTES do React montar. Se em 6s a hidratação
+            não tiver marcado o body, é quase sempre porque um SW antigo está
+            servindo HTML com chunks JS que não existem mais. Limpa SW + caches
+            e recarrega — uma vez por sessão pra evitar loop. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(sessionStorage.getItem('domus_sw_nuked')==='1')return;}catch(e){}setTimeout(function(){if(document.body&&document.body.getAttribute('data-domus-hydrated')==='1')return;try{sessionStorage.setItem('domus_sw_nuked','1');}catch(e){}console.warn('[domus] watchdog: limpando SW + caches');var p=Promise.resolve();if('serviceWorker' in navigator){p=navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))});}p.then(function(){if('caches' in window){return caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))})}}).then(function(){location.reload()}).catch(function(){location.reload()})},6000)})();`,
+          }}
+        />
         {/* Splash do PWA (1ª render por sessão, ~1.6s standalone / ~700ms web) */}
         <PWASplash />
         {/* Service worker register + reload silencioso em deploy novo */}
