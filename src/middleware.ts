@@ -117,8 +117,11 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // Rule 2 — public routes always pass through (after cookie refresh)
+  // Rule 2 — public routes always pass through (after cookie refresh).
+  // /book/* é a área pública de reservas (avail calendar). Sem auth,
+  // sem cookie — qualquer um pode abrir.
   if (PUBLIC_PATHS.includes(pathname)) return response
+  if (pathname.startsWith('/book/')) return response
 
   // Rule 3 — role-scoped routes require a session
   const root = matchesRoleRoot(pathname)
