@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } },
   )
-  const { data: { user } } = await auth.getUser()
+  const { data: { user } } = await auth.auth.getUser()
   if (!user) return NextResponse.json({ ok: false, error: 'unauthenticated' }, { status: 401 })
 
   let body: SendBody = {}
