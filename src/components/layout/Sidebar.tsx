@@ -104,6 +104,7 @@ function useNavItems() {
     { label: t('nav.financial'), href: '/manager/financial', icon: <DollarSign size={18} strokeWidth={1.5} /> },
     { label: t('nav.schedule'), href: '/manager/schedule', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: t('nav.reports'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
+    { label: 'Analíticos', href: '/manager/reports/analytics', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
     { label: t('nav.documents'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
   ]
   const staffNav: NavItem[] = [

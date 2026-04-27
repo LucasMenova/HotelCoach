@@ -42,6 +42,7 @@ import { reservationMapper } from '@/lib/db-mappers'
 import { emitClientEvent } from '@/lib/client-events'
 import type { Reservation } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { MyAllocatorPanel } from '@/components/channels/MyAllocatorPanel'
 
 type CsvRow = {
   channel: string
@@ -276,6 +277,18 @@ export default function ChannelsPage() {
         <div>
           <h1 className="font-display text-3xl text-ink-700">{t('channels.title')}</h1>
           <p className="text-sm text-ink-500 mt-1">{t('channels.subtitle')}</p>
+        </div>
+
+        {/* MyAllocator real-time integration (Sprint 5) */}
+        {propertyId && <MyAllocatorPanel propertyId={propertyId} />}
+
+        <div className="border-t border-bone-300 dark:border-ink-500 pt-6">
+          <h2 className="font-display text-xl text-ink-700 dark:text-bone-50 mb-1">
+            Importar reservas via CSV
+          </h2>
+          <p className="text-sm text-ink-400 dark:text-bone-300 mb-4">
+            Alternativa offline: cole reservas em massa pelo arquivo exportado da OTA.
+          </p>
         </div>
 
         {/* Drop zone / file input */}
