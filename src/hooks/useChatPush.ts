@@ -106,11 +106,15 @@ export function useChatPush() {
       }
 
       // 4. Subscribe no PushManager
+      // NOTE: cast de Uint8Array → BufferSource pq lib.dom no TS estrito
+      // tipa applicationServerKey como BufferSource e o Uint8Array<ArrayBufferLike>
+      // do TS 5.x não satisfaz diretamente (mesmo sendo ArrayBufferView).
       let sub = await reg.pushManager.getSubscription()
       if (!sub) {
+        const appServerKey = urlBase64ToUint8Array(keyJson.publicKey)
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(keyJson.publicKey),
+          applicationServerKey: appServerKey.buffer as ArrayBuffer,
         })
       }
 
