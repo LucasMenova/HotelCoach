@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Plus, Tag, X, Archive } from 'lucide-react'
+import { Plus, Tag, X, Archive, Layers, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -50,6 +50,17 @@ export default function RatesPage() {
   const [planForm, setPlanForm] = useState<PlanForm>(emptyPlan)
   const [activePlan, setActivePlan] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [showBulk, setShowBulk] = useState(false)
+  const [bulkForm, setBulkForm] = useState({
+    roomTypeIds: [] as string[],
+    dateStart: '',
+    dateEnd: '',
+    mode: 'set' as 'set' | 'multiply' | 'add',
+    value: '',
+    stopSell: 'unchanged' as 'unchanged' | 'open' | 'closed',
+    cta: 'unchanged' as 'unchanged' | 'open' | 'closed',
+    ctd: 'unchanged' as 'unchanged' | 'open' | 'closed',
+  })
 
   const startDate = useMemo(() => {
     const d = new Date(); d.setHours(0, 0, 0, 0); return d
@@ -168,6 +179,69 @@ export default function RatesPage() {
     await load()
   }
 
+  // ─── Bulk rate editor ──────────────────────────────────────────────
+  const openBulk = () => {
+    if (!activePlan) {
+      toast.error(t('rates.bulkPickPlanFirst')); return
+    }
+    const today = toYmd(startDate)
+    const in30 = toYmd(addDays(startDate, 30))
+    setBulkForm({
+      roomTypeIds: [],          // vazio = todos
+      dateStart: today,
+      dateEnd: in30,
+      mode: 'set',
+      value: '',
+      stopSell: 'unchanged',
+      cta: 'unchanged',
+      ctd: 'unchanged',
+    })
+    setShowBulk(true)
+  }
+
+  // 'unchanged' → null (RPC ignora). 'open' → false. 'closed' → true.
+  const flagToBool = (v: 'unchanged' | 'open' | 'closed'): boolean | null =>
+    v === 'unchanged' ? null : v === 'closed'
+
+  const confirmBulk = async () => {
+    if (!propertyId || !activePlan) return
+    const value = parseFloat(bulkForm.value.replace(',', '.'))
+    if (isNaN(value)) { toast.error(t('rates.invalidPrice')); return }
+    if (bulkForm.dateEnd < bulkForm.dateStart) {
+      toast.error(t('rates.invalidDateRange')); return
+    }
+    setSaving(true)
+    const { data, error } = await supabase.rpc('bulk_update_rates', {
+      p_property_id: propertyId,
+      p_rate_plan_id: activePlan,
+      p_room_type_ids: bulkForm.roomTypeIds.length ? bulkForm.roomTypeIds : null,
+      p_date_start: bulkForm.dateStart,
+      p_date_end: bulkForm.dateEnd,
+      p_mode: bulkForm.mode,
+      p_value: value,
+      p_stop_sell: flagToBool(bulkForm.stopSell),
+      p_cta: flagToBool(bulkForm.cta),
+      p_ctd: flagToBool(bulkForm.ctd),
+    })
+    if (error) {
+      if ((error as { code?: string }).code === '42883') {
+        toast.error(t('res.rpcMissing'))
+      } else {
+        toast.error(error.message)
+      }
+      setSaving(false); return
+    }
+    const rows = (data as { rowsAffected?: number } | null)?.rowsAffected ?? 0
+    emitClientEvent({
+      type: 'rate.updated',
+      entityType: 'rate_bulk', entityId: activePlan, propertyId,
+      payload: { mode: bulkForm.mode, rowsAffected: rows, actorId: currentUser?.id },
+    })
+    toast.success(`${rows} ${t('rates.bulkRowsUpdated')}`)
+    setShowBulk(false); setSaving(false)
+    await load()
+  }
+
   const activePlans = plans.filter(p => p.active)
 
   return (
@@ -180,10 +254,20 @@ export default function RatesPage() {
             <h1 className="font-display text-3xl text-ink-700">{t('rates.title')}</h1>
             <p className="text-sm text-ink-500 mt-1">{t('rates.subtitle')}</p>
           </div>
-          <button onClick={() => setShowPlanForm(true)} className="cc-btn-primary inline-flex items-center gap-2">
-            <Plus size={16} strokeWidth={1.5} />
-            {t('rates.newPlan')}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={openBulk}
+              disabled={!activePlan}
+              className="cc-btn-ghost inline-flex items-center gap-2 disabled:opacity-50"
+            >
+              <Layers size={14} strokeWidth={1.5} />
+              {t('rates.bulkEdit')}
+            </button>
+            <button onClick={() => setShowPlanForm(true)} className="cc-btn-primary inline-flex items-center gap-2">
+              <Plus size={16} strokeWidth={1.5} />
+              {t('rates.newPlan')}
+            </button>
+          </div>
         </div>
 
         {loading ? (
@@ -386,6 +470,170 @@ export default function RatesPage() {
                 disabled={saving || !planForm.code.trim() || !planForm.name.trim()}
               >
                 {saving ? t('common.saving') : t('common.save')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Bulk edit modal ────────────────────────────────────── */}
+      {showBulk && (
+        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
+          <div className="bg-bone w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700 inline-flex items-center gap-2">
+                <Layers size={18} strokeWidth={1.5} />
+                {t('rates.bulkEditTitle')}
+              </h2>
+              <button onClick={() => setShowBulk(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-xs text-ink-500 mb-4">{t('rates.bulkEditHint')}</p>
+
+            {/* Plano (read-only — usa o ativo) */}
+            <div className="mb-3">
+              <div className="kicker mb-1.5">{t('rates.activePlan')}</div>
+              <div className="text-sm text-ink-700">
+                {plans.find(p => p.id === activePlan)?.name ?? '—'}
+              </div>
+            </div>
+
+            {/* Room types — multi-select */}
+            <div className="mb-3">
+              <div className="kicker mb-1.5">{t('rates.roomTypes')}</div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setBulkForm(p => ({ ...p, roomTypeIds: [] }))}
+                  className={cn(
+                    'px-2.5 py-1 rounded-full text-[11px] border transition',
+                    bulkForm.roomTypeIds.length === 0
+                      ? 'bg-sage-500 text-bone border-sage-500'
+                      : 'bg-bone-50 text-ink-500 border-cc-border hover:border-bone-400',
+                  )}
+                >
+                  {t('rates.allTypes')}
+                </button>
+                {roomTypes.map(rt => {
+                  const selected = bulkForm.roomTypeIds.includes(rt.id)
+                  return (
+                    <button
+                      key={rt.id}
+                      type="button"
+                      onClick={() => setBulkForm(p => ({
+                        ...p,
+                        roomTypeIds: selected
+                          ? p.roomTypeIds.filter(x => x !== rt.id)
+                          : [...p.roomTypeIds, rt.id],
+                      }))}
+                      className={cn(
+                        'px-2.5 py-1 rounded-full text-[11px] border transition',
+                        selected
+                          ? 'bg-sage-500 text-bone border-sage-500'
+                          : 'bg-bone-50 text-ink-500 border-cc-border hover:border-bone-400',
+                      )}
+                    >
+                      {rt.code}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Date range */}
+            <div className="grid grid-cols-2 gap-3 mb-3">
+              <div>
+                <label className="kicker mb-1 block">{t('rates.dateStart')}</label>
+                <input
+                  type="date"
+                  value={bulkForm.dateStart}
+                  onChange={(e) => setBulkForm(p => ({ ...p, dateStart: e.target.value }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                />
+              </div>
+              <div>
+                <label className="kicker mb-1 block">{t('rates.dateEnd')}</label>
+                <input
+                  type="date"
+                  value={bulkForm.dateEnd}
+                  onChange={(e) => setBulkForm(p => ({ ...p, dateEnd: e.target.value }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                />
+              </div>
+            </div>
+
+            {/* Mode + value */}
+            <div className="grid grid-cols-2 gap-3 mb-3">
+              <div>
+                <label className="kicker mb-1 block">{t('rates.bulkMode')}</label>
+                <select
+                  value={bulkForm.mode}
+                  onChange={(e) => setBulkForm(p => ({ ...p, mode: e.target.value as 'set' | 'multiply' | 'add' }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                >
+                  <option value="set">{t('rates.modeSet')}</option>
+                  <option value="multiply">{t('rates.modeMultiply')}</option>
+                  <option value="add">{t('rates.modeAdd')}</option>
+                </select>
+              </div>
+              <div>
+                <label className="kicker mb-1 block">
+                  {bulkForm.mode === 'set' ? t('rates.priceBRL') :
+                   bulkForm.mode === 'multiply' ? t('rates.factor') :
+                   t('rates.deltaBRL')}
+                </label>
+                <input
+                  type="number"
+                  step={bulkForm.mode === 'multiply' ? '0.01' : '0.01'}
+                  value={bulkForm.value}
+                  onChange={(e) => setBulkForm(p => ({ ...p, value: e.target.value }))}
+                  placeholder={
+                    bulkForm.mode === 'set' ? '450,00' :
+                    bulkForm.mode === 'multiply' ? '1.15' :
+                    '+50,00 / -20,00'
+                  }
+                  className="cc-input !py-2 !text-sm w-full"
+                />
+              </div>
+            </div>
+
+            {/* Flags opcionais */}
+            <div className="grid grid-cols-3 gap-2 mb-4">
+              {(['stopSell', 'cta', 'ctd'] as const).map((flag) => (
+                <div key={flag}>
+                  <label className="kicker mb-1 block">
+                    {flag === 'stopSell' ? t('rates.stopSell') :
+                     flag === 'cta' ? t('rates.cta') : t('rates.ctd')}
+                  </label>
+                  <select
+                    value={bulkForm[flag]}
+                    onChange={(e) => setBulkForm(p => ({ ...p, [flag]: e.target.value as 'unchanged' | 'open' | 'closed' }))}
+                    className="cc-input !py-1.5 !text-xs w-full"
+                  >
+                    <option value="unchanged">{t('rates.flagUnchanged')}</option>
+                    <option value="open">{t('rates.flagOpen')}</option>
+                    <option value="closed">{t('rates.flagClosed')}</option>
+                  </select>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                onClick={() => setShowBulk(false)}
+                className="cc-btn-ghost flex-1"
+                disabled={saving}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={confirmBulk}
+                className="cc-btn-primary flex-1 inline-flex items-center justify-center gap-1.5"
+                disabled={saving || !bulkForm.value}
+              >
+                <Save size={14} strokeWidth={1.5} />
+                {saving ? t('common.saving') : t('rates.bulkApply')}
               </button>
             </div>
           </div>
