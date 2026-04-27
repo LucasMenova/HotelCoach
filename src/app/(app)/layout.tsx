@@ -28,7 +28,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     )
   }
 
-  if (!currentUser) return null
+  // Sem currentUser depois de loading false: o useEffect acima já vai
+  // disparar router.push('/'). Mostramos BellhopDash em vez de tela branca
+  // pra cobrir o gap até a navegação completar.
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-surface px-4">
+        <BellhopDash caption="Redirecionando ao login…" />
+      </div>
+    )
+  }
 
   // User is authenticated but has no property memberships — show a dedicated
   // empty state instead of an empty/broken dashboard.
