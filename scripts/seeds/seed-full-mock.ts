@@ -1,5 +1,5 @@
 /**
- * Hotel Coach — seed mock data para todas as áreas do sistema.
+ * Domus — seed mock data para todas as áreas do sistema.
  * Idempotente. Roda depois de seed-hotel-coach.ts e seed-pms-mock.ts.
  * Usage: npx tsx scripts/seed-full-mock.ts
  */

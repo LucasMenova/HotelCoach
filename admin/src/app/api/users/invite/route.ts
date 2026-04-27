@@ -228,9 +228,13 @@ export async function POST(request: NextRequest) {
   // silently accepts it), so we can't know for sure whether the email
   // actually landed. Safe fallback: always return the tempPassword so
   // the admin can copy-paste it if the email never arrives.
-  // Fallback to localhost so dev mode works without env vars.
-  // In production, set NEXT_PUBLIC_CASA_COACH_URL to the real deployed URL.
-  const appUrl = process.env.NEXT_PUBLIC_CASA_COACH_URL || 'http://localhost:3000'
+  // Aceita NEXT_PUBLIC_DOMUS_URL (novo) ou NEXT_PUBLIC_CASA_COACH_URL
+  // (legado, mantido enquanto Vercel/.env não migra). Fallback localhost
+  // pra dev.
+  const appUrl =
+    process.env.NEXT_PUBLIC_DOMUS_URL ||
+    process.env.NEXT_PUBLIC_CASA_COACH_URL ||
+    'http://localhost:3000'
   const redirectTo = `${appUrl}/auth/callback?next=/reset-password`
 
   let emailDispatched = false

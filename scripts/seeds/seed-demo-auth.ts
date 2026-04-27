@@ -11,7 +11,7 @@ import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import dns from 'dns'
 import { createClient } from '@supabase/supabase-js'
-import { users } from '../src/lib/mock-data'
+import { users } from '../../src/lib/mock-data'
 
 // macOS + Node 20+ default "verbatim" DNS order can try IPv6 first and hang.
 // Force IPv4 first — Supabase Cloudflare edge answers both anyway.

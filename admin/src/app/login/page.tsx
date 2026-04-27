@@ -1,6 +1,6 @@
 'use client'
 
-// Password login, Casa Coach v2 brand.
+// Password login, Domus brand.
 //
 // Security note: password over TLS, Supabase bcrypt at rest. We guard
 // `admin_access` at the login step itself so non-admins get immediate

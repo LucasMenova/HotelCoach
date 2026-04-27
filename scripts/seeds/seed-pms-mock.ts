@@ -1,5 +1,5 @@
 /**
- * Hotel Coach — seed PMS mock data so the front desk has something to play with.
+ * Domus — seed PMS mock data so the front desk has something to play with.
  * Run AFTER scripts/seed-hotel-coach.ts. Idempotent.
  * Usage: npx tsx scripts/seed-pms-mock.ts
  */

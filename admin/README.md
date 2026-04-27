@@ -1,8 +1,7 @@
-# Casa Coach — Admin Dashboard
+# Domus — Admin Dashboard
 
 Standalone Next.js 14 app for internal operators. Not part of the main
-resident / manager / staff app. Production URL: `admin.casa-coach.com`
-(Phase 1 deploy). Dev: `http://localhost:3001`.
+resident / manager / staff app. Dev: `http://localhost:3001`.
 
 > **Status**: Phase 0 done (auth gate + skeleton).
 > **Next**: Phase 1 (deploy to Vercel + health home cards).

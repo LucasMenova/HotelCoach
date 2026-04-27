@@ -211,13 +211,13 @@ Ao criar uma página nova, confira:
 - **Event log**: append-only `event_log` table + `emitEvent()` helper. Every mutation emits a domain event (37 types declared in `supabase/functions/_shared/events.ts`).
 - **Client-side bridge**: `src/lib/client-events.ts` → `POST /platform/events/client` (allowlisted, JWT-stamped actor). Used by `DataContext` for optimistic writes that bypass edge functions.
 - **Cron** (pg_cron + pg_net, migration 010):
-  - `casa-coach-monthly-digest` — 1st of month 03:00 UTC (nome legado; renomear em migration futura)
-  - `casa-coach-deviation-detect` — daily 07:00 UTC (idem)
-  - `casa-coach-preventive-due` — daily 09:00 UTC (idem)
+  - `domus-monthly-digest` — 1st of month 03:00 UTC (renomeado em migration 037)
+  - `domus-deviation-detect` — daily 07:00 UTC
+  - `domus-preventive-due` — daily 09:00 UTC
 
 ## Deployments
 
-- **Main app** (this package, `src/`): deployed via Vercel — URL lives in `NEXT_PUBLIC_CASA_COACH_URL` (nome legado da env var; o conteúdo é Domus)
+- **Main app** (this package, `src/`): deployed via Vercel — URL lives in `NEXT_PUBLIC_DOMUS_URL` (com fallback aceito pro nome legado `NEXT_PUBLIC_CASA_COACH_URL` enquanto Vercel/.env não migra)
 - **Admin app** (`admin/` workspace): separate Vercel project — URL lives in `NEXT_PUBLIC_ADMIN_URL`
   - Gated by `app_metadata.admin_access=true` (set via migration 011)
   - Schema-driven observability: entity browser, audit log, SQL console, OCR testbench, seed tool

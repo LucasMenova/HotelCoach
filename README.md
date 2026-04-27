@@ -1,17 +1,16 @@
-# Hotel Coach
+# Domus
 
-Hospitality OS / PMS for boutique hotels (5–30 rooms, scaling to 30–80).
-Forked from the Casa Coach residential luxury OS and being adapted into a
-full PMS with CRS, Front Desk, Folio, Fiscal BR (FNRH Digital + NFS-e
-Nacional + IBS/CBS via external emitter), native OTA connectors, and
-guest journey modules.
+Hospitality OS / PMS para boutique hotels (5–30 rooms, escalando até 30–80).
+Originado do template Casa Coach (Hotel Coach pivot), rebrand completo em
+v1.0. CRS, Front Desk, Folio, Fiscal BR (FNRH Digital + NFS-e Nacional +
+IBS/CBS via external emitter), native OTA connectors, guest journey modules.
 
 Tech: Next.js 14, TypeScript, Tailwind CSS, Supabase (Postgres + Auth +
 Edge Functions), Stripe.
 
-> **Project status:** Sprint Zero — ambiente base herdado do Casa Coach
-> ainda em processo de adaptação. Veja `../SPRINT_ZERO.md` para o plano
-> ágil completo.
+> **Status:** Sprint 2 entregue — PMS core (28-36) + DOMUS Design System
+> + dark mode. Próximo: Sprint 3 (channel manager, rate bulk, housekeeping
+> board). Veja `CLAUDE.md` pra contexto atual e o brand book.
 
 ## Tech Stack
 

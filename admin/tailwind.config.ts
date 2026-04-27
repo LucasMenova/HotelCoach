@@ -1,6 +1,6 @@
 import type { Config } from 'tailwindcss'
 
-// Casa Coach — Brand v2 tokens.
+// Domus — Brand v1.0 tokens (DOMUS Brand Book).
 //
 // Source of truth: deliverables/brand-book.html §9. This is a full palette
 // replacement from v1: sand→bone, charcoal→ink, warm→clay, with new sage

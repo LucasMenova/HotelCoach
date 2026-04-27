@@ -1,6 +1,6 @@
 'use client'
 
-// Fixed left sidebar. Casa Coach brand v2 — bone-50 surface, ink-300 idle
+// Fixed left sidebar. Domus brand — bone-50 surface, ink-300 idle
 // text, sage active accent. Groups are uppercase kickers; items are 13px
 // regular with 15px icons. Placeholder items render dimmer + an italic
 // clay tick mark to signal "not yet".

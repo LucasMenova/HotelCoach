@@ -18,7 +18,13 @@
 
 import Link from 'next/link'
 
-const APP_URL = process.env.NEXT_PUBLIC_CASA_COACH_URL || 'http://localhost:3000'
+// Aceita NEXT_PUBLIC_DOMUS_URL (nome novo) ou NEXT_PUBLIC_CASA_COACH_URL
+// (nome legado, mantido enquanto Vercel/.env não migra). Tira o legado
+// quando todos os ambientes tiverem o nome novo.
+const APP_URL =
+  process.env.NEXT_PUBLIC_DOMUS_URL ||
+  process.env.NEXT_PUBLIC_CASA_COACH_URL ||
+  'http://localhost:3000'
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 

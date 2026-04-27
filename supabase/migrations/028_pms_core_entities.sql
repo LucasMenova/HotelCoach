@@ -1,6 +1,6 @@
 -- Migration 028: PMS core entities (Sprint 1 foundation).
 --
--- First migration of the Hotel Coach fork. Introduces the booking +
+-- First migration of the Domus PMS layer. Introduces the booking +
 -- inventory + folio backbone so the CRS, front desk and billing
 -- surfaces have real tables to talk to. Layered on top of `properties`
 -- (kept intact from the residential schema) via a 1:1 `hotels`

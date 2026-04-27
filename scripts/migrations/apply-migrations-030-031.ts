@@ -1,5 +1,5 @@
 /**
- * Hotel Coach — apply migrations 030 + 031 in order.
+ * Domus — apply migrations 030 + 031 in order.
  *
  *   030: PMS atomicity RPCs (check_in, check_out, cancel, no_show, move_room)
  *        + overbooking EXCLUDE constraint + pms_assert_property_member helper.

@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════
--- Casa Coach — Base Schema
+-- Domus — Base Schema (legado: criada no template Casa Coach)
 -- Run BEFORE 001-004 migrations. Creates all core tables.
 -- ═══════════════════════════════════════════════════════════════════════
 

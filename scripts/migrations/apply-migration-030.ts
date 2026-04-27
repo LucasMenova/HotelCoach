@@ -1,5 +1,5 @@
 /**
- * Hotel Coach — apply migration 030 (PMS atomicity + overbooking prevention).
+ * Domus — apply migration 030 (PMS atomicity + overbooking prevention).
  *
  * The Supabase service role key can't run DDL via PostgREST, so this
  * script opens a direct Postgres connection. Grab DATABASE_URL from

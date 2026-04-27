@@ -21,9 +21,17 @@ export type JobRow = {
   last_message: string | null
 }
 
-// Maps cron job names to the endpoint slug our platform edge function
-// expects. Keep in sync with the schedules defined in migration 010.
+// Maps cron job names → endpoint slug que a edge function platform
+// espera. Sincronizado com migration 010 (criação) + 037 (rebrand).
+// Mantemos os nomes legados como fallback caso o ambiente não tenha
+// recebido a 037 ainda.
 const JOB_ENDPOINT_MAP: Record<string, string> = {
+  // Domus (atual)
+  'domus-monthly-digest': 'monthly-digest',
+  'domus-deviation-detect': 'deviation-detect',
+  'domus-preventive-due': 'preventive-due',
+  // Casa Coach (legado, removido pela migration 037 mas mapeado como
+  // fallback pra UI não quebrar enquanto sincroniza)
   'casa-coach-monthly-digest': 'monthly-digest',
   'casa-coach-deviation-detect': 'deviation-detect',
   'casa-coach-preventive-due': 'preventive-due',
