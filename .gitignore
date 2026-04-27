@@ -43,3 +43,4 @@ scripts/daily-commit.log
 # Testing
 coverage/
 *.webloc
+.vercel
