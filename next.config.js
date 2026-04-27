@@ -20,7 +20,31 @@ const nextConfig = {
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          { key: 'Permissions-Policy', value: 'camera=(self), microphone=()' },
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), notifications=(self), push=(self)' },
+        ],
+      },
+      // Service worker: nunca cacheia. Crítico pra latência zero — se o browser
+      // ou CDN cachear, novos deploys ficariam invisíveis.
+      {
+        source: '/sw.js',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
+      // Manifest: revalida toda hora — mudança de nome/logo aparece em ≤ 60s.
+      {
+        source: '/manifest.webmanifest',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=60, must-revalidate' },
+          { key: 'Content-Type', value: 'application/manifest+json' },
+        ],
+      },
+      // Ícones do PWA: stale-while-revalidate — instantâneo + atualiza em background.
+      {
+        source: '/icons/(.*)',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=300, stale-while-revalidate=86400' },
         ],
       },
     ]

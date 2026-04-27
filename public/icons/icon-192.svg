@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <rect width="192" height="192" rx="44" fill="#3E5435"/>
+  <text x="96" y="138" text-anchor="middle"
+        font-family="Fraunces, Georgia, serif"
+        font-size="128" font-weight="500" font-style="italic"
+        letter-spacing="-0.02em" fill="#FBF9F5"
+        font-variation-settings="'opsz' 144">D</text>
+</svg>

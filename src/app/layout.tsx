@@ -1,14 +1,37 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import '@/styles/globals.css'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { DataProvider } from '@/contexts/DataContext'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import { PropertyProvider } from '@/contexts/PropertyContext'
 import { Toaster } from 'react-hot-toast'
+import { PWASplash } from '@/components/pwa/PWASplash'
+import { PWAUpdateGate } from '@/components/pwa/PWAUpdateGate'
+import { PWAInstallBanner } from '@/components/pwa/PWAInstallBanner'
 
 export const metadata: Metadata = {
   title: 'Domus',
   description: 'Hospitality OS — silent luxury.',
+  applicationName: 'Domus Hotels',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'Domus',
+    statusBarStyle: 'default',
+  },
+  formatDetection: {
+    telephone: false,
+  },
+}
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#FBF9F5' },
+    { media: '(prefers-color-scheme: dark)',  color: '#1C1C17' },
+  ],
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
 }
 
 // Favicon DOMUS — selo sage-500 + monograma "D" (Fraunces, §2.1b).
@@ -25,7 +48,10 @@ export default function RootLayout({
     <html lang="pt-BR">
       <head>
         <link rel="icon" href={`data:image/svg+xml;utf8,${FAVICON_SVG}`} type="image/svg+xml" />
-        <link rel="apple-touch-icon" href={`data:image/svg+xml;utf8,${FAVICON_SVG}`} />
+        {/* apple-touch-icon: PWA do iOS usa pra ícone na tela inicial. SVG aceito iOS 15+. */}
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.svg" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.svg" />
+        {/* Telas iOS legadas usavam meta apple-mobile-web-app-* — Next 14 já gera via metadata.appleWebApp acima. */}
 
         {/* DOMUS typography stack (Brand Book §4):
             · Fraunces    — display + wordmark (opsz variable 9→144).
@@ -40,11 +66,17 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-cc-surface antialiased">
+        {/* Splash do PWA (1ª render por sessão, ~1.6s standalone / ~700ms web) */}
+        <PWASplash />
+        {/* Service worker register + reload silencioso em deploy novo */}
+        <PWAUpdateGate />
         <AuthProvider>
           <ThemeProvider>
             <PropertyProvider>
               <DataProvider>
                 {children}
+                {/* Convite calmo de instalar — só fora de standalone, após 8s, dismiss 14d */}
+                <PWAInstallBanner />
               </DataProvider>
             </PropertyProvider>
           </ThemeProvider>

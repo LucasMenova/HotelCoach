@@ -1,0 +1,66 @@
+{
+  "name": "Domus Hotels",
+  "short_name": "Domus",
+  "description": "Hospitality OS para boutique hotels — silêncio, precisão, controle.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "theme_color": "#3E5435",
+  "background_color": "#FBF9F5",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "categories": ["business", "productivity", "travel"],
+  "id": "/",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/apple-touch-icon.svg",
+      "sizes": "180x180",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Hoje",
+      "short_name": "Hoje",
+      "description": "Check-ins, check-outs e fluxo do dia",
+      "url": "/manager/today",
+      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Reservas",
+      "short_name": "Reservas",
+      "description": "Lista de reservas",
+      "url": "/manager/reservations",
+      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Governança",
+      "short_name": "Governança",
+      "description": "Quadro de housekeeping",
+      "url": "/manager/housekeeping",
+      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+    }
+  ],
+  "prefer_related_applications": false
+}

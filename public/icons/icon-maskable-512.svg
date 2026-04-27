@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Maskable icon: safe zone is the central 80% (Android masks os edges).
+       Fundo preenche 100% pra não vazar branco quando recortado em circle/squircle. -->
+  <rect width="512" height="512" fill="#3E5435"/>
+  <text x="256" y="328" text-anchor="middle"
+        font-family="Fraunces, Georgia, serif"
+        font-size="240" font-weight="500" font-style="italic"
+        letter-spacing="-0.02em" fill="#FBF9F5"
+        font-variation-settings="'opsz' 144">D</text>
+</svg>
