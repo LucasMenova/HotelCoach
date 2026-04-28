@@ -18,7 +18,7 @@
  * caso de uso desktop-first onde o drag nativo é estável.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Sparkles, AlertTriangle, BedDouble, User, Wrench, CheckCircle2 } from 'lucide-react'
+import { Sparkles, AlertTriangle, BedDouble, User, Wrench, CheckCircle2, ClipboardList, Plus, Check } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -35,6 +35,31 @@ import type {
   Reservation, ReservationItem, HotelGuest,
 } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
+type HkTask = {
+  id: string
+  property_id: string
+  room_id: string
+  kind: 'turn_down' | 'departure' | 'stayover' | 'inspection' | 'deep_clean' | 'maintenance'
+  assigned_to: string | null
+  status: 'pending' | 'in_progress' | 'done' | 'skipped'
+  priority: 'low' | 'normal' | 'high' | 'urgent'
+  scheduled_for: string
+  estimated_minutes: number
+  actual_minutes: number | null
+  notes: string | null
+}
+
+type StaffProfile = { id: string; full_name: string | null; role: string | null }
+
+const TASK_KIND_LABELS: Record<HkTask['kind'], string> = {
+  turn_down: 'Arrumação noturna',
+  departure: 'Limpeza pós-checkout',
+  stayover: 'Limpeza diária',
+  inspection: 'Vistoria',
+  deep_clean: 'Limpeza profunda',
+  maintenance: 'Manutenção',
+}
 
 const COLUMNS: { id: HousekeepingStatus; tone: 'attention' | 'ready' | 'progress' | 'alert' }[] = [
   { id: 'dirty',          tone: 'attention' },
@@ -64,6 +89,10 @@ export default function HousekeepingPage() {
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dragOverCol, setDragOverCol] = useState<HousekeepingStatus | null>(null)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
+  const [tasks, setTasks] = useState<HkTask[]>([])
+  const [staff, setStaff] = useState<StaffProfile[]>([])
+  const [generatingTasks, setGeneratingTasks] = useState(false)
+  const [taskBusy, setTaskBusy] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (authLoading || !currentUser) return
@@ -71,7 +100,7 @@ export default function HousekeepingPage() {
     setLoading(true)
 
     const today = toYmd(new Date())
-    const [roomsRes, typesRes, resRes, itemsRes, guestsRes] = await Promise.all([
+    const [roomsRes, typesRes, resRes, itemsRes, guestsRes, tasksRes, staffRes] = await Promise.all([
       supabase.from('rooms').select('*').eq('property_id', propertyId).eq('active', true).order('number'),
       supabase.from('room_types').select('*').eq('property_id', propertyId).order('display_order'),
       supabase.from('reservations').select('*')
@@ -82,6 +111,13 @@ export default function HousekeepingPage() {
         .lte('check_in_date', today)
         .gt('check_out_date', today),
       supabase.from('hotel_guests').select('*').eq('property_id', propertyId),
+      supabase.from('housekeeping_tasks').select('*')
+        .eq('property_id', propertyId)
+        .eq('scheduled_for', today)
+        .order('priority', { ascending: false }),
+      supabase.from('profiles').select('id, full_name, role')
+        .eq('property_id', propertyId).eq('active', true)
+        .order('full_name'),
     ])
     setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
     setRoomTypes((typesRes.data ?? []).map(roomTypeMapper.fromDb))
@@ -93,8 +129,58 @@ export default function HousekeepingPage() {
       gMap.set(guest.id, guest)
     })
     setGuestById(gMap)
+    setTasks((tasksRes.data ?? []) as HkTask[])
+    setStaff((staffRes.data ?? []) as StaffProfile[])
     setLoading(false)
   }, [propertyId, authLoading, currentUser])
+
+  const generateTasks = async () => {
+    if (!propertyId) return
+    setGeneratingTasks(true)
+    const { data, error } = await supabase.rpc('generate_daily_housekeeping_tasks', {
+      p_property_id: propertyId,
+    })
+    setGeneratingTasks(false)
+    if (error) { toast.error(error.message); return }
+    const result = data as { ok: boolean; created: number; skipped: number }
+    toast.success(`${result.created} tarefas criadas${result.skipped > 0 ? ` (${result.skipped} já existiam)` : ''}`)
+    load()
+  }
+
+  const assignTask = async (taskId: string, profileId: string) => {
+    setTaskBusy(taskId)
+    const { error } = await supabase.rpc('assign_housekeeping_task', {
+      p_task_id: taskId,
+      p_assigned_to: profileId || null,
+    })
+    setTaskBusy(null)
+    if (error) { toast.error(error.message); return }
+    toast.success('Atribuída')
+    load()
+  }
+
+  const completeTask = async (taskId: string) => {
+    setTaskBusy(taskId)
+    const { error } = await supabase.rpc('complete_housekeeping_task', {
+      p_task_id: taskId,
+    })
+    setTaskBusy(null)
+    if (error) { toast.error(error.message); return }
+    toast.success('Concluída')
+    load()
+  }
+
+  const staffById = useMemo(() => {
+    const m = new Map<string, StaffProfile>()
+    staff.forEach(s => m.set(s.id, s))
+    return m
+  }, [staff])
+
+  const roomById = useMemo(() => {
+    const m = new Map<string, Room>()
+    rooms.forEach(r => m.set(r.id, r))
+    return m
+  }, [rooms])
 
   useEffect(() => { load() }, [load])
 
@@ -270,6 +356,95 @@ export default function HousekeepingPage() {
         <p className="text-[11px] text-ink-400 mt-6">
           {t('housekeeping.dragHint')}
         </p>
+
+        {/* ─── Tasks de hoje ──────────────────────────────────────── */}
+        <section className="mt-10">
+          <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <ClipboardList size={16} strokeWidth={1.5} className="text-ink-400" />
+              <h2 className="font-display text-lg text-ink-700">Tarefas de hoje</h2>
+              <span className="text-[11px] font-mono text-ink-400">
+                {tasks.filter(tk => tk.status !== 'done').length} pendentes · {tasks.filter(tk => tk.status === 'done').length} concluídas
+              </span>
+            </div>
+            <button
+              onClick={generateTasks}
+              disabled={generatingTasks}
+              className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+            >
+              <Plus size={12} strokeWidth={1.5} />
+              {generatingTasks ? 'Gerando…' : 'Gerar tarefas do dia'}
+            </button>
+          </div>
+
+          {tasks.length === 0 ? (
+            <div className="card-luxury p-6 text-center text-sm text-ink-400">
+              Nenhuma tarefa programada hoje. Clique em "Gerar tarefas do dia" para criar baseado em check-ins/outs.
+            </div>
+          ) : (
+            <div className="card-luxury divide-y divide-cc-border">
+              {tasks.map(tk => {
+                const room = roomById.get(tk.room_id)
+                const assignee = tk.assigned_to ? staffById.get(tk.assigned_to) : null
+                const isDone = tk.status === 'done'
+                const isBusy = taskBusy === tk.id
+                return (
+                  <div key={tk.id} className={cn(
+                    'p-3 flex items-center gap-3 text-sm flex-wrap md:flex-nowrap',
+                    isDone && 'opacity-60',
+                  )}>
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      <span className={cn(
+                        'inline-block w-1.5 h-1.5 rounded-full flex-shrink-0',
+                        tk.priority === 'urgent' ? 'bg-status-alert' :
+                        tk.priority === 'high'   ? 'bg-clay-400' :
+                        tk.priority === 'normal' ? 'bg-sage-400' :
+                                                   'bg-ink-300',
+                      )} />
+                      <div className="font-display text-sm text-ink-700 flex-shrink-0">#{room?.number ?? '—'}</div>
+                      <div className="text-ink-700 truncate">{TASK_KIND_LABELS[tk.kind]}</div>
+                      <span className="text-[10px] font-mono text-ink-400 flex-shrink-0">
+                        ~{tk.estimated_minutes}min
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      {!isDone && (
+                        <select
+                          value={tk.assigned_to ?? ''}
+                          onChange={(e) => assignTask(tk.id, e.target.value)}
+                          disabled={isBusy}
+                          className="cc-input !py-1 !text-xs"
+                        >
+                          <option value="">— sem camareira —</option>
+                          {staff.map(s => (
+                            <option key={s.id} value={s.id}>{s.full_name ?? s.id}</option>
+                          ))}
+                        </select>
+                      )}
+                      {isDone && assignee && (
+                        <span className="text-[11px] text-sage-600 inline-flex items-center gap-1">
+                          <CheckCircle2 size={11} strokeWidth={1.5} />
+                          {assignee.full_name ?? '—'}
+                          {tk.actual_minutes && <span className="text-ink-400">({tk.actual_minutes}min)</span>}
+                        </span>
+                      )}
+                      {!isDone && (
+                        <button
+                          onClick={() => completeTask(tk.id)}
+                          disabled={isBusy}
+                          className="cc-btn-ghost inline-flex items-center gap-1 text-xs"
+                        >
+                          <Check size={12} strokeWidth={1.5} />
+                          Concluir
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   )

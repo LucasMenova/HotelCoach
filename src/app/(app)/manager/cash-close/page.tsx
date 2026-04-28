@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Wallet, CheckCircle2, History, AlertCircle,
   CreditCard, Banknote, Smartphone, Landmark,
+  Lock, Unlock, X,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -52,6 +53,22 @@ type Closure = {
   notes: string | null
 }
 
+type CashierSession = {
+  id: string
+  property_id: string
+  opened_by: string
+  opened_at: string
+  opening_amount: number
+  status: 'open' | 'closed'
+  expected_amount: number | null
+  counted_amount: number | null
+  difference: number | null
+  totals: MethodBreakdown | Record<string, never>
+  item_count: number
+  closed_at: string | null
+  closing_notes: string | null
+}
+
 const METHOD_LABELS: Record<string, { label: string; icon: React.ReactNode }> = {
   cash:          { label: 'Dinheiro',    icon: <Banknote size={14} strokeWidth={1.5} /> },
   pix:           { label: 'PIX',         icon: <Smartphone size={14} strokeWidth={1.5} /> },
@@ -77,12 +94,20 @@ export default function CashClosePage() {
   const [loading, setLoading] = useState(true)
   const [closing, setClosing] = useState(false)
 
+  // Sessões de caixa por usuário (cashier sessions — Sprint 7)
+  const [mySession, setMySession] = useState<CashierSession | null>(null)
+  const [openingAmount, setOpeningAmount] = useState('0')
+  const [busySession, setBusySession] = useState(false)
+  const [showCloseSession, setShowCloseSession] = useState(false)
+  const [countedAmount, setCountedAmount] = useState('')
+  const [sessionNotes, setSessionNotes] = useState('')
+
   const load = useCallback(async () => {
     if (authLoading || !currentUser) return
     if (!propertyId) return
     setLoading(true)
 
-    const [{ data: pData, error: pErr }, { data: hData, error: hErr }] = await Promise.all([
+    const [{ data: pData, error: pErr }, { data: hData, error: hErr }, { data: sessionData }] = await Promise.all([
       supabase.rpc('preview_cash_day', {
         p_property_id: propertyId,
         p_close_date: today,
@@ -91,7 +116,14 @@ export default function CashClosePage() {
         .eq('property_id', propertyId)
         .order('close_date', { ascending: false })
         .limit(30),
+      supabase.from('cashier_sessions')
+        .select('*')
+        .eq('property_id', propertyId)
+        .eq('opened_by', currentUser?.id ?? '')
+        .eq('status', 'open')
+        .maybeSingle(),
     ])
+    setMySession((sessionData ?? null) as CashierSession | null)
     if (pErr) {
       if (pErr.code === '42883' || pErr.code === 'PGRST202') {
         toast.error(t('res.rpcMissing'))
@@ -107,6 +139,48 @@ export default function CashClosePage() {
   }, [propertyId, today, authLoading, currentUser, t])
 
   useEffect(() => { load() }, [load])
+
+  const openSession = async () => {
+    if (!propertyId) return
+    setBusySession(true)
+    const { data, error } = await supabase.rpc('open_cashier_session', {
+      p_property_id: propertyId,
+      p_opening_amount: parseFloat(openingAmount.replace(',', '.')) || 0,
+    })
+    setBusySession(false)
+    if (error) { toast.error(error.message); return }
+    const result = data as { ok: boolean; error?: string }
+    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
+    toast.success('Caixa aberto')
+    setOpeningAmount('0')
+    load()
+  }
+
+  const closeSession = async () => {
+    if (!mySession) return
+    const counted = parseFloat(countedAmount.replace(',', '.'))
+    if (isNaN(counted)) { toast.error('Informe o valor contado'); return }
+    setBusySession(true)
+    const { data, error } = await supabase.rpc('close_cashier_session', {
+      p_session_id: mySession.id,
+      p_counted_amount: counted,
+      p_notes: sessionNotes.trim() || null,
+    })
+    setBusySession(false)
+    if (error) { toast.error(error.message); return }
+    const result = data as { ok: boolean; difference?: number; error?: string }
+    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
+    const diff = Number(result.difference ?? 0)
+    toast.success(
+      Math.abs(diff) < 0.01
+        ? 'Caixa fechado · sem diferença'
+        : `Caixa fechado · ${diff > 0 ? 'sobra' : 'falta'} ${formatBRL(Math.abs(diff))}`
+    )
+    setCountedAmount('')
+    setSessionNotes('')
+    setShowCloseSession(false)
+    load()
+  }
 
   const doClose = async () => {
     if (!propertyId || !preview) return
@@ -160,6 +234,86 @@ export default function CashClosePage() {
           <h1 className="font-display text-3xl text-ink-700">{t('cash.title')}</h1>
           <p className="text-sm text-ink-500 mt-1">{t('cash.subtitle')}</p>
         </div>
+
+        {/* Minha sessão de caixa (per-user, Sprint 7) */}
+        <section className="card-luxury">
+          <div className="p-4 border-b border-cc-border flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              {mySession ? (
+                <Unlock size={14} strokeWidth={1.5} className="text-clay-400" />
+              ) : (
+                <Lock size={14} strokeWidth={1.5} className="text-ink-400" />
+              )}
+              <h2 className="font-display text-lg text-ink-700">
+                Minha sessão de caixa
+              </h2>
+            </div>
+            {mySession && (
+              <span className="text-[11px] text-clay-600 inline-flex items-center gap-1">
+                <Unlock size={11} strokeWidth={1.5} />
+                aberto desde {new Date(mySession.opened_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            )}
+          </div>
+          <div className="p-4">
+            {mySession ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <div className="text-[10px] text-ink-400 uppercase tracking-wider">Fundo inicial</div>
+                    <div className="font-display text-lg text-ink-700 tabular-nums">
+                      {formatBRL(Number(mySession.opening_amount))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-ink-400 uppercase tracking-wider">Aberta há</div>
+                    <div className="font-display text-lg text-ink-700">
+                      {(() => {
+                        const ms = Date.now() - new Date(mySession.opened_at).getTime()
+                        const h = Math.floor(ms / 3600000)
+                        const m = Math.floor((ms % 3600000) / 60000)
+                        return h > 0 ? `${h}h ${m}min` : `${m}min`
+                      })()}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowCloseSession(true)}
+                  disabled={busySession}
+                  className="cc-btn-primary w-full inline-flex items-center justify-center gap-2"
+                >
+                  <Lock size={14} strokeWidth={1.5} />
+                  Fechar minha sessão
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-sm text-ink-500">
+                  Abra sua sessão de caixa pra que os pagamentos que você lançar sejam atribuídos a você.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="Fundo inicial (R$)"
+                    value={openingAmount}
+                    onChange={(e) => setOpeningAmount(e.target.value)}
+                    className="cc-input !py-2 !text-sm w-full"
+                  />
+                  <button
+                    onClick={openSession}
+                    disabled={busySession}
+                    className="cc-btn-primary inline-flex items-center justify-center gap-2"
+                  >
+                    <Unlock size={14} strokeWidth={1.5} />
+                    Abrir caixa
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
 
         {/* Today's closure */}
         <section className="card-luxury overflow-hidden">
@@ -301,6 +455,56 @@ export default function CashClosePage() {
           )}
         </section>
       </div>
+
+      {showCloseSession && mySession && (
+        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
+          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">Fechar sessão</h2>
+              <button onClick={() => setShowCloseSession(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-500 mb-3">
+              Conte o dinheiro físico do caixa e informe o total.
+              O sistema calcula a diferença em relação ao esperado.
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">Valor contado (R$)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={countedAmount}
+                  onChange={(e) => setCountedAmount(e.target.value)}
+                  className="cc-input !py-2 !text-sm w-full"
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">
+                  Notas <span className="text-ink-400">(opcional)</span>
+                </label>
+                <textarea
+                  value={sessionNotes}
+                  onChange={(e) => setSessionNotes(e.target.value)}
+                  rows={2}
+                  className="cc-input !py-2 !text-sm w-full resize-none"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setShowCloseSession(false)} className="cc-btn-ghost flex-1" disabled={busySession}>
+                Cancelar
+              </button>
+              <button onClick={closeSession} className="cc-btn-primary flex-1" disabled={busySession || !countedAmount}>
+                {busySession ? 'Fechando…' : 'Fechar caixa'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

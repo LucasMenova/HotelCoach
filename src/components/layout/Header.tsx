@@ -8,7 +8,7 @@ import {
   UtensilsCrossed, ShoppingCart, Users, Building, Calendar, DollarSign,
   Settings, CheckSquare, Truck, Heart, BarChart2, Star, LogOut,
   Clock, CircleCheck, BookOpen, FolderOpen, CalendarClock, Shield, BedDouble,
-  CalendarCheck, Tag, UserCircle, Globe
+  CalendarCheck, Tag, UserCircle, Globe, ClipboardCheck, Receipt,
 } from 'lucide-react'
 import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -78,7 +78,9 @@ export default function Header({ title }: { title?: string }) {
     { label: t('nav.suppliers'), href: '/manager/suppliers', icon: <Truck size={18} strokeWidth={1.5} /> },
     { label: t('nav.staff'), href: '/manager/staff', icon: <Users size={18} strokeWidth={1.5} /> },
     { label: t('nav.housekeeping'), href: '/manager/housekeeping', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
+    { label: 'Night Audit', href: '/manager/night-audit', icon: <ClipboardCheck size={18} strokeWidth={1.5} /> },
     { label: t('nav.cashClose'), href: '/manager/cash-close', icon: <DollarSign size={18} strokeWidth={1.5} /> },
+    { label: 'Cobrança', href: '/manager/billing', icon: <Receipt size={18} strokeWidth={1.5} /> },
     { label: t('nav.financial'), href: '/manager/financial', icon: <DollarSign size={18} strokeWidth={1.5} /> },
     { label: t('nav.schedule'), href: '/manager/schedule', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: t('nav.reports'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },

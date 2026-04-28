@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft, LogIn, LogOut, Ban, Plus, X,
   DollarSign, Mail, Phone, User as UserIcon, BedDouble,
-  UserX, Move, Pencil, Split,
+  UserX, Move, Pencil, Split, Receipt, CreditCard,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -521,6 +521,45 @@ export default function ReservationDetailPage() {
     await load()
   }
 
+  // Sprint 7: emitir NF do folio (cria registro em fiscal_invoices status=queued)
+  const emitInvoice = async () => {
+    if (!folio || !guest) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('fiscal_queue_from_folio', {
+      p_folio_id: folio.id,
+      p_customer_name: guest.fullName,
+      p_customer_doc_type: guest.documentType ?? null,
+      p_customer_doc_number: guest.documentNumber ?? null,
+      p_customer_email: guest.email ?? null,
+    })
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    const result = data as { ok: boolean; invoice_id?: string; error?: string }
+    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
+    toast.success('NF enfileirada — verifique em /manager/billing')
+    await load()
+  }
+
+  // Sprint 7: criar pagamento online (PIX/cartão/boleto) a partir do folio
+  const createOnlinePayment = async () => {
+    if (!folio || !guest) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('payment_queue_from_folio', {
+      p_folio_id: folio.id,
+      p_amount: null,
+      p_method: 'auto',
+      p_customer_name: guest.fullName,
+      p_customer_email: guest.email ?? null,
+      p_description: `Cobrança ${res?.confirmationCode ?? folio.id}`,
+    })
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    const result = data as { ok: boolean; payment_id?: string; error?: string }
+    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
+    toast.success('Cobrança criada — verifique em /manager/billing')
+    await load()
+  }
+
   const postCharge = async () => {
     if (!propertyId || !folio) return
     const raw = parseFloat(chargeForm.amount.replace(',', '.'))
@@ -764,6 +803,26 @@ export default function ReservationDetailPage() {
                   >
                     <Split size={12} strokeWidth={1.5} />
                     {t('res.split')}
+                  </button>
+                )}
+                {folio.status === 'open' && folio.balance > 0 && guest && (
+                  <button
+                    onClick={createOnlinePayment}
+                    disabled={busy}
+                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                  >
+                    <CreditCard size={12} strokeWidth={1.5} />
+                    Cobrar online
+                  </button>
+                )}
+                {folio.status === 'open' && folio.totalCharges > 0 && guest && (
+                  <button
+                    onClick={emitInvoice}
+                    disabled={busy}
+                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                  >
+                    <Receipt size={12} strokeWidth={1.5} />
+                    Emitir NF
                   </button>
                 )}
                 {folio.status === 'open' && (

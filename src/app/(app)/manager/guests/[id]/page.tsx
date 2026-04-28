@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft, Mail, Phone, IdCard, MapPin, Save,
   Calendar, History, DollarSign, BedDouble, Star,
+  FileCheck, Send,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -52,6 +53,7 @@ export default function GuestDetailPage() {
   const [items, setItems] = useState<ReservationItem[]>([])
   const [notes, setNotes] = useState('')
   const [savingNotes, setSavingNotes] = useState(false)
+  const [fnrhSending, setFnrhSending] = useState(false)
 
   const load = useCallback(async () => {
     if (authLoading || !currentUser) return
@@ -129,6 +131,20 @@ export default function GuestDetailPage() {
     if (error) { toast.error(error.message); setSavingNotes(false); return }
     toast.success(t('guests.notesSaved'))
     setSavingNotes(false)
+  }
+
+  const markFnrhSent = async () => {
+    if (!guestId) return
+    setFnrhSending(true)
+    const { data, error } = await supabase.rpc('fnrh_mark_guest_sent', {
+      p_guest_id: guestId,
+    })
+    setFnrhSending(false)
+    if (error) { toast.error(error.message); return }
+    const result = data as { ok: boolean; error?: string }
+    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
+    toast.success('FNRH marcado como enviado')
+    load()
   }
 
   if (loading) {
@@ -213,6 +229,35 @@ export default function GuestDetailPage() {
               ? summary.lastVisit.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
               : '—'}
           />
+        </div>
+
+        {/* FNRH (Cadastur) */}
+        <div className="card-luxury p-4 mb-4">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <FileCheck size={14} strokeWidth={1.5} className="text-ink-400" />
+              <h3 className="text-xs uppercase tracking-wider text-cc-text-muted">FNRH (Cadastur)</h3>
+            </div>
+            {guest.fnrhSent ? (
+              <div className="text-[11px] text-sage-600 inline-flex items-center gap-1">
+                <FileCheck size={11} strokeWidth={1.5} />
+                Enviado em {guest.fnrhSentAt ? new Date(guest.fnrhSentAt).toLocaleDateString('pt-BR') : '—'}
+                {guest.fnrhReference && <span className="font-mono ml-1">· {guest.fnrhReference}</span>}
+              </div>
+            ) : (
+              <button
+                onClick={markFnrhSent}
+                disabled={fnrhSending}
+                className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+              >
+                <Send size={12} strokeWidth={1.5} />
+                {fnrhSending ? 'Enviando…' : 'Marcar enviado'}
+              </button>
+            )}
+          </div>
+          <p className="text-[10px] text-ink-400 mt-2">
+            Sistema Nacional de Registro de Hóspedes — Ministério do Turismo. Para envio em lote use Reports → FNRH.
+          </p>
         </div>
 
         {/* Notes */}
