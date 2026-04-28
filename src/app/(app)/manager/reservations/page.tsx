@@ -2,7 +2,10 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Calendar, Plus, X, User, LogIn, LogOut, Ban, Zap } from 'lucide-react'
+import {
+  Calendar, Plus, X, User, LogIn, LogOut, Ban, Zap,
+  Users as UsersIcon, BedDouble, Globe, Phone, MessageCircle,
+} from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -73,14 +76,52 @@ function diffDays(a: Date, b: Date): number {
 
 function statusBadge(status: Reservation['status']): { label: string; cls: string } {
   const map: Record<Reservation['status'], { label: string; cls: string }> = {
-    tentative: { label: 'Pendente', cls: 'bg-sand-100 text-ink-600' },
-    confirmed: { label: 'Confirmada', cls: 'bg-sage-100 text-sage-700' },
-    checked_in: { label: 'Hospedada', cls: 'bg-sage-600 text-bone' },
-    checked_out: { label: 'Encerrada', cls: 'bg-ink-100 text-ink-500' },
-    cancelled: { label: 'Cancelada', cls: 'bg-status-alert-soft text-status-alert' },
-    no_show: { label: 'No-show', cls: 'bg-status-attention-soft text-status-attention' },
+    tentative:   { label: 'Pendente',   cls: 'bg-sand-100 text-ink-700 border border-sand-200' },
+    confirmed:   { label: 'Confirmada', cls: 'bg-sage-50 text-sage-800 border border-sage-200' },
+    checked_in:  { label: 'Hospedada',  cls: 'bg-sage-200 text-sage-900 border border-sage-300' },
+    checked_out: { label: 'Encerrada',  cls: 'bg-bone-100 text-ink-600 border border-bone-300' },
+    cancelled:   { label: 'Cancelada',  cls: 'bg-status-alert-soft text-status-alert-text border border-status-alert-border' },
+    no_show:     { label: 'No-show',    cls: 'bg-status-attention-soft text-status-attention-text border border-status-attention-border' },
   }
   return map[status]
+}
+
+const CHANNEL_LABELS: Record<ReservationChannel, string> = {
+  direct:      'Direto',
+  booking_com: 'Booking.com',
+  airbnb:      'Airbnb',
+  expedia:     'Expedia',
+  decolar:     'Decolar',
+  agoda:       'Agoda',
+  walk_in:     'Walk-in',
+  phone:       'Telefone',
+  whatsapp:    'WhatsApp',
+  email:       'E-mail',
+  other:       'Outro',
+}
+
+// Constrói URL do WhatsApp Web/App com mensagem pré-preenchida.
+// Aceita phones BR no formato "+55 11 9XXXX-XXXX" ou variações;
+// remove tudo que não é dígito e adiciona DDI 55 quando o número não
+// vem com código país (10-11 dígitos = brasileiro doméstico).
+function whatsappUrl(rawPhone: string, message: string): string {
+  const digits = rawPhone.replace(/\D/g, '')
+  const cleaned = digits.startsWith('0') ? digits.slice(1) : digits
+  const withCountry = (cleaned.length === 10 || cleaned.length === 11)
+    ? '55' + cleaned
+    : cleaned
+  return `https://wa.me/${withCountry}?text=${encodeURIComponent(message)}`
+}
+
+// Formato visual do telefone — mantém o que veio (já costuma vir
+// formatado em "+55 11 9XXXX-XXXX") mas aplica máscara mínima se vier
+// só dígitos. Usado só pra exibir embaixo do nome.
+function displayPhone(raw: string): string {
+  if (raw.includes('+') || raw.includes('-') || raw.includes(' ')) return raw
+  const d = raw.replace(/\D/g, '')
+  if (d.length === 11) return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`
+  if (d.length === 10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`
+  return raw
 }
 
 const defaultForm = (): ResForm => {
@@ -612,6 +653,13 @@ export default function ReservationsPage() {
                 const g = r.primaryGuestId ? guestById.get(r.primaryGuestId) : null
                 const its = itemsByRes.get(r.id) ?? []
                 const badge = statusBadge(r.status)
+                const roomTypeName = its[0] ? roomTypes.find(rt => rt.id === its[0].roomTypeId)?.name : null
+                const adultsLabel = r.adults === 1 ? '1 adulto' : `${r.adults} adultos`
+                const childrenLabel = r.children === 0
+                  ? null
+                  : r.children === 1 ? '1 criança' : `${r.children} crianças`
+                const occupancyLabel = childrenLabel ? `${adultsLabel} · ${childrenLabel}` : adultsLabel
+                const channelLabel = CHANNEL_LABELS[r.channel] ?? r.channel
                 return (
                   <Link
                     key={r.id}
@@ -619,33 +667,74 @@ export default function ReservationsPage() {
                     className="block p-4 hover:bg-sand-50 transition"
                   >
                     <div className="flex items-start gap-4">
-                      <div className="w-10 h-10 rounded-full bg-sage-100 text-sage-700 flex items-center justify-center font-medium shrink-0">
+                      {/* Avatar — gradient sage com inicial. Pra futuro:
+                          se hotel_guests.photo_url existir, troca pra <img>. */}
+                      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-sage-200 to-sage-400 text-sage-900 flex items-center justify-center font-display text-lg shrink-0 shadow-sm">
                         {g ? g.fullName.charAt(0).toUpperCase() : '?'}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-medium text-ink-700">{g?.fullName ?? t('res.noGuest')}</p>
-                          <span className={cn('text-[10px] px-1.5 py-0.5 rounded font-medium', badge.cls)}>
+                          <span className={cn('text-[10px] px-2 py-0.5 rounded-full font-medium', badge.cls)}>
                             {badge.label}
                           </span>
                           <span className="text-xs text-ink-400 font-mono">{r.confirmationCode}</span>
                         </div>
-                        <div className="text-xs text-ink-500 mt-1 flex items-center gap-3 flex-wrap">
-                          <span>
+
+                        {/* Linha 1 — datas + ocupação + tipo de quarto + canal,
+                            todos com ícones discretos pra ficar legível mesmo
+                            sem hover. */}
+                        <div className="text-xs text-ink-500 mt-1.5 flex items-center gap-x-4 gap-y-1 flex-wrap">
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar size={12} strokeWidth={1.5} className="text-ink-400" />
                             {r.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
-                            {' → '}
+                            <span className="text-ink-400">→</span>
                             {r.checkOutDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
-                            {' · '}
-                            {r.nights}n
+                            <span className="text-ink-400">·</span>
+                            {r.nights} {r.nights === 1 ? 'noite' : 'noites'}
                           </span>
-                          <span>{r.adults} ad{r.children > 0 && ` · ${r.children} cr`}</span>
-                          {its[0] && (
-                            <span>{roomTypes.find(rt => rt.id === its[0].roomTypeId)?.name ?? '—'}</span>
+                          <span className="inline-flex items-center gap-1">
+                            <UsersIcon size={12} strokeWidth={1.5} className="text-ink-400" />
+                            {occupancyLabel}
+                          </span>
+                          {roomTypeName && (
+                            <span className="inline-flex items-center gap-1">
+                              <BedDouble size={12} strokeWidth={1.5} className="text-ink-400" />
+                              {roomTypeName}
+                            </span>
                           )}
-                          <span className="text-ink-400">{r.channel.replace('_', ' ')}</span>
+                          <span className="inline-flex items-center gap-1">
+                            <Globe size={12} strokeWidth={1.5} className="text-ink-400" />
+                            {channelLabel}
+                          </span>
                         </div>
+
+                        {/* Linha 2 — telefone + botão WhatsApp pra falar
+                            direto com hóspede sem sair do sistema. */}
+                        {g?.phone && (
+                          <div className="mt-2 flex items-center gap-2 flex-wrap">
+                            <span className="text-[11px] text-ink-500 inline-flex items-center gap-1">
+                              <Phone size={11} strokeWidth={1.5} className="text-ink-400" />
+                              {displayPhone(g.phone)}
+                            </span>
+                            <a
+                              href={whatsappUrl(
+                                g.phone,
+                                `Olá ${g.fullName.split(' ')[0]}, aqui é da recepção. Sua reserva ${r.confirmationCode} está confirmada para ${r.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })}.`,
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title="Abrir WhatsApp com mensagem pronta"
+                              className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-sage-50 text-sage-800 border border-sage-200 hover:bg-sage-100 transition"
+                            >
+                              <MessageCircle size={11} strokeWidth={1.5} />
+                              WhatsApp
+                            </a>
+                          </div>
+                        )}
                       </div>
-                      <div className="text-right">
+                      <div className="text-right shrink-0">
                         <div className="text-sm font-medium text-ink-700 tabular-nums">
                           R$ {r.totalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                         </div>
