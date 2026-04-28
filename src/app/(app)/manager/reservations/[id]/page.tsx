@@ -8,6 +8,8 @@ import {
   DollarSign, Mail, Phone, User as UserIcon, BedDouble,
   UserX, Move, Pencil, Split, Receipt, CreditCard,
 } from 'lucide-react'
+import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
+import { displayPhone, defaultMessageFor } from '@/lib/whatsapp'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -717,17 +719,36 @@ export default function ReservationDetailPage() {
               <>
                 <div className="font-medium text-ink-700">{guest.fullName}</div>
                 {guest.email && (
-                  <div className="text-xs text-ink-500 flex items-center gap-1 mt-1">
-                    <Mail size={11} strokeWidth={1.5} />{guest.email}
+                  <div className="text-xs text-ink-600 flex items-center gap-1 mt-1.5">
+                    <Mail size={11} strokeWidth={1.5} className="text-ink-400" />
+                    <span className="truncate">{guest.email}</span>
                   </div>
                 )}
                 {guest.phone && (
-                  <div className="text-xs text-ink-500 flex items-center gap-1 mt-0.5">
-                    <Phone size={11} strokeWidth={1.5} />{guest.phone}
+                  <div className="text-xs text-ink-600 flex items-center gap-2 mt-1 flex-wrap">
+                    <span className="inline-flex items-center gap-1">
+                      <Phone size={11} strokeWidth={1.5} className="text-ink-400" />
+                      {displayPhone(guest.phone)}
+                    </span>
+                    <WhatsAppButton
+                      phone={guest.phone}
+                      guestFirstName={guest.fullName.split(' ')[0]}
+                      defaultMessage={defaultMessageFor(
+                        res.status === 'checked_in' ? 'in_house'
+                          : res.status === 'checked_out' ? 'post_stay'
+                          : 'pre_arrival',
+                        guest.fullName.split(' ')[0],
+                        res.confirmationCode,
+                        res.checkInDate.toLocaleDateString('pt-BR', {
+                          day: '2-digit', month: 'long', year: 'numeric',
+                        }),
+                        currentProperty?.name ?? 'hotel',
+                      )}
+                    />
                   </div>
                 )}
                 {guest.documentNumber && (
-                  <div className="text-xs text-ink-400 mt-0.5">
+                  <div className="text-xs text-ink-500 mt-1.5">
                     {guest.documentType?.toUpperCase()} {guest.documentNumber}
                   </div>
                 )}
