@@ -4,8 +4,10 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Calendar, Plus, X, User, LogIn, LogOut, Ban, Zap,
-  Users as UsersIcon, BedDouble, Globe, Phone, MessageCircle,
+  Users as UsersIcon, BedDouble, Globe, Phone,
 } from 'lucide-react'
+import { displayPhone, defaultMessageFor } from '@/lib/whatsapp'
+import { translateRpcError } from '@/lib/rpc-errors'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -13,6 +15,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
 import {
   reservationMapper, reservationItemMapper, roomTypeMapper,
   roomMapper, ratePlanMapper, rateMapper, hotelGuestMapper,
@@ -100,29 +103,7 @@ const CHANNEL_LABELS: Record<ReservationChannel, string> = {
   other:       'Outro',
 }
 
-// Constrói URL do WhatsApp Web/App com mensagem pré-preenchida.
-// Aceita phones BR no formato "+55 11 9XXXX-XXXX" ou variações;
-// remove tudo que não é dígito e adiciona DDI 55 quando o número não
-// vem com código país (10-11 dígitos = brasileiro doméstico).
-function whatsappUrl(rawPhone: string, message: string): string {
-  const digits = rawPhone.replace(/\D/g, '')
-  const cleaned = digits.startsWith('0') ? digits.slice(1) : digits
-  const withCountry = (cleaned.length === 10 || cleaned.length === 11)
-    ? '55' + cleaned
-    : cleaned
-  return `https://wa.me/${withCountry}?text=${encodeURIComponent(message)}`
-}
-
-// Formato visual do telefone — mantém o que veio (já costuma vir
-// formatado em "+55 11 9XXXX-XXXX") mas aplica máscara mínima se vier
-// só dígitos. Usado só pra exibir embaixo do nome.
-function displayPhone(raw: string): string {
-  if (raw.includes('+') || raw.includes('-') || raw.includes(' ')) return raw
-  const d = raw.replace(/\D/g, '')
-  if (d.length === 11) return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`
-  if (d.length === 10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`
-  return raw
-}
+// (helpers whatsappUrl/displayPhone movidos pra lib/whatsapp.ts)
 
 const defaultForm = (): ResForm => {
   const today = todayYmd()
@@ -530,18 +511,9 @@ export default function ReservationsPage() {
       p_children:        children,
     })
     if (error) {
-      // Reuse the existing error translations — walk-in reuses the
-      // overbooking EXCLUDE constraint + room capacity checks.
-      const msg = error.message ?? ''
-      if ((error as { code?: string }).code === '23P01') {
-        toast.error(t('res.overbookingBlocked'))
-      } else if ((error as { code?: string }).code === '42883') {
-        toast.error(t('res.rpcMissing'))
-      } else if (/Room type accepts up to/i.test(msg) || /Tipo de quarto aceita/i.test(msg)) {
-        toast.error(t('res.editOccupancyExceeded'))
-      } else {
-        toast.error(msg || t('common.error'))
-      }
+      // Helper compartilhado faz match dos RAISE EXCEPTION em inglês
+      // do banco e devolve a string PT/EN/ES correspondente.
+      toast.error(translateRpcError(error, t))
       setSaving(false); return
     }
 
@@ -713,24 +685,23 @@ export default function ReservationsPage() {
                             direto com hóspede sem sair do sistema. */}
                         {g?.phone && (
                           <div className="mt-2 flex items-center gap-2 flex-wrap">
-                            <span className="text-[11px] text-ink-500 inline-flex items-center gap-1">
+                            <span className="text-[11px] text-ink-600 inline-flex items-center gap-1">
                               <Phone size={11} strokeWidth={1.5} className="text-ink-400" />
                               {displayPhone(g.phone)}
                             </span>
-                            <a
-                              href={whatsappUrl(
-                                g.phone,
-                                `Olá ${g.fullName.split(' ')[0]}, aqui é da recepção. Sua reserva ${r.confirmationCode} está confirmada para ${r.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })}.`,
+                            <WhatsAppButton
+                              phone={g.phone}
+                              guestFirstName={g.fullName.split(' ')[0]}
+                              defaultMessage={defaultMessageFor(
+                                r.status === 'checked_in' ? 'in_house'
+                                  : r.status === 'checked_out' ? 'post_stay'
+                                  : 'pre_arrival',
+                                g.fullName.split(' ')[0],
+                                r.confirmationCode,
+                                r.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }),
+                                currentProperty?.name ?? 'hotel',
                               )}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              title="Abrir WhatsApp com mensagem pronta"
-                              className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-sage-50 text-sage-800 border border-sage-200 hover:bg-sage-100 transition"
-                            >
-                              <MessageCircle size={11} strokeWidth={1.5} />
-                              WhatsApp
-                            </a>
+                            />
                           </div>
                         )}
                       </div>

@@ -6,10 +6,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft, LogIn, LogOut, Ban, Plus, X,
   DollarSign, Mail, Phone, User as UserIcon, BedDouble,
-  UserX, Move, Pencil, Split, Receipt, CreditCard,
+  UserX, Move, Pencil, Split, Receipt, CreditCard, RotateCcw,
 } from 'lucide-react'
 import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
 import { displayPhone, defaultMessageFor } from '@/lib/whatsapp'
+import { translateRpcError as translateRpc } from '@/lib/rpc-errors'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -27,17 +28,12 @@ import type {
 } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-// Translate Supabase/Postgres errors into UX-friendly messages.
-// The RPCs raise 22023 for domain rule violations and the database
-// raises 23P01 when the exclusion constraint detects overbooking.
-// If the RPCs themselves haven't been installed yet, Postgres raises
-// 42883 (undefined_function) — caught so Lucas gets a clear prompt to
-// run migration 030.
+// Wrapper local pra manter assinatura existente — delega pro helper
+// compartilhado em lib/rpc-errors que já trata todos os RAISE EXCEPTION
+// das RPCs SQL (status-locked, overbooking, balance due, etc.) usando
+// translations.ts pra PT/EN/ES.
 function translateRpcError(err: { code?: string; message?: string } | null, t: (k: string) => string): string {
-  if (!err) return t('common.error')
-  if (err.code === '42883') return t('res.rpcMissing')
-  if (err.code === '23P01') return t('res.overbookingBlocked')
-  return err.message || t('common.error')
+  return translateRpc(err, t)
 }
 
 type ChargeForm = {
@@ -121,6 +117,7 @@ export default function ReservationDetailPage() {
   const [showSplit, setShowSplit] = useState(false)
   const [splitTargetGuestId, setSplitTargetGuestId] = useState<string>('') // '' = company
   const [splitSelectedItems, setSplitSelectedItems] = useState<Set<string>>(new Set())
+  const [showRevert, setShowRevert] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -523,6 +520,40 @@ export default function ReservationDetailPage() {
     await load()
   }
 
+  // Reativa reserva cancelled / no_show — volta pra confirmed e tenta
+  // recuperar o quarto original. Usa RPC migration 051.
+  const openRevert = () => setShowRevert(true)
+
+  const confirmRevert = async () => {
+    if (!propertyId || !res) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('revert_reservation_to_confirmed', {
+      p_reservation_id: res.id,
+    })
+    if (error) {
+      toast.error(translateRpcError(error, t))
+      setBusy(false); return
+    }
+    const result = data as { ok: boolean; roomReassigned?: boolean; roomId?: string | null }
+    if (!result.ok) {
+      toast.error(t('common.error'))
+      setBusy(false); return
+    }
+    emitClientEvent({
+      type: 'reservation.updated',
+      entityType: 'reservation', entityId: res.id, propertyId,
+      payload: {
+        action: 'revert',
+        roomReassigned: result.roomReassigned ?? false,
+        roomId: result.roomId ?? null,
+        actorId: currentUser?.id,
+      },
+    })
+    toast.success(result.roomReassigned ? t('res.revertDone') : t('res.revertNoRoomAvailable'))
+    setShowRevert(false); setBusy(false)
+    await load()
+  }
+
   // Sprint 7: emitir NF do folio (cria registro em fiscal_invoices status=queued)
   const emitInvoice = async () => {
     if (!folio || !guest) return
@@ -649,6 +680,9 @@ export default function ReservationDetailPage() {
   // guest is in-house, date changes need a different flow (extend-stay is
   // a future sprint).
   const canEdit = res.status === 'tentative' || res.status === 'confirmed'
+  // Revert: cancelled ou no_show podem voltar pra confirmed (cliente volta
+  // atrás, marcação por engano, late check-in)
+  const canRevert = res.status === 'cancelled' || res.status === 'no_show'
 
   return (
     <div className="page-enter">
@@ -708,6 +742,12 @@ export default function ReservationDetailPage() {
               <button onClick={openCancel} disabled={busy} className="cc-btn-ghost inline-flex items-center gap-1.5 text-status-alert">
                 <Ban size={14} strokeWidth={1.5} />
                 {t('res.doCancel')}
+              </button>
+            )}
+            {canRevert && (
+              <button onClick={openRevert} disabled={busy} className="cc-btn-primary inline-flex items-center gap-1.5">
+                <RotateCcw size={14} strokeWidth={1.5} />
+                {t('res.revert')}
               </button>
             )}
           </div>
@@ -937,6 +977,36 @@ export default function ReservationDetailPage() {
           {res.cancelledAt && <div>{t('res.cancelledAt')}: {res.cancelledAt.toLocaleString('pt-BR')}{res.cancelledReason && ` — ${res.cancelledReason}`}</div>}
         </div>
       </div>
+
+      {showRevert && (
+        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
+          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">{t('res.revertTitle')}</h2>
+              <button onClick={() => setShowRevert(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-500 mb-3">
+              {res?.confirmationCode} · {guest?.fullName ?? t('res.noGuest')}
+            </p>
+            <p className="text-sm text-ink-600 mb-5">{t('res.revertDesc')}</p>
+            <div className="flex gap-2">
+              <button onClick={() => setShowRevert(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={confirmRevert}
+                className="cc-btn-primary flex-1 inline-flex items-center justify-center gap-1.5"
+                disabled={busy}
+              >
+                <RotateCcw size={14} strokeWidth={1.5} />
+                {busy ? t('common.saving') : t('res.revertConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showCharge && folio && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
