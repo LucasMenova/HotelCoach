@@ -305,7 +305,7 @@ BEGIN
   UPDATE fiscal_invoices
   SET status = 'cancelled',
       cancelled_at = now(),
-      cancelled_reason = p_reason,
+      cancellation_reason = p_reason,
       updated_at = now()
   WHERE id = p_invoice_id;
 
@@ -324,7 +324,9 @@ $$;
 
 GRANT EXECUTE ON FUNCTION cancel_fiscal_invoice(text, text) TO authenticated;
 
--- Adiciona colunas pra cancelamento se não existirem
+-- Adiciona colunas de cancelamento (idempotente — schema base usa
+-- cancellation_reason, mantemos esse nome). cancelled_at já existia
+-- na 046; mantemos por compat caso outro ambiente seja recriado do zero.
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -332,7 +334,12 @@ BEGIN
     WHERE table_name = 'fiscal_invoices' AND column_name = 'cancelled_at'
   ) THEN
     ALTER TABLE fiscal_invoices ADD COLUMN cancelled_at timestamptz;
-    ALTER TABLE fiscal_invoices ADD COLUMN cancelled_reason text;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'fiscal_invoices' AND column_name = 'cancellation_reason'
+  ) THEN
+    ALTER TABLE fiscal_invoices ADD COLUMN cancellation_reason text;
   END IF;
 END;
 $$;

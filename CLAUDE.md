@@ -233,6 +233,8 @@ Ao criar uma página nova, confira:
 
 - **Single-tenant per session (2026-04-27)** — Domus passou a ser single-property: cada gerente entra e só enxerga o hotel dele, sem switcher na UI. RLS via `user_property_ids()` continua sendo a fonte de verdade. `useProperty().currentProperty` ainda é o único acessor — o array `allProperties` continua existindo no contexto, mas a UI de switching foi removida do Sidebar e do Header mobile drawer. `switchProperty()` e `addProperty()` ficam como no-ops mantidos por backward-compat de tipos.
 
+- **Sprint diagnostic gate (2026-04-29)** — antes de fechar cada sprint, rodar `scripts/diagnostics/sprint-N-check.ts` que valida em transaction-rollback: migrations aplicadas + RPCs funcionais + colunas novas + build limpo + rotas respondem. Sprint não fecha sem diagnóstico verde. Padrão de saída: lista de checks com ✓/✗ + veredito final.
+
 - **Desktop-ready (2026-04-28)** — Domus precisa virar `.exe` instalável pra hotéis (Fase B, depois do primeiro hotel pagante). Estratégia escolhida: **Electron wrapper que carrega da Vercel** (não bundla código local). Vantagens: update automático, instalador minúsculo, zero refactor. Implicações pra TODA feature nova:
   - Páginas continuam `'use client'` (Server Components com `cookies()`/`headers()` quebram offline)
   - Lógica crítica vai pra Supabase Edge Functions, não Next.js API routes
