@@ -19,7 +19,7 @@ import {
   LogOut, BarChart2, FolderOpen, CalendarClock,
   ChevronDown, Globe, Sun, Moon, Dumbbell, Shield, BedDouble,
   CalendarCheck, Tag, UserCircle, Clock, MessageCircle,
-  ClipboardCheck, Receipt,
+  ClipboardCheck, Receipt, History,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext'
@@ -87,6 +87,7 @@ function useNavItems() {
     { label: t('nav.today'), href: '/manager/today', icon: <Clock size={18} strokeWidth={1.5} /> },
     { label: t('nav.reservations'), href: '/manager/reservations', icon: <CalendarCheck size={18} strokeWidth={1.5} /> },
     { label: 'Lista de espera', href: '/manager/waitlist', icon: <Clock size={18} strokeWidth={1.5} /> },
+    { label: 'Rooming list', href: '/manager/rooming-list', icon: <BedDouble size={18} strokeWidth={1.5} /> },
     { label: t('nav.rooms'), href: '/manager/rooms', icon: <BedDouble size={18} strokeWidth={1.5} /> },
     { label: t('nav.rates'), href: '/manager/rates', icon: <Tag size={18} strokeWidth={1.5} /> },
     { label: t('nav.channels'), href: '/manager/channels', icon: <Globe size={18} strokeWidth={1.5} /> },
@@ -109,6 +110,7 @@ function useNavItems() {
     { label: t('nav.schedule'), href: '/manager/schedule', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: t('nav.reports'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
     { label: 'Analíticos', href: '/manager/reports/analytics', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
+    { label: 'Auditoria', href: '/manager/audit', icon: <History size={18} strokeWidth={1.5} /> },
     { label: t('nav.documents'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
   ]
   const staffNav: NavItem[] = [
