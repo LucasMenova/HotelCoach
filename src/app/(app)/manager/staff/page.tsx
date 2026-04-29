@@ -104,7 +104,7 @@ export default function StaffPage() {
   const excellentCount = staffPerformance.filter(p => p.level === 'excellent').length
 
   return (
-    <div className="page-enter">
+    <div className="page-enter min-h-screen glass-canvas">
       <Header title={t('staff.title')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
 
@@ -422,7 +422,7 @@ export default function StaffPage() {
                     {onDuty.map(staff => {
                       const perf = staffPerformance.find(p => p.staffId === staff.id)
                       return (
-                        <button key={staff.id} onClick={() => setSelectedStaff(staff.id)} className="card-luxury p-4 text-left hover:shadow-luxury-md transition-all">
+                        <button key={staff.id} onClick={() => setSelectedStaff(staff.id)} className="card-glass p-4 text-left transition-all">
                           <div className="flex items-start gap-3 mb-3">
                             <div className="relative flex-shrink-0">
                               <div className="w-10 h-10 rounded-full bg-gradient-to-br from-sage-100 to-sage-200 flex items-center justify-center text-sage-700 font-medium">
@@ -477,7 +477,7 @@ export default function StaffPage() {
                       {offDuty.map(staff => {
                         const perf = staffPerformance.find(p => p.staffId === staff.id)
                         return (
-                          <button key={staff.id} onClick={() => setSelectedStaff(staff.id)} className="card-luxury p-4 opacity-60 flex items-center gap-3 text-left hover:opacity-80 transition-opacity">
+                          <button key={staff.id} onClick={() => setSelectedStaff(staff.id)} className="card-glass p-4 opacity-70 flex items-center gap-3 text-left hover:opacity-100 transition-opacity">
                             <div className="w-10 h-10 rounded-full bg-ink-100 flex items-center justify-center text-ink-400 font-medium">
                               {staff.name.charAt(0)}
                             </div>

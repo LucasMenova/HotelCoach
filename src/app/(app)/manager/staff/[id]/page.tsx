@@ -95,7 +95,7 @@ export default function StaffDetailPage() {
   })
 
   return (
-    <div className="page-enter min-h-screen bg-cc-surface">
+    <div className="page-enter min-h-screen bg-cc-surface glass-canvas">
       <Header />
 
       <div className="mx-auto max-w-[1100px] px-6 md:px-10 py-8 md:py-10">
@@ -107,17 +107,26 @@ export default function StaffDetailPage() {
           staff
         </Link>
 
-        {/* Hero */}
-        <header className="flex items-start gap-4 mb-8 flex-wrap">
-          <div className="w-16 h-16 rounded-full bg-sage-100 flex items-center justify-center shrink-0">
-            {member.avatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={member.avatar} alt={member.name} className="w-full h-full object-cover rounded-full" />
-            ) : (
-              <span className="text-sage-600 font-display text-[22px]">
-                {member.name.charAt(0)}
-              </span>
-            )}
+        {/* Hero — liquid glass card com avatar gradient + status badges */}
+        <header className="card-glass p-6 mb-6 flex items-start gap-5 flex-wrap">
+          <div className="relative shrink-0">
+            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-sage-200 to-sage-500 flex items-center justify-center shadow-sm overflow-hidden">
+              {member.avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={member.avatar} alt={member.name} className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-sage-50 font-display text-[26px] drop-shadow-sm">
+                  {member.name.charAt(0).toUpperCase()}
+                </span>
+              )}
+            </div>
+            {/* Dot de status no canto inferior do avatar */}
+            <span
+              className={`absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-bone-50 ${
+                member.onDuty ? 'bg-sage-500' : 'bg-ink-300'
+              }`}
+              title={member.onDuty ? 'em serviço' : 'fora de serviço'}
+            />
           </div>
           <div className="flex-1 min-w-0">
             <p className="cc-kicker mb-1">
@@ -128,28 +137,28 @@ export default function StaffDetailPage() {
             </h1>
             <div className="flex items-center gap-2 mt-3 flex-wrap">
               <span
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] ${
                   member.onDuty
-                    ? 'bg-sage-50 text-sage-600 border-sage-200'
-                    : 'bg-bone-100 text-bone-500 border-bone-200'
+                    ? 'bg-sage-100 text-sage-800 border-sage-300'
+                    : 'bg-bone-100 text-ink-600 border-bone-300'
                 }`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${member.onDuty ? 'bg-sage-500' : 'bg-bone-400'}`} />
+                <span className={`w-1.5 h-1.5 rounded-full ${member.onDuty ? 'bg-sage-600' : 'bg-ink-300'}`} />
                 {member.onDuty ? 'em serviço' : 'fora de serviço'}
               </span>
               {member.active === false ? (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-clay-50 text-clay-500 border border-clay-200 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-bone-100 text-ink-600 border border-bone-300 text-[11px]">
                   inativo
                 </span>
               ) : null}
               {expiredCerts.length > 0 ? (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-clay-100 text-clay-600 border border-clay-300 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-status-alert-soft text-status-alert-text border border-status-alert-border text-[11px]">
                   <AlertTriangle size={11} strokeWidth={1.5} />
                   {expiredCerts.length} certificação vencida
                 </span>
               ) : null}
               {expiringCerts.length > 0 ? (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-clay-50 text-clay-500 border border-clay-200 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-status-attention-soft text-status-attention-text border border-status-attention-border text-[11px]">
                   <AlertTriangle size={11} strokeWidth={1.5} />
                   {expiringCerts.length} vencendo em 60d
                 </span>
@@ -159,34 +168,38 @@ export default function StaffDetailPage() {
 
           <button
             onClick={() => updateStaffMember(staffId, { onDuty: !member.onDuty })}
-            className="cc-btn-secondary"
+            className={`px-4 py-2 rounded-full text-[13px] transition shrink-0 ${
+              member.onDuty
+                ? 'bg-bone-100/60 text-ink-700 border border-bone-300/60 hover:bg-bone-100'
+                : 'bg-sage-700 text-bone hover:bg-sage-800 shadow-sm'
+            }`}
           >
             {member.onDuty ? 'Marcar fora' : 'Marcar em serviço'}
           </button>
         </header>
 
-        {/* Tabs */}
-        <nav className="flex items-center gap-1 mb-6 border-b border-bone-200 overflow-x-auto">
+        {/* Tabs — pill liquid glass com active state em sage */}
+        <nav className="card-glass p-1 mb-6 inline-flex items-center gap-1 overflow-x-auto max-w-full">
           {[
             { id: 'profile' as const, label: 'Perfil', icon: User, count: null },
             { id: 'certifications' as const, label: 'Certificações', icon: Shield, count: memberCerts.length },
             { id: 'emergency' as const, label: 'Emergência', icon: Phone, count: memberContacts.length },
             { id: 'shifts' as const, label: 'Turnos', icon: CalendarDays, count: memberShifts.length },
-          ].map((t) => (
+          ].map((tabDef) => (
             <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`flex items-center gap-2 px-4 py-3 text-[13px] border-b-2 transition-colors ${
-                tab === t.id
-                  ? 'border-ink-500 text-ink-700'
-                  : 'border-transparent text-cc-text-muted hover:text-ink-500'
+              key={tabDef.id}
+              onClick={() => setTab(tabDef.id)}
+              className={`flex items-center gap-1.5 px-3.5 py-2 text-[13px] rounded-full transition whitespace-nowrap ${
+                tab === tabDef.id
+                  ? 'bg-sage-700 text-bone shadow-sm'
+                  : 'text-ink-600 hover:bg-bone-100/60'
               }`}
             >
-              <t.icon size={13} strokeWidth={1.5} />
-              {t.label}
-              {t.count !== null ? (
-                <span className={`text-[10.5px] font-mono ${tab === t.id ? 'text-ink-500' : 'text-bone-400'}`}>
-                  {t.count}
+              <tabDef.icon size={13} strokeWidth={1.5} />
+              {tabDef.label}
+              {tabDef.count !== null ? (
+                <span className={`text-[10.5px] font-mono ${tab === tabDef.id ? 'text-bone/80' : 'text-ink-400'}`}>
+                  {tabDef.count}
                 </span>
               ) : null}
             </button>
@@ -269,7 +282,7 @@ function ProfileTab({
   })
 
   return (
-    <section className="cc-card p-6 max-w-2xl">
+    <section className="card-glass p-6 max-w-2xl">
       <div className="flex items-center justify-between mb-5">
         <p className="cc-kicker">Dados cadastrais</p>
         {editing ? (
@@ -433,7 +446,7 @@ function CertificationsTab({
       </div>
 
       {showForm ? (
-        <form onSubmit={save} className="cc-card p-5 space-y-4">
+        <form onSubmit={save} className="card-glass p-5 space-y-4">
           <div className="grid md:grid-cols-2 gap-3">
             <div>
               <label className="cc-label">Nome da certificação *</label>
@@ -516,7 +529,7 @@ function CertificationsTab({
       ) : null}
 
       {certs.length === 0 ? (
-        <div className="cc-card p-8 text-center text-bone-500">
+        <div className="card-glass p-8 text-center text-bone-500">
           <FileText size={22} strokeWidth={1.5} className="mx-auto mb-3" />
           <p className="font-display italic text-[18px] text-ink-500 mb-1">
             Sem certificações registradas
@@ -533,7 +546,7 @@ function CertificationsTab({
             return (
               <li
                 key={c.id}
-                className={`cc-card p-4 flex items-start gap-4 ${
+                className={`card-glass p-4 flex items-start gap-4 ${
                   tone === 'expired'
                     ? 'border-clay-300 bg-clay-50/40'
                     : tone === 'soon'
@@ -649,7 +662,7 @@ function EmergencyTab({
       </div>
 
       {showForm ? (
-        <form onSubmit={save} className="cc-card p-5 space-y-4">
+        <form onSubmit={save} className="card-glass p-5 space-y-4">
           <div className="grid md:grid-cols-2 gap-3">
             <div>
               <label className="cc-label">Nome *</label>
@@ -726,7 +739,7 @@ function EmergencyTab({
       ) : null}
 
       {contacts.length === 0 ? (
-        <div className="cc-card p-8 text-center text-bone-500">
+        <div className="card-glass p-8 text-center text-bone-500">
           <Phone size={22} strokeWidth={1.5} className="mx-auto mb-3" />
           <p className="font-display italic text-[18px] text-ink-500 mb-1">
             Sem contatos de emergência
@@ -739,7 +752,7 @@ function EmergencyTab({
       ) : (
         <ul className="space-y-2">
           {contacts.map((c) => (
-            <li key={c.id} className="cc-card p-4 flex items-start gap-4">
+            <li key={c.id} className="card-glass p-4 flex items-start gap-4">
               <span
                 className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                   c.isPrimary ? 'bg-sage-100 text-sage-600' : 'bg-bone-100 text-ink-500'
@@ -824,7 +837,7 @@ function ShiftsTab({
         ) : (
           <ul className="space-y-2">
             {upcoming.map((s) => (
-              <li key={s.id} className="cc-card p-3 text-[12.5px]">
+              <li key={s.id} className="card-glass p-3 text-[12.5px]">
                 <div className="font-medium text-ink-600">
                   {s.startsAt.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' })}
                 </div>
@@ -850,7 +863,7 @@ function ShiftsTab({
         ) : (
           <ul className="space-y-2">
             {clockEntries.map((e) => (
-              <li key={e.id} className="cc-card p-3 text-[12.5px] flex items-center gap-3">
+              <li key={e.id} className="card-glass p-3 text-[12.5px] flex items-center gap-3">
                 <span
                   className={`w-8 h-8 rounded-cc-sm flex items-center justify-center shrink-0 ${
                     e.kind === 'clock_in'
