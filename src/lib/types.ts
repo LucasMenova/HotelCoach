@@ -765,9 +765,22 @@ export interface HotelGuest {
   fnrhSentAt?: Date;
   fnrhReference?: string;
   notes?: string;
+  /** Sprint 9: classification — categoria + flags do Felipe (Totvs). */
+  guestCategory?: GuestCategory;
+  isHabitue: boolean;
+  habitueSince?: Date;
+  habitueNotes?: string;
+  isIncognito: boolean;
+  tags: string[];
+  photoUrl?: string;
+  profession?: string;
   createdAt: Date;
   updatedAt: Date;
 }
+
+export type GuestCategory =
+  | 'particular' | 'corporate' | 'agency' | 'ota' | 'group'
+  | 'courtesy' | 'crew' | 'long_stay' | 'other';
 
 export type ReservationChannel =
   | 'direct' | 'booking_com' | 'expedia' | 'airbnb' | 'decolar'
@@ -786,6 +799,9 @@ export interface Reservation {
   externalRef?: string;
   status: ReservationStatus;
   primaryGuestId?: string;
+  /** Sprint 9: tarifa confidencial — UI esconde valor pra recepção comum. */
+  confidentialRate?: boolean;
+  rateOwner?: string;  // "CVC", "Decolar", etc.
   checkInDate: Date;
   checkOutDate: Date;
   nights: number;

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Calendar, Plus, X, User, LogIn, LogOut, Ban, Zap,
-  Users as UsersIcon, BedDouble, Globe, Phone,
+  Users as UsersIcon, BedDouble, Globe, Phone, Heart, EyeOff, Lock,
 } from 'lucide-react'
 import { displayPhone, defaultMessageFor } from '@/lib/whatsapp'
 import { translateRpcError } from '@/lib/rpc-errors'
@@ -646,10 +646,30 @@ export default function ReservationsPage() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <p className="font-medium text-ink-700">{g?.fullName ?? t('res.noGuest')}</p>
+                          <p className="font-medium text-ink-700">
+                            {g?.isIncognito ? '— oculto —' : (g?.fullName ?? t('res.noGuest'))}
+                          </p>
                           <span className={cn('text-[10px] px-2 py-0.5 rounded-full font-medium', badge.cls)}>
                             {badge.label}
                           </span>
+                          {g?.isHabitue && (
+                            <span
+                              className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700 border border-clay-200"
+                              title={g.habitueNotes ?? 'Hóspede frequente'}
+                            >
+                              <Heart size={9} strokeWidth={1.5} />
+                              Habitué
+                            </span>
+                          )}
+                          {g?.isIncognito && (
+                            <span
+                              className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-status-alert-soft text-status-alert-text border border-status-alert-border"
+                              title="Privacidade total"
+                            >
+                              <EyeOff size={9} strokeWidth={1.5} />
+                              Incógnito
+                            </span>
+                          )}
                           <span className="text-xs text-ink-400 font-mono">{r.confirmationCode}</span>
                         </div>
 
@@ -706,10 +726,22 @@ export default function ReservationsPage() {
                         )}
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="text-sm font-medium text-ink-700 tabular-nums">
-                          R$ {r.totalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        {r.confidentialRate ? (
+                          <div
+                            className="text-sm font-medium text-ink-400 tabular-nums inline-flex items-center gap-1"
+                            title={`Tarifa confidencial${r.rateOwner ? ` · ${r.rateOwner}` : ''}`}
+                          >
+                            <Lock size={11} strokeWidth={1.5} />
+                            R$ •••
+                          </div>
+                        ) : (
+                          <div className="text-sm font-medium text-ink-700 tabular-nums">
+                            R$ {r.totalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </div>
+                        )}
+                        <div className="text-[10px] text-ink-400 capitalize">
+                          {r.confidentialRate && r.rateOwner ? r.rateOwner : r.paymentStatus}
                         </div>
-                        <div className="text-[10px] text-ink-400 capitalize">{r.paymentStatus}</div>
                       </div>
                     </div>
                   </Link>

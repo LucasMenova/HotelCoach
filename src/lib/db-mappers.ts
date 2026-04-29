@@ -1367,6 +1367,15 @@ export const hotelGuestMapper = {
       fnrhSentAt: optDate(r.fnrh_sent_at),
       fnrhReference: str(r.fnrh_reference) || undefined,
       notes: str(r.notes) || undefined,
+      // Sprint 9 — classification
+      guestCategory: (str(r.guest_category) || undefined) as HotelGuest['guestCategory'],
+      isHabitue: bool(r.is_habitue),
+      habitueSince: optDate(r.habitue_since),
+      habitueNotes: str(r.habitue_notes) || undefined,
+      isIncognito: bool(r.is_incognito),
+      tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
+      photoUrl: str(r.photo_url) || undefined,
+      profession: str(r.profession) || undefined,
       createdAt: date(r.created_at),
       updatedAt: date(r.updated_at),
     }
@@ -1395,6 +1404,14 @@ export const hotelGuestMapper = {
       fnrh_sent_at: g.fnrhSentAt ? g.fnrhSentAt.toISOString() : null,
       fnrh_reference: g.fnrhReference ?? null,
       notes: g.notes ?? null,
+      guest_category: g.guestCategory ?? 'particular',
+      is_habitue: g.isHabitue,
+      habitue_since: g.habitueSince ? g.habitueSince.toISOString() : null,
+      habitue_notes: g.habitueNotes ?? null,
+      is_incognito: g.isIncognito,
+      tags: g.tags ?? [],
+      photo_url: g.photoUrl ?? null,
+      profession: g.profession ?? null,
     }
   },
 }
@@ -1432,6 +1449,9 @@ export const reservationMapper = {
       checkedOutAt: optDate(r.checked_out_at),
       cancelledAt: optDate(r.cancelled_at),
       cancelledReason: str(r.cancelled_reason) || undefined,
+      // Sprint 9 — confidential rate
+      confidentialRate: bool(r.confidential_rate),
+      rateOwner: str(r.rate_owner) || undefined,
       updatedAt: date(r.updated_at),
     }
   },

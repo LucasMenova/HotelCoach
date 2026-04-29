@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft, Mail, Phone, IdCard, MapPin, Save,
   Calendar, History, DollarSign, BedDouble, Star,
-  FileCheck, Send,
+  FileCheck, Send, EyeOff, Heart, Tag, X,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -54,6 +54,9 @@ export default function GuestDetailPage() {
   const [notes, setNotes] = useState('')
   const [savingNotes, setSavingNotes] = useState(false)
   const [fnrhSending, setFnrhSending] = useState(false)
+  // Sprint 9 — classificação
+  const [savingClass, setSavingClass] = useState(false)
+  const [tagInput, setTagInput] = useState('')
 
   const load = useCallback(async () => {
     if (authLoading || !currentUser) return
@@ -133,6 +136,43 @@ export default function GuestDetailPage() {
     setSavingNotes(false)
   }
 
+  // Sprint 9 — atualizar classificação (categoria/habitué/incógnito/notas/tags)
+  const updateClassification = async (
+    patch: Partial<Pick<HotelGuest, 'guestCategory' | 'isHabitue' | 'habitueNotes' | 'isIncognito' | 'tags'>>,
+  ) => {
+    if (!guestId || !guest) return
+    setSavingClass(true)
+    const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    if ('guestCategory' in patch) updates.guest_category = patch.guestCategory
+    if ('isHabitue' in patch) {
+      updates.is_habitue = patch.isHabitue
+      if (patch.isHabitue && !guest.habitueSince) {
+        updates.habitue_since = new Date().toISOString()
+      }
+    }
+    if ('habitueNotes' in patch) updates.habitue_notes = patch.habitueNotes ?? null
+    if ('isIncognito' in patch) updates.is_incognito = patch.isIncognito
+    if ('tags' in patch) updates.tags = patch.tags ?? []
+    const { error } = await supabase
+      .from('hotel_guests').update(updates).eq('id', guestId)
+    setSavingClass(false)
+    if (error) { toast.error(error.message); return }
+    setGuest({ ...guest, ...patch })
+  }
+
+  const addTag = () => {
+    const tag = tagInput.trim()
+    if (!tag || !guest) return
+    if (guest.tags.includes(tag)) { setTagInput(''); return }
+    updateClassification({ tags: [...guest.tags, tag] })
+    setTagInput('')
+  }
+
+  const removeTag = (tag: string) => {
+    if (!guest) return
+    updateClassification({ tags: guest.tags.filter(t => t !== tag) })
+  }
+
   const markFnrhSent = async () => {
     if (!guestId) return
     setFnrhSending(true)
@@ -175,6 +215,29 @@ export default function GuestDetailPage() {
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-amber-50 text-amber-700 border border-amber-200">
                   <Star size={10} strokeWidth={1.5} />
                   {t('guests.vip')}
+                </span>
+              )}
+              {guest.isHabitue && (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-clay-50 text-clay-700 border border-clay-200"
+                  title={guest.habitueNotes ?? 'Hóspede frequente'}
+                >
+                  <Heart size={10} strokeWidth={1.5} />
+                  Habitué
+                </span>
+              )}
+              {guest.isIncognito && (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-status-alert-soft text-status-alert-text border border-status-alert-border"
+                  title="Privacidade total — não confirmar estadia por telefone"
+                >
+                  <EyeOff size={10} strokeWidth={1.5} />
+                  Incógnito
+                </span>
+              )}
+              {guest.guestCategory && guest.guestCategory !== 'particular' && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] bg-bone-100 text-ink-600 border border-bone-300">
+                  {guest.guestCategory}
                 </span>
               )}
             </div>
@@ -229,6 +292,144 @@ export default function GuestDetailPage() {
               ? summary.lastVisit.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
               : '—'}
           />
+        </div>
+
+        {/* Sprint 9 — Classificação do hóspede */}
+        <div className="card-glass p-5 mb-4 space-y-4">
+          <div className="flex items-center gap-2">
+            <Heart size={14} strokeWidth={1.5} className="text-clay-400" />
+            <h3 className="text-xs uppercase tracking-wider text-cc-text-muted">Classificação</h3>
+            {savingClass && <span className="text-[10px] text-ink-400">salvando…</span>}
+          </div>
+
+          {/* Categoria */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="text-[11px] text-ink-600 mb-1.5 block">Tipo de hóspede</label>
+              <select
+                value={guest.guestCategory ?? 'particular'}
+                onChange={(e) => updateClassification({ guestCategory: e.target.value as HotelGuest['guestCategory'] })}
+                className="w-full px-3 py-2 text-sm rounded-[10px]
+                           bg-bone-50/70 border border-bone-300/60 backdrop-blur-sm
+                           text-ink-700 focus:outline-none focus:border-sage-400 focus:bg-bone-50"
+              >
+                <option value="particular">Particular</option>
+                <option value="corporate">Empresa</option>
+                <option value="agency">Agência (CVC, Decolar…)</option>
+                <option value="ota">OTA (Booking, Airbnb…)</option>
+                <option value="group">Grupo / evento</option>
+                <option value="courtesy">Cortesia</option>
+                <option value="crew">Tripulação</option>
+                <option value="long_stay">Estadia prolongada</option>
+                <option value="other">Outro</option>
+              </select>
+            </div>
+
+            {/* Toggles */}
+            <div className="flex flex-col gap-2">
+              <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={guest.isHabitue}
+                  onChange={(e) => updateClassification({ isHabitue: e.target.checked })}
+                  className="rounded border-bone-300 text-sage-700 focus:ring-sage-400"
+                />
+                <Heart size={13} strokeWidth={1.5} className="text-clay-400" />
+                <span className="text-ink-700">Habitué (frequente)</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={guest.isIncognito}
+                  onChange={(e) => updateClassification({ isIncognito: e.target.checked })}
+                  className="rounded border-bone-300 text-status-alert focus:ring-status-alert"
+                />
+                <EyeOff size={13} strokeWidth={1.5} className="text-status-alert" />
+                <span className="text-ink-700">Incógnito (privacidade total)</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Habitué notes */}
+          {guest.isHabitue && (
+            <div>
+              <label className="text-[11px] text-ink-600 mb-1.5 block">
+                Condições especiais <span className="text-ink-400">(visível pra recepção)</span>
+              </label>
+              <textarea
+                value={guest.habitueNotes ?? ''}
+                onChange={(e) => updateClassification({ habitueNotes: e.target.value })}
+                rows={2}
+                placeholder='Ex: "Só fica no H205", "alérgico a frutos do mar", "sempre pede travesseiro extra"…'
+                className="w-full px-3 py-2 text-sm rounded-[10px] resize-none
+                           bg-bone-50/70 border border-bone-300/60 backdrop-blur-sm
+                           text-ink-700 placeholder:text-ink-400
+                           focus:outline-none focus:border-sage-400 focus:bg-bone-50"
+              />
+              {guest.habitueSince && (
+                <p className="text-[10px] text-ink-500 mt-1">
+                  Habitué desde {guest.habitueSince.toLocaleDateString('pt-BR')}
+                </p>
+              )}
+            </div>
+          )}
+
+          {guest.isIncognito && (
+            <div className="flex items-start gap-2 p-2.5 rounded-[10px] bg-status-alert-soft border border-status-alert-border">
+              <EyeOff size={13} strokeWidth={1.5} className="text-status-alert-text mt-0.5 flex-shrink-0" />
+              <p className="text-[11px] text-status-alert-text">
+                <strong>Incógnito ativo.</strong> Recepção NÃO confirma estadia por telefone, NÃO passa info pra terceiros, NÃO publica nome em listas visíveis. Privacidade total.
+              </p>
+            </div>
+          )}
+
+          {/* Tags */}
+          <div>
+            <label className="text-[11px] text-ink-600 mb-1.5 block inline-flex items-center gap-1">
+              <Tag size={11} strokeWidth={1.5} />
+              Tags
+            </label>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {guest.tags.map(tag => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full
+                             bg-sage-50 text-sage-800 border border-sage-200"
+                >
+                  {tag}
+                  <button
+                    onClick={() => removeTag(tag)}
+                    className="hover:text-status-alert"
+                    title="Remover tag"
+                  >
+                    <X size={10} strokeWidth={1.5} />
+                  </button>
+                </span>
+              ))}
+              {guest.tags.length === 0 && (
+                <span className="text-[11px] text-ink-400">sem tags</span>
+              )}
+            </div>
+            <div className="flex gap-1">
+              <input
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag() } }}
+                placeholder='Ex: "vegano", "alergia gluten", "lua de mel"…'
+                className="flex-1 px-3 py-1.5 text-sm rounded-[10px]
+                           bg-bone-50/70 border border-bone-300/60 backdrop-blur-sm
+                           text-ink-700 placeholder:text-ink-400
+                           focus:outline-none focus:border-sage-400 focus:bg-bone-50"
+              />
+              <button
+                onClick={addTag}
+                disabled={!tagInput.trim()}
+                className="cc-btn-ghost text-xs"
+              >
+                Adicionar
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* FNRH (Cadastur) */}
