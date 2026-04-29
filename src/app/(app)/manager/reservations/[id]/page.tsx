@@ -8,7 +8,8 @@ import {
   DollarSign, Mail, Phone, User as UserIcon, BedDouble,
   UserX, Move, Pencil, Split, Receipt, CreditCard, RotateCcw,
   RotateCw, ArrowRightLeft, Printer, Send, Link as LinkIcon, Star,
-  History, ChevronDown, ChevronUp,
+  History, ChevronDown, ChevronUp, Paperclip, Upload, Trash2,
+  FileText, MessageSquare, Ticket,
 } from 'lucide-react'
 import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
 import { displayPhone, defaultMessageFor, whatsappUrl } from '@/lib/whatsapp'
@@ -37,6 +38,38 @@ import { cn } from '@/lib/utils'
 // translations.ts pra PT/EN/ES.
 function translateRpcError(err: { code?: string; message?: string } | null, t: (k: string) => string): string {
   return translateRpc(err, t)
+}
+
+type AttachmentRow = {
+  id: string
+  kind: 'contract' | 'payment_proof' | 'voucher' | 'document' | 'email' | 'other'
+  storage_path: string
+  file_name: string
+  mime_type: string | null
+  size_bytes: number | null
+  description: string | null
+  uploaded_at: string
+}
+
+type CommunicationRow = {
+  id: string
+  kind: string
+  channel: string
+  recipient: string
+  subject: string | null
+  content: string
+  status: string
+  sent_at: string | null
+  created_at: string
+}
+
+const ATTACHMENT_KIND_LABEL: Record<AttachmentRow['kind'], string> = {
+  contract: 'Contrato',
+  payment_proof: 'Comprovante',
+  voucher: 'Voucher',
+  document: 'Documento',
+  email: 'E-mail',
+  other: 'Outro',
 }
 
 type HistoryEvent = {
@@ -181,6 +214,14 @@ export default function ReservationDetailPage() {
   const [history, setHistory] = useState<HistoryEvent[]>([])
   const [historyOpen, setHistoryOpen] = useState(true)
   const [historyExpandedId, setHistoryExpandedId] = useState<string | null>(null)
+  // Round A1 — anexos (gap Sprint 9)
+  const [attachments, setAttachments] = useState<AttachmentRow[]>([])
+  const [uploadKind, setUploadKind] = useState<AttachmentRow['kind']>('document')
+  const [uploadDescription, setUploadDescription] = useState('')
+  const [uploading, setUploading] = useState(false)
+  // Round B2 — comunicações (gap Sprint 10)
+  const [communications, setCommunications] = useState<CommunicationRow[]>([])
+  const [commsOpen, setCommsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -315,6 +356,22 @@ export default function ReservationDetailPage() {
     setHistory(Array.from(eventsMap.values()).sort(
       (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     ))
+
+    // Round A1 — anexos
+    const { data: attRows } = await supabase
+      .from('reservation_attachments').select('*')
+      .eq('reservation_id', reservationId)
+      .order('uploaded_at', { ascending: false })
+    setAttachments((attRows ?? []) as AttachmentRow[])
+
+    // Round B2 — comunicações
+    const { data: commRows } = await supabase
+      .from('reservation_communications')
+      .select('id, kind, channel, recipient, subject, content, status, sent_at, created_at')
+      .eq('reservation_id', reservationId)
+      .order('created_at', { ascending: false })
+      .limit(50)
+    setCommunications((commRows ?? []) as CommunicationRow[])
 
     setLoading(false)
   }, [propertyId, reservationId, router, t, authLoading, currentUser])
