@@ -1563,6 +1563,9 @@ export const folioMapper = {
       closedAt: optDate(r.closed_at),
       settledAt: optDate(r.settled_at),
       notes: str(r.notes) || undefined,
+      proformaSentAt: optDate(r.proforma_sent_at),
+      proformaSentTo: str(r.proforma_sent_to) || undefined,
+      proformaMethod: (str(r.proforma_method) || undefined) as Folio['proformaMethod'],
       createdAt: date(r.created_at),
       updatedAt: date(r.updated_at),
     }

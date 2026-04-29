@@ -872,6 +872,10 @@ export interface Folio {
   closedAt?: Date;
   settledAt?: Date;
   notes?: string;
+  /** Sprint 8: pré-fatura (proforma) — envio ao hóspede pra conferência antes do checkout. */
+  proformaSentAt?: Date;
+  proformaSentTo?: string;
+  proformaMethod?: 'whatsapp' | 'email' | 'print';
   createdAt: Date;
   updatedAt: Date;
 }

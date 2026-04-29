@@ -13,8 +13,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Receipt, CreditCard, Building2, Wallet, Plus, Send,
-  AlertCircle, CheckCircle2, Clock, X, Search,
+  AlertCircle, CheckCircle2, Clock, X, Search, Ban,
 } from 'lucide-react'
+import { translateRpcError } from '@/lib/rpc-errors'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -320,13 +321,38 @@ export default function BillingPage() {
 // ─── Tab: Faturas (NF) ──────────────────────────────────────────────
 
 function InvoicesTab({ invoices, onRefresh }: { invoices: FiscalInvoice[]; onRefresh: () => void }) {
+  const { t } = useTheme()
   const [search, setSearch] = useState('')
+  const [cancelTarget, setCancelTarget] = useState<FiscalInvoice | null>(null)
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelling, setCancelling] = useState(false)
+
   const filtered = invoices.filter(i =>
     !search ||
     i.id.toLowerCase().includes(search.toLowerCase()) ||
     (i.invoice_number ?? '').toLowerCase().includes(search.toLowerCase()) ||
     i.folio_id.toLowerCase().includes(search.toLowerCase())
   )
+
+  const confirmCancel = async () => {
+    if (!cancelTarget) return
+    if (cancelReason.trim().length < 15) {
+      toast.error('Motivo deve ter no mínimo 15 caracteres (exigência da Receita)')
+      return
+    }
+    setCancelling(true)
+    const { data, error } = await supabase.rpc('cancel_fiscal_invoice', {
+      p_invoice_id: cancelTarget.id,
+      p_reason: cancelReason.trim(),
+    })
+    setCancelling(false)
+    if (error) { toast.error(translateRpcError(error, t)); return }
+    const result = data as { ok: boolean; error?: string }
+    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
+    toast.success('NF cancelada')
+    setCancelTarget(null); setCancelReason('')
+    onRefresh()
+  }
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -369,8 +395,72 @@ function InvoicesTab({ invoices, onRefresh }: { invoices: FiscalInvoice[]; onRef
                   Ver NF
                 </a>
               )}
+              {(inv.status === 'issued' || inv.status === 'queued') && (
+                <button
+                  onClick={() => { setCancelTarget(inv); setCancelReason('') }}
+                  className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full text-status-alert-text hover:bg-status-alert-soft transition flex-shrink-0"
+                  title="Cancelar NF"
+                >
+                  <Ban size={11} strokeWidth={1.5} />
+                  Cancelar
+                </button>
+              )}
             </div>
           ))}
+        </div>
+      )}
+
+      {cancelTarget && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          onClick={() => setCancelTarget(null)}
+        >
+          <div
+            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
+                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">Cancelar NF</h2>
+              <button onClick={() => setCancelTarget(null)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-600 mb-3">
+              {cancelTarget.invoice_number ?? cancelTarget.id} · {formatBRL(cancelTarget.total_amount)}
+            </p>
+            <p className="text-xs text-ink-500 mb-4">
+              A Receita Federal exige motivo com no mínimo 15 caracteres pra cancelar uma NF emitida. O cancelamento é definitivo.
+            </p>
+            <label className="text-xs text-ink-600 mb-1 block">Motivo do cancelamento *</label>
+            <textarea
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              rows={3}
+              autoFocus
+              placeholder="Ex: Cobrança duplicada, dados do cliente incorretos, valor divergente do contrato…"
+              className="w-full px-3 py-2.5 text-sm rounded-[10px] resize-none
+                         bg-bone-50/70 border border-bone-300/60 backdrop-blur-sm
+                         text-ink-700 placeholder:text-ink-400
+                         focus:outline-none focus:border-sage-400 focus:bg-bone-50"
+            />
+            <p className="text-[10px] text-ink-500 mt-1">
+              {cancelReason.length}/15 caracteres mínimos
+            </p>
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setCancelTarget(null)} className="cc-btn-ghost flex-1" disabled={cancelling}>
+                Cancelar
+              </button>
+              <button
+                onClick={confirmCancel}
+                disabled={cancelling || cancelReason.trim().length < 15}
+                className="cc-btn-primary flex-1 inline-flex items-center justify-center gap-1.5 !bg-status-alert hover:!bg-status-alert/90"
+              >
+                <Ban size={13} strokeWidth={1.5} />
+                {cancelling ? 'Cancelando…' : 'Confirmar cancelamento'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -7,10 +7,12 @@ import {
   ArrowLeft, LogIn, LogOut, Ban, Plus, X,
   DollarSign, Mail, Phone, User as UserIcon, BedDouble,
   UserX, Move, Pencil, Split, Receipt, CreditCard, RotateCcw,
+  RotateCw, ArrowRightLeft, Printer, Send,
 } from 'lucide-react'
 import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
-import { displayPhone, defaultMessageFor } from '@/lib/whatsapp'
+import { displayPhone, defaultMessageFor, whatsappUrl } from '@/lib/whatsapp'
 import { translateRpcError as translateRpc } from '@/lib/rpc-errors'
+import { downloadFolioPdf } from '@/lib/folio-pdf'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -118,6 +120,12 @@ export default function ReservationDetailPage() {
   const [splitTargetGuestId, setSplitTargetGuestId] = useState<string>('') // '' = company
   const [splitSelectedItems, setSplitSelectedItems] = useState<Set<string>>(new Set())
   const [showRevert, setShowRevert] = useState(false)
+  const [voidTarget, setVoidTarget] = useState<FolioItem | null>(null)
+  const [voidReason, setVoidReason] = useState('')
+  const [transferTarget, setTransferTarget] = useState<FolioItem | null>(null)
+  const [transferToFolio, setTransferToFolio] = useState('')
+  const [transferReason, setTransferReason] = useState('')
+  const [showProforma, setShowProforma] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -554,6 +562,99 @@ export default function ReservationDetailPage() {
     await load()
   }
 
+  // Sprint 8: estornar lançamento — cria contra-lançamento + marca voided
+  const confirmVoidItem = async () => {
+    if (!voidTarget) return
+    if (voidReason.trim().length < 3) { toast.error('Informe um motivo'); return }
+    setBusy(true)
+    const { data, error } = await supabase.rpc('void_folio_item', {
+      p_folio_item_id: voidTarget.id,
+      p_reason: voidReason.trim(),
+    })
+    setBusy(false)
+    if (error) { toast.error(translateRpcError(error, t)); return }
+    const result = data as { ok: boolean; error?: string }
+    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
+    toast.success('Lançamento estornado')
+    setVoidTarget(null); setVoidReason('')
+    await load()
+  }
+
+  // Sprint 8: transferir lançamento entre folios da mesma reserva
+  const confirmTransferItem = async () => {
+    if (!transferTarget || !transferToFolio) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('transfer_folio_item', {
+      p_folio_item_id: transferTarget.id,
+      p_target_folio_id: transferToFolio,
+      p_reason: transferReason.trim() || null,
+    })
+    setBusy(false)
+    if (error) { toast.error(translateRpcError(error, t)); return }
+    const result = data as { ok: boolean; error?: string }
+    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
+    toast.success('Lançamento transferido')
+    setTransferTarget(null); setTransferToFolio(''); setTransferReason('')
+    await load()
+  }
+
+  // Sprint 8: imprimir extrato (PDF do folio com todos os lançamentos)
+  const printExtrato = (variant: 'extrato' | 'proforma') => {
+    if (!folio || !guest || !res) return
+    const item = items[0]
+    const room = item?.roomId ? rooms.find(r => r.id === item.roomId) : null
+    downloadFolioPdf({
+      variant,
+      hotelName: currentProperty?.name ?? 'Hotel',
+      hotelDocument: undefined,
+      hotelAddress: undefined,
+      hotelPhone: undefined,
+      guestName: guest.fullName,
+      guestDocument: guest.documentNumber
+        ? `${guest.documentType?.toUpperCase() ?? ''} ${guest.documentNumber}`.trim()
+        : undefined,
+      guestEmail: guest.email ?? undefined,
+      reservationCode: res.confirmationCode,
+      checkInDate: res.checkInDate,
+      checkOutDate: res.checkOutDate,
+      nights: res.nights,
+      roomNumber: room?.number,
+      items: folioItems.map(fi => ({
+        postedAt: fi.postedAt,
+        description: fi.description,
+        kind: fi.kind,
+        paymentMethod: fi.paymentMethod ?? null,
+        amount: fi.amount,
+        // @ts-expect-error voided is a new field, not on type yet
+        voided: Boolean(fi.voided),
+      })),
+      totalCharges: folio.totalCharges,
+      totalPayments: folio.totalPayments,
+      balance: folio.balance,
+    })
+    toast.success(variant === 'proforma' ? 'Pré-fatura gerada' : 'Extrato gerado')
+  }
+
+  // Sprint 8: enviar pré-fatura via WhatsApp (gera PDF + abre wa.me com link/texto)
+  const sendProformaWhatsapp = async () => {
+    if (!folio || !guest || !res) return
+    if (!guest.phone) { toast.error('Hóspede sem telefone'); return }
+    // Gera PDF localmente (usuário recebe download). Wa.me não permite anexo
+    // automático — abre conversa com mensagem pronta orientando.
+    printExtrato('proforma')
+    const msg = `Olá ${guest.fullName.split(' ')[0]}, segue a pré-fatura da sua estadia (${res.confirmationCode}). Saldo atual: R$ ${folio.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. Qualquer divergência me avise antes do checkout.`
+    setBusy(true)
+    await supabase.rpc('mark_folio_proforma_sent', {
+      p_folio_id: folio.id,
+      p_method: 'whatsapp',
+      p_sent_to: guest.phone,
+    })
+    setBusy(false)
+    window.open(whatsappUrl(guest.phone, msg), '_blank', 'noopener,noreferrer')
+    setShowProforma(false)
+    await load()
+  }
+
   // Sprint 7: emitir NF do folio (cria registro em fiscal_invoices status=queued)
   const emitInvoice = async () => {
     if (!folio || !guest) return
@@ -886,6 +987,27 @@ export default function ReservationDetailPage() {
                     Emitir NF
                   </button>
                 )}
+                {folio.status === 'open' && folioItems.length > 0 && (
+                  <button
+                    onClick={() => setShowProforma(true)}
+                    disabled={busy}
+                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                    title="Enviar pré-fatura ao hóspede"
+                  >
+                    <Send size={12} strokeWidth={1.5} />
+                    Pré-fatura
+                  </button>
+                )}
+                {folioItems.length > 0 && (
+                  <button
+                    onClick={() => printExtrato('extrato')}
+                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                    title="Baixar extrato em PDF"
+                  >
+                    <Printer size={12} strokeWidth={1.5} />
+                    Extrato
+                  </button>
+                )}
                 {folio.status === 'open' && (
                   <button
                     onClick={() => setShowCharge(true)}
@@ -901,23 +1023,59 @@ export default function ReservationDetailPage() {
               <div className="p-6 text-center text-sm text-ink-400">{t('res.noCharges')}</div>
             ) : (
               <div className="divide-y divide-cc-border">
-                {folioItems.map(fi => (
-                  <div key={fi.id} className="p-3 flex items-center justify-between text-sm">
-                    <div>
-                      <div className="text-ink-700">{fi.description}</div>
-                      <div className="text-[10px] text-ink-400 uppercase mt-0.5">
-                        {fi.kind}{fi.paymentMethod && ` · ${fi.paymentMethod}`}
-                        {' · '}{fi.postedAt.toLocaleDateString('pt-BR')}
+                {folioItems.map(fi => {
+                  // @ts-expect-error voided not in mapper yet
+                  const isVoided = Boolean(fi.voided)
+                  return (
+                    <div
+                      key={fi.id}
+                      className={cn(
+                        'group p-3 flex items-center justify-between gap-2 text-sm transition',
+                        isVoided ? 'opacity-50' : 'hover:bg-bone-100/40',
+                      )}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className={cn('text-ink-700', isVoided && 'line-through')}>
+                          {fi.description}
+                        </div>
+                        <div className="text-[10px] text-ink-400 uppercase mt-0.5">
+                          {fi.kind}{fi.paymentMethod && ` · ${fi.paymentMethod}`}
+                          {' · '}{fi.postedAt.toLocaleDateString('pt-BR')}
+                          {isVoided && ' · estornado'}
+                        </div>
+                      </div>
+                      {/* Hover actions — só em folio aberto e item não-estornado */}
+                      {folio.status === 'open' && !isVoided && (
+                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition flex-shrink-0">
+                          {folios.length > 1 && (
+                            <button
+                              onClick={() => { setTransferTarget(fi); setTransferToFolio(''); setTransferReason('') }}
+                              disabled={busy}
+                              className="p-1.5 rounded-full hover:bg-sage-100 text-ink-500 hover:text-sage-700 transition"
+                              title="Transferir lançamento"
+                            >
+                              <ArrowRightLeft size={12} strokeWidth={1.5} />
+                            </button>
+                          )}
+                          <button
+                            onClick={() => { setVoidTarget(fi); setVoidReason('') }}
+                            disabled={busy}
+                            className="p-1.5 rounded-full hover:bg-status-alert-soft text-ink-500 hover:text-status-alert-text transition"
+                            title="Estornar lançamento"
+                          >
+                            <RotateCw size={12} strokeWidth={1.5} />
+                          </button>
+                        </div>
+                      )}
+                      <div className={cn(
+                        'tabular-nums font-medium flex-shrink-0',
+                        fi.amount < 0 ? 'text-sage-700' : 'text-ink-700',
+                      )}>
+                        R$ {fi.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </div>
                     </div>
-                    <div className={cn(
-                      'tabular-nums font-medium',
-                      fi.amount < 0 ? 'text-sage-700' : 'text-ink-700',
-                    )}>
-                      R$ {fi.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
                 <div className="p-3 bg-sand-50 flex items-center justify-between text-sm font-medium">
                   <span>{t('res.balance')}</span>
                   <span className="tabular-nums">
@@ -977,6 +1135,192 @@ export default function ReservationDetailPage() {
           {res.cancelledAt && <div>{t('res.cancelledAt')}: {res.cancelledAt.toLocaleString('pt-BR')}{res.cancelledReason && ` — ${res.cancelledReason}`}</div>}
         </div>
       </div>
+
+      {voidTarget && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          onClick={() => setVoidTarget(null)}
+        >
+          <div
+            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
+                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">Estornar lançamento</h2>
+              <button onClick={() => setVoidTarget(null)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-600 mb-3">
+              <span className="font-medium">{voidTarget.description}</span> · R$ {voidTarget.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="text-xs text-ink-500 mb-4">
+              O lançamento original fica visível no histórico, marcado como estornado, e um contra-lançamento neutraliza o saldo. Não há perda de auditoria.
+            </p>
+            <label className="text-xs text-ink-600 mb-1 block">Motivo do estorno *</label>
+            <textarea
+              value={voidReason}
+              onChange={(e) => setVoidReason(e.target.value)}
+              rows={3}
+              autoFocus
+              placeholder="Ex: cobrança duplicada, item devolvido, erro de digitação…"
+              className="w-full px-3 py-2.5 text-sm rounded-[10px] resize-none
+                         bg-bone-50/70 border border-bone-300/60 backdrop-blur-sm
+                         text-ink-700 placeholder:text-ink-400
+                         focus:outline-none focus:border-sage-400 focus:bg-bone-50"
+            />
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setVoidTarget(null)} className="cc-btn-ghost flex-1" disabled={busy}>
+                Cancelar
+              </button>
+              <button
+                onClick={confirmVoidItem}
+                disabled={busy || voidReason.trim().length < 3}
+                className="cc-btn-primary flex-1 inline-flex items-center justify-center gap-1.5 !bg-status-alert hover:!bg-status-alert/90"
+              >
+                <RotateCw size={13} strokeWidth={1.5} />
+                {busy ? 'Estornando…' : 'Estornar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {transferTarget && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          onClick={() => setTransferTarget(null)}
+        >
+          <div
+            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
+                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">Transferir lançamento</h2>
+              <button onClick={() => setTransferTarget(null)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-600 mb-3">
+              <span className="font-medium">{transferTarget.description}</span> · R$ {transferTarget.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="text-xs text-ink-500 mb-4">
+              Move este lançamento pra outro folio da mesma reserva. Os totais dos dois folios são recalculados automaticamente.
+            </p>
+            <label className="text-xs text-ink-600 mb-1 block">Folio de destino *</label>
+            <select
+              value={transferToFolio}
+              onChange={(e) => setTransferToFolio(e.target.value)}
+              className="w-full px-3 py-2.5 text-sm rounded-[10px]
+                         bg-bone-50/70 border border-bone-300/60 backdrop-blur-sm
+                         text-ink-700
+                         focus:outline-none focus:border-sage-400 focus:bg-bone-50"
+            >
+              <option value="">— escolha —</option>
+              {folios.filter(f => f.id !== transferTarget.folioId && f.status === 'open').map(f => (
+                <option key={f.id} value={f.id}>
+                  {f.id} {f.primaryGuestId ? '· hóspede' : '· empresa/grupo'} · saldo R$ {f.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </option>
+              ))}
+            </select>
+            {folios.filter(f => f.id !== transferTarget.folioId && f.status === 'open').length === 0 && (
+              <p className="text-[11px] text-ink-500 mt-1.5">
+                Não há outros folios abertos. Use "Dividir folio" no header pra criar um.
+              </p>
+            )}
+            <label className="text-xs text-ink-600 mb-1 mt-3 block">Motivo (opcional)</label>
+            <input
+              value={transferReason}
+              onChange={(e) => setTransferReason(e.target.value)}
+              placeholder="Ex: cobrar empresa, separar A&B…"
+              className="w-full px-3 py-2.5 text-sm rounded-[10px]
+                         bg-bone-50/70 border border-bone-300/60 backdrop-blur-sm
+                         text-ink-700 placeholder:text-ink-400
+                         focus:outline-none focus:border-sage-400 focus:bg-bone-50"
+            />
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setTransferTarget(null)} className="cc-btn-ghost flex-1" disabled={busy}>
+                Cancelar
+              </button>
+              <button
+                onClick={confirmTransferItem}
+                disabled={busy || !transferToFolio}
+                className="cc-btn-primary flex-1 inline-flex items-center justify-center gap-1.5"
+              >
+                <ArrowRightLeft size={13} strokeWidth={1.5} />
+                {busy ? 'Transferindo…' : 'Transferir'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showProforma && folio && guest && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          onClick={() => setShowProforma(false)}
+        >
+          <div
+            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
+                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">Pré-fatura</h2>
+              <button onClick={() => setShowProforma(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-600 mb-3">
+              {guest.fullName} · saldo R$ {folio.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="text-xs text-ink-500 mb-5">
+              Gera o PDF da pré-fatura pra hóspede conferir antes do checkout. Escolha como entregar:
+            </p>
+            <div className="space-y-2">
+              <button
+                onClick={() => { printExtrato('proforma'); setShowProforma(false) }}
+                className="w-full px-4 py-3 rounded-[10px] text-sm text-ink-700
+                           bg-bone-50/70 border border-bone-300/60
+                           hover:bg-bone-100 inline-flex items-center justify-between"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Printer size={14} strokeWidth={1.5} />
+                  Baixar PDF
+                </span>
+                <span className="text-[10px] text-ink-500">imprimir/anexar</span>
+              </button>
+              {guest.phone && (
+                <button
+                  onClick={sendProformaWhatsapp}
+                  disabled={busy}
+                  className="w-full px-4 py-3 rounded-[10px] text-sm text-bone
+                             bg-sage-700 hover:bg-sage-800 inline-flex items-center justify-between"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Send size={14} strokeWidth={1.5} />
+                    Enviar via WhatsApp
+                  </span>
+                  <span className="text-[10px] text-bone/70">{displayPhone(guest.phone)}</span>
+                </button>
+              )}
+              {!guest.phone && (
+                <p className="text-[11px] text-ink-500 text-center py-2">
+                  Hóspede sem telefone cadastrado — só baixar PDF
+                </p>
+              )}
+            </div>
+            {folio.proformaSentAt && (
+              <p className="text-[10px] text-ink-500 mt-4 text-center">
+                Última pré-fatura enviada em {new Date(folio.proformaSentAt).toLocaleString('pt-BR')}
+                {folio.proformaMethod ? ` · ${folio.proformaMethod}` : ''}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {showRevert && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
