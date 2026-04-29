@@ -1283,7 +1283,13 @@ export default function ReservationDetailPage() {
             <div className="font-medium text-ink-700 text-lg tabular-nums">
               R$ {res.totalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
             </div>
-            <div className="text-xs text-ink-500 capitalize mt-0.5">{res.paymentStatus}</div>
+            <div className="text-xs text-ink-500 mt-0.5">
+              {res.paymentStatus === 'unpaid' ? 'Não pago'
+                : res.paymentStatus === 'partial' ? 'Parcial'
+                : res.paymentStatus === 'paid' ? 'Pago'
+                : res.paymentStatus === 'refunded' ? 'Estornado'
+                : res.paymentStatus}
+            </div>
             {folio && (
               <div className="text-[10px] text-ink-400 mt-0.5">
                 {t('res.balance')}: R$ {folio.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}

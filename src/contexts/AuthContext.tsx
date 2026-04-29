@@ -177,11 +177,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true
+    let everHydrated = false  // marca true após hydrate com session válida
 
     // finish: marca loading=false E hydrated=true. (app)/layout só redireciona
     // quando hydrated=true E !currentUser — antes fica em SmartLoader.
-    // Isso evita o redirect prematuro que enviava user pra /login antes de
-    // hydrate(cookie válido) completar.
     const finish = () => {
       if (active) {
         setLoading(false)
@@ -189,24 +188,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    // Promise.race timeout: getSession() pode pendurar em alguns cenários
-    // (Realtime channel concorrente, network glitch), travando o app em
-    // SmartLoader. Race com 5s — após isso assume sessão null e segue o
-    // fluxo (vai pra /login se cookie inválido, ou recupera depois).
+    // Race: getSession() vs timeout 8s. O timeout NÃO derruba currentUser
+    // (bug anterior: se getSession pendurava por qualquer motivo — Realtime
+    // concorrente, latência de rede, hard reload — o timeout chamava
+    // hydrate(null) que zerava currentUser, causando redirect-loop pro
+    // /login mesmo com cookie válido). Agora:
+    //   · timeout NA PRIMEIRA tentativa + sem hydrate prévio → assume null
+    //     (cookie inválido ou cold start sem sessão) e libera UI
+    //   · timeout APÓS hydrate prévio bem-sucedido → MANTÉM currentUser
+    //     atual (cookie ainda válido, session só tá lenta de devolver)
+    //   · onAuthStateChange dispara depois e re-hidrata se sessão muda
+    let timedOut = false
     const sessionPromise = Promise.race([
-      supabase.auth.getSession(),
-      new Promise<{ data: { session: null } }>((resolve) =>
+      supabase.auth.getSession().then(r => ({ ...r, timedOut: false })),
+      new Promise<{ data: { session: null }; timedOut: true }>((resolve) =>
         setTimeout(() => {
-          console.warn('[auth] getSession timeout 5s — assumindo session=null')
-          resolve({ data: { session: null } })
-        }, 5000)
+          timedOut = true
+          console.warn('[auth] getSession timeout 8s — preservando estado atual')
+          resolve({ data: { session: null }, timedOut: true })
+        }, 8000)
       ),
     ])
 
-    sessionPromise.then(async ({ data }) => {
+    sessionPromise.then(async (result) => {
       if (!active) return
+      // Se foi timeout E já hidratamos com sucesso uma vez, preserva o
+      // currentUser. Senão, hidrate normal (com null se cookie inválido).
+      if (result.timedOut && everHydrated) {
+        finish()
+        return
+      }
       try {
-        await hydrate(data.session?.access_token ?? null)
+        const token = result.timedOut ? null : (result.data.session?.access_token ?? null)
+        await hydrate(token)
+        if (token) everHydrated = true
       } catch (e) {
         console.warn('[auth] hydrate error:', e)
       }
@@ -218,8 +233,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (!active) return
+      // SIGNED_OUT explícito vem com session=null. Outros eventos com
+      // session=null durante navegação podem ser falsos positivos (race
+      // entre tabs/realtime). Só zera currentUser em SIGNED_OUT.
+      if (_event === 'SIGNED_OUT') {
+        try { await hydrate(null) } catch {}
+        finish()
+        return
+      }
       try {
         await hydrate(session?.access_token ?? null)
+        if (session?.access_token) everHydrated = true
       } catch (e) {
         console.warn('[auth] hydrate(stateChange) error:', e)
       }

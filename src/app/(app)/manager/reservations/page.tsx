@@ -89,6 +89,13 @@ function statusBadge(status: Reservation['status']): { label: string; cls: strin
   return map[status]
 }
 
+const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  unpaid: 'Não pago',
+  partial: 'Parcial',
+  paid: 'Pago',
+  refunded: 'Estornado',
+}
+
 const CHANNEL_LABELS: Record<ReservationChannel, string> = {
   direct:      'Direto',
   booking_com: 'Booking.com',
@@ -739,8 +746,10 @@ export default function ReservationsPage() {
                             R$ {r.totalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </div>
                         )}
-                        <div className="text-[10px] text-ink-400 capitalize">
-                          {r.confidentialRate && r.rateOwner ? r.rateOwner : r.paymentStatus}
+                        <div className="text-[10px] text-ink-400">
+                          {r.confidentialRate && r.rateOwner
+                            ? r.rateOwner
+                            : (PAYMENT_STATUS_LABELS[r.paymentStatus] ?? r.paymentStatus)}
                         </div>
                       </div>
                     </div>

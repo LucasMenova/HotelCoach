@@ -123,7 +123,7 @@ export default function ChecklistDetailPage() {
               <Truck size={11} strokeWidth={1.5} />
               <span>{t('common.role')}: {getStaffRoleLabel(template.assignedToRole)}</span>
               {suppliers.length > 0 && template.area === 'Piscina' && (
-                <span className="text-sage-500">· {t('review.supplierLinked')}</span>
+                <span className="text-sage-700">· {t('review.supplierLinked')}</span>
               )}
             </div>
           )}

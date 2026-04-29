@@ -304,7 +304,7 @@ export default function ChecklistsPage() {
                         <div className="text-right flex-shrink-0">
                           <p className="text-xs text-ink-400">{formatTime(exec.dueDate)}</p>
                           <p className="text-xs text-ink-300 mt-0.5">{t('checklists.deadline')}</p>
-                          {exec.completedAt && <p className="text-[10px] text-sage-500 mt-1">{formatRelative(exec.completedAt)}</p>}
+                          {exec.completedAt && <p className="text-[10px] text-sage-700 mt-1">{formatRelative(exec.completedAt)}</p>}
                         </div>
                       </div>
                     </Link>

@@ -230,7 +230,7 @@ export default function DocumentsPage() {
             <div className="flex items-center justify-between mb-5">
               <div>
                 <div className="flex items-center gap-3 mb-1">
-                  <FolderOpen size={22} strokeWidth={1.5} className="text-sage-500" />
+                  <FolderOpen size={22} strokeWidth={1.5} className="text-sage-700" />
                   <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">{t('documents.title')}</h1>
                 </div>
                 <p className="text-sm text-ink-400">{docs.length} {t('documents.documents')} · {starredCount} {t('documents.favorites')}{expiringCount > 0 ? ` · ${expiringCount} ${t('documents.expiring')}` : ''}</p>
@@ -363,7 +363,7 @@ function DocumentRow({ doc, onSelect, onToggleStar }: { doc: HouseholdDocument; 
           <span>{formatDate(doc.uploadedAt)}</span>
           {doc.fileSize && <span>· {doc.fileSize}</span>}
           {doc.linkedTo && doc.linkedTo.length > 0 && (
-            <span className="text-sage-500">· {doc.linkedTo.map(l => l.name).join(', ')}</span>
+            <span className="text-sage-700">· {doc.linkedTo.map(l => l.name).join(', ')}</span>
           )}
         </div>
       </div>
