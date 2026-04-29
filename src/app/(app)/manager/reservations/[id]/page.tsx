@@ -7,7 +7,7 @@ import {
   ArrowLeft, LogIn, LogOut, Ban, Plus, X,
   DollarSign, Mail, Phone, User as UserIcon, BedDouble,
   UserX, Move, Pencil, Split, Receipt, CreditCard, RotateCcw,
-  RotateCw, ArrowRightLeft, Printer, Send,
+  RotateCw, ArrowRightLeft, Printer, Send, Link as LinkIcon, Star,
 } from 'lucide-react'
 import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
 import { displayPhone, defaultMessageFor, whatsappUrl } from '@/lib/whatsapp'
@@ -126,6 +126,9 @@ export default function ReservationDetailPage() {
   const [transferToFolio, setTransferToFolio] = useState('')
   const [transferReason, setTransferReason] = useState('')
   const [showProforma, setShowProforma] = useState(false)
+  // Sprint 10 — pré-checkin + survey
+  const [showCheckinLink, setShowCheckinLink] = useState(false)
+  const [checkinUrl, setCheckinUrl] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -655,6 +658,67 @@ export default function ReservationDetailPage() {
     await load()
   }
 
+  // Sprint 10: gerar link público de pré-checkin
+  const generateCheckinLink = async () => {
+    if (!res) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('generate_pre_checkin_token', {
+      p_reservation_id: res.id,
+      p_expires_in_days: 7,
+    })
+    setBusy(false)
+    if (error) { toast.error(translateRpcError(error, t)); return }
+    const result = data as { ok: boolean; token?: string; error?: string }
+    if (!result.ok || !result.token) { toast.error(result.error ?? 'Erro'); return }
+    const url = `${window.location.origin}/book/checkin/${result.token}`
+    setCheckinUrl(url)
+    setShowCheckinLink(true)
+  }
+
+  const sendCheckinViaWhatsApp = () => {
+    if (!checkinUrl || !guest?.phone || !res) return
+    const msg = `Olá ${guest.fullName.split(' ')[0]}, aqui é da recepção do ${currentProperty?.name ?? 'hotel'}. Pra agilizar sua chegada (${res.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })}), preencha o pré-check-in: ${checkinUrl}\n\nLeva 2 minutos. Qualquer coisa, é só responder por aqui.`
+    window.open(whatsappUrl(guest.phone, msg), '_blank', 'noopener,noreferrer')
+    void supabase.rpc('record_communication', {
+      p_reservation_id: res.id,
+      p_kind: 'pre_checkin_link',
+      p_channel: 'whatsapp',
+      p_recipient: guest.phone,
+      p_content: msg,
+    })
+    toast.success('WhatsApp aberto · link copiado')
+  }
+
+  const copyCheckinLink = async () => {
+    if (!checkinUrl) return
+    await navigator.clipboard.writeText(checkinUrl)
+    toast.success('Link copiado')
+  }
+
+  // Sprint 10: gerar pesquisa pós-stay (chamada manualmente ou via cron)
+  const generateSurvey = async () => {
+    if (!res || !guest?.phone) { toast.error('Hóspede sem telefone'); return }
+    setBusy(true)
+    const { data, error } = await supabase.rpc('generate_post_stay_survey', {
+      p_reservation_id: res.id,
+    })
+    setBusy(false)
+    if (error) { toast.error(translateRpcError(error, t)); return }
+    const result = data as { ok: boolean; token?: string; error?: string }
+    if (!result.ok || !result.token) { toast.error(result.error ?? 'Erro'); return }
+    const url = `${window.location.origin}/book/survey/${result.token}`
+    const msg = `Olá ${guest.fullName.split(' ')[0]}, esperamos que sua estadia no ${currentProperty?.name ?? 'hotel'} tenha sido ótima. Sua opinião nos ajuda muito — leva 30 segundos: ${url}\n\nObrigado!`
+    window.open(whatsappUrl(guest.phone, msg), '_blank', 'noopener,noreferrer')
+    void supabase.rpc('record_communication', {
+      p_reservation_id: res.id,
+      p_kind: 'post_stay_survey',
+      p_channel: 'whatsapp',
+      p_recipient: guest.phone,
+      p_content: msg,
+    })
+    toast.success('Pesquisa enviada via WhatsApp')
+  }
+
   // Sprint 7: emitir NF do folio (cria registro em fiscal_invoices status=queued)
   const emitInvoice = async () => {
     if (!folio || !guest) return
@@ -849,6 +913,28 @@ export default function ReservationDetailPage() {
               <button onClick={openRevert} disabled={busy} className="cc-btn-primary inline-flex items-center gap-1.5">
                 <RotateCcw size={14} strokeWidth={1.5} />
                 {t('res.revert')}
+              </button>
+            )}
+            {(res.status === 'tentative' || res.status === 'confirmed') && (
+              <button
+                onClick={generateCheckinLink}
+                disabled={busy}
+                className="cc-btn-ghost inline-flex items-center gap-1.5"
+                title="Gerar link de pré-check-in"
+              >
+                <LinkIcon size={14} strokeWidth={1.5} />
+                Pré-check-in
+              </button>
+            )}
+            {res.status === 'checked_out' && guest?.phone && (
+              <button
+                onClick={generateSurvey}
+                disabled={busy}
+                className="cc-btn-ghost inline-flex items-center gap-1.5"
+                title="Enviar pesquisa pós-stay (NPS)"
+              >
+                <Star size={14} strokeWidth={1.5} />
+                Enviar pesquisa
               </button>
             )}
           </div>
@@ -1135,6 +1221,53 @@ export default function ReservationDetailPage() {
           {res.cancelledAt && <div>{t('res.cancelledAt')}: {res.cancelledAt.toLocaleString('pt-BR')}{res.cancelledReason && ` — ${res.cancelledReason}`}</div>}
         </div>
       </div>
+
+      {showCheckinLink && checkinUrl && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          onClick={() => setShowCheckinLink(false)}
+        >
+          <div
+            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
+                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">Link de pré-check-in</h2>
+              <button onClick={() => setShowCheckinLink(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-xs text-ink-500 mb-4">
+              Hóspede preenche dados antes de chegar. Link expira em 7 dias.
+            </p>
+            <div className="bg-bone-50/70 border border-bone-300/60 rounded-[10px] p-3 mb-4 break-all">
+              <code className="text-[11px] text-ink-700">{checkinUrl}</code>
+            </div>
+            <div className="space-y-2">
+              <button
+                onClick={copyCheckinLink}
+                className="w-full px-4 py-3 rounded-[10px] text-sm text-ink-700
+                           bg-bone-50/70 border border-bone-300/60
+                           hover:bg-bone-100 inline-flex items-center justify-center gap-2"
+              >
+                <LinkIcon size={14} strokeWidth={1.5} />
+                Copiar link
+              </button>
+              {guest?.phone && (
+                <button
+                  onClick={sendCheckinViaWhatsApp}
+                  className="w-full px-4 py-3 rounded-[10px] text-sm text-bone
+                             bg-sage-700 hover:bg-sage-800 inline-flex items-center justify-center gap-2"
+                >
+                  <Send size={14} strokeWidth={1.5} />
+                  Enviar via WhatsApp
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {voidTarget && (
         <div
