@@ -3,7 +3,7 @@
   "framework": "nextjs",
   "crons": [
     {
-      "path": "/api/cron/myallocator-sync",
+      "path": "/api/cron/daily-pulse",
       "schedule": "0 9 * * *"
     }
   ]

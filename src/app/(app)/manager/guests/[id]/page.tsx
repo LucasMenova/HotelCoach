@@ -57,6 +57,14 @@ export default function GuestDetailPage() {
   // Sprint 9 — classificação
   const [savingClass, setSavingClass] = useState(false)
   const [tagInput, setTagInput] = useState('')
+  // Round A3 — agregados ricos via RPC guest_history_summary
+  const [historyRpc, setHistoryRpc] = useState<{
+    total_visits: number; total_nights: number; total_spent: number;
+    first_stay: string | null; last_stay: string | null;
+    avg_lead_time_days: number;
+    channels: Record<string, number>;
+    top_room_types: Array<{ room_type_id: string; name: string | null; visits: number }>;
+  } | null>(null)
 
   const load = useCallback(async () => {
     if (authLoading || !currentUser) return
@@ -91,6 +99,29 @@ export default function GuestDetailPage() {
       setItems((iData ?? []).map(reservationItemMapper.fromDb))
     } else {
       setItems([])
+    }
+
+    // Round A3 — agregados ricos via RPC
+    const { data: histData, error: histErr } = await supabase.rpc('guest_history_summary', {
+      p_guest_id: guestId,
+    })
+    if (!histErr && histData) {
+      const r = histData as { ok: boolean; total_visits?: number; total_nights?: number;
+        total_spent?: number; first_stay?: string | null; last_stay?: string | null;
+        avg_lead_time_days?: number; channels?: Record<string, number>;
+        top_room_types?: Array<{ room_type_id: string; name: string | null; visits: number }> }
+      if (r.ok) {
+        setHistoryRpc({
+          total_visits: r.total_visits ?? 0,
+          total_nights: r.total_nights ?? 0,
+          total_spent: Number(r.total_spent ?? 0),
+          first_stay: r.first_stay ?? null,
+          last_stay: r.last_stay ?? null,
+          avg_lead_time_days: Number(r.avg_lead_time_days ?? 0),
+          channels: r.channels ?? {},
+          top_room_types: r.top_room_types ?? [],
+        })
+      }
     }
 
     setLoading(false)
@@ -293,6 +324,60 @@ export default function GuestDetailPage() {
               : '—'}
           />
         </div>
+
+        {/* Round A3 — Insights ricos via RPC guest_history_summary */}
+        {historyRpc && historyRpc.total_visits > 0 && (
+          <div className="card-glass p-5 mb-4">
+            <div className="flex items-center gap-2 mb-3">
+              <History size={14} strokeWidth={1.5} className="text-ink-400" />
+              <h3 className="text-xs uppercase tracking-wider text-cc-text-muted">Insights</h3>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-3">
+              <div>
+                <div className="text-[10px] text-ink-400 uppercase tracking-wider">Visitas</div>
+                <div className="font-display text-2xl text-ink-700 tabular-nums">{historyRpc.total_visits}</div>
+              </div>
+              <div>
+                <div className="text-[10px] text-ink-400 uppercase tracking-wider">Noites</div>
+                <div className="font-display text-2xl text-ink-700 tabular-nums">{historyRpc.total_nights}</div>
+              </div>
+              <div>
+                <div className="text-[10px] text-ink-400 uppercase tracking-wider">Antecedência média</div>
+                <div className="font-display text-2xl text-ink-700 tabular-nums">
+                  {historyRpc.avg_lead_time_days.toFixed(0)}<span className="text-sm text-ink-500"> dias</span>
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {Object.keys(historyRpc.channels).length > 0 && (
+                <div>
+                  <div className="text-[10px] text-ink-400 uppercase tracking-wider mb-1.5">Canais usados</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(historyRpc.channels)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([ch, n]) => (
+                        <span key={ch} className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-700 border border-bone-300">
+                          {ch.replace('_', ' ')} <span className="text-ink-400">·{n}</span>
+                        </span>
+                      ))}
+                  </div>
+                </div>
+              )}
+              {historyRpc.top_room_types.length > 0 && (
+                <div>
+                  <div className="text-[10px] text-ink-400 uppercase tracking-wider mb-1.5">Quartos preferidos</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {historyRpc.top_room_types.map(rt => (
+                      <span key={rt.room_type_id ?? rt.name ?? 'unknown'} className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-sage-50 text-sage-800 border border-sage-200">
+                        {rt.name ?? rt.room_type_id ?? '—'} <span className="text-sage-600">·{rt.visits}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Sprint 9 — Classificação do hóspede */}
         <div className="card-glass p-5 mb-4 space-y-4">

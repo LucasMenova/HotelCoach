@@ -22,7 +22,7 @@ type FolioItemRow = {
 }
 
 export type FolioPdfInput = {
-  variant: 'extrato' | 'proforma'
+  variant: 'extrato' | 'proforma' | 'voucher'
   hotelName: string
   hotelDocument?: string
   hotelAddress?: string
@@ -99,7 +99,9 @@ export function buildFolioPdf(input: FolioPdfInput): jsPDF {
   doc.setFontSize(10)
   doc.setFont('helvetica', 'normal')
   doc.setTextColor(120, 113, 100)
-  const labelDoc = input.variant === 'proforma' ? 'PRÉ-FATURA' : 'EXTRATO DE HOSPEDAGEM'
+  const labelDoc = input.variant === 'proforma' ? 'PRÉ-FATURA'
+    : input.variant === 'voucher' ? 'VOUCHER DE RESERVA'
+    : 'EXTRATO DE HOSPEDAGEM'
   doc.text(labelDoc, pageW - margin, y, { align: 'right' })
 
   y += 6
@@ -271,4 +273,199 @@ export function folioPdfBlobUrl(input: FolioPdfInput): string {
   const doc = buildFolioPdf(input)
   const blob = doc.output('blob')
   return URL.createObjectURL(blob)
+}
+
+// ─── Voucher PDF (Round A2 / Sprint 9) ──────────────────────────────
+// Layout focado: dados essenciais grandes pra apresentar na chegada.
+// Sem lançamentos do folio — voucher é confirmação, não conta.
+
+export type VoucherPdfInput = {
+  hotelName: string
+  hotelDocument?: string
+  hotelAddress?: string
+  hotelPhone?: string
+  guestName: string
+  guestDocument?: string
+  guestEmail?: string
+  guestPhone?: string
+  reservationCode: string
+  checkInDate: Date
+  checkOutDate: Date
+  nights: number
+  adults: number
+  children: number
+  roomTypeName?: string
+  roomNumber?: string
+  ratePlanName?: string
+  totalAmount: number
+  paymentStatus: string  // 'unpaid' | 'partial' | 'paid' | 'refunded'
+  channel?: string
+  cancellationPolicy?: string
+  specialRequests?: string
+}
+
+export function buildVoucherPdf(input: VoucherPdfInput): jsPDF {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const pageW = doc.internal.pageSize.getWidth()
+  const margin = 18
+  let y = 22
+
+  // Header — branding + tipo
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(20)
+  doc.setTextColor(28, 28, 23)
+  doc.text(input.hotelName, margin, y)
+
+  doc.setFontSize(9)
+  doc.setFont('helvetica', 'normal')
+  doc.setTextColor(120, 113, 100)
+  doc.text('VOUCHER DE RESERVA', pageW - margin, y, { align: 'right' })
+
+  y += 5
+  doc.setFontSize(8)
+  if (input.hotelDocument) doc.text(`CNPJ: ${input.hotelDocument}`, margin, y)
+  doc.text(formatDate(new Date()), pageW - margin, y, { align: 'right' })
+  y += 4
+  if (input.hotelAddress) { doc.text(input.hotelAddress, margin, y); y += 4 }
+  if (input.hotelPhone) { doc.text(input.hotelPhone, margin, y); y += 4 }
+
+  y += 4
+  doc.setDrawColor(220, 215, 207)
+  doc.line(margin, y, pageW - margin, y)
+  y += 8
+
+  // Código grande
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(8)
+  doc.setTextColor(120, 113, 100)
+  doc.text('CÓDIGO DE RESERVA', margin, y)
+  y += 6
+  doc.setFontSize(28)
+  doc.setTextColor(28, 28, 23)
+  doc.text(input.reservationCode, margin, y)
+  y += 12
+
+  // Bloco hóspede (esquerda) + reserva (direita)
+  doc.setFontSize(8)
+  doc.setTextColor(120, 113, 100)
+  doc.text('HÓSPEDE', margin, y)
+  doc.text('PERÍODO', pageW / 2 + 5, y)
+  y += 5
+  doc.setFontSize(13)
+  doc.setFont('helvetica', 'bold')
+  doc.setTextColor(28, 28, 23)
+  doc.text(input.guestName, margin, y)
+  doc.text(`${formatDate(input.checkInDate)} → ${formatDate(input.checkOutDate)}`, pageW / 2 + 5, y)
+  y += 5
+  doc.setFontSize(9)
+  doc.setFont('helvetica', 'normal')
+  doc.setTextColor(80, 75, 65)
+  if (input.guestDocument) doc.text(input.guestDocument, margin, y)
+  doc.text(`${input.nights} ${input.nights === 1 ? 'noite' : 'noites'}`, pageW / 2 + 5, y)
+  y += 4
+  if (input.guestEmail) doc.text(input.guestEmail, margin, y)
+  doc.text(
+    `${input.adults} adulto${input.adults !== 1 ? 's' : ''}` +
+    (input.children > 0 ? ` · ${input.children} criança${input.children !== 1 ? 's' : ''}` : ''),
+    pageW / 2 + 5, y,
+  )
+  y += 4
+  if (input.guestPhone) doc.text(input.guestPhone, margin, y)
+  y += 8
+
+  // Quarto + tarifa
+  doc.setFontSize(8)
+  doc.setTextColor(120, 113, 100)
+  doc.text('QUARTO / TARIFA', margin, y)
+  y += 5
+  doc.setFontSize(11)
+  doc.setFont('helvetica', 'bold')
+  doc.setTextColor(28, 28, 23)
+  const roomLine = [
+    input.roomTypeName,
+    input.roomNumber ? `quarto ${input.roomNumber}` : null,
+    input.ratePlanName,
+  ].filter(Boolean).join(' · ')
+  doc.text(roomLine || '—', margin, y)
+  y += 8
+
+  // Total
+  doc.setDrawColor(220, 215, 207)
+  doc.line(margin, y, pageW - margin, y)
+  y += 5
+
+  doc.setFontSize(8)
+  doc.setFont('helvetica', 'normal')
+  doc.setTextColor(120, 113, 100)
+  doc.text('TOTAL', margin, y)
+  y += 6
+  doc.setFontSize(20)
+  doc.setFont('helvetica', 'bold')
+  doc.setTextColor(28, 28, 23)
+  doc.text(formatBRL(input.totalAmount), margin, y)
+
+  // Status pagamento (direita)
+  const statusLabel = input.paymentStatus === 'paid' ? 'PAGO'
+    : input.paymentStatus === 'partial' ? 'PARCIAL'
+    : input.paymentStatus === 'refunded' ? 'ESTORNADO'
+    : 'NÃO PAGO'
+  const statusColor: [number, number, number] = input.paymentStatus === 'paid' ? [62, 84, 53]
+    : input.paymentStatus === 'partial' ? [204, 139, 98]
+    : [180, 60, 60]
+  doc.setFontSize(11)
+  doc.setTextColor(...statusColor)
+  doc.text(statusLabel, pageW - margin, y, { align: 'right' })
+  y += 12
+
+  // Canal
+  if (input.channel) {
+    doc.setFontSize(8)
+    doc.setTextColor(120, 113, 100)
+    doc.text(`Canal: ${input.channel}`, margin, y)
+    y += 4
+  }
+
+  // Special requests
+  if (input.specialRequests) {
+    y += 4
+    doc.setFontSize(8)
+    doc.setTextColor(120, 113, 100)
+    doc.text('OBSERVAÇÕES', margin, y)
+    y += 4
+    doc.setFontSize(9)
+    doc.setTextColor(28, 28, 23)
+    const wrapped = doc.splitTextToSize(input.specialRequests, pageW - margin * 2)
+    doc.text(wrapped, margin, y)
+    y += wrapped.length * 4
+  }
+
+  // Política de cancelamento
+  if (input.cancellationPolicy) {
+    y += 6
+    doc.setFontSize(8)
+    doc.setTextColor(120, 113, 100)
+    doc.text('POLÍTICA DE CANCELAMENTO', margin, y)
+    y += 4
+    doc.setFontSize(8)
+    doc.setTextColor(80, 75, 65)
+    const wrapped = doc.splitTextToSize(input.cancellationPolicy, pageW - margin * 2)
+    doc.text(wrapped, margin, y)
+    y += wrapped.length * 4
+  }
+
+  // Footer
+  doc.setFontSize(8)
+  doc.setFont('helvetica', 'italic')
+  doc.setTextColor(120, 113, 100)
+  doc.text(
+    'Apresente este voucher na chegada · Documento sem valor fiscal',
+    pageW / 2, 280, { align: 'center' },
+  )
+
+  return doc
+}
+
+export function downloadVoucherPdf(input: VoucherPdfInput): void {
+  const doc = buildVoucherPdf(input)
+  doc.save(`voucher-${input.reservationCode}.pdf`)
 }

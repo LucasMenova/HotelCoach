@@ -93,6 +93,14 @@ export default function HousekeepingPage() {
   const [staff, setStaff] = useState<StaffProfile[]>([])
   const [generatingTasks, setGeneratingTasks] = useState(false)
   const [taskBusy, setTaskBusy] = useState<string | null>(null)
+  // Round C2 — discrepância
+  const [discrepancy, setDiscrepancy] = useState<Array<{
+    reservation_id: string; confirmation_code: string;
+    guest_name: string | null;
+    room_id: string; room_number: string;
+    check_out_date: string; check_out_time: string | null;
+    housekeeping_status: string; verified: boolean;
+  }>>([])
 
   const load = useCallback(async () => {
     if (authLoading || !currentUser) return
@@ -123,6 +131,22 @@ export default function HousekeepingPage() {
     setRoomTypes((typesRes.data ?? []).map(roomTypeMapper.fromDb))
     setActiveReservations((resRes.data ?? []).map(reservationMapper.fromDb))
     setActiveItems((itemsRes.data ?? []).map(reservationItemMapper.fromDb))
+
+    // Round C2 — discrepância (lista quartos checkout do dia)
+    const { data: discData } = await supabase.rpc('housekeeping_discrepancy', {
+      p_property_id: propertyId,
+      p_audit_date: today,
+    })
+    if (discData) {
+      const result = discData as { ok: boolean; rooms?: Array<{
+        reservation_id: string; confirmation_code: string;
+        guest_name: string | null;
+        room_id: string; room_number: string; check_out_date: string;
+        check_out_time: string | null; housekeeping_status: string;
+        verified: boolean
+      }> }
+      if (result.ok) setDiscrepancy(result.rooms ?? [])
+    }
     const gMap = new Map<string, HotelGuest>()
     ;(guestsRes.data ?? []).forEach(g => {
       const guest = hotelGuestMapper.fromDb(g)
@@ -445,6 +469,54 @@ export default function HousekeepingPage() {
             </div>
           )}
         </section>
+
+        {/* Round C2 — Discrepância de checkout (anti-fraude). Lista
+            quartos com checkout do dia pra governança verificar
+            fisicamente saída. Felipe (Totvs): "será que não deram um
+            migué, fizeram o checkout, esqueceram algo, voltaram e
+            ficaram de graça?" */}
+        {discrepancy.length > 0 && (
+          <section className="mt-8">
+            <div className="flex items-center gap-2 mb-3">
+              <AlertTriangle size={14} strokeWidth={1.5} className="text-status-attention-text" />
+              <h2 className="font-display text-lg text-ink-700">Discrepância · checkouts do dia</h2>
+              <span className="text-[11px] font-mono text-ink-400">
+                {discrepancy.filter(d => !d.verified).length} pendente(s)
+              </span>
+            </div>
+            <p className="text-xs text-ink-500 mb-3">
+              Quartos com checkout hoje. Governança passa em cada um pra confirmar saída física do hóspede e verificar se nada ficou pra trás.
+            </p>
+            <div className="card-luxury divide-y divide-cc-border">
+              {discrepancy.map(d => (
+                <div key={d.reservation_id} className="p-3 flex items-center gap-3 text-sm flex-wrap">
+                  <span className="text-sm font-mono text-ink-700 font-medium w-12 flex-shrink-0">
+                    #{d.room_number}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-ink-700">{d.guest_name ?? '—'}</div>
+                    <div className="text-[11px] text-ink-500 font-mono">
+                      {d.confirmation_code}
+                      {d.check_out_time && ` · saiu ${new Date(d.check_out_time).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
+                    </div>
+                  </div>
+                  <span className={cn(
+                    'text-[10px] px-2 py-0.5 rounded-full border font-medium flex-shrink-0',
+                    d.housekeeping_status === 'dirty' ? 'bg-clay-50 text-clay-700 border-clay-200' :
+                    d.housekeeping_status === 'clean' ? 'bg-sage-100 text-sage-800 border-sage-300' :
+                    d.housekeeping_status === 'inspected' ? 'bg-sage-100 text-sage-800 border-sage-300' :
+                    'bg-bone-100 text-ink-600 border-bone-300',
+                  )}>
+                    {d.housekeeping_status === 'dirty' ? 'Sujo · pendente' :
+                     d.housekeeping_status === 'clean' ? 'Limpo · verificado' :
+                     d.housekeeping_status === 'inspected' ? 'Inspeção' :
+                     d.housekeeping_status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   )

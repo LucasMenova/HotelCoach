@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   BedDouble, Plus, X, Layers, AlertTriangle, Sparkles, Wrench,
-  User, Calendar, ChevronRight, Save,
+  User, Calendar, ChevronRight, Save, Lock, Unlock, Move,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -82,6 +82,23 @@ export default function RoomsPage() {
   // Type detail modal state
   const [detailTypeId, setDetailTypeId] = useState<string | null>(null)
   const [typeEditForm, setTypeEditForm] = useState<TypeForm | null>(null)
+  // Round C1 — bloqueios de UH
+  const [showBlockModal, setShowBlockModal] = useState<string | null>(null)
+  const [blockForm, setBlockForm] = useState({
+    start_date: new Date().toISOString().slice(0, 10),
+    end_date: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10),
+    kind: 'maintenance',
+    reason: '',
+    notes: '',
+  })
+  const [activeBlocks, setActiveBlocks] = useState<Array<{
+    id: string; room_id: string; start_date: string; end_date: string;
+    kind: string; reason: string;
+  }>>([])
+  // Round C3 — move all guests
+  const [showMoveAll, setShowMoveAll] = useState<string | null>(null)
+  const [moveAllTarget, setMoveAllTarget] = useState('')
+  const [busyOp, setBusyOp] = useState(false)
 
   const load = useCallback(async () => {
     if (authLoading || !currentUser) return
@@ -120,8 +137,80 @@ export default function RoomsPage() {
       gMap.set(guest.id, guest)
     })
     setGuestById(gMap)
+
+    // Round C1 — bloqueios ativos
+    const { data: blocksData } = await supabase.from('room_blocks')
+      .select('id, room_id, start_date, end_date, kind, reason')
+      .eq('property_id', propertyId)
+      .eq('status', 'active')
+      .gte('end_date', todayStr)
+      .order('start_date')
+    setActiveBlocks((blocksData ?? []) as typeof activeBlocks)
+
     setLoading(false)
   }, [propertyId, authLoading, currentUser])
+
+  // Round C1 — bloquear UH
+  const submitBlock = async () => {
+    if (!showBlockModal) return
+    if (!blockForm.reason.trim() || blockForm.reason.trim().length < 3) {
+      toast.error('Informe um motivo'); return
+    }
+    setBusyOp(true)
+    const { data, error } = await supabase.rpc('block_room', {
+      p_room_id: showBlockModal,
+      p_start_date: blockForm.start_date,
+      p_end_date: blockForm.end_date,
+      p_kind: blockForm.kind,
+      p_reason: blockForm.reason.trim(),
+      p_notes: blockForm.notes.trim() || null,
+    })
+    setBusyOp(false)
+    if (error) {
+      toast.error(error.message.includes('room_has_active_reservations')
+        ? 'Quarto tem reservas ativas no período — cancele/mova antes'
+        : error.message)
+      return
+    }
+    const result = data as { ok: boolean; error?: string }
+    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
+    toast.success('Quarto bloqueado')
+    setShowBlockModal(null)
+    setBlockForm({
+      start_date: new Date().toISOString().slice(0, 10),
+      end_date: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10),
+      kind: 'maintenance', reason: '', notes: '',
+    })
+    await load()
+  }
+
+  const releaseBlock = async (blockId: string) => {
+    if (!confirm('Liberar este bloqueio?')) return
+    setBusyOp(true)
+    const { error } = await supabase.rpc('unblock_room', { p_block_id: blockId, p_reason: null })
+    setBusyOp(false)
+    if (error) { toast.error(error.message); return }
+    toast.success('Bloqueio liberado')
+    await load()
+  }
+
+  // Round C3 — mover todos hóspedes do quarto
+  const submitMoveAll = async () => {
+    if (!showMoveAll || !moveAllTarget) return
+    setBusyOp(true)
+    const { data, error } = await supabase.rpc('move_all_guests_in_room', {
+      p_from_room_id: showMoveAll,
+      p_to_room_id: moveAllTarget,
+    })
+    setBusyOp(false)
+    if (error) { toast.error(error.message); return }
+    const result = data as { ok: boolean; moved_count?: number; error?: string }
+    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
+    toast.success(`${result.moved_count ?? 0} hóspede(s) movido(s)`)
+    setShowMoveAll(null)
+    setMoveAllTarget('')
+    await load()
+  }
 
   useEffect(() => {
     load()
@@ -677,6 +766,59 @@ export default function RoomsPage() {
                 )}
               </div>
 
+              {/* Round C1 — Bloqueios ativos do quarto */}
+              {(() => {
+                const myBlocks = activeBlocks.filter(b => b.room_id === r.id)
+                if (myBlocks.length === 0) return null
+                return (
+                  <div className="mb-3">
+                    <div className="kicker mb-1.5">Bloqueios ativos</div>
+                    <div className="space-y-1.5">
+                      {myBlocks.map(b => (
+                        <div key={b.id} className="flex items-center gap-2 p-2 rounded-[10px] bg-status-alert-soft border border-status-alert-border text-xs">
+                          <Lock size={11} strokeWidth={1.5} className="text-status-alert-text flex-shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-status-alert-text font-medium">{b.kind}</div>
+                            <div className="text-ink-600">{b.reason}</div>
+                            <div className="text-[10px] text-ink-500 font-mono">
+                              {new Date(b.start_date).toLocaleDateString('pt-BR')} → {new Date(b.end_date).toLocaleDateString('pt-BR')}
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => releaseBlock(b.id)}
+                            disabled={busyOp}
+                            className="text-[11px] text-sage-700 hover:underline inline-flex items-center gap-1"
+                          >
+                            <Unlock size={11} strokeWidth={1.5} />
+                            Liberar
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })()}
+
+              {/* Round C1 + C3 — ações operacionais */}
+              <div className="flex gap-2 flex-wrap mb-3">
+                <button
+                  onClick={() => setShowBlockModal(r.id)}
+                  className="cc-btn-ghost text-xs inline-flex items-center gap-1"
+                >
+                  <Lock size={12} strokeWidth={1.5} />
+                  Bloquear UH
+                </button>
+                {r.status === 'occupied' && (
+                  <button
+                    onClick={() => setShowMoveAll(r.id)}
+                    className="cc-btn-ghost text-xs inline-flex items-center gap-1"
+                  >
+                    <Move size={12} strokeWidth={1.5} />
+                    Mover todos hóspedes
+                  </button>
+                )}
+              </div>
+
               <div className="flex gap-2">
                 <button onClick={closeRoomDetail} className="cc-btn-ghost flex-1">
                   Fechar
@@ -686,6 +828,154 @@ export default function RoomsPage() {
           </div>
         )
       })()}
+
+      {/* Round C1 — Modal bloqueio UH */}
+      {showBlockModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          onClick={() => setShowBlockModal(null)}
+        >
+          <div
+            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
+                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">Bloquear UH</h2>
+              <button onClick={() => setShowBlockModal(null)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-xs text-ink-500 mb-4">
+              Quarto fica indisponível pra venda no período. Verifica overlap com reservas ativas — se tiver, cancele/mova primeiro.
+            </p>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] text-ink-600 mb-1 block">De *</label>
+                  <input
+                    type="date"
+                    value={blockForm.start_date}
+                    onChange={(e) => setBlockForm(p => ({ ...p, start_date: e.target.value }))}
+                    className="input"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-ink-600 mb-1 block">Até *</label>
+                  <input
+                    type="date"
+                    value={blockForm.end_date}
+                    onChange={(e) => setBlockForm(p => ({ ...p, end_date: e.target.value }))}
+                    className="input"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-[11px] text-ink-600 mb-1 block">Tipo</label>
+                <select
+                  value={blockForm.kind}
+                  onChange={(e) => setBlockForm(p => ({ ...p, kind: e.target.value }))}
+                  className="input"
+                >
+                  <option value="maintenance">Manutenção</option>
+                  <option value="event">Evento (festa colaboradores etc.)</option>
+                  <option value="technical">Técnica (manga emergência)</option>
+                  <option value="owner_use">Uso do proprietário/cortesia</option>
+                  <option value="long_renovation">Reforma prolongada</option>
+                  <option value="other">Outro</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] text-ink-600 mb-1 block">Motivo *</label>
+                <input
+                  value={blockForm.reason}
+                  onChange={(e) => setBlockForm(p => ({ ...p, reason: e.target.value }))}
+                  placeholder="Ex: pintura completa, troca de AC, reforma..."
+                  className="input"
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-ink-600 mb-1 block">Notas (opcional)</label>
+                <textarea
+                  value={blockForm.notes}
+                  onChange={(e) => setBlockForm(p => ({ ...p, notes: e.target.value }))}
+                  rows={2}
+                  className="input resize-none"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setShowBlockModal(null)} className="cc-btn-ghost flex-1" disabled={busyOp}>
+                Cancelar
+              </button>
+              <button
+                onClick={submitBlock}
+                disabled={busyOp || !blockForm.reason.trim()}
+                className="cc-btn-primary flex-1 inline-flex items-center justify-center gap-1.5"
+              >
+                <Lock size={13} strokeWidth={1.5} />
+                {busyOp ? 'Bloqueando…' : 'Bloquear'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Round C3 — Modal mover todos hóspedes */}
+      {showMoveAll && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          onClick={() => setShowMoveAll(null)}
+        >
+          <div
+            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
+                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">Mover todos hóspedes</h2>
+              <button onClick={() => setShowMoveAll(null)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-xs text-ink-500 mb-4">
+              Move TODAS as reservas ativas deste quarto pra outro de uma vez. Útil em eventos
+              (coordenadora pede pra mudar grupo inteiro de bloco) ou problema mecânico no quarto.
+            </p>
+            <label className="text-[11px] text-ink-600 mb-1 block">Quarto destino *</label>
+            <select
+              value={moveAllTarget}
+              onChange={(e) => setMoveAllTarget(e.target.value)}
+              className="input"
+              autoFocus
+            >
+              <option value="">— escolha —</option>
+              {rooms.filter(r => r.id !== showMoveAll && r.status === 'available').map(r => {
+                const rt = typeById.get(r.roomTypeId)
+                return (
+                  <option key={r.id} value={r.id}>
+                    #{r.number}{rt ? ` · ${rt.name}` : ''}
+                  </option>
+                )
+              })}
+            </select>
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setShowMoveAll(null)} className="cc-btn-ghost flex-1" disabled={busyOp}>
+                Cancelar
+              </button>
+              <button
+                onClick={submitMoveAll}
+                disabled={busyOp || !moveAllTarget}
+                className="cc-btn-primary flex-1 inline-flex items-center justify-center gap-1.5"
+              >
+                <Move size={13} strokeWidth={1.5} />
+                {busyOp ? 'Movendo…' : 'Mover todos'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ─── Type detail modal ────────────────────────────────────── */}
       {detailTypeId && typeEditForm && (() => {

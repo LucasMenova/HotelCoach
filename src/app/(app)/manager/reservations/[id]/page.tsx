@@ -14,7 +14,7 @@ import {
 import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
 import { displayPhone, defaultMessageFor, whatsappUrl } from '@/lib/whatsapp'
 import { translateRpcError as translateRpc } from '@/lib/rpc-errors'
-import { downloadFolioPdf } from '@/lib/folio-pdf'
+import { downloadFolioPdf, downloadVoucherPdf } from '@/lib/folio-pdf'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -768,6 +768,38 @@ export default function ReservationDetailPage() {
     await load()
   }
 
+  // Round A2 — Voucher PDF (gap Sprint 9)
+  const printVoucher = () => {
+    if (!res || !guest) return
+    const item = items[0]
+    const room = item?.roomId ? rooms.find(r => r.id === item.roomId) : null
+    const roomType = item ? roomTypes.find(rt => rt.id === item.roomTypeId) : null
+    const channelLabel = res.channel.replace('_', ' ')
+    downloadVoucherPdf({
+      hotelName: currentProperty?.name ?? 'Hotel',
+      guestName: guest.fullName,
+      guestDocument: guest.documentNumber
+        ? `${guest.documentType?.toUpperCase() ?? ''} ${guest.documentNumber}`.trim()
+        : undefined,
+      guestEmail: guest.email ?? undefined,
+      guestPhone: guest.phone ?? undefined,
+      reservationCode: res.confirmationCode,
+      checkInDate: res.checkInDate,
+      checkOutDate: res.checkOutDate,
+      nights: res.nights,
+      adults: res.adults,
+      children: res.children,
+      roomTypeName: roomType?.name,
+      roomNumber: room?.number,
+      totalAmount: res.totalAmount,
+      paymentStatus: res.paymentStatus,
+      channel: channelLabel,
+      specialRequests: res.specialRequests ?? undefined,
+      cancellationPolicy: 'Cancelamento gratuito até 7 dias antes do check-in. Após esse prazo, cobra-se a 1ª diária. No-show: cobra-se 100% da reserva.',
+    })
+    toast.success('Voucher gerado')
+  }
+
   // Sprint 8: imprimir extrato (PDF do folio com todos os lançamentos)
   const printExtrato = (variant: 'extrato' | 'proforma') => {
     if (!folio || !guest || !res) return
@@ -822,6 +854,64 @@ export default function ReservationDetailPage() {
     setBusy(false)
     window.open(whatsappUrl(guest.phone, msg), '_blank', 'noopener,noreferrer')
     setShowProforma(false)
+    await load()
+  }
+
+  // Round A1 — Upload de anexo (Storage + metadata table)
+  const uploadAttachment = async (file: File) => {
+    if (!propertyId || !res || !currentUser) return
+    setUploading(true)
+    const ext = file.name.split('.').pop() || 'bin'
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+    const path = `${propertyId}/${res.id}/${Date.now()}-${safeName}`
+    const { error: upErr } = await supabase.storage
+      .from('reservation-attachments')
+      .upload(path, file, { contentType: file.type, upsert: false })
+    if (upErr) {
+      toast.error(`Upload falhou: ${upErr.message}`)
+      setUploading(false); return
+    }
+    const id = `att-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const { error: dbErr } = await supabase.from('reservation_attachments').insert({
+      id,
+      property_id: propertyId,
+      reservation_id: res.id,
+      kind: uploadKind,
+      storage_path: path,
+      file_name: file.name,
+      mime_type: file.type || null,
+      size_bytes: file.size,
+      description: uploadDescription.trim() || null,
+      uploaded_by: currentUser.id,
+    })
+    setUploading(false)
+    if (dbErr) {
+      toast.error(dbErr.message)
+      // best-effort cleanup
+      void supabase.storage.from('reservation-attachments').remove([path])
+      return
+    }
+    toast.success('Anexo adicionado')
+    setUploadDescription('')
+    await load()
+  }
+
+  const downloadAttachment = async (att: AttachmentRow) => {
+    const { data, error } = await supabase.storage
+      .from('reservation-attachments')
+      .createSignedUrl(att.storage_path, 60)
+    if (error || !data) { toast.error('Erro ao gerar link'); return }
+    window.open(data.signedUrl, '_blank', 'noopener,noreferrer')
+  }
+
+  const deleteAttachment = async (att: AttachmentRow) => {
+    if (!confirm(`Remover "${att.file_name}"?`)) return
+    setBusy(true)
+    await supabase.storage.from('reservation-attachments').remove([att.storage_path])
+    const { error } = await supabase.from('reservation_attachments').delete().eq('id', att.id)
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    toast.success('Anexo removido')
     await load()
   }
 
@@ -1091,6 +1181,17 @@ export default function ReservationDetailPage() {
               >
                 <LinkIcon size={14} strokeWidth={1.5} />
                 Pré-check-in
+              </button>
+            )}
+            {(res.status === 'confirmed' || res.status === 'tentative' || res.status === 'checked_in') && guest && (
+              <button
+                onClick={printVoucher}
+                disabled={busy}
+                className="cc-btn-ghost inline-flex items-center gap-1.5"
+                title="Gerar voucher (PDF) pra apresentar na chegada"
+              >
+                <Ticket size={14} strokeWidth={1.5} />
+                Voucher
               </button>
             )}
             {res.status === 'checked_out' && guest?.phone && (
@@ -1379,6 +1480,143 @@ export default function ReservationDetailPage() {
             <div className="text-sm text-ink-700 whitespace-pre-wrap">{res.specialRequests}</div>
           </div>
         )}
+
+        {/* Round A1 — Anexos da reserva (Storage + metadata) */}
+        <section className="card-glass mb-4">
+          <div className="p-4 flex items-center justify-between border-b border-cc-border flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Paperclip size={14} strokeWidth={1.5} className="text-ink-400" />
+              <h3 className="font-display text-lg text-ink-700">Anexos</h3>
+              <span className="text-[11px] font-mono text-ink-400">
+                {attachments.length} {attachments.length === 1 ? 'arquivo' : 'arquivos'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <select
+                value={uploadKind}
+                onChange={(e) => setUploadKind(e.target.value as AttachmentRow['kind'])}
+                className="input !w-auto !text-xs !py-1.5"
+                disabled={uploading}
+              >
+                <option value="document">Documento</option>
+                <option value="contract">Contrato</option>
+                <option value="payment_proof">Comprovante</option>
+                <option value="voucher">Voucher</option>
+                <option value="email">E-mail</option>
+                <option value="other">Outro</option>
+              </select>
+              <label className={cn(
+                'cc-btn-ghost inline-flex items-center gap-1.5 text-xs cursor-pointer',
+                uploading && 'opacity-50 pointer-events-none',
+              )}>
+                <Upload size={12} strokeWidth={1.5} />
+                {uploading ? 'Enviando…' : 'Adicionar arquivo'}
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) uploadAttachment(f)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+          {attachments.length === 0 ? (
+            <div className="p-6 text-center text-sm text-ink-500">
+              Sem anexos. Use "Adicionar arquivo" pra subir contrato, comprovante, voucher etc.
+            </div>
+          ) : (
+            <div className="divide-y divide-cc-border">
+              {attachments.map(att => (
+                <div key={att.id} className="p-3 flex items-center gap-3 group hover:bg-bone-100/40 transition">
+                  <FileText size={16} strokeWidth={1.5} className="text-ink-400 flex-shrink-0" />
+                  <button
+                    onClick={() => downloadAttachment(att)}
+                    className="flex-1 min-w-0 text-left"
+                  >
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm text-ink-700 truncate hover:underline">{att.file_name}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-600 border border-bone-300">
+                        {ATTACHMENT_KIND_LABEL[att.kind]}
+                      </span>
+                    </div>
+                    {att.description && (
+                      <p className="text-[11px] text-ink-500 mt-0.5 italic">{att.description}</p>
+                    )}
+                    <p className="text-[10px] text-ink-400 mt-0.5">
+                      {new Date(att.uploaded_at).toLocaleString('pt-BR')}
+                      {att.size_bytes && ` · ${(att.size_bytes / 1024).toFixed(1)} KB`}
+                    </p>
+                  </button>
+                  <button
+                    onClick={() => deleteAttachment(att)}
+                    disabled={busy}
+                    className="opacity-0 group-hover:opacity-100 p-1.5 rounded-full text-ink-500 hover:text-status-alert-text hover:bg-status-alert-soft transition"
+                    title="Remover anexo"
+                  >
+                    <Trash2 size={13} strokeWidth={1.5} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Round B2 — Comunicações enviadas (WhatsApp / e-mail / SMS) */}
+        <section className="card-glass mb-4">
+          <button
+            onClick={() => setCommsOpen(s => !s)}
+            className="w-full p-4 flex items-center justify-between hover:bg-bone-100/40 transition rounded-t-[14px]"
+          >
+            <div className="flex items-center gap-2">
+              <MessageSquare size={14} strokeWidth={1.5} className="text-ink-400" />
+              <h3 className="font-display text-lg text-ink-700">Comunicações</h3>
+              <span className="text-[11px] font-mono text-ink-400">
+                {communications.length}
+              </span>
+            </div>
+            {commsOpen
+              ? <ChevronUp size={14} strokeWidth={1.5} className="text-ink-400" />
+              : <ChevronDown size={14} strokeWidth={1.5} className="text-ink-400" />}
+          </button>
+          {commsOpen && (
+            communications.length === 0 ? (
+              <div className="p-6 pt-0 text-center text-sm text-ink-500">
+                Nenhuma mensagem enviada ainda.
+              </div>
+            ) : (
+              <div className="divide-y divide-cc-border border-t border-cc-border">
+                {communications.map(c => (
+                  <div key={c.id} className="p-3 text-sm">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-600 border border-bone-300 font-medium">
+                        {c.kind.replace(/_/g, ' ')}
+                      </span>
+                      <span className="text-[10px] text-ink-500 uppercase">{c.channel}</span>
+                      <span className="text-[10px] text-ink-400 font-mono">{c.recipient}</span>
+                      <span className={cn(
+                        'text-[10px] px-1.5 py-0.5 rounded-full',
+                        c.status === 'sent' ? 'bg-sage-100 text-sage-800' :
+                        c.status === 'failed' ? 'bg-status-alert-soft text-status-alert-text' :
+                        c.status === 'delivered' || c.status === 'read' ? 'bg-sage-100 text-sage-800' :
+                        'bg-bone-100 text-ink-500',
+                      )}>
+                        {c.status}
+                      </span>
+                      <span className="ml-auto text-[10px] text-ink-400">
+                        {new Date(c.created_at).toLocaleString('pt-BR')}
+                      </span>
+                    </div>
+                    {c.subject && <div className="text-[11px] text-ink-700 mt-1 font-medium">{c.subject}</div>}
+                    <p className="text-[11px] text-ink-600 mt-1 whitespace-pre-wrap line-clamp-3">{c.content}</p>
+                  </div>
+                ))}
+              </div>
+            )
+          )}
+        </section>
 
         {/* Sprint 11 — Histórico (audit log) desta reserva.
             Cobre o fluxo do Felipe (Totvs): "abrir reserva e ver o
