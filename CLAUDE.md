@@ -235,6 +235,8 @@ Ao criar uma página nova, confira:
 
 - **Sprint diagnostic gate (2026-04-29)** — antes de fechar cada sprint, rodar `scripts/diagnostics/sprint-N-check.ts` que valida em transaction-rollback: migrations aplicadas + RPCs funcionais + colunas novas + build limpo + rotas respondem. Sprint não fecha sem diagnóstico verde. Padrão de saída: lista de checks com ✓/✗ + veredito final.
 
+- **Nunca pela metade (2026-04-29)** — regra firme: toda feature precisa cobrir 100% das superfícies onde faz sentido antes de fechar a sprint. Ex: "auditoria de reserva" requer (a) RPC backend, (b) página global `/manager/audit`, (c) tab "Histórico" no detalhe da reserva. Faltou (c) → sprint NÃO fechou. Página global NÃO substitui detalhe contextual. Aplica também a badges (devem aparecer em lista + detalhe + dashboard onde fizer sentido), formulários (toda variação coberta), etc.
+
 - **Desktop-ready (2026-04-28)** — Domus precisa virar `.exe` instalável pra hotéis (Fase B, depois do primeiro hotel pagante). Estratégia escolhida: **Electron wrapper que carrega da Vercel** (não bundla código local). Vantagens: update automático, instalador minúsculo, zero refactor. Implicações pra TODA feature nova:
   - Páginas continuam `'use client'` (Server Components com `cookies()`/`headers()` quebram offline)
   - Lógica crítica vai pra Supabase Edge Functions, não Next.js API routes

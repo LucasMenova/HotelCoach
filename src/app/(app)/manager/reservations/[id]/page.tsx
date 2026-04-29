@@ -8,6 +8,7 @@ import {
   DollarSign, Mail, Phone, User as UserIcon, BedDouble,
   UserX, Move, Pencil, Split, Receipt, CreditCard, RotateCcw,
   RotateCw, ArrowRightLeft, Printer, Send, Link as LinkIcon, Star,
+  History, ChevronDown, ChevronUp,
 } from 'lucide-react'
 import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
 import { displayPhone, defaultMessageFor, whatsappUrl } from '@/lib/whatsapp'
@@ -36,6 +37,53 @@ import { cn } from '@/lib/utils'
 // translations.ts pra PT/EN/ES.
 function translateRpcError(err: { code?: string; message?: string } | null, t: (k: string) => string): string {
   return translateRpc(err, t)
+}
+
+type HistoryEvent = {
+  id: string
+  event_type: string
+  actor_id: string | null
+  actor_name: string | null
+  entity_type: string
+  entity_id: string
+  payload: Record<string, unknown>
+  created_at: string
+}
+
+// Labels PT-BR pra event_type — espelhamento do que é exibido em
+// /manager/audit, mas focado nos eventos que tocam reserva/folio.
+const RES_EVENT_LABELS: Record<string, { label: string; tone: 'sage' | 'clay' | 'alert' | 'attention' | 'neutral' }> = {
+  'reservation.created':        { label: 'Reserva criada', tone: 'sage' },
+  'reservation.confirmed':      { label: 'Reserva confirmada', tone: 'sage' },
+  'reservation.checked_in':     { label: 'Check-in', tone: 'sage' },
+  'reservation.checked_out':    { label: 'Check-out', tone: 'sage' },
+  'reservation.cancelled':      { label: 'Reserva cancelada', tone: 'alert' },
+  'reservation.no_show':        { label: 'No-show', tone: 'alert' },
+  'reservation.reverted':       { label: 'Reserva reativada', tone: 'clay' },
+  'reservation.updated':        { label: 'Reserva editada', tone: 'attention' },
+  'room.assigned':              { label: 'Quarto atribuído', tone: 'sage' },
+  'folio.opened':               { label: 'Folio aberto', tone: 'neutral' },
+  'folio.charge_posted':        { label: 'Lançamento', tone: 'neutral' },
+  'folio.payment_posted':       { label: 'Pagamento', tone: 'sage' },
+  'folio.split':                { label: 'Folio dividido', tone: 'clay' },
+  'folio.item_voided':          { label: 'Lançamento estornado', tone: 'alert' },
+  'folio.item_transferred':     { label: 'Lançamento transferido', tone: 'clay' },
+  'folio.proforma_sent':        { label: 'Pré-fatura enviada', tone: 'neutral' },
+  'fiscal.invoice_cancelled':   { label: 'NF cancelada', tone: 'alert' },
+  'guest.fnrh_submitted':       { label: 'FNRH enviado', tone: 'sage' },
+}
+function eventLabel(evType: string): string {
+  return RES_EVENT_LABELS[evType]?.label ?? evType
+}
+function eventTone(evType: string): string {
+  const tone = RES_EVENT_LABELS[evType]?.tone ?? 'neutral'
+  return {
+    sage: 'bg-sage-100 text-sage-800 border-sage-300',
+    clay: 'bg-clay-50 text-clay-700 border-clay-200',
+    alert: 'bg-status-alert-soft text-status-alert-text border-status-alert-border',
+    attention: 'bg-status-attention-soft text-status-attention-text border-status-attention-border',
+    neutral: 'bg-bone-100 text-ink-600 border-bone-300',
+  }[tone]
 }
 
 type ChargeForm = {
@@ -129,6 +177,10 @@ export default function ReservationDetailPage() {
   // Sprint 10 — pré-checkin + survey
   const [showCheckinLink, setShowCheckinLink] = useState(false)
   const [checkinUrl, setCheckinUrl] = useState<string | null>(null)
+  // Sprint 11 — histórico (event_log) da reserva
+  const [history, setHistory] = useState<HistoryEvent[]>([])
+  const [historyOpen, setHistoryOpen] = useState(true)
+  const [historyExpandedId, setHistoryExpandedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -205,6 +257,64 @@ export default function ReservationDetailPage() {
     } else {
       setCompanionGuests([])
     }
+
+    // Sprint 11 — histórico (event_log) da reserva específica.
+    // Cobre: events com entity_id = reservation.id (reserva direto)
+    // + events de folios/items dela (via filtro client-side por payload.reservationId
+    // ou folio_id matching). Pra MVP, busca os 2 cenários em paralelo:
+    // (1) entity_type='reservation' AND entity_id=res.id
+    // (2) qualquer event com payload->reservationId = res.id
+    const [byEntity, byPayload] = await Promise.all([
+      supabase.rpc('audit_log_search', {
+        p_property_id: propertyId,
+        p_event_type: null,
+        p_entity_type: 'reservation',
+        p_entity_id: reservationId,
+        p_actor_id: null,
+        p_from_date: null,
+        p_to_date: null,
+        p_limit: 100,
+      }),
+      // Busca eventos cujo payload referencia esta reserva (folio.*, room.*).
+      // Filtra client-side já que pgsql jsonb path é desnecessário pra
+      // volume tão pequeno (1 reserva = ~50 eventos no máximo).
+      supabase.from('event_log').select('id, event_type, actor_id, entity_type, entity_id, payload, created_at')
+        .eq('property_id', propertyId)
+        .or(`entity_id.eq.${reservationId},payload->>reservationId.eq.${reservationId}`)
+        .order('created_at', { ascending: false })
+        .limit(150),
+    ])
+
+    const eventsMap = new Map<string, HistoryEvent>()
+    if (byEntity.data && (byEntity.data as { ok: boolean; events?: HistoryEvent[] }).ok) {
+      ;((byEntity.data as { events: HistoryEvent[] }).events).forEach(ev => eventsMap.set(ev.id, ev))
+    }
+    const actorIds = new Set<string>()
+    ;(byPayload.data ?? []).forEach((row) => {
+      const r = row as { id: string; event_type: string; actor_id: string | null;
+        entity_type: string; entity_id: string;
+        payload: Record<string, unknown>; created_at: string }
+      if (!eventsMap.has(r.id)) {
+        eventsMap.set(r.id, { ...r, actor_name: null })
+        if (r.actor_id) actorIds.add(r.actor_id)
+      }
+    })
+
+    // Resolve actor_name pra os eventos que vieram por payload (não tem JOIN)
+    if (actorIds.size > 0) {
+      const { data: profs } = await supabase.from('profiles')
+        .select('id, full_name').in('id', Array.from(actorIds))
+      const profMap = new Map((profs ?? []).map(p => [p.id, p.full_name as string | null]))
+      eventsMap.forEach((ev, key) => {
+        if (!ev.actor_name && ev.actor_id) {
+          eventsMap.set(key, { ...ev, actor_name: profMap.get(ev.actor_id) ?? null })
+        }
+      })
+    }
+
+    setHistory(Array.from(eventsMap.values()).sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    ))
 
     setLoading(false)
   }, [propertyId, reservationId, router, t, authLoading, currentUser])
@@ -1212,6 +1322,79 @@ export default function ReservationDetailPage() {
             <div className="text-sm text-ink-700 whitespace-pre-wrap">{res.specialRequests}</div>
           </div>
         )}
+
+        {/* Sprint 11 — Histórico (audit log) desta reserva.
+            Cobre o fluxo do Felipe (Totvs): "abrir reserva e ver o
+            log do que aconteceu, quem mexeu". Eventos da reserva +
+            folios/items relacionados, ordem cronológica reversa. */}
+        <section className="card-glass mb-6">
+          <button
+            onClick={() => setHistoryOpen(s => !s)}
+            className="w-full p-4 flex items-center justify-between hover:bg-bone-100/40 transition rounded-t-[14px]"
+          >
+            <div className="flex items-center gap-2">
+              <History size={14} strokeWidth={1.5} className="text-ink-400" />
+              <h3 className="font-display text-lg text-ink-700">Histórico</h3>
+              <span className="text-[11px] font-mono text-ink-400">
+                {history.length} {history.length === 1 ? 'evento' : 'eventos'}
+              </span>
+            </div>
+            {historyOpen
+              ? <ChevronUp size={14} strokeWidth={1.5} className="text-ink-400" />
+              : <ChevronDown size={14} strokeWidth={1.5} className="text-ink-400" />}
+          </button>
+          {historyOpen && (
+            history.length === 0 ? (
+              <div className="p-6 pt-0 text-sm text-ink-500 text-center">
+                Sem eventos registrados ainda.
+              </div>
+            ) : (
+              <div className="divide-y divide-cc-border border-t border-cc-border">
+                {history.map(ev => {
+                  const expanded = historyExpandedId === ev.id
+                  return (
+                    <div
+                      key={ev.id}
+                      className="p-3 hover:bg-bone-100/40 transition cursor-pointer"
+                      onClick={() => setHistoryExpandedId(expanded ? null : ev.id)}
+                    >
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <span className="text-[10px] font-mono text-ink-400 w-24 flex-shrink-0">
+                          {new Date(ev.created_at).toLocaleString('pt-BR', {
+                            day: '2-digit', month: '2-digit',
+                            hour: '2-digit', minute: '2-digit',
+                          })}
+                        </span>
+                        <span className={cn('text-[10px] px-2 py-0.5 rounded-full border font-medium', eventTone(ev.event_type))}>
+                          {eventLabel(ev.event_type)}
+                        </span>
+                        <span className="text-xs text-ink-600 inline-flex items-center gap-1">
+                          <UserIcon size={11} strokeWidth={1.5} className="text-ink-400" />
+                          {ev.actor_name ?? <em className="text-ink-400">sistema</em>}
+                        </span>
+                        {ev.entity_type !== 'reservation' && (
+                          <span className="text-[10px] font-mono text-ink-400">
+                            {ev.entity_type}/{ev.entity_id}
+                          </span>
+                        )}
+                        <span className="ml-auto">
+                          {expanded
+                            ? <ChevronUp size={11} strokeWidth={1.5} className="text-ink-400" />
+                            : <ChevronDown size={11} strokeWidth={1.5} className="text-ink-400" />}
+                        </span>
+                      </div>
+                      {expanded && (
+                        <pre className="mt-2 text-[10px] text-ink-600 bg-bone-50/50 border border-bone-300/40 rounded-[8px] p-2.5 overflow-x-auto">
+{JSON.stringify(ev.payload, null, 2)}
+                        </pre>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          )}
+        </section>
 
         <div className="text-[10px] text-ink-400 space-y-0.5">
           <div>{t('res.createdAt')}: {res.createdAt.toLocaleString('pt-BR')}</div>
