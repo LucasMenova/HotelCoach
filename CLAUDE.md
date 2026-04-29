@@ -233,6 +233,16 @@ Ao criar uma página nova, confira:
 
 - **Single-tenant per session (2026-04-27)** — Domus passou a ser single-property: cada gerente entra e só enxerga o hotel dele, sem switcher na UI. RLS via `user_property_ids()` continua sendo a fonte de verdade. `useProperty().currentProperty` ainda é o único acessor — o array `allProperties` continua existindo no contexto, mas a UI de switching foi removida do Sidebar e do Header mobile drawer. `switchProperty()` e `addProperty()` ficam como no-ops mantidos por backward-compat de tipos.
 
+- **Desktop-ready (2026-04-28)** — Domus precisa virar `.exe` instalável pra hotéis (Fase B, depois do primeiro hotel pagante). Estratégia escolhida: **Electron wrapper que carrega da Vercel** (não bundla código local). Vantagens: update automático, instalador minúsculo, zero refactor. Implicações pra TODA feature nova:
+  - Páginas continuam `'use client'` (Server Components com `cookies()`/`headers()` quebram offline)
+  - Lógica crítica vai pra Supabase Edge Functions, não Next.js API routes
+  - Nada de `fs`/`process` em runtime browser; nada de libs Node-only no client
+  - URLs sempre via `NEXT_PUBLIC_DOMUS_URL` env (nunca hardcoded)
+  - Atalhos de teclado em features novas (Ctrl+N, F2, Esc) — preparação pra UX desktop
+  - Push notifications no banco (`push_subscriptions`) continuam válidas; em Electron usaremos Notification nativa por cima
+  - Quando chegar Fase B: `desktop/` workspace separado com electron-builder + electron-updater + code signing EV (~$300/ano)
+  - Fase C (depois): impressora térmica, leitor de documento, modo offline-first SQLite local, multi-window
+
 ## Backlog (futuras sprints)
 
 - **Dashboard de Gerente-Geral de Rede de Hotéis** (multi-property roll-up) — tela separada que agrega ocupação, ADR, RevPAR, contas em aberto e alertas operacionais de várias propriedades simultâneas. Será uma rota nova (`/network` ou `/group`) acessada por uma role nova (`group_manager`) que tem `property_memberships` em N hotéis. Não usa o property switcher (que foi removido) — é uma view consolidada de tudo. Requer também: agregação SQL via RPC (não soma client-side), filtro por hotel/região, drill-down pra detalhe de cada propriedade.
