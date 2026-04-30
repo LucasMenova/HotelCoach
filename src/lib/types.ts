@@ -714,6 +714,15 @@ export interface RatePlan {
   minLos: number;
   maxLos?: number;
   advancePurchaseDays: number;
+  /** Sprint 12: antecedência máxima (rate só vendável até X dias antes). */
+  maxAdvancePurchaseDays?: number;
+  /** Sprint 12: política de cancelamento ligada (FK). */
+  cancellationPolicyId?: string;
+  /** Sprint 12: preço café da manhã extra quando meal_plan='ep'. */
+  breakfastPrice?: number;
+  /** Sprint 12: bloqueio chegada/partida no plano. */
+  closedToArrival: boolean;
+  closedToDeparture: boolean;
   currency: string;
   active: boolean;
   validFrom?: Date;
@@ -722,6 +731,77 @@ export interface RatePlan {
   createdAt: Date;
   updatedAt: Date;
 }
+
+// ─── Sprint 12: Pricing avançado ─────────────────────────────────────
+
+export interface CancellationPolicy {
+  id: string;
+  propertyId: string;
+  code: string;
+  name: string;
+  description?: string;
+  freeUntilHours: number;
+  lateCancelFeePct: number;
+  noShowFeePct: number;
+  earlyCheckoutFeePct: number;
+  allowModification: boolean;
+  modificationUntilHours: number;
+  active: boolean;
+  isDefault: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type PackageDiscountType = 'percent' | 'fixed' | 'free_nights';
+
+export interface PackageDeal {
+  id: string;
+  propertyId: string;
+  code: string;
+  name: string;
+  description?: string;
+  minNights: number;
+  maxNights?: number;
+  discountType: PackageDiscountType;
+  discountValue: number;
+  includesBreakfast: boolean;
+  includesParking: boolean;
+  includesLateCheckout: boolean;
+  validFrom?: Date;
+  validTo?: Date;
+  applicableRatePlanIds?: string[];
+  autoApply: boolean;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type PromoDiscountType = 'percent' | 'fixed';
+
+export interface PromoCode {
+  id: string;
+  propertyId: string;
+  code: string;
+  name: string;
+  description?: string;
+  discountType: PromoDiscountType;
+  discountValue: number;
+  validFrom?: Date;
+  validTo?: Date;
+  maxUses?: number;
+  currentUses: number;
+  minTotalAmount?: number;
+  minNights?: number;
+  applicableRatePlanIds?: string[];
+  applicableChannels?: string[];
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type ReservationSourceCategory =
+  | 'direct' | 'ota' | 'corporate' | 'walk_in'
+  | 'agency' | 'event' | 'group' | 'loyalty';
 
 export interface Rate {
   id: string;
@@ -824,6 +904,16 @@ export interface Reservation {
   checkedOutAt?: Date;
   cancelledAt?: Date;
   cancelledReason?: string;
+  /** Sprint 12: source detalhado por categoria + sub. */
+  sourceCategory?: ReservationSourceCategory;
+  sourceSubcategory?: string;
+  commissionPct?: number;
+  commissionAmount?: number;
+  /** Sprint 12: promo + pacote aplicado. */
+  promoCodeId?: string;
+  packageDealId?: string;
+  /** Sprint 12: snapshot imutável da política de cancelamento. */
+  cancellationPolicySnapshot?: Record<string, unknown>;
   updatedAt: Date;
 }
 

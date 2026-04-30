@@ -79,6 +79,18 @@ export function translateRpcError(
     return t('res.statusLocked.noItems')
   }
 
+  // Sprint 12 — Pricing avançado (apply_promo_code / remove_promo_code)
+  if (/promo_code_not_found/i.test(msg)) return t('promo.errorNotFound')
+  if (/promo_already_applied/i.test(msg)) return t('promo.errorAlreadyApplied')
+  if (/promo_not_yet_valid/i.test(msg)) return t('promo.errorNotYetValid')
+  if (/promo_expired/i.test(msg)) return t('promo.errorExpired')
+  if (/promo_usage_limit_reached/i.test(msg)) return t('promo.errorLimitReached')
+  if (/promo_min_amount_not_met/i.test(msg)) return t('promo.errorMinAmount')
+  if (/promo_min_nights_not_met/i.test(msg)) return t('promo.errorMinNights')
+  if (/promo_channel_not_allowed/i.test(msg)) return t('promo.errorChannel')
+  if (/no_promo_to_remove/i.test(msg)) return t('promo.errorNoPromo')
+  if (/reservation_status_invalid/i.test(msg)) return t('promo.errorReservationStatus')
+
   // Fallback — devolve a mensagem do banco se nada bateu.
   return msg || t('common.error')
 }

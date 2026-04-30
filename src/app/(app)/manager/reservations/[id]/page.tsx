@@ -222,6 +222,23 @@ export default function ReservationDetailPage() {
   // Round B2 — comunicações (gap Sprint 10)
   const [communications, setCommunications] = useState<CommunicationRow[]>([])
   const [commsOpen, setCommsOpen] = useState(false)
+  // Sprint 12 — promo code + cancellation fee preview + source detail
+  const [promoCode, setPromoCode] = useState('')
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; name: string; discount: number } | null>(null)
+  const [showPromoForm, setShowPromoForm] = useState(false)
+  const [cancelFeePreview, setCancelFeePreview] = useState<{
+    feeAmount: number
+    feePct: number
+    feeKind: string
+    hoursBeforeCheckin: number | null
+    freeWindowHours: number | null
+  } | null>(null)
+  const [showSourceEdit, setShowSourceEdit] = useState(false)
+  const [sourceForm, setSourceForm] = useState({
+    sourceCategory: '' as '' | 'direct' | 'ota' | 'corporate' | 'walk_in' | 'agency' | 'event' | 'group' | 'loyalty',
+    sourceSubcategory: '',
+    commissionPct: '',
+  })
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -377,6 +394,137 @@ export default function ReservationDetailPage() {
   }, [propertyId, reservationId, router, t, authLoading, currentUser])
 
   useEffect(() => { load() }, [load])
+
+  // Sprint 12 — derive applied promo info pra exibir + atualizar form fonte
+  useEffect(() => {
+    if (!res?.promoCodeId) {
+      setAppliedPromo(null)
+      return
+    }
+    void (async () => {
+      const { data } = await supabase
+        .from('promo_codes')
+        .select('code, name')
+        .eq('id', res.promoCodeId!)
+        .maybeSingle()
+      const useRow = await supabase
+        .from('promo_code_uses')
+        .select('applied_amount')
+        .eq('reservation_id', res.id)
+        .eq('promo_code_id', res.promoCodeId!)
+        .maybeSingle()
+      if (data) {
+        setAppliedPromo({
+          code: data.code as string,
+          name: data.name as string,
+          discount: Number(useRow.data?.applied_amount ?? 0),
+        })
+      }
+    })()
+  }, [res?.promoCodeId, res?.id])
+
+  // Sprint 12 — sync source form com reserva atual
+  useEffect(() => {
+    if (!res) return
+    setSourceForm({
+      sourceCategory: (res.sourceCategory ?? '') as typeof sourceForm.sourceCategory,
+      sourceSubcategory: res.sourceSubcategory ?? '',
+      commissionPct: res.commissionPct != null ? String(res.commissionPct) : '',
+    })
+  }, [res?.id, res?.sourceCategory, res?.sourceSubcategory, res?.commissionPct])
+
+  // Sprint 12 — pré-calcula taxa de cancelamento se status permite
+  useEffect(() => {
+    if (!res || !['confirmed', 'tentative', 'checked_in'].includes(res.status)) {
+      setCancelFeePreview(null)
+      return
+    }
+    void (async () => {
+      const { data, error } = await supabase.rpc('calculate_cancellation_fee', {
+        p_reservation_id: res.id,
+        p_cancel_at: new Date().toISOString(),
+      })
+      if (error || !data) return
+      const r = data as {
+        ok: boolean
+        fee_amount: number
+        fee_pct: number
+        fee_kind: string
+        hours_before_checkin: number | null
+        free_window_hours: number | null
+      }
+      if (r.ok) {
+        setCancelFeePreview({
+          feeAmount: r.fee_amount,
+          feePct: r.fee_pct,
+          feeKind: r.fee_kind,
+          hoursBeforeCheckin: r.hours_before_checkin,
+          freeWindowHours: r.free_window_hours,
+        })
+      }
+    })()
+  }, [res?.id, res?.status, res?.totalAmount])
+
+  const applyPromoCode = async () => {
+    if (!res || !promoCode.trim()) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('apply_promo_code', {
+      p_reservation_id: res.id,
+      p_code: promoCode.trim().toUpperCase(),
+    })
+    if (error) {
+      toast.error(translateRpcError(error, t))
+      setBusy(false); return
+    }
+    const r = data as { ok: boolean; discount_amount: number; new_total: number; promo_name: string }
+    if (r.ok) {
+      toast.success(`${r.promo_name}: -R$ ${r.discount_amount.toFixed(2)}`)
+      setPromoCode('')
+      setShowPromoForm(false)
+      await load()
+    }
+    setBusy(false)
+  }
+
+  const removePromoCode = async () => {
+    if (!res) return
+    if (!confirm('Remover código promocional? O desconto será revertido.')) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('remove_promo_code', { p_reservation_id: res.id })
+    if (error) {
+      toast.error(translateRpcError(error, t))
+      setBusy(false); return
+    }
+    const r = data as { ok: boolean; restored_amount: number }
+    if (r.ok) {
+      toast.success(`Desconto revertido: +R$ ${r.restored_amount.toFixed(2)}`)
+      setAppliedPromo(null)
+      await load()
+    }
+    setBusy(false)
+  }
+
+  const saveSource = async () => {
+    if (!res) return
+    setBusy(true)
+    const total = res.totalAmount
+    const pct = sourceForm.commissionPct ? parseFloat(sourceForm.commissionPct) : 0
+    const commissionAmount = total * pct / 100
+    const { error } = await supabase
+      .from('reservations')
+      .update({
+        source_category: sourceForm.sourceCategory || null,
+        source_subcategory: sourceForm.sourceSubcategory.trim() || null,
+        commission_pct: pct || null,
+        commission_amount: commissionAmount || null,
+      })
+      .eq('id', res.id)
+    if (error) { toast.error(error.message); setBusy(false); return }
+    toast.success('Origem atualizada')
+    setShowSourceEdit(false)
+    setBusy(false)
+    await load()
+  }
 
   const roomTypeById = useMemo(() => {
     const m = new Map<string, RoomType>()
@@ -1298,6 +1446,127 @@ export default function ReservationDetailPage() {
           </InfoCard>
         </div>
 
+        {/* Sprint 12 — Pricing avançado: promo + source + cancellation preview */}
+        {res && (
+          <div className="card-luxury mb-6 p-5">
+            <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
+              <h3 className="font-display text-lg text-ink-700 inline-flex items-center gap-2">
+                <Ticket size={18} strokeWidth={1.5} />
+                Pricing & origem
+              </h3>
+              <div className="flex gap-2 flex-wrap">
+                {!appliedPromo && ['tentative', 'confirmed'].includes(res.status) && (
+                  <button
+                    onClick={() => setShowPromoForm(true)}
+                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                  >
+                    <Ticket size={12} strokeWidth={1.5} />
+                    Aplicar código
+                  </button>
+                )}
+                <button
+                  onClick={() => setShowSourceEdit(true)}
+                  className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                >
+                  <Pencil size={12} strokeWidth={1.5} />
+                  Editar origem
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {/* Promo code aplicado */}
+              {appliedPromo && (
+                <div className="bg-sage-100/40 border border-sage-300/60 rounded-lg p-3">
+                  <div className="text-[10px] uppercase tracking-wide text-sage-700 font-medium mb-1">
+                    Código aplicado
+                  </div>
+                  <div className="font-mono text-sm font-bold tracking-wider text-sage-800">
+                    {appliedPromo.code}
+                  </div>
+                  <div className="text-xs text-ink-500 mb-2">{appliedPromo.name}</div>
+                  <div className="text-xs text-sage-700 tabular-nums">
+                    -R$ {appliedPromo.discount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </div>
+                  {['tentative', 'confirmed'].includes(res.status) && (
+                    <button
+                      onClick={removePromoCode}
+                      disabled={busy}
+                      className="mt-2 text-[11px] text-status-alert hover:underline"
+                    >
+                      Remover código
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Source/origem */}
+              <div className="bg-bone-100/40 border border-bone-300/60 rounded-lg p-3">
+                <div className="text-[10px] uppercase tracking-wide text-ink-500 font-medium mb-1">
+                  Origem da reserva
+                </div>
+                <div className="text-sm text-ink-700 capitalize">
+                  {res.sourceCategory ? sourceCategoryLabel(res.sourceCategory) : '— não definido —'}
+                </div>
+                {res.sourceSubcategory && (
+                  <div className="text-xs text-ink-500">{res.sourceSubcategory}</div>
+                )}
+                <div className="text-xs text-ink-500 mt-1">
+                  Canal: <span className="font-medium">{res.channel}</span>
+                </div>
+                {res.commissionPct != null && res.commissionPct > 0 && (
+                  <div className="text-xs text-clay-700 tabular-nums mt-1">
+                    Comissão: {res.commissionPct.toFixed(1)}% · R$ {(res.commissionAmount ?? 0).toFixed(2)}
+                  </div>
+                )}
+              </div>
+
+              {/* Preview taxa de cancelamento */}
+              {cancelFeePreview && (
+                <div className={cn(
+                  'border rounded-lg p-3',
+                  cancelFeePreview.feeKind === 'free'
+                    ? 'bg-sage-100/40 border-sage-300/60'
+                    : cancelFeePreview.feeKind === 'no_show'
+                    ? 'bg-status-alert/10 border-status-alert/30'
+                    : 'bg-clay-100/40 border-clay-300/60',
+                )}>
+                  <div className="text-[10px] uppercase tracking-wide text-ink-500 font-medium mb-1">
+                    Taxa se cancelar agora
+                  </div>
+                  <div className={cn(
+                    'font-display text-xl tabular-nums',
+                    cancelFeePreview.feeKind === 'free' ? 'text-sage-700' :
+                    cancelFeePreview.feeKind === 'no_show' ? 'text-status-alert' : 'text-clay-700',
+                  )}>
+                    {cancelFeePreview.feeKind === 'free' ? 'Grátis'
+                      : `R$ ${cancelFeePreview.feeAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                  </div>
+                  <div className="text-xs text-ink-500 mt-1">
+                    {cancelFeePreview.feeKind === 'free' && cancelFeePreview.hoursBeforeCheckin != null && (
+                      <>{cancelFeePreview.hoursBeforeCheckin.toFixed(0)}h antes do check-in</>
+                    )}
+                    {cancelFeePreview.feeKind === 'late_cancel' && (
+                      <>Cancelamento tardio · {cancelFeePreview.feePct}% do total</>
+                    )}
+                    {cancelFeePreview.feeKind === 'no_show' && (
+                      <>No-show · {cancelFeePreview.feePct}% do total</>
+                    )}
+                    {cancelFeePreview.feeKind === 'no_policy_default' && (
+                      <>Sem política · cobra integral</>
+                    )}
+                  </div>
+                  {cancelFeePreview.freeWindowHours != null && cancelFeePreview.feeKind !== 'free' && (
+                    <div className="text-[10px] text-ink-400 mt-1">
+                      Janela grátis: {cancelFeePreview.freeWindowHours}h antes
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Folio */}
         {folio && (
           <div className="card-luxury mb-6">
@@ -1874,6 +2143,143 @@ export default function ReservationDetailPage() {
         </div>
       )}
 
+      {/* Sprint 12 — Modal: aplicar código promocional */}
+      {showPromoForm && res && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          onClick={() => setShowPromoForm(false)}
+        >
+          <div
+            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
+                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700 inline-flex items-center gap-2">
+                <Ticket size={18} strokeWidth={1.5} />
+                Aplicar código promocional
+              </h2>
+              <button onClick={() => setShowPromoForm(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-xs text-ink-500 mb-3">
+              Total atual: R$ {res.totalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            </p>
+            <input
+              autoFocus
+              value={promoCode}
+              onChange={e => setPromoCode(e.target.value.toUpperCase())}
+              onKeyDown={e => { if (e.key === 'Enter') applyPromoCode() }}
+              placeholder="VERAO20"
+              className="input font-mono text-lg tracking-widest text-center mb-4"
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => setShowPromoForm(false)}
+                className="cc-btn-ghost flex-1"
+                disabled={busy}
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={applyPromoCode}
+                className="cc-btn-primary flex-1"
+                disabled={busy || !promoCode.trim()}
+              >
+                {busy ? 'Aplicando…' : 'Aplicar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sprint 12 — Modal: editar origem da reserva */}
+      {showSourceEdit && res && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          onClick={() => setShowSourceEdit(false)}
+        >
+          <div
+            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
+                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60 max-h-[92vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xl text-ink-700">Editar origem</h2>
+              <button onClick={() => setShowSourceEdit(false)} className="text-ink-400 hover:text-ink-600">
+                <X size={20} strokeWidth={1.5} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">Categoria</label>
+                <select
+                  value={sourceForm.sourceCategory}
+                  onChange={e => setSourceForm(f => ({ ...f, sourceCategory: e.target.value as typeof f.sourceCategory }))}
+                  className="input"
+                >
+                  <option value="">— não definido —</option>
+                  <option value="direct">Direto</option>
+                  <option value="ota">OTA</option>
+                  <option value="corporate">Corporativo</option>
+                  <option value="walk_in">Walk-in</option>
+                  <option value="agency">Agência</option>
+                  <option value="event">Evento</option>
+                  <option value="group">Grupo</option>
+                  <option value="loyalty">Fidelidade</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">Sub-categoria (opcional)</label>
+                <input
+                  value={sourceForm.sourceSubcategory}
+                  onChange={e => setSourceForm(f => ({ ...f, sourceSubcategory: e.target.value }))}
+                  placeholder="Booking.com · Empresa X · Casamento Silva"
+                  className="input"
+                />
+                <p className="text-[10px] text-ink-400 mt-1">
+                  Detalhe livre (nome do canal, contrato, evento).
+                </p>
+              </div>
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block">Comissão %</label>
+                <input
+                  type="number" min="0" max="100" step="0.1"
+                  value={sourceForm.commissionPct}
+                  onChange={e => setSourceForm(f => ({ ...f, commissionPct: e.target.value }))}
+                  placeholder="0"
+                  className="input max-w-[160px]"
+                />
+                {sourceForm.commissionPct && parseFloat(sourceForm.commissionPct) > 0 && (
+                  <p className="text-xs text-clay-700 mt-1 tabular-nums">
+                    Valor: R$ {(res.totalAmount * parseFloat(sourceForm.commissionPct) / 100).toFixed(2)}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex gap-2 mt-6">
+              <button
+                onClick={() => setShowSourceEdit(false)}
+                className="cc-btn-ghost flex-1"
+                disabled={busy}
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={saveSource}
+                className="cc-btn-primary flex-1"
+                disabled={busy}
+              >
+                {busy ? 'Salvando…' : 'Salvar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showProforma && folio && guest && (
         <div
           className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
@@ -2369,4 +2775,13 @@ function InfoCard({
       <div>{children}</div>
     </div>
   )
+}
+
+// Sprint 12 — labels PT-BR pra source_category
+function sourceCategoryLabel(c: string): string {
+  return ({
+    direct: 'Direto', ota: 'OTA', corporate: 'Corporativo',
+    walk_in: 'Walk-in', agency: 'Agência', event: 'Evento',
+    group: 'Grupo', loyalty: 'Fidelidade',
+  } as Record<string, string>)[c] ?? c
 }

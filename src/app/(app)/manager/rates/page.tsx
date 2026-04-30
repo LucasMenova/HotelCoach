@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Plus, Tag, X, Archive, Layers, Save } from 'lucide-react'
+import { Plus, Tag, X, Archive, Layers, Save, Coffee, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -9,9 +9,9 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
-import { ratePlanMapper, rateMapper, roomTypeMapper } from '@/lib/db-mappers'
+import { ratePlanMapper, rateMapper, roomTypeMapper, cancellationPolicyMapper } from '@/lib/db-mappers'
 import { emitClientEvent } from '@/lib/client-events'
-import type { RatePlan, Rate, RoomType, MealPlan } from '@/lib/types'
+import type { RatePlan, Rate, RoomType, MealPlan, CancellationPolicy } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 type PlanForm = {
@@ -20,12 +20,17 @@ type PlanForm = {
   mealPlan: MealPlan
   refundable: boolean
   minLos: string
+  maxLos: string
   advancePurchaseDays: string
+  maxAdvancePurchaseDays: string
+  breakfastPrice: string
+  cancellationPolicyId: string
 }
 
 const emptyPlan: PlanForm = {
   code: '', name: '', mealPlan: 'ep', refundable: true,
-  minLos: '1', advancePurchaseDays: '0',
+  minLos: '1', maxLos: '', advancePurchaseDays: '0', maxAdvancePurchaseDays: '',
+  breakfastPrice: '', cancellationPolicyId: '',
 }
 
 function toYmd(d: Date): string {
@@ -46,8 +51,10 @@ export default function RatesPage() {
   const [plans, setPlans] = useState<RatePlan[]>([])
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([])
   const [rates, setRates] = useState<Rate[]>([])
+  const [policies, setPolicies] = useState<CancellationPolicy[]>([])
   const [showPlanForm, setShowPlanForm] = useState(false)
   const [planForm, setPlanForm] = useState<PlanForm>(emptyPlan)
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null)
   const [activePlan, setActivePlan] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [showBulk, setShowBulk] = useState(false)
@@ -71,13 +78,14 @@ export default function RatesPage() {
     if (!propertyId) return
     setLoading(true)
     const endDate = addDays(startDate, 14)
-    const [plansRes, typesRes, ratesRes] = await Promise.all([
+    const [plansRes, typesRes, ratesRes, polRes] = await Promise.all([
       supabase.from('rate_plans').select('*').eq('property_id', propertyId).order('display_order'),
       supabase.from('room_types').select('*').eq('property_id', propertyId).eq('active', true).order('display_order'),
       supabase.from('rates').select('*')
         .eq('property_id', propertyId)
         .gte('date', toYmd(startDate))
         .lt('date', toYmd(endDate)),
+      supabase.from('cancellation_policies').select('*').eq('property_id', propertyId).eq('active', true).order('name'),
     ])
     if (plansRes.error) toast.error(plansRes.error.message)
     if (typesRes.error) toast.error(typesRes.error.message)
@@ -86,43 +94,83 @@ export default function RatesPage() {
     setPlans(mappedPlans)
     setRoomTypes((typesRes.data ?? []).map(roomTypeMapper.fromDb))
     setRates((ratesRes.data ?? []).map(rateMapper.fromDb))
+    setPolicies((polRes.data ?? []).map(cancellationPolicyMapper.fromDb))
     if (!activePlan && mappedPlans.length) setActivePlan(mappedPlans[0].id)
     setLoading(false)
   }, [propertyId, startDate, activePlan])
 
   useEffect(() => { load() }, [load])
 
-  const handleCreatePlan = async () => {
+  const startEditPlan = (p: RatePlan) => {
+    setEditingPlanId(p.id)
+    setPlanForm({
+      code: p.code,
+      name: p.name,
+      mealPlan: p.mealPlan,
+      refundable: p.refundable,
+      minLos: String(p.minLos),
+      maxLos: p.maxLos ? String(p.maxLos) : '',
+      advancePurchaseDays: String(p.advancePurchaseDays),
+      maxAdvancePurchaseDays: p.maxAdvancePurchaseDays ? String(p.maxAdvancePurchaseDays) : '',
+      breakfastPrice: p.breakfastPrice ? String(p.breakfastPrice) : '',
+      cancellationPolicyId: p.cancellationPolicyId ?? '',
+    })
+    setShowPlanForm(true)
+  }
+
+  const closePlanForm = () => {
+    setShowPlanForm(false)
+    setEditingPlanId(null)
+    setPlanForm(emptyPlan)
+  }
+
+  const handleSavePlan = async () => {
     if (!propertyId) return
     if (!planForm.code.trim() || !planForm.name.trim()) {
       toast.error(t('rates.fillCodeName'))
       return
     }
     setSaving(true)
-    const id = `rp-${Date.now()}`
-    const payload = {
-      id,
+    const minLos = Math.max(1, parseInt(planForm.minLos, 10) || 1)
+    const maxLos = planForm.maxLos ? parseInt(planForm.maxLos, 10) : null
+    if (maxLos !== null && maxLos < minLos) {
+      toast.error('Máximo LOS precisa ser ≥ Mínimo LOS')
+      setSaving(false); return
+    }
+    const corePayload = {
       property_id: propertyId,
       code: planForm.code.trim().toUpperCase(),
       name: planForm.name.trim(),
       meal_plan: planForm.mealPlan,
       refundable: planForm.refundable,
-      min_los: Math.max(1, parseInt(planForm.minLos, 10) || 1),
+      min_los: minLos,
+      max_los: maxLos,
       advance_purchase_days: Math.max(0, parseInt(planForm.advancePurchaseDays, 10) || 0),
-      currency: 'BRL',
-      active: true,
-      display_order: plans.length,
+      max_advance_purchase_days: planForm.maxAdvancePurchaseDays ? parseInt(planForm.maxAdvancePurchaseDays, 10) : null,
+      breakfast_price: planForm.breakfastPrice ? parseFloat(planForm.breakfastPrice) : null,
+      cancellation_policy_id: planForm.cancellationPolicyId || null,
     }
-    const { error } = await supabase.from('rate_plans').insert(payload)
-    if (error) { toast.error(error.message); setSaving(false); return }
 
-    emitClientEvent({
-      type: 'rate_plan.created',
-      entityType: 'rate_plan', entityId: id, propertyId,
-      payload: { code: payload.code, name: payload.name, actorId: currentUser?.id },
-    })
-    toast.success(t('rates.planCreated'))
-    setPlanForm(emptyPlan); setShowPlanForm(false); setSaving(false)
+    if (editingPlanId) {
+      const { error } = await supabase.from('rate_plans').update(corePayload).eq('id', editingPlanId)
+      if (error) { toast.error(error.message); setSaving(false); return }
+      toast.success('Plano atualizado')
+    } else {
+      const id = `rp-${Date.now()}`
+      const { error } = await supabase.from('rate_plans').insert({
+        ...corePayload, id, currency: 'BRL', active: true, display_order: plans.length,
+      })
+      if (error) { toast.error(error.message); setSaving(false); return }
+      emitClientEvent({
+        type: 'rate_plan.created',
+        entityType: 'rate_plan', entityId: id, propertyId,
+        payload: { code: corePayload.code, name: corePayload.name, actorId: currentUser?.id },
+      })
+      toast.success(t('rates.planCreated'))
+    }
+
+    closePlanForm()
+    setSaving(false)
     await load()
   }
 
@@ -263,7 +311,10 @@ export default function RatesPage() {
               <Layers size={14} strokeWidth={1.5} />
               {t('rates.bulkEdit')}
             </button>
-            <button onClick={() => setShowPlanForm(true)} className="cc-btn-primary inline-flex items-center gap-2">
+            <button
+              onClick={() => { setEditingPlanId(null); setPlanForm(emptyPlan); setShowPlanForm(true) }}
+              className="cc-btn-primary inline-flex items-center gap-2"
+            >
               <Plus size={16} strokeWidth={1.5} />
               {t('rates.newPlan')}
             </button>
@@ -351,26 +402,57 @@ export default function RatesPage() {
             <div className="mt-5">
               <h3 className="text-sm text-ink-500 mb-2">{t('rates.managePlans')}</h3>
               <div className="card-luxury divide-y divide-cc-border">
-                {activePlans.map(p => (
-                  <div key={p.id} className="p-3 flex items-center justify-between">
-                    <div>
-                      <div className="font-mono text-xs text-ink-500">{p.code}</div>
-                      <div className="text-sm text-ink-700">{p.name}</div>
-                      <div className="text-[10px] text-ink-400 mt-0.5">
-                        {t(`rates.meal.${p.mealPlan}`)} ·
-                        {p.refundable ? ' ' + t('rates.refundable') : ' ' + t('rates.nonRefundable')} ·
-                        {' '}LOS {p.minLos}+
+                {activePlans.map(p => {
+                  const policy = policies.find(pol => pol.id === p.cancellationPolicyId)
+                  return (
+                    <div key={p.id} className="p-3 flex items-center justify-between gap-3">
+                      <div className="flex-1">
+                        <div className="font-mono text-xs text-ink-500">{p.code}</div>
+                        <div className="text-sm text-ink-700">{p.name}</div>
+                        <div className="text-[10px] text-ink-400 mt-0.5 flex flex-wrap gap-x-2">
+                          <span>{t(`rates.meal.${p.mealPlan}`)}</span>
+                          <span>·</span>
+                          <span>{p.refundable ? t('rates.refundable') : t('rates.nonRefundable')}</span>
+                          <span>·</span>
+                          <span>LOS {p.minLos}{p.maxLos ? `–${p.maxLos}` : '+'}</span>
+                          {p.advancePurchaseDays > 0 && (
+                            <>
+                              <span>·</span>
+                              <span>AP {p.advancePurchaseDays}d</span>
+                            </>
+                          )}
+                          {p.breakfastPrice != null && (
+                            <span className="inline-flex items-center gap-1 text-sage-700">
+                              · <Coffee size={10} strokeWidth={1.5} />
+                              R$ {p.breakfastPrice.toFixed(2)}
+                            </span>
+                          )}
+                          {policy && (
+                            <span className="inline-flex items-center gap-1 text-clay-600">
+                              · <ShieldCheck size={10} strokeWidth={1.5} />
+                              {policy.code}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => startEditPlan(p)}
+                          className="text-xs text-ink-500 hover:text-ink-700"
+                        >
+                          Editar
+                        </button>
+                        <button
+                          onClick={() => handleRetire(p.id)}
+                          className="text-xs text-ink-500 hover:text-status-alert inline-flex items-center gap-1"
+                        >
+                          <Archive size={12} strokeWidth={1.5} />
+                          {t('rates.retire')}
+                        </button>
                       </div>
                     </div>
-                    <button
-                      onClick={() => handleRetire(p.id)}
-                      className="text-xs text-ink-500 hover:text-status-alert inline-flex items-center gap-1"
-                    >
-                      <Archive size={12} strokeWidth={1.5} />
-                      {t('rates.retire')}
-                    </button>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           </>
@@ -379,10 +461,12 @@ export default function RatesPage() {
 
       {showPlanForm && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
-              <h2 className="font-display text-xl text-ink-700">{t('rates.newPlan')}</h2>
-              <button onClick={() => setShowPlanForm(false)} className="text-ink-400 hover:text-ink-600">
+              <h2 className="font-display text-xl text-ink-700">
+                {editingPlanId ? 'Editar plano' : t('rates.newPlan')}
+              </h2>
+              <button onClick={closePlanForm} className="text-ink-400 hover:text-ink-600">
                 <X size={20} strokeWidth={1.5} />
               </button>
             </div>
@@ -396,6 +480,7 @@ export default function RatesPage() {
                     onChange={(e) => setPlanForm(p => ({ ...p, code: e.target.value.toUpperCase() }))}
                     placeholder="BAR"
                     className="cc-input !py-2 !text-sm w-full uppercase"
+                    disabled={!!editingPlanId}
                   />
                 </div>
                 <div>
@@ -424,6 +509,26 @@ export default function RatesPage() {
                 </select>
               </div>
 
+              {/* Sprint 12: preço café da manhã quando ep */}
+              {planForm.mealPlan === 'ep' && (
+                <div>
+                  <label className="text-xs text-ink-500 mb-1 block inline-flex items-center gap-1">
+                    <Coffee size={11} strokeWidth={1.5} />
+                    Preço café da manhã (extra · opcional)
+                  </label>
+                  <input
+                    type="number" min="0" step="0.01"
+                    value={planForm.breakfastPrice}
+                    onChange={(e) => setPlanForm(p => ({ ...p, breakfastPrice: e.target.value }))}
+                    placeholder="35.00"
+                    className="cc-input !py-2 !text-sm w-full"
+                  />
+                  <p className="text-[10px] text-ink-400 mt-1">
+                    Se hóspede pedir café, vira folio item separado.
+                  </p>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-ink-500 mb-1 block">{t('rates.minLos')}</label>
@@ -435,7 +540,20 @@ export default function RatesPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-ink-500 mb-1 block">{t('rates.apDays')}</label>
+                  <label className="text-xs text-ink-500 mb-1 block">Máx LOS (opcional)</label>
+                  <input
+                    type="number" min="1"
+                    value={planForm.maxLos}
+                    onChange={(e) => setPlanForm(p => ({ ...p, maxLos: e.target.value }))}
+                    placeholder="Ilimitado"
+                    className="cc-input !py-2 !text-sm w-full"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-ink-500 mb-1 block">{t('rates.apDays')} mín</label>
                   <input
                     type="number" min="0"
                     value={planForm.advancePurchaseDays}
@@ -443,6 +561,41 @@ export default function RatesPage() {
                     className="cc-input !py-2 !text-sm w-full"
                   />
                 </div>
+                <div>
+                  <label className="text-xs text-ink-500 mb-1 block">AP máx (opcional)</label>
+                  <input
+                    type="number" min="0"
+                    value={planForm.maxAdvancePurchaseDays}
+                    onChange={(e) => setPlanForm(p => ({ ...p, maxAdvancePurchaseDays: e.target.value }))}
+                    placeholder="Ilimitado"
+                    className="cc-input !py-2 !text-sm w-full"
+                  />
+                </div>
+              </div>
+
+              {/* Sprint 12: política cancelamento */}
+              <div>
+                <label className="text-xs text-ink-500 mb-1 block inline-flex items-center gap-1">
+                  <ShieldCheck size={11} strokeWidth={1.5} />
+                  Política de cancelamento
+                </label>
+                <select
+                  value={planForm.cancellationPolicyId}
+                  onChange={(e) => setPlanForm(p => ({ ...p, cancellationPolicyId: e.target.value }))}
+                  className="cc-input !py-2 !text-sm w-full"
+                >
+                  <option value="">— Usar padrão da propriedade —</option>
+                  {policies.map(pol => (
+                    <option key={pol.id} value={pol.id}>
+                      {pol.code} · {pol.name}
+                    </option>
+                  ))}
+                </select>
+                {policies.length === 0 && (
+                  <p className="text-[10px] text-clay-600 mt-1">
+                    Nenhuma política cadastrada. Crie em Configurações → Políticas.
+                  </p>
+                )}
               </div>
 
               <label className="flex items-center gap-2 cursor-pointer text-sm text-ink-600">
@@ -458,14 +611,14 @@ export default function RatesPage() {
 
             <div className="flex gap-2 mt-6">
               <button
-                onClick={() => setShowPlanForm(false)}
+                onClick={closePlanForm}
                 className="cc-btn-ghost flex-1"
                 disabled={saving}
               >
                 {t('common.cancel')}
               </button>
               <button
-                onClick={handleCreatePlan}
+                onClick={handleSavePlan}
                 className="cc-btn-primary flex-1"
                 disabled={saving || !planForm.code.trim() || !planForm.name.trim()}
               >

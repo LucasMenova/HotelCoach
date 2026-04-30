@@ -20,6 +20,7 @@ import {
   ChevronDown, Globe, Sun, Moon, Dumbbell, Shield, BedDouble,
   CalendarCheck, Tag, UserCircle, Clock, MessageCircle,
   ClipboardCheck, Receipt, History,
+  ShieldCheck, Layers, Ticket,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext'
@@ -91,6 +92,9 @@ function useNavItems() {
     { label: 'Pré-check-ins', href: '/manager/pre-checkins', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
     { label: 'Mapa anual', href: '/manager/yearly-map', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: 'Templates', href: '/manager/settings/templates', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
+    { label: 'Políticas cancelamento', href: '/manager/settings/cancellation-policies', icon: <ShieldCheck size={18} strokeWidth={1.5} /> },
+    { label: 'Pacotes', href: '/manager/settings/packages', icon: <Layers size={18} strokeWidth={1.5} /> },
+    { label: 'Códigos promo', href: '/manager/settings/promo-codes', icon: <Ticket size={18} strokeWidth={1.5} /> },
     { label: t('nav.rooms'), href: '/manager/rooms', icon: <BedDouble size={18} strokeWidth={1.5} /> },
     { label: t('nav.rates'), href: '/manager/rates', icon: <Tag size={18} strokeWidth={1.5} /> },
     { label: t('nav.channels'), href: '/manager/channels', icon: <Globe size={18} strokeWidth={1.5} /> },

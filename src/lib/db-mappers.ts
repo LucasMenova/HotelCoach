@@ -26,6 +26,7 @@ import type {
   Hotel, RoomType, Room, RatePlan, Rate, HotelGuest,
   Reservation, ReservationItem, GuestStay, Folio, FolioItem,
   NightlyBreakdown,
+  CancellationPolicy, PackageDeal, PromoCode,
 } from './types'
 
 // ─── Generic helpers ────────────────────────────────────────────────
@@ -1276,6 +1277,11 @@ export const ratePlanMapper = {
       minLos: num(r.min_los, 1),
       maxLos: r.max_los != null ? num(r.max_los) : undefined,
       advancePurchaseDays: num(r.advance_purchase_days),
+      maxAdvancePurchaseDays: r.max_advance_purchase_days != null ? num(r.max_advance_purchase_days) : undefined,
+      cancellationPolicyId: str(r.cancellation_policy_id) || undefined,
+      breakfastPrice: r.breakfast_price != null ? num(r.breakfast_price) : undefined,
+      closedToArrival: bool(r.closed_to_arrival, false),
+      closedToDeparture: bool(r.closed_to_departure, false),
       currency: str(r.currency, 'BRL'),
       active: bool(r.active, true),
       validFrom: optDate(r.valid_from),
@@ -1297,6 +1303,11 @@ export const ratePlanMapper = {
       min_los: p.minLos,
       max_los: p.maxLos ?? null,
       advance_purchase_days: p.advancePurchaseDays,
+      max_advance_purchase_days: p.maxAdvancePurchaseDays ?? null,
+      cancellation_policy_id: p.cancellationPolicyId ?? null,
+      breakfast_price: p.breakfastPrice ?? null,
+      closed_to_arrival: p.closedToArrival,
+      closed_to_departure: p.closedToDeparture,
       currency: p.currency,
       active: p.active,
       valid_from: p.validFrom ? dateOnly(p.validFrom) : null,
@@ -1452,6 +1463,15 @@ export const reservationMapper = {
       // Sprint 9 — confidential rate
       confidentialRate: bool(r.confidential_rate),
       rateOwner: str(r.rate_owner) || undefined,
+      // Sprint 12 — source detalhado + promo + pacote
+      sourceCategory: (str(r.source_category) || undefined) as Reservation['sourceCategory'],
+      sourceSubcategory: str(r.source_subcategory) || undefined,
+      commissionPct: r.commission_pct != null ? num(r.commission_pct) : undefined,
+      commissionAmount: r.commission_amount != null ? num(r.commission_amount) : undefined,
+      promoCodeId: str(r.promo_code_id) || undefined,
+      packageDealId: str(r.package_deal_id) || undefined,
+      cancellationPolicySnapshot: (r.cancellation_policy_snapshot && typeof r.cancellation_policy_snapshot === 'object')
+        ? (r.cancellation_policy_snapshot as Record<string, unknown>) : undefined,
       updatedAt: date(r.updated_at),
     }
   },
@@ -1485,6 +1505,13 @@ export const reservationMapper = {
       checked_out_at: v.checkedOutAt ? v.checkedOutAt.toISOString() : null,
       cancelled_at: v.cancelledAt ? v.cancelledAt.toISOString() : null,
       cancelled_reason: v.cancelledReason ?? null,
+      source_category: v.sourceCategory ?? null,
+      source_subcategory: v.sourceSubcategory ?? null,
+      commission_pct: v.commissionPct ?? null,
+      commission_amount: v.commissionAmount ?? null,
+      promo_code_id: v.promoCodeId ?? null,
+      package_deal_id: v.packageDealId ?? null,
+      cancellation_policy_snapshot: v.cancellationPolicySnapshot ?? null,
     }
   },
 }
@@ -1653,6 +1680,139 @@ export const folioItemMapper = {
       fiscal_document_ref: i.fiscalDocumentRef ?? null,
       posted_by: i.postedBy ?? null,
       metadata: i.metadata ?? {},
+    }
+  },
+}
+
+// ─── Sprint 12: Pricing avançado ─────────────────────────────────────
+
+export const cancellationPolicyMapper = {
+  fromDb(r: Row): CancellationPolicy {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      code: str(r.code),
+      name: str(r.name),
+      description: str(r.description) || undefined,
+      freeUntilHours: num(r.free_until_hours, 48),
+      lateCancelFeePct: num(r.late_cancel_fee_pct, 100),
+      noShowFeePct: num(r.no_show_fee_pct, 100),
+      earlyCheckoutFeePct: num(r.early_checkout_fee_pct, 0),
+      allowModification: bool(r.allow_modification, true),
+      modificationUntilHours: num(r.modification_until_hours, 24),
+      active: bool(r.active, true),
+      isDefault: bool(r.is_default, false),
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(p: CancellationPolicy, propertyId?: string): Row {
+    return {
+      id: p.id,
+      property_id: propertyId ?? p.propertyId,
+      code: p.code,
+      name: p.name,
+      description: p.description ?? null,
+      free_until_hours: p.freeUntilHours,
+      late_cancel_fee_pct: p.lateCancelFeePct,
+      no_show_fee_pct: p.noShowFeePct,
+      early_checkout_fee_pct: p.earlyCheckoutFeePct,
+      allow_modification: p.allowModification,
+      modification_until_hours: p.modificationUntilHours,
+      active: p.active,
+      is_default: p.isDefault,
+    }
+  },
+}
+
+export const packageDealMapper = {
+  fromDb(r: Row): PackageDeal {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      code: str(r.code),
+      name: str(r.name),
+      description: str(r.description) || undefined,
+      minNights: num(r.min_nights, 2),
+      maxNights: r.max_nights != null ? num(r.max_nights) : undefined,
+      discountType: str(r.discount_type, 'percent') as PackageDeal['discountType'],
+      discountValue: num(r.discount_value),
+      includesBreakfast: bool(r.includes_breakfast, false),
+      includesParking: bool(r.includes_parking, false),
+      includesLateCheckout: bool(r.includes_late_checkout, false),
+      validFrom: optDate(r.valid_from),
+      validTo: optDate(r.valid_to),
+      applicableRatePlanIds: Array.isArray(r.applicable_rate_plan_ids) ? r.applicable_rate_plan_ids as string[] : undefined,
+      autoApply: bool(r.auto_apply, true),
+      active: bool(r.active, true),
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(p: PackageDeal, propertyId?: string): Row {
+    return {
+      id: p.id,
+      property_id: propertyId ?? p.propertyId,
+      code: p.code,
+      name: p.name,
+      description: p.description ?? null,
+      min_nights: p.minNights,
+      max_nights: p.maxNights ?? null,
+      discount_type: p.discountType,
+      discount_value: p.discountValue,
+      includes_breakfast: p.includesBreakfast,
+      includes_parking: p.includesParking,
+      includes_late_checkout: p.includesLateCheckout,
+      valid_from: p.validFrom ? dateOnly(p.validFrom) : null,
+      valid_to: p.validTo ? dateOnly(p.validTo) : null,
+      applicable_rate_plan_ids: p.applicableRatePlanIds ?? null,
+      auto_apply: p.autoApply,
+      active: p.active,
+    }
+  },
+}
+
+export const promoCodeMapper = {
+  fromDb(r: Row): PromoCode {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      code: str(r.code),
+      name: str(r.name),
+      description: str(r.description) || undefined,
+      discountType: str(r.discount_type, 'percent') as PromoCode['discountType'],
+      discountValue: num(r.discount_value),
+      validFrom: optDate(r.valid_from),
+      validTo: optDate(r.valid_to),
+      maxUses: r.max_uses != null ? num(r.max_uses) : undefined,
+      currentUses: num(r.current_uses, 0),
+      minTotalAmount: r.min_total_amount != null ? num(r.min_total_amount) : undefined,
+      minNights: r.min_nights != null ? num(r.min_nights) : undefined,
+      applicableRatePlanIds: Array.isArray(r.applicable_rate_plan_ids) ? r.applicable_rate_plan_ids as string[] : undefined,
+      applicableChannels: Array.isArray(r.applicable_channels) ? r.applicable_channels as string[] : undefined,
+      active: bool(r.active, true),
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(p: PromoCode, propertyId?: string): Row {
+    return {
+      id: p.id,
+      property_id: propertyId ?? p.propertyId,
+      code: p.code.toUpperCase(),
+      name: p.name,
+      description: p.description ?? null,
+      discount_type: p.discountType,
+      discount_value: p.discountValue,
+      valid_from: p.validFrom ? dateOnly(p.validFrom) : null,
+      valid_to: p.validTo ? dateOnly(p.validTo) : null,
+      max_uses: p.maxUses ?? null,
+      current_uses: p.currentUses,
+      min_total_amount: p.minTotalAmount ?? null,
+      min_nights: p.minNights ?? null,
+      applicable_rate_plan_ids: p.applicableRatePlanIds ?? null,
+      applicable_channels: p.applicableChannels ?? null,
+      active: p.active,
     }
   },
 }
