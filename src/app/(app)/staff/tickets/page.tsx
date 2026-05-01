@@ -76,7 +76,7 @@ export default function StaffTicketsPage() {
                   value={formData.area}
                   onChange={e => setFormData(f => ({ ...f, area: e.target.value }))}
                   required
-                  className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm text-ink-600 bg-white focus:outline-none focus:border-sage-400 transition-colors"
+                  className="input"
                 >
                   <option value="">{t('tickets.selectLocation')}</option>
                   {areas.map(a => <option key={a} value={a}>{a}</option>)}
@@ -119,7 +119,7 @@ export default function StaffTicketsPage() {
                   required
                   placeholder={t('tickets.descriptionPlaceholder')}
                   rows={3}
-                  className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm text-ink-600 bg-white focus:outline-none focus:border-sage-400 transition-colors resize-none"
+                  className="input resize-none"
                 />
               </div>
 

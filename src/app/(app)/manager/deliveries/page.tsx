@@ -179,7 +179,7 @@ export default function DeliveriesPage() {
                 placeholder={t('deliveries.descExample')}
                 value={newDelivery.description}
                 onChange={e => setNewDelivery(p => ({ ...p, description: e.target.value }))}
-                className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400"
+                className="input"
                 autoFocus
               />
               <div className="grid grid-cols-2 gap-2">
@@ -188,14 +188,14 @@ export default function DeliveriesPage() {
                   placeholder={t('deliveries.carrier')}
                   value={newDelivery.carrier}
                   onChange={e => setNewDelivery(p => ({ ...p, carrier: e.target.value }))}
-                  className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400"
+                  className="input"
                 />
                 <input
                   type="text"
                   placeholder={t('deliveries.tracking')}
                   value={newDelivery.trackingCode}
                   onChange={e => setNewDelivery(p => ({ ...p, trackingCode: e.target.value }))}
-                  className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400"
+                  className="input"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -204,12 +204,12 @@ export default function DeliveriesPage() {
                   placeholder={t('deliveries.recipient')}
                   value={newDelivery.recipientName}
                   onChange={e => setNewDelivery(p => ({ ...p, recipientName: e.target.value }))}
-                  className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400"
+                  className="input"
                 />
                 <select
                   value={newDelivery.category}
                   onChange={e => setNewDelivery(p => ({ ...p, category: e.target.value as DeliveryCategory }))}
-                  className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600"
+                  className="input"
                 >
                   {Object.entries(categoryLabel).map(([k, v]) => (
                     <option key={k} value={k}>{v}</option>
@@ -221,7 +221,7 @@ export default function DeliveriesPage() {
                 placeholder={t('deliveries.notesOptional')}
                 value={newDelivery.notes}
                 onChange={e => setNewDelivery(p => ({ ...p, notes: e.target.value }))}
-                className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400"
+                className="input"
               />
               <button
                 onClick={handleAdd}

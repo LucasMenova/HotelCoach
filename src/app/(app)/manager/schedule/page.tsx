@@ -74,17 +74,17 @@ export default function ManagerSchedulePage() {
               <button onClick={() => setShowForm(false)} className="p-1 hover:bg-bone-50 rounded-lg"><X size={16} strokeWidth={1.5} className="text-ink-400" /></button>
             </div>
             <div className="space-y-3">
-              <input type="text" placeholder={t('schedule.eventTitle')} value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" autoFocus />
-              <select value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
+              <input type="text" placeholder={t('schedule.eventTitle')} value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} className="input" autoFocus />
+              <select value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))} className="input">
                 {Object.entries(eventTypeLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
               <div className="grid grid-cols-2 gap-2">
-                <input type="date" value={form.date} onChange={e => setForm(p => ({ ...p, date: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
-                <input type="time" value={form.time} onChange={e => setForm(p => ({ ...p, time: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+                <input type="date" value={form.date} onChange={e => setForm(p => ({ ...p, date: e.target.value }))} className="input" />
+                <input type="time" value={form.time} onChange={e => setForm(p => ({ ...p, time: e.target.value }))} className="input" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input type="text" placeholder={`${t('description')} (${t('optional')})`} value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
-                <input type="number" placeholder={t('schedule.guestCount')} value={form.guests} onChange={e => setForm(p => ({ ...p, guests: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+                <input type="text" placeholder={`${t('description')} (${t('optional')})`} value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} className="input" />
+                <input type="number" placeholder={t('schedule.guestCount')} value={form.guests} onChange={e => setForm(p => ({ ...p, guests: e.target.value }))} className="input" />
               </div>
               <button onClick={handleCreate} disabled={!form.title.trim()} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
                 <Plus size={14} strokeWidth={1.5} /> {t('schedule.addEvent')}

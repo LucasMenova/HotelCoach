@@ -318,8 +318,10 @@ h1, h2, h3 {
     radial-gradient(ellipse 60% 60% at 80% 100%, rgba(204, 139, 98, 0.12), transparent 70%);
 }
 
-/* DOMUS Input (Sprint 10) — utility pra forms públicos / liquid glass.
-   Pareia com card-glass: bg semi-translúcido, focus sage. */
+/* DOMUS Input (Sprint 10+) — utility pra forms / liquid glass.
+   Pareia com card-glass: bg semi-translúcido, focus sage.
+   Substitui o pattern Totvs (bg-white + border bone-200 chumbado).
+   Aplica em <input>, <textarea> e <select>. */
 .input {
   width: 100%;
   padding: 0.5rem 0.75rem;
@@ -330,20 +332,39 @@ h1, h2, h3 {
   color: var(--color-ink-primary);
   backdrop-filter: blur(4px);
   transition: border-color var(--duration-fast) var(--easing-domus),
-              background var(--duration-fast) var(--easing-domus);
+              background var(--duration-fast) var(--easing-domus),
+              box-shadow var(--duration-fast) var(--easing-domus);
 }
-.input:focus {
+.input:focus,
+.input:focus-visible {
   outline: none;
   border-color: rgba(62, 84, 53, 0.5);
   background: var(--color-surface);
+  box-shadow: 0 0 0 3px rgba(62, 84, 53, 0.12);
 }
 .input::placeholder {
   color: rgba(120, 113, 100, 0.6);
 }
+/* Native <select> — remove cara enterprise, adiciona chevron DOMUS */
+select.input {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234E4A3F' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 12px;
+  cursor: pointer;
+}
+select.input::-ms-expand { display: none; }
 .dark .input {
   background: rgba(40, 40, 35, 0.7);
   border-color: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.9);
+}
+.dark select.input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23D9CEB8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
 }
 
 .status-dot-green {
@@ -587,6 +608,20 @@ html, body {
     box-shadow: 0 0 0 3px var(--sage-100);
   }
   .cc-input::placeholder { color: var(--bone-400); }
+
+  /* Native <select> com cc-input — chevron DOMUS, sem cara enterprise */
+  select.cc-input {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234E4A3F' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 12px;
+    cursor: pointer;
+  }
+  select.cc-input::-ms-expand { display: none; }
 
   .cc-label {
     @apply block text-cc-kicker text-bone-500 mb-1.5;

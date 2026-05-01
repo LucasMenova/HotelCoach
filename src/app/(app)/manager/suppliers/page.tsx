@@ -48,14 +48,14 @@ export default function SuppliersPage() {
             </div>
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input type="text" placeholder={t('suppliers.supplierName')} value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" autoFocus />
-                <input type="text" placeholder={t('suppliers.serviceType')} value={form.serviceType} onChange={e => setForm(p => ({ ...p, serviceType: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+                <input type="text" placeholder={t('suppliers.supplierName')} value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} className="input" autoFocus />
+                <input type="text" placeholder={t('suppliers.serviceType')} value={form.serviceType} onChange={e => setForm(p => ({ ...p, serviceType: e.target.value }))} className="input" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input type="tel" placeholder={t('phone')} value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
-                <input type="email" placeholder={`${t('email')} (${t('optional')})`} value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+                <input type="tel" placeholder={t('phone')} value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} className="input" />
+                <input type="email" placeholder={`${t('email')} (${t('optional')})`} value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} className="input" />
               </div>
-              <input type="text" placeholder={`${t('notes')} (${t('optional')})`} value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+              <input type="text" placeholder={`${t('notes')} (${t('optional')})`} value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} className="input" />
               <button onClick={handleCreate} disabled={!form.name.trim() || !form.phone.trim()} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
                 <Plus size={14} strokeWidth={1.5} /> {t('suppliers.registerSupplier')}
               </button>

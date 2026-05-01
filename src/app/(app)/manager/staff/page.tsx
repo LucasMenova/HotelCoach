@@ -347,16 +347,16 @@ export default function StaffPage() {
                 </div>
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-2">
-                    <input type="text" placeholder={t('staff.fullName')} value={newStaff.name} onChange={e => setNewStaff(p => ({ ...p, name: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" autoFocus />
-                    <select value={newStaff.role} onChange={e => setNewStaff(p => ({ ...p, role: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
+                    <input type="text" placeholder={t('staff.fullName')} value={newStaff.name} onChange={e => setNewStaff(p => ({ ...p, name: e.target.value }))} className="input" autoFocus />
+                    <select value={newStaff.role} onChange={e => setNewStaff(p => ({ ...p, role: e.target.value }))} className="input">
                       <option value="housekeeper">{t('role.housekeeper')}</option><option value="chef">{t('role.chef')}</option><option value="gardener">{t('role.gardener')}</option>
                       <option value="pool_tech">{t('role.pool_tech')}</option><option value="security">{t('role.security')}</option><option value="driver">{t('role.driver')}</option>
                       <option value="maintenance">{t('role.maintenance')}</option><option value="general">{t('role.general')}</option>
                     </select>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <input type="tel" placeholder={t('common.phone')} value={newStaff.phone} onChange={e => setNewStaff(p => ({ ...p, phone: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
-                    <input type="email" placeholder={t('common.email')} value={newStaff.email} onChange={e => setNewStaff(p => ({ ...p, email: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+                    <input type="tel" placeholder={t('common.phone')} value={newStaff.phone} onChange={e => setNewStaff(p => ({ ...p, phone: e.target.value }))} className="input" />
+                    <input type="email" placeholder={t('common.email')} value={newStaff.email} onChange={e => setNewStaff(p => ({ ...p, email: e.target.value }))} className="input" />
                   </div>
                   <button onClick={handleAddStaff} disabled={!newStaff.name.trim()} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
                     <Plus size={14} strokeWidth={1.5} /> {t('staff.addToTeam')}

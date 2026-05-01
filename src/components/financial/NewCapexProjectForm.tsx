@@ -61,7 +61,7 @@ export function NewCapexProjectForm({ propertyId, onClose }: Props) {
           placeholder={t('capex.projectName')}
           value={form.name}
           onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-          className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400"
+          className="input"
           autoFocus
         />
         <input
@@ -69,7 +69,7 @@ export function NewCapexProjectForm({ propertyId, onClose }: Props) {
           placeholder={t('capex.description')}
           value={form.description}
           onChange={e => setForm(p => ({ ...p, description: e.target.value }))}
-          className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400"
+          className="input"
         />
         <div className="grid grid-cols-2 gap-2">
           <input
@@ -77,14 +77,14 @@ export function NewCapexProjectForm({ propertyId, onClose }: Props) {
             placeholder={t('capex.totalBudget')}
             value={form.totalBudget}
             onChange={e => setForm(p => ({ ...p, totalBudget: e.target.value }))}
-            className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400"
+            className="input"
           />
           <input
             type="number"
             placeholder={t('capex.paybackOptional')}
             value={form.paybackMonths}
             onChange={e => setForm(p => ({ ...p, paybackMonths: e.target.value }))}
-            className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400"
+            className="input"
           />
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -94,7 +94,7 @@ export function NewCapexProjectForm({ propertyId, onClose }: Props) {
               type="date"
               value={form.startDate}
               onChange={e => setForm(p => ({ ...p, startDate: e.target.value }))}
-              className="w-full px-3 py-2 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400"
+              className="input"
             />
           </div>
           <div>
@@ -103,7 +103,7 @@ export function NewCapexProjectForm({ propertyId, onClose }: Props) {
               type="date"
               value={form.expectedEndDate}
               onChange={e => setForm(p => ({ ...p, expectedEndDate: e.target.value }))}
-              className="w-full px-3 py-2 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400"
+              className="input"
             />
           </div>
         </div>
@@ -112,7 +112,7 @@ export function NewCapexProjectForm({ propertyId, onClose }: Props) {
           value={form.businessCase}
           onChange={e => setForm(p => ({ ...p, businessCase: e.target.value }))}
           rows={4}
-          className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 resize-none"
+          className="input resize-none"
         />
         <button
           onClick={submit}

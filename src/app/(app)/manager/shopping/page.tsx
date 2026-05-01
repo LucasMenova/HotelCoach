@@ -88,7 +88,7 @@ export default function ShoppingPage() {
                 placeholder={t('shopping.itemName')}
                 value={newItem.name}
                 onChange={e => setNewItem(prev => ({ ...prev, name: e.target.value }))}
-                className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm text-ink-600 bg-white focus:outline-none focus:border-sage-400 transition-colors"
+                className="input"
                 autoFocus
               />
               <div className="grid grid-cols-3 gap-2">
@@ -98,21 +98,21 @@ export default function ShoppingPage() {
                   placeholder={t('shopping.qty')}
                   value={newItem.quantity}
                   onChange={e => setNewItem(prev => ({ ...prev, quantity: e.target.value }))}
-                  className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm text-ink-600 bg-white focus:outline-none focus:border-sage-400"
+                  className="input"
                 />
                 <input
                   type="text"
                   placeholder={t('inventory.unit')}
                   value={newItem.unit}
                   onChange={e => setNewItem(prev => ({ ...prev, unit: e.target.value }))}
-                  className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm text-ink-600 bg-white focus:outline-none focus:border-sage-400"
+                  className="input"
                 />
                 <input
                   type="text"
                   placeholder={t('shopping.price')}
                   value={newItem.price}
                   onChange={e => setNewItem(prev => ({ ...prev, price: e.target.value }))}
-                  className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm text-ink-600 bg-white focus:outline-none focus:border-sage-400"
+                  className="input"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -121,12 +121,12 @@ export default function ShoppingPage() {
                   placeholder={`${t('shopping.store')} (${t('optional')})`}
                   value={newItem.store}
                   onChange={e => setNewItem(prev => ({ ...prev, store: e.target.value }))}
-                  className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm text-ink-600 bg-white focus:outline-none focus:border-sage-400"
+                  className="input"
                 />
                 <select
                   value={newItem.payment}
                   onChange={e => setNewItem(prev => ({ ...prev, payment: e.target.value }))}
-                  className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm text-ink-600 bg-white focus:outline-none focus:border-sage-400"
+                  className="input"
                 >
                   <option value="corporate_card">{t('shopping.corporateCard')}</option>
                   <option value="pix">{t('shopping.pix')}</option>

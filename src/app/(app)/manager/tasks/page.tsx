@@ -50,10 +50,10 @@ export default function TasksPage() {
               <button onClick={() => setShowForm(false)} className="p-1 hover:bg-bone-50 rounded-lg"><X size={16} strokeWidth={1.5} className="text-ink-400" /></button>
             </div>
             <div className="space-y-3">
-              <input type="text" placeholder={t('tasks.taskDesc')} value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" autoFocus />
+              <input type="text" placeholder={t('tasks.taskDesc')} value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} className="input" autoFocus />
               <div className="grid grid-cols-2 gap-2">
-                <input type="text" placeholder={t('tasks.areaPlaceholder')} value={form.area} onChange={e => setForm(p => ({ ...p, area: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
-                <select value={form.assignedTo} onChange={e => setForm(p => ({ ...p, assignedTo: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
+                <input type="text" placeholder={t('tasks.areaPlaceholder')} value={form.area} onChange={e => setForm(p => ({ ...p, area: e.target.value }))} className="input" />
+                <select value={form.assignedTo} onChange={e => setForm(p => ({ ...p, assignedTo: e.target.value }))} className="input">
                   <option value="">{t('checklists.assignTo')}</option>
                   {staffMembers.filter(s => s.onDuty).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>

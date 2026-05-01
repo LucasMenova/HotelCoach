@@ -253,23 +253,23 @@ export default function DocumentsPage() {
                     {uploadForm.fileName ? <span className="font-medium">{uploadForm.fileName}</span> : <span>{t('documents.selectFile')}</span>}
                   </button>
                   <input type="text" placeholder={t('documents.docTitle')} value={uploadForm.title} onChange={e => setUploadForm(p => ({ ...p, title: e.target.value }))}
-                    className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+                    className="input" />
                   <div className="grid grid-cols-2 gap-2">
                     <select value={uploadForm.category} onChange={e => setUploadForm(p => ({ ...p, category: e.target.value as DocumentCategory }))}
-                      className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
+                      className="input">
                       {categories.map(cat => <option key={cat} value={cat}>{t(categoryTranslationKeys[cat] || 'documents.other')}</option>)}
                     </select>
                     <select value={uploadForm.access} onChange={e => setUploadForm(p => ({ ...p, access: e.target.value as DocumentAccess }))}
-                      className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
+                      className="input">
                       <option value="owner_only">{t('documents.ownerOnly')}</option>
                       <option value="manager">{t('documents.managerAccess')}</option>
                       <option value="all_staff">{t('documents.allStaff')}</option>
                     </select>
                   </div>
                   <input type="text" placeholder={t('documents.docDesc')} value={uploadForm.description} onChange={e => setUploadForm(p => ({ ...p, description: e.target.value }))}
-                    className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+                    className="input" />
                   <input type="text" placeholder={t('documents.tagsSeparated')} value={uploadForm.tags} onChange={e => setUploadForm(p => ({ ...p, tags: e.target.value }))}
-                    className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+                    className="input" />
                   <button onClick={handleUpload} disabled={!uploadForm.title.trim()} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
                     <Upload size={14} strokeWidth={1.5} /> {t('documents.saveDocument')}
                   </button>

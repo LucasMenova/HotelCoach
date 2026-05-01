@@ -79,18 +79,18 @@ export default function InventoryPage() {
               <button onClick={() => setShowForm(false)} className="p-1 hover:bg-bone-50 rounded-lg"><X size={16} strokeWidth={1.5} className="text-ink-400" /></button>
             </div>
             <div className="space-y-3">
-              <input type="text" placeholder={t('inventory.itemName')} value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" autoFocus />
+              <input type="text" placeholder={t('inventory.itemName')} value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} className="input" autoFocus />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <select value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value as CategoryFilter }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
+                <select value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value as CategoryFilter }))} className="input">
                   <option value="food">{t('inventory.food')}</option><option value="beverage">{t('inventory.beverage')}</option><option value="cleaning">{t('inventory.cleaning')}</option>
                   <option value="amenities">{t('inventory.amenities')}</option><option value="pool">{t('inventory.pool')}</option><option value="garden">{t('inventory.garden')}</option><option value="other">{t('inventory.others')}</option>
                 </select>
-                <input type="text" placeholder={t('inventory.brand')} value={form.brand} onChange={e => setForm(p => ({ ...p, brand: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+                <input type="text" placeholder={t('inventory.brand')} value={form.brand} onChange={e => setForm(p => ({ ...p, brand: e.target.value }))} className="input" />
               </div>
               <div className="grid grid-cols-3 gap-2">
-                <input type="number" inputMode="numeric" placeholder={t('inventory.currentQty')} value={form.quantity} onChange={e => setForm(p => ({ ...p, quantity: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 min-w-0" />
-                <input type="number" inputMode="numeric" placeholder={t('inventory.minQty')} value={form.minimum} onChange={e => setForm(p => ({ ...p, minimum: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 min-w-0" />
-                <input type="text" placeholder={t('inventory.unit')} value={form.unit} onChange={e => setForm(p => ({ ...p, unit: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 min-w-0" />
+                <input type="number" inputMode="numeric" placeholder={t('inventory.currentQty')} value={form.quantity} onChange={e => setForm(p => ({ ...p, quantity: e.target.value }))} className="input min-w-0" />
+                <input type="number" inputMode="numeric" placeholder={t('inventory.minQty')} value={form.minimum} onChange={e => setForm(p => ({ ...p, minimum: e.target.value }))} className="input min-w-0" />
+                <input type="text" placeholder={t('inventory.unit')} value={form.unit} onChange={e => setForm(p => ({ ...p, unit: e.target.value }))} className="input min-w-0" />
               </div>
               <button onClick={handleCreate} disabled={!form.name.trim()} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
                 <Plus size={14} strokeWidth={1.5} /> {t('inventory.addToStock')}

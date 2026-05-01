@@ -143,7 +143,7 @@ export default function ChecklistsPage() {
               <button onClick={() => setShowForm(false)} className="p-1 hover:bg-bone-50 rounded-lg"><X size={16} strokeWidth={1.5} className="text-ink-400" /></button>
             </div>
             <div className="space-y-3">
-              <select value={form.templateId} onChange={e => setForm(p => ({ ...p, templateId: e.target.value }))} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
+              <select value={form.templateId} onChange={e => setForm(p => ({ ...p, templateId: e.target.value }))} className="input">
                 <option value="">{t('checklists.selectTemplate')}</option>
                 {checklistTemplates.map(t => (
                   <option key={t.id} value={t.id}>{t.name} — {t.area} ({t.items.length} itens, ~{t.estimatedMinutes}min)</option>
@@ -171,12 +171,12 @@ export default function ChecklistsPage() {
 
               {/* Optional linking */}
               <div className="grid grid-cols-2 gap-2">
-                <select value={form.linkedSupplier} onChange={e => setForm(p => ({ ...p, linkedSupplier: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-xs bg-white focus:outline-none focus:border-sage-400 text-ink-500">
+                <select value={form.linkedSupplier} onChange={e => setForm(p => ({ ...p, linkedSupplier: e.target.value }))} className="input text-xs">
                   <option value="">{t('checklists.linkSupplier')}</option>
                   {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
                 <input type="text" placeholder={t('checklists.notesLink')} value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))}
-                  className="px-3 py-2.5 border border-bone-200 rounded-xl text-xs bg-white focus:outline-none focus:border-sage-400" />
+                  className="input text-xs" />
               </div>
 
               <button onClick={handleCreate} disabled={!form.templateId || form.assignedTo.length === 0}

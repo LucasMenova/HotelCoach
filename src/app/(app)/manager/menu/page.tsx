@@ -72,21 +72,21 @@ export default function MenuPage() {
             </div>
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <select value={form.mealType} onChange={e => setForm(p => ({ ...p, mealType: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
+                <select value={form.mealType} onChange={e => setForm(p => ({ ...p, mealType: e.target.value }))} className="input">
                   <option value="breakfast">{t('menu.breakfast')}</option><option value="lunch">{t('menu.lunch')}</option><option value="snack">{t('menu.snack')}</option><option value="dinner">{t('menu.dinner')}</option>
                 </select>
-                <input type="number" placeholder={t('menu.guests')} value={form.guests} onChange={e => setForm(p => ({ ...p, guests: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+                <input type="number" placeholder={t('menu.guests')} value={form.guests} onChange={e => setForm(p => ({ ...p, guests: e.target.value }))} className="input" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <select value={form.kitchen} onChange={e => setForm(p => ({ ...p, kitchen: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
+                <select value={form.kitchen} onChange={e => setForm(p => ({ ...p, kitchen: e.target.value }))} className="input">
                   <option value="principal">{t('menu.kitchenMain')}</option><option value="gourmet">{t('menu.kitchenGourmet')}</option><option value="externa">{t('menu.kitchenExternal')}</option>
                 </select>
-                <select value={form.team} onChange={e => setForm(p => ({ ...p, team: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
+                <select value={form.team} onChange={e => setForm(p => ({ ...p, team: e.target.value }))} className="input">
                   <option value="joao">{t('menu.chefInternal')}</option><option value="externo">{t('menu.chefExternal')}</option>
                 </select>
               </div>
-              <textarea placeholder={t('menu.dishesPlaceholder')} value={form.dishes} onChange={e => setForm(p => ({ ...p, dishes: e.target.value }))} rows={3} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 resize-none" />
-              <input type="text" placeholder={t('menu.notesOptional')} value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+              <textarea placeholder={t('menu.dishesPlaceholder')} value={form.dishes} onChange={e => setForm(p => ({ ...p, dishes: e.target.value }))} rows={3} className="input resize-none" />
+              <input type="text" placeholder={t('menu.notesOptional')} value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} className="input" />
               <button onClick={handleCreate} disabled={!form.dishes.trim()} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
                 <Plus size={14} strokeWidth={1.5} /> {t('menu.planMeal')}
               </button>

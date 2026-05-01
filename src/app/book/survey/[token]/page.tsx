@@ -142,7 +142,7 @@ export default function SurveyPage() {
                   ${npsScore === n
                     ? n <= 6 ? 'bg-status-alert text-bone-50 border-status-alert' :
                       n <= 8 ? 'bg-status-attention text-bone-50 border-status-attention' :
-                              'bg-sage-700 text-bone-50 border-sage-700'
+                              'bg-ink-700 text-bone-50 border-ink-700'
                     : 'bg-bone-50/60 text-ink-700 border-bone-300/60 hover:bg-bone-100'
                   }
                 `}

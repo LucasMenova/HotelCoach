@@ -169,7 +169,7 @@ export default function PreCheckinsPage() {
               onClick={() => setTab(it.id)}
               className={cn(
                 'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm transition',
-                tab === it.id ? 'bg-sage-700 text-bone-50 shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
+                tab === it.id ? 'bg-ink-700 text-bone-50 shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
               )}
             >
               <span>{it.label}</span>
@@ -243,7 +243,7 @@ export default function PreCheckinsPage() {
                           <button
                             onClick={() => approve(p.id)}
                             disabled={busy}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs bg-sage-700 text-bone-50 hover:bg-sage-800 transition"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs bg-ink-700 text-bone-50 hover:bg-ink-600 transition"
                           >
                             <CheckCircle2 size={12} strokeWidth={1.5} />
                             Aprovar

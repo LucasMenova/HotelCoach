@@ -98,14 +98,14 @@ export default function ManagerFinancialPage() {
               <button onClick={() => setShowExpenseForm(false)} className="p-1 hover:bg-bone-50 rounded-lg"><X size={16} strokeWidth={1.5} className="text-ink-400" /></button>
             </div>
             <div className="space-y-3">
-              <input type="text" placeholder={t('description')} value={expForm.description} onChange={e => setExpForm(p => ({ ...p, description: e.target.value }))} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" autoFocus />
+              <input type="text" placeholder={t('description')} value={expForm.description} onChange={e => setExpForm(p => ({ ...p, description: e.target.value }))} className="input" autoFocus />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input type="number" inputMode="decimal" placeholder={t('financial.valuePlaceholder')} value={expForm.amount} onChange={e => setExpForm(p => ({ ...p, amount: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
-                <select value={expForm.category} onChange={e => setExpForm(p => ({ ...p, category: e.target.value }))} className="px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400 text-ink-600">
+                <input type="number" inputMode="decimal" placeholder={t('financial.valuePlaceholder')} value={expForm.amount} onChange={e => setExpForm(p => ({ ...p, amount: e.target.value }))} className="input" />
+                <select value={expForm.category} onChange={e => setExpForm(p => ({ ...p, category: e.target.value }))} className="input">
                   {expenseCategoryOptions.map(opt => <option key={opt.pt} value={opt.pt}>{t(opt.key)}</option>)}
                 </select>
               </div>
-              <input type="text" placeholder={t('financial.supplierOptional')} value={expForm.supplier} onChange={e => setExpForm(p => ({ ...p, supplier: e.target.value }))} className="w-full px-3 py-2.5 border border-bone-200 rounded-xl text-sm bg-white focus:outline-none focus:border-sage-400" />
+              <input type="text" placeholder={t('financial.supplierOptional')} value={expForm.supplier} onChange={e => setExpForm(p => ({ ...p, supplier: e.target.value }))} className="input" />
               {hasOccupancyToday && (
                 <label className="flex items-center gap-2 text-xs text-ink-500 cursor-pointer select-none">
                   <input

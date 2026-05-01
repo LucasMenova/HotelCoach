@@ -168,7 +168,7 @@ function TabButton({
       onClick={onClick}
       className={cn(
         'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm transition',
-        active ? 'bg-sage-700 text-bone-50 shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
+        active ? 'bg-ink-700 text-bone-50 shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
       )}
     >
       {icon}
