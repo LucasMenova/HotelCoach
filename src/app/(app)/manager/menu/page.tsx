@@ -134,9 +134,9 @@ export default function MenuPage() {
                       {meal.guestCount && meal.guestCount > 2 && <span className="text-xs text-ink-400">{meal.guestCount} {t('manager.people')}</span>}
                     </div>
                     <div className="flex flex-wrap gap-2 mb-2">
-                      {meal.dishes.map((dish, dIdx) => <span key={dIdx} className="text-sm text-ink-600 bg-bone-50 border border-bone-200 px-2.5 py-1 rounded-lg">{dish}</span>)}
+                      {(meal.dishes ?? []).map((dish, dIdx) => <span key={dIdx} className="text-sm text-ink-600 bg-bone-50 border border-bone-200 px-2.5 py-1 rounded-lg">{dish}</span>)}
                     </div>
-                    {meal.dietaryTags.length > 0 && <div className="flex flex-wrap gap-1.5">{meal.dietaryTags.map((tag, tIdx) => <span key={tIdx} className="text-xs text-sage-600 bg-sage-50 px-2 py-0.5 rounded-full">{tag}</span>)}</div>}
+                    {(meal.dietaryTags?.length ?? 0) > 0 && <div className="flex flex-wrap gap-1.5">{(meal.dietaryTags ?? []).map((tag, tIdx) => <span key={tIdx} className="text-xs text-sage-600 bg-sage-50 px-2 py-0.5 rounded-full">{tag}</span>)}</div>}
                     {meal.notes && <p className="text-xs text-ink-400 mt-2 italic">{meal.notes}</p>}
                   </div>
                 ))}

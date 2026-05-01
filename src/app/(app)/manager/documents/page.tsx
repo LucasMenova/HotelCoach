@@ -348,8 +348,15 @@ function DocumentRow({ doc, onSelect, onToggleStar }: { doc: HouseholdDocument; 
   const { formatDate } = useLocalizedFormatters()
   const isExpiring = doc.expiresAt && new Date(doc.expiresAt).getTime() - Date.now() < 90 * 24 * 60 * 60 * 1000
 
+  // Use div + role=button instead of nested button (HTML invalid: button-in-button)
   return (
-    <button onClick={() => onSelect(doc)} className={cn('card-luxury p-3.5 w-full text-left hover:shadow-luxury-md transition-all flex items-center gap-3', isExpiring && 'border-status-attention-border')}>
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onSelect(doc)}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(doc) } }}
+      className={cn('card-luxury p-3.5 w-full text-left hover:shadow-luxury-md transition-all flex items-center gap-3 cursor-pointer', isExpiring && 'border-status-attention-border')}
+    >
       <div className="w-10 h-10 rounded-xl bg-bone-50 flex items-center justify-center flex-shrink-0">
         {fileTypeIcons[doc.fileType]}
       </div>
@@ -375,6 +382,6 @@ function DocumentRow({ doc, onSelect, onToggleStar }: { doc: HouseholdDocument; 
           {doc.starred ? <Star size={14} strokeWidth={1.5} className="text-amber-400 fill-amber-400" /> : <Star size={14} strokeWidth={1.5} />}
         </button>
       </div>
-    </button>
+    </div>
   )
 }
