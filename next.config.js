@@ -23,6 +23,54 @@ const nextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), notifications=(self), push=(self)' },
         ],
       },
+      // HTML de páginas autenticadas: nunca cacheia no CDN (mas browser pode
+      // usar cache via etag). Crítico pra ver fixes na hora — JS/CSS são
+      // content-hashed (imutáveis), só o HTML é que precisa revalidar pra
+      // apontar pra hash nova quando deploy sai. Pattern padrão Next.js.
+      {
+        source: '/manager/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate' },
+        ],
+      },
+      {
+        source: '/owner/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate' },
+        ],
+      },
+      {
+        source: '/staff/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate' },
+        ],
+      },
+      {
+        source: '/admin/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate' },
+        ],
+      },
+      // Login + auth screens: revalida sempre — credencial mudou, redirect
+      // novo, qualquer mudança aparece imediato.
+      {
+        source: '/login',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate' },
+        ],
+      },
+      {
+        source: '/forgot-password',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate' },
+        ],
+      },
+      {
+        source: '/reset-password',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate' },
+        ],
+      },
       // Service worker: nunca cacheia. Crítico pra latência zero — se o browser
       // ou CDN cachear, novos deploys ficariam invisíveis.
       {
