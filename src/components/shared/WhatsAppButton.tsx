@@ -131,7 +131,7 @@ export function WhatsAppButton({
               <button
                 onClick={handleSend}
                 disabled={!msg.trim()}
-                className="flex-1 px-4 py-2 rounded-full text-sm font-medium text-bone
+                className="flex-1 px-4 py-2 rounded-full text-sm font-medium text-bone-50
                            bg-sage-700 hover:bg-sage-800 disabled:opacity-50
                            inline-flex items-center justify-center gap-1.5
                            transition shadow-sm"

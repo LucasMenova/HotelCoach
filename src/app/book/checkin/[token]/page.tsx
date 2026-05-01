@@ -392,7 +392,7 @@ export default function PreCheckinPage() {
           <button
             onClick={handleSubmit}
             disabled={submitting || !form.terms_accepted || !form.privacy_accepted}
-            className="w-full px-5 py-3 rounded-full text-sm font-medium text-bone
+            className="w-full px-5 py-3 rounded-full text-sm font-medium text-bone-50
                        bg-sage-700 hover:bg-sage-800 disabled:opacity-50
                        inline-flex items-center justify-center gap-2 shadow-sm"
           >
