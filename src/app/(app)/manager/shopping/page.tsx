@@ -66,7 +66,7 @@ export default function ShoppingPage() {
           </div>
           <button
             onClick={() => setShowAddForm(true)}
-            className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors"
+            className="cc-btn-primary"
           >
             <Plus size={16} strokeWidth={1.5} />
             <span className="hidden sm:inline">{t('shopping.add')}</span>
@@ -138,7 +138,7 @@ export default function ShoppingPage() {
               <button
                 onClick={addItem}
                 disabled={!newItem.name.trim()}
-                className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2"
+                className="cc-btn-primary w-full justify-center disabled:opacity-40"
               >
                 <Plus size={14} strokeWidth={1.5} />
                 {t('shopping.addToList')}
@@ -171,7 +171,7 @@ export default function ShoppingPage() {
               title={t('empty.shopping.title')}
               description={t('empty.shopping.description')}
               action={
-                <button onClick={() => setShowAddForm(true)} className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors">
+                <button onClick={() => setShowAddForm(true)} className="cc-btn-primary">
                   <Plus size={14} strokeWidth={1.5} /> {t('shopping.add')}
                 </button>
               }

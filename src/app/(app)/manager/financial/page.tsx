@@ -84,7 +84,7 @@ export default function ManagerFinancialPage() {
           </div>
           <button
             onClick={() => setShowExpenseForm(true)}
-            className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors"
+            className="cc-btn-primary"
           >
             <Plus size={16} strokeWidth={1.5} />
             <span className="hidden sm:inline">{t('financial.newExpense')}</span>
@@ -117,7 +117,7 @@ export default function ManagerFinancialPage() {
                   {t('expense.guestRelated')}
                 </label>
               )}
-              <button onClick={handleAddExpense} disabled={!expForm.description.trim() || !expForm.amount} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
+              <button onClick={handleAddExpense} disabled={!expForm.description.trim() || !expForm.amount} className="cc-btn-primary w-full justify-center disabled:opacity-40">
                 <Plus size={14} strokeWidth={1.5} /> {`${t('add')} ${t('financial.expenses')}`}
               </button>
             </div>
@@ -243,7 +243,7 @@ export default function ManagerFinancialPage() {
                   {!showNewCapex && (
                     <button
                       onClick={() => setShowNewCapex(true)}
-                      className="flex items-center gap-1.5 bg-sage-500 hover:bg-sage-600 text-white px-3 py-2 rounded-xl text-xs font-medium transition-colors"
+                      className="cc-btn-primary !px-3 !py-2 !text-xs"
                     >
                       <Plus size={14} strokeWidth={1.5} /> {t('capex.newProject')}
                     </button>

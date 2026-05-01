@@ -38,7 +38,7 @@ export default function TasksPage() {
             <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">{t('tasks.title')}</h1>
             <p className="text-sm text-ink-400">{checklists.length} {t('tasks.today')}</p>
           </div>
-          <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <button onClick={() => setShowForm(true)} className="cc-btn-primary">
             <Plus size={16} strokeWidth={1.5} /><span className="hidden sm:inline">{t('tasks.new')}</span>
           </button>
         </div>
@@ -58,7 +58,7 @@ export default function TasksPage() {
                   {staffMembers.filter(s => s.onDuty).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
-              <button onClick={handleCreate} disabled={!form.name.trim() || !form.assignedTo} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
+              <button onClick={handleCreate} disabled={!form.name.trim() || !form.assignedTo} className="cc-btn-primary w-full justify-center disabled:opacity-40">
                 <Plus size={14} strokeWidth={1.5} /> {t('tasks.createTask')}
               </button>
             </div>

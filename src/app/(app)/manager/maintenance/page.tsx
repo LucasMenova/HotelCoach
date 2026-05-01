@@ -63,7 +63,7 @@ export default function MaintenancePage() {
             <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">{t('maintenance.title')}</h1>
             <p className="text-sm text-ink-400">{openTickets.length} {t('maintenance.openTickets')} · {urgentPrev.length} {t('maintenance.nearPreventive')}</p>
           </div>
-          <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <button onClick={() => setShowForm(true)} className="cc-btn-primary">
             <Plus size={16} strokeWidth={1.5} /><span className="hidden sm:inline">{t('maintenance.newTicket')}</span>
           </button>
         </div>
@@ -97,7 +97,7 @@ export default function MaintenancePage() {
                   </button>
                 )}
               </div>
-              <button onClick={handleCreate} disabled={!form.title.trim()} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
+              <button onClick={handleCreate} disabled={!form.title.trim()} className="cc-btn-primary w-full justify-center disabled:opacity-40">
                 <Plus size={14} strokeWidth={1.5} /> {t('maintenance.openTicket')}
               </button>
             </div>
@@ -118,7 +118,7 @@ export default function MaintenancePage() {
                   title={t('empty.maintenance.tickets')}
                   description={t('empty.maintenance.ticketsDesc')}
                   action={
-                    <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors">
+                    <button onClick={() => setShowForm(true)} className="cc-btn-primary">
                       <Plus size={14} strokeWidth={1.5} /> {t('maintenance.newTicket')}
                     </button>
                   }

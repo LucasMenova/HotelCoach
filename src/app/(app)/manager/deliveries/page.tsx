@@ -146,7 +146,7 @@ export default function DeliveriesPage() {
           </div>
           <button
             onClick={() => setShowAddForm(true)}
-            className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors"
+            className="cc-btn-primary"
           >
             <Plus size={16} strokeWidth={1.5} />
             <span className="hidden sm:inline">{t('deliveries.register')}</span>
@@ -226,7 +226,7 @@ export default function DeliveriesPage() {
               <button
                 onClick={handleAdd}
                 disabled={!newDelivery.description.trim()}
-                className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2"
+                className="cc-btn-primary w-full justify-center disabled:opacity-40"
               >
                 <Package size={14} strokeWidth={1.5} />
                 {t('deliveries.registerDelivery')}
@@ -407,7 +407,7 @@ export default function DeliveriesPage() {
                       {del.status === 'delivered' && (
                         <button
                           onClick={(e) => { e.stopPropagation(); handleMarkReceived(del.id) }}
-                          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-sm font-medium transition-colors"
+                          className="cc-btn-primary flex-1 justify-center"
                         >
                           <CircleCheck size={14} strokeWidth={1.5} />
                           {t('deliveries.residentReceived')}

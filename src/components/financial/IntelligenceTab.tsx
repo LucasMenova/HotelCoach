@@ -79,7 +79,7 @@ export function IntelligenceTab({ expenses, occupancy, budget, ownerView }: Prop
               addDigest(digest)
               toast.success(t('digest.generated'))
             }}
-            className="flex items-center gap-1.5 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2 rounded-xl text-xs font-medium transition-colors"
+            className="cc-btn-primary !px-4 !py-2 !text-xs"
           >
             <Sparkles size={14} strokeWidth={1.5} />
             {t('digest.generate')} {prevMonth.toLocaleDateString('pt-BR', { month: 'long' })}

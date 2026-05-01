@@ -67,7 +67,7 @@ export default function InventoryPage() {
               {lowCount > 0 && <span className="text-xs text-status-attention bg-status-attention-soft border border-status-attention-border px-2 py-0.5 rounded-full">{lowCount} {lowCount > 1 ? t('inventory.lowPlural') : t('inventory.low')}</span>}
             </div>
           </div>
-          <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <button onClick={() => setShowForm(true)} className="cc-btn-primary">
             <Plus size={16} strokeWidth={1.5} /><span className="hidden sm:inline">{t('inventory.newItem')}</span>
           </button>
         </div>
@@ -92,7 +92,7 @@ export default function InventoryPage() {
                 <input type="number" inputMode="numeric" placeholder={t('inventory.minQty')} value={form.minimum} onChange={e => setForm(p => ({ ...p, minimum: e.target.value }))} className="input min-w-0" />
                 <input type="text" placeholder={t('inventory.unit')} value={form.unit} onChange={e => setForm(p => ({ ...p, unit: e.target.value }))} className="input min-w-0" />
               </div>
-              <button onClick={handleCreate} disabled={!form.name.trim()} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
+              <button onClick={handleCreate} disabled={!form.name.trim()} className="cc-btn-primary w-full justify-center disabled:opacity-40">
                 <Plus size={14} strokeWidth={1.5} /> {t('inventory.addToStock')}
               </button>
             </div>
@@ -125,7 +125,7 @@ export default function InventoryPage() {
               title={t('empty.inventory.title')}
               description={t('empty.inventory.description')}
               action={
-                <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors">
+                <button onClick={() => setShowForm(true)} className="cc-btn-primary">
                   <Plus size={14} strokeWidth={1.5} /> {t('inventory.newItem')}
                 </button>
               }

@@ -44,3 +44,4 @@ scripts/daily-commit.log
 coverage/
 *.webloc
 .vercel
+tests/e2e/screenshots/

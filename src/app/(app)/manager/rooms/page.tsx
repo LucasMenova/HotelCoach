@@ -421,7 +421,7 @@ export default function RoomsPage() {
             </button>
             <button
               onClick={() => { if (!hasTypes) { toast.error(t('rooms.empty.typesFirst')); return } setShowRoomForm(true) }}
-              className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors"
+              className="cc-btn-primary"
             >
               <Plus size={16} strokeWidth={1.5} />
               <span className="hidden sm:inline">{t('rooms.newRoom')}</span>
@@ -521,7 +521,7 @@ export default function RoomsPage() {
             action={
               <button
                 onClick={() => setShowTypeForm(true)}
-                className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium"
+                className="cc-btn-primary"
               >
                 <Plus size={16} strokeWidth={1.5} />
                 {t('rooms.newType')}
@@ -536,7 +536,7 @@ export default function RoomsPage() {
             action={
               <button
                 onClick={() => setShowRoomForm(true)}
-                className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium"
+                className="cc-btn-primary"
               >
                 <Plus size={16} strokeWidth={1.5} />
                 {t('rooms.newRoom')}

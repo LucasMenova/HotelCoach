@@ -235,7 +235,7 @@ export default function DocumentsPage() {
                 </div>
                 <p className="text-sm text-ink-400">{docs.length} {t('documents.documents')} · {starredCount} {t('documents.favorites')}{expiringCount > 0 ? ` · ${expiringCount} ${t('documents.expiring')}` : ''}</p>
               </div>
-              <button onClick={() => setShowUpload(true)} className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors">
+              <button onClick={() => setShowUpload(true)} className="cc-btn-primary">
                 <Upload size={16} strokeWidth={1.5} /><span className="hidden sm:inline">{t('documents.upload')}</span>
               </button>
             </div>
@@ -270,7 +270,7 @@ export default function DocumentsPage() {
                     className="input" />
                   <input type="text" placeholder={t('documents.tagsSeparated')} value={uploadForm.tags} onChange={e => setUploadForm(p => ({ ...p, tags: e.target.value }))}
                     className="input" />
-                  <button onClick={handleUpload} disabled={!uploadForm.title.trim()} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
+                  <button onClick={handleUpload} disabled={!uploadForm.title.trim()} className="cc-btn-primary w-full justify-center disabled:opacity-40">
                     <Upload size={14} strokeWidth={1.5} /> {t('documents.saveDocument')}
                   </button>
                 </div>

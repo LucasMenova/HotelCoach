@@ -247,7 +247,7 @@ export default function StaffChecklistPage() {
         {completionPct === 100 && (
           <button
             onClick={handleFinish}
-            className="w-full py-4 bg-sage-500 hover:bg-sage-600 text-white rounded-cc-lg text-base font-semibold transition duration-cc-fast hover:scale-[1.02] active:scale-[0.98] shadow-cc-md"
+            className="cc-btn-primary w-full justify-center !py-4 !text-base"
           >
             {t('staffChecklist.submit')}
           </button>

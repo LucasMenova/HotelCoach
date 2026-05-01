@@ -323,7 +323,7 @@ export default function ChecklistDetailPage() {
             className="flex gap-2 mt-2">
             <input type="text" placeholder={t('checklists.adHocPlaceholder')} value={newAdHocItem} onChange={e => setNewAdHocItem(e.target.value)}
               className="flex-1 px-3 py-2 border border-bone-200 rounded-lg text-sm bg-white focus:outline-none focus:border-sage-400" />
-            <button type="submit" disabled={!newAdHocItem.trim()} className="px-3 py-2 bg-sage-500 hover:bg-sage-600 text-white rounded-lg text-sm font-medium disabled:opacity-40 transition-colors">
+            <button type="submit" disabled={!newAdHocItem.trim()} className="cc-btn-primary disabled:opacity-40">
               <Plus size={14} strokeWidth={1.5} />
             </button>
           </form>
@@ -391,7 +391,7 @@ export default function ChecklistDetailPage() {
                 <button
                   onClick={handleSubmitOverallReview}
                   disabled={overallRating === 0}
-                  className="w-full py-3 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2"
+                  className="cc-btn-primary w-full justify-center disabled:opacity-40"
                 >
                   <Star size={16} strokeWidth={1.5} />
                   {t('review.submit')}

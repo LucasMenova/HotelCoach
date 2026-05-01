@@ -132,7 +132,7 @@ export default function OwnerFinancialPage() {
                 {annualBudget.status === 'pending_approval' && (
                   <button
                     onClick={() => { updateAnnualBudget({ status: 'approved', approvedBy: 'thiago' }); toast.success(t('annual.approved')) }}
-                    className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-xs font-medium transition-colors"
+                    className="cc-btn-primary !px-4 !py-2 !text-xs justify-center"
                   >
                     <Check size={14} strokeWidth={1.5} /> {t('annual.approve')}
                   </button>

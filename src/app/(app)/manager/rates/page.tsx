@@ -339,7 +339,7 @@ export default function RatesPage() {
                   className={cn(
                     'px-3 py-1.5 rounded-full text-xs border transition',
                     activePlan === p.id
-                      ? 'bg-sage-600 text-bone-50 border-sage-600'
+                      ? 'bg-ink-700 text-bone-50 border-ink-700'
                       : 'bg-bone-50 text-ink-600 border-cc-border hover:bg-sand-50',
                   )}
                 >

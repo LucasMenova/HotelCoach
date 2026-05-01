@@ -57,7 +57,7 @@ export default function RequestsPage() {
           <button
             onClick={() => { handleRequest(custom); setCustom('') }}
             disabled={!custom.trim()}
-            className="w-full flex items-center justify-center gap-2 py-3 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40"
+            className="cc-btn-primary w-full justify-center disabled:opacity-40"
           >
             <MessageSquarePlus size={16} strokeWidth={1.5} />
             {t('requests.send')}

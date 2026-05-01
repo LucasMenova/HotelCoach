@@ -334,7 +334,7 @@ export default function StaffPage() {
                 <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">{t('staff.title')}</h1>
                 <p className="text-sm text-ink-400">{onDuty.length} {t('staff.onDuty')} · {offDuty.length} {t('staff.offDuty')}</p>
               </div>
-              <button onClick={() => setShowAddForm(true)} className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors">
+              <button onClick={() => setShowAddForm(true)} className="cc-btn-primary">
                 <Plus size={16} strokeWidth={1.5} /><span className="hidden sm:inline">{t('staff.newStaff')}</span>
               </button>
             </div>
@@ -358,7 +358,7 @@ export default function StaffPage() {
                     <input type="tel" placeholder={t('common.phone')} value={newStaff.phone} onChange={e => setNewStaff(p => ({ ...p, phone: e.target.value }))} className="input" />
                     <input type="email" placeholder={t('common.email')} value={newStaff.email} onChange={e => setNewStaff(p => ({ ...p, email: e.target.value }))} className="input" />
                   </div>
-                  <button onClick={handleAddStaff} disabled={!newStaff.name.trim()} className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
+                  <button onClick={handleAddStaff} disabled={!newStaff.name.trim()} className="cc-btn-primary w-full justify-center disabled:opacity-40">
                     <Plus size={14} strokeWidth={1.5} /> {t('staff.addToTeam')}
                   </button>
                 </div>
@@ -401,7 +401,7 @@ export default function StaffPage() {
                   title={t('empty.staff.title')}
                   description={t('empty.staff.description')}
                   action={
-                    <button onClick={() => setShowAddForm(true)} className="flex items-center gap-2 bg-sage-500 hover:bg-sage-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium transition-colors">
+                    <button onClick={() => setShowAddForm(true)} className="cc-btn-primary">
                       <Plus size={14} strokeWidth={1.5} /> {t('staff.new') || t('add')}
                     </button>
                   }

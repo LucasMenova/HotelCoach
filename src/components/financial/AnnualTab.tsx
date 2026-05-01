@@ -109,7 +109,7 @@ export function AnnualTab({ canApprove = false }: { canApprove?: boolean }) {
             {canApprove && annualBudget.status === 'pending_approval' && (
               <button
                 onClick={handleApprove}
-                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-xs font-medium transition-colors"
+                className="cc-btn-primary !px-3 !py-2 !text-xs justify-center"
               >
                 <Check size={14} strokeWidth={1.5} />
                 {t('annual.approve')}

@@ -117,7 +117,7 @@ export function NewCapexProjectForm({ propertyId, onClose }: Props) {
         <button
           onClick={submit}
           disabled={!form.name.trim() || !form.totalBudget || !form.businessCase.trim()}
-          className="w-full py-2.5 bg-sage-500 hover:bg-sage-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2"
+          className="cc-btn-primary w-full justify-center disabled:opacity-40"
         >
           <Plus size={14} strokeWidth={1.5} /> {t('capex.submitProposal')}
         </button>

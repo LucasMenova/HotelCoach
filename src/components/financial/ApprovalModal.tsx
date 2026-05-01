@@ -191,7 +191,7 @@ export function ApprovalModal({ open, approval, onClose, onApprove, onReject, on
             <button
               onClick={() => setPending('approve')}
               disabled={approval.status !== 'pending'}
-              className="md:flex-1 w-full py-3 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2"
+              className="cc-btn-primary md:flex-1 w-full justify-center disabled:opacity-40"
             >
               <Check size={16} strokeWidth={1.5} />
               {t('approvals.approve')}
