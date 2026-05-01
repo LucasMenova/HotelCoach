@@ -243,7 +243,7 @@ export default function HotelGuestsPage() {
 
       {showForm && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-display text-xl text-ink-700">
                 {editId ? t('guests.edit') : t('guests.new')}

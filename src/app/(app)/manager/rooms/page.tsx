@@ -660,7 +660,7 @@ export default function RoomsPage() {
           : null
         return (
           <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-            <div className="bg-bone w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
+            <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <div className="text-[11px] font-mono text-cc-text-muted">{t('rooms.number')}</div>
@@ -983,7 +983,7 @@ export default function RoomsPage() {
         if (!rt) return null
         return (
           <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-            <div className="bg-bone w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
+            <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <div className="text-[11px] font-mono text-cc-text-muted">{typeEditForm.code}</div>

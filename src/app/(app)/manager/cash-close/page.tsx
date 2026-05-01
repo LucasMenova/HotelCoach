@@ -458,7 +458,7 @@ export default function CashClosePage() {
 
       {showCloseSession && mySession && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-xl text-ink-700">Fechar sessão</h2>
               <button onClick={() => setShowCloseSession(false)} className="text-ink-400 hover:text-ink-600">

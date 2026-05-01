@@ -651,7 +651,7 @@ function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
     tentative: 'bg-sand-100 text-ink-600',
     confirmed: 'bg-sage-100 text-sage-700',
-    checked_in: 'bg-sage-600 text-bone',
+    checked_in: 'bg-sage-600 text-bone-50',
     checked_out: 'bg-ink-100 text-ink-500',
     cancelled: 'bg-status-alert-soft text-status-alert',
     no_show: 'bg-status-attention-soft text-status-attention',

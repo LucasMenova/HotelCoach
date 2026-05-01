@@ -339,8 +339,8 @@ export default function RatesPage() {
                   className={cn(
                     'px-3 py-1.5 rounded-full text-xs border transition',
                     activePlan === p.id
-                      ? 'bg-sage-600 text-bone border-sage-600'
-                      : 'bg-bone text-ink-600 border-cc-border hover:bg-sand-50',
+                      ? 'bg-sage-600 text-bone-50 border-sage-600'
+                      : 'bg-bone-50 text-ink-600 border-cc-border hover:bg-sand-50',
                   )}
                 >
                   <span className="font-mono">{p.code}</span> · {p.name}
@@ -353,7 +353,7 @@ export default function RatesPage() {
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-cc-border">
-                      <th className="text-left p-3 font-medium text-ink-500 sticky left-0 bg-bone z-10">
+                      <th className="text-left p-3 font-medium text-ink-500 sticky left-0 bg-bone-50 z-10">
                         {t('rates.roomType')}
                       </th>
                       {days.map(d => (
@@ -367,7 +367,7 @@ export default function RatesPage() {
                   <tbody>
                     {roomTypes.map(rt => (
                       <tr key={rt.id} className="border-b border-cc-border last:border-0">
-                        <td className="p-3 sticky left-0 bg-bone z-10">
+                        <td className="p-3 sticky left-0 bg-bone-50 z-10">
                           <div className="font-mono text-ink-500">{rt.code}</div>
                           <div className="text-ink-700">{rt.name}</div>
                         </td>
@@ -461,7 +461,7 @@ export default function RatesPage() {
 
       {showPlanForm && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
+          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-display text-xl text-ink-700">
                 {editingPlanId ? 'Editar plano' : t('rates.newPlan')}
@@ -632,7 +632,7 @@ export default function RatesPage() {
       {/* ─── Bulk edit modal ────────────────────────────────────── */}
       {showBulk && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
+          <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-xl text-ink-700 inline-flex items-center gap-2">
                 <Layers size={18} strokeWidth={1.5} />
@@ -662,7 +662,7 @@ export default function RatesPage() {
                   className={cn(
                     'px-2.5 py-1 rounded-full text-[11px] border transition',
                     bulkForm.roomTypeIds.length === 0
-                      ? 'bg-sage-500 text-bone border-sage-500'
+                      ? 'bg-sage-500 text-bone-50 border-sage-500'
                       : 'bg-bone-50 text-ink-500 border-cc-border hover:border-bone-400',
                   )}
                 >
@@ -683,7 +683,7 @@ export default function RatesPage() {
                       className={cn(
                         'px-2.5 py-1 rounded-full text-[11px] border transition',
                         selected
-                          ? 'bg-sage-500 text-bone border-sage-500'
+                          ? 'bg-sage-500 text-bone-50 border-sage-500'
                           : 'bg-bone-50 text-ink-500 border-cc-border hover:border-bone-400',
                       )}
                     >

@@ -171,7 +171,7 @@ export default function StaffDetailPage() {
             className={`px-4 py-2 rounded-full text-[13px] transition shrink-0 ${
               member.onDuty
                 ? 'bg-bone-100/60 text-ink-700 border border-bone-300/60 hover:bg-bone-100'
-                : 'bg-sage-700 text-bone hover:bg-sage-800 shadow-sm'
+                : 'bg-sage-700 text-bone-50 hover:bg-sage-800 shadow-sm'
             }`}
           >
             {member.onDuty ? 'Marcar fora' : 'Marcar em serviço'}
@@ -191,14 +191,14 @@ export default function StaffDetailPage() {
               onClick={() => setTab(tabDef.id)}
               className={`flex items-center gap-1.5 px-3.5 py-2 text-[13px] rounded-full transition whitespace-nowrap ${
                 tab === tabDef.id
-                  ? 'bg-sage-700 text-bone shadow-sm'
+                  ? 'bg-sage-700 text-bone-50 shadow-sm'
                   : 'text-ink-600 hover:bg-bone-100/60'
               }`}
             >
               <tabDef.icon size={13} strokeWidth={1.5} />
               {tabDef.label}
               {tabDef.count !== null ? (
-                <span className={`text-[10.5px] font-mono ${tab === tabDef.id ? 'text-bone/80' : 'text-ink-400'}`}>
+                <span className={`text-[10.5px] font-mono ${tab === tabDef.id ? 'text-bone-50/80' : 'text-ink-400'}`}>
                   {tabDef.count}
                 </span>
               ) : null}

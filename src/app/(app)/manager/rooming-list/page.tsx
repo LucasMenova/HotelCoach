@@ -168,12 +168,12 @@ function TabButton({
       onClick={onClick}
       className={cn(
         'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm transition',
-        active ? 'bg-sage-700 text-bone shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
+        active ? 'bg-sage-700 text-bone-50 shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
       )}
     >
       {icon}
       <span>{label}</span>
-      <span className={cn('text-[10px] font-mono', active ? 'text-bone/70' : 'text-ink-400')}>{count}</span>
+      <span className={cn('text-[10px] font-mono', active ? 'text-bone-50/70' : 'text-ink-400')}>{count}</span>
     </button>
   )
 }

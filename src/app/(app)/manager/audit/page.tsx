@@ -175,7 +175,7 @@ export default function AuditPage() {
             className={cn(
               'inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm transition',
               showFilters || hasFilters
-                ? 'bg-sage-700 text-bone'
+                ? 'bg-sage-700 text-bone-50'
                 : 'bg-bone-100/60 text-ink-700 border border-bone-300/60 hover:bg-bone-100',
             )}
           >

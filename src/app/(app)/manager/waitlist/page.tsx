@@ -189,7 +189,7 @@ export default function WaitlistPage() {
             onClick={() => setTab('waiting')}
             className={cn(
               'px-4 py-1.5 rounded-full text-sm transition',
-              tab === 'waiting' ? 'bg-sage-700 text-bone shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
+              tab === 'waiting' ? 'bg-sage-700 text-bone-50 shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
             )}
           >
             Aguardando · {waiting.length}
@@ -198,7 +198,7 @@ export default function WaitlistPage() {
             onClick={() => setTab('history')}
             className={cn(
               'px-4 py-1.5 rounded-full text-sm transition',
-              tab === 'history' ? 'bg-sage-700 text-bone shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
+              tab === 'history' ? 'bg-sage-700 text-bone-50 shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
             )}
           >
             Histórico · {history.length}

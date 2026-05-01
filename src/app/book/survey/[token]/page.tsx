@@ -140,9 +140,9 @@ export default function SurveyPage() {
                 className={`
                   py-3 text-sm font-medium rounded-[10px] transition border
                   ${npsScore === n
-                    ? n <= 6 ? 'bg-status-alert text-bone border-status-alert' :
-                      n <= 8 ? 'bg-status-attention text-bone border-status-attention' :
-                              'bg-sage-700 text-bone border-sage-700'
+                    ? n <= 6 ? 'bg-status-alert text-bone-50 border-status-alert' :
+                      n <= 8 ? 'bg-status-attention text-bone-50 border-status-attention' :
+                              'bg-sage-700 text-bone-50 border-sage-700'
                     : 'bg-bone-50/60 text-ink-700 border-bone-300/60 hover:bg-bone-100'
                   }
                 `}
@@ -190,7 +190,7 @@ export default function SurveyPage() {
         <button
           onClick={handleSubmit}
           disabled={submitting || npsScore === null}
-          className="w-full px-5 py-3 rounded-full text-sm font-medium text-bone
+          className="w-full px-5 py-3 rounded-full text-sm font-medium text-bone-50
                      bg-sage-700 hover:bg-sage-800 disabled:opacity-50
                      inline-flex items-center justify-center gap-2 shadow-sm"
         >

@@ -586,7 +586,7 @@ export default function ReservationsPage() {
               onClick={() => setView('list')}
               className={cn(
                 'px-3 py-1.5 text-xs rounded transition',
-                view === 'list' ? 'bg-bone text-ink-700 shadow-sm' : 'text-ink-500',
+                view === 'list' ? 'bg-bone-50 text-ink-700 shadow-sm' : 'text-ink-500',
               )}
             >
               {t('res.viewList')}
@@ -595,7 +595,7 @@ export default function ReservationsPage() {
               onClick={() => setView('timeline')}
               className={cn(
                 'px-3 py-1.5 text-xs rounded transition',
-                view === 'timeline' ? 'bg-bone text-ink-700 shadow-sm' : 'text-ink-500',
+                view === 'timeline' ? 'bg-bone-50 text-ink-700 shadow-sm' : 'text-ink-500',
               )}
             >
               {t('res.viewTimeline')}
@@ -763,7 +763,7 @@ export default function ReservationsPage() {
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-cc-border">
-                  <th className="text-left p-3 font-medium text-ink-500 sticky left-0 bg-bone z-10 min-w-[120px]">
+                  <th className="text-left p-3 font-medium text-ink-500 sticky left-0 bg-bone-50 z-10 min-w-[120px]">
                     {t('res.room')}
                   </th>
                   {days.map(d => (
@@ -777,7 +777,7 @@ export default function ReservationsPage() {
               <tbody>
                 {timelineRows.map(row => (
                   <tr key={row.room.id} className="border-b border-cc-border last:border-0 relative">
-                    <td className="p-2 sticky left-0 bg-bone z-10">
+                    <td className="p-2 sticky left-0 bg-bone-50 z-10">
                       <div className="text-ink-700 font-medium">{row.room.number}</div>
                       <div className="text-[10px] text-ink-400">
                         {roomTypes.find(rt => rt.id === row.room.roomTypeId)?.code}
@@ -797,7 +797,7 @@ export default function ReservationsPage() {
                         <td key={toYmd(d)} className="h-10 border-l border-cc-border/50 p-0 relative">
                           <Link
                             href={`/manager/reservations/${occupying.res.id}`}
-                            className={cn('absolute inset-0.5 rounded text-[10px] text-bone px-1 flex items-center overflow-hidden', bg)}
+                            className={cn('absolute inset-0.5 rounded text-[10px] text-bone-50 px-1 flex items-center overflow-hidden', bg)}
                             title={`${g?.fullName ?? '?'} · ${occupying.res.confirmationCode}`}
                           >
                             {isStart && <span className="truncate">{g?.fullName ?? '?'}</span>}
@@ -845,7 +845,7 @@ export default function ReservationsPage() {
 
       {showWalkIn && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-xl text-ink-700">{t('res.walkInTitle')}</h2>
               <button onClick={() => setShowWalkIn(false)} className="text-ink-400 hover:text-ink-600">
@@ -1069,7 +1069,7 @@ function ReservationForm({
   }, [form.roomTypeId, form.checkIn, form.checkOut, rooms, items])
   return (
     <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-      <div className="bg-bone w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
+      <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-5">
           <h2 className="font-display text-xl text-ink-700">{t('res.new')}</h2>
           <button onClick={onClose} className="text-ink-400 hover:text-ink-600">

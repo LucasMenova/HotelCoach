@@ -2010,7 +2010,7 @@ export default function ReservationDetailPage() {
               {guest?.phone && (
                 <button
                   onClick={sendCheckinViaWhatsApp}
-                  className="w-full px-4 py-3 rounded-[10px] text-sm text-bone
+                  className="w-full px-4 py-3 rounded-[10px] text-sm text-bone-50
                              bg-sage-700 hover:bg-sage-800 inline-flex items-center justify-center gap-2"
                 >
                   <Send size={14} strokeWidth={1.5} />
@@ -2319,14 +2319,14 @@ export default function ReservationDetailPage() {
                 <button
                   onClick={sendProformaWhatsapp}
                   disabled={busy}
-                  className="w-full px-4 py-3 rounded-[10px] text-sm text-bone
+                  className="w-full px-4 py-3 rounded-[10px] text-sm text-bone-50
                              bg-sage-700 hover:bg-sage-800 inline-flex items-center justify-between"
                 >
                   <span className="inline-flex items-center gap-2">
                     <Send size={14} strokeWidth={1.5} />
                     Enviar via WhatsApp
                   </span>
-                  <span className="text-[10px] text-bone/70">{displayPhone(guest.phone)}</span>
+                  <span className="text-[10px] text-bone-50/70">{displayPhone(guest.phone)}</span>
                 </button>
               )}
               {!guest.phone && (
@@ -2347,7 +2347,7 @@ export default function ReservationDetailPage() {
 
       {showRevert && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-xl text-ink-700">{t('res.revertTitle')}</h2>
               <button onClick={() => setShowRevert(false)} className="text-ink-400 hover:text-ink-600">
@@ -2377,7 +2377,7 @@ export default function ReservationDetailPage() {
 
       {showCharge && folio && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-display text-xl text-ink-700">{t('res.addCharge')}</h2>
               <button onClick={() => setShowCharge(false)} className="text-ink-400 hover:text-ink-600">
@@ -2469,7 +2469,7 @@ export default function ReservationDetailPage() {
 
       {showCancel && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-xl text-ink-700">{t('res.cancelTitle')}</h2>
               <button onClick={() => setShowCancel(false)} className="text-ink-400 hover:text-ink-600">
@@ -2508,7 +2508,7 @@ export default function ReservationDetailPage() {
 
       {showNoShow && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-xl text-ink-700">{t('res.noShowTitle')}</h2>
               <button onClick={() => setShowNoShow(false)} className="text-ink-400 hover:text-ink-600">
@@ -2537,7 +2537,7 @@ export default function ReservationDetailPage() {
 
       {showMoveRoom && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-xl text-ink-700">{t('res.moveRoomTitle')}</h2>
               <button onClick={() => setShowMoveRoom(false)} className="text-ink-400 hover:text-ink-600">
@@ -2582,7 +2582,7 @@ export default function ReservationDetailPage() {
 
       {showEdit && res && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-xl text-ink-700">{t('res.editTitle')}</h2>
               <button onClick={() => setShowEdit(false)} className="text-ink-400 hover:text-ink-600">
@@ -2661,7 +2661,7 @@ export default function ReservationDetailPage() {
 
       {showSplit && folio && (
         <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[90vh] flex flex-col">
+          <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-xl text-ink-700">{t('res.splitTitle')}</h2>
               <button onClick={() => setShowSplit(false)} className="text-ink-400 hover:text-ink-600">
