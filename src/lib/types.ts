@@ -409,7 +409,7 @@ export interface StaffPerformance {
   };
 }
 
-export type DeliveryStatus = 'ordered' | 'shipped' | 'in_transit' | 'delivered' | 'received' | 'returned';
+export type DeliveryStatus = 'ordered' | 'shipped' | 'in_transit' | 'arrived' | 'delivered' | 'received' | 'returned';
 
 // ─── HR — D2 Phase 1 (migration 027) ─────────────────────────────────
 
@@ -470,7 +470,9 @@ export interface EmergencyContact {
   createdAt: Date
   updatedAt: Date
 }
-export type DeliveryCategory = 'personal' | 'household' | 'food' | 'maintenance' | 'luxury' | 'medical' | 'other';
+export type DeliveryCategory =
+  | 'personal' | 'household' | 'food' | 'beverage' | 'amenities'
+  | 'maintenance' | 'luxury' | 'medical' | 'other';
 
 export interface Delivery {
   id: string;

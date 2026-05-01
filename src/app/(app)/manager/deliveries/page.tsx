@@ -22,6 +22,8 @@ const categoryIcon: Record<DeliveryCategory, React.ReactNode> = {
   personal: <User size={16} strokeWidth={1.5} />,
   household: <BoxIcon size={16} strokeWidth={1.5} />,
   food: <UtensilsCrossed size={16} strokeWidth={1.5} />,
+  beverage: <UtensilsCrossed size={16} strokeWidth={1.5} />,
+  amenities: <Sparkles size={16} strokeWidth={1.5} />,
   maintenance: <Wrench size={16} strokeWidth={1.5} />,
   luxury: <Sparkles size={16} strokeWidth={1.5} />,
   medical: <Pill size={16} strokeWidth={1.5} />,
@@ -43,6 +45,7 @@ export default function DeliveriesPage() {
     ordered: { label: t('deliveries.ordered'), color: 'bg-ink-50 text-ink-500 border-ink-200', icon: <BoxIcon size={14} strokeWidth={1.5} /> },
     shipped: { label: t('deliveries.shipped'), color: 'bg-status-progress-soft text-status-progress border-status-progress-border', icon: <Package size={14} strokeWidth={1.5} /> },
     in_transit: { label: t('deliveries.inTransit'), color: 'bg-status-attention-soft text-status-attention-text border-status-attention-border', icon: <Truck size={14} strokeWidth={1.5} /> },
+    arrived: { label: t('deliveries.arrived') || 'Chegou', color: 'bg-status-ready-soft text-status-ready border-status-ready-border', icon: <CircleCheck size={14} strokeWidth={1.5} /> },
     delivered: { label: t('deliveries.delivered'), color: 'bg-status-ready-soft text-status-ready border-status-ready-border', icon: <CircleCheck size={14} strokeWidth={1.5} /> },
     received: { label: t('deliveries.received'), color: 'bg-sage-50 text-sage-700 border-sage-200', icon: <ShieldCheck size={14} strokeWidth={1.5} /> },
     returned: { label: t('deliveries.returned'), color: 'bg-status-alert-soft text-status-alert border-status-alert-border', icon: <AlertCircle size={14} strokeWidth={1.5} /> },
@@ -52,6 +55,8 @@ export default function DeliveriesPage() {
     personal: t('deliveries.personal'),
     household: t('deliveries.household'),
     food: t('deliveries.foodCat'),
+    beverage: t('deliveries.beverage') || 'Bebidas',
+    amenities: t('deliveries.amenities') || 'Amenidades',
     maintenance: t('deliveries.maintenanceCat'),
     luxury: t('deliveries.luxury'),
     medical: t('deliveries.medical'),
@@ -283,7 +288,12 @@ export default function DeliveriesPage() {
           )}
 
           {filtered.map(del => {
-            const config = statusConfig[del.status]
+            // Fallback pra status desconhecidos (mock/seed pode ter valores fora do enum)
+            const config = statusConfig[del.status] ?? {
+              label: del.status ?? 'desconhecido',
+              color: 'bg-bone-100 text-ink-500 border-bone-300',
+              icon: <Package size={14} strokeWidth={1.5} />,
+            }
             const expanded = expandedId === del.id
             const isOwnerDelivery = del.recipientId === 'maira' || del.recipientId === 'thiago'
             const needsNotify = del.status === 'delivered' && !del.notifiedOwner && isOwnerDelivery
