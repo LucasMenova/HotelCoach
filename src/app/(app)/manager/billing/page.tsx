@@ -174,18 +174,18 @@ export default function BillingPage() {
   }
 
   return (
-    <div className="page-enter">
+    <div className="page-enter min-h-screen glass-canvas">
       <Header title="Cobrança & Faturamento" />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 py-6 space-y-6">
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 py-6 space-y-5">
         <div>
           <h1 className="font-display text-3xl text-ink-700">Cobrança & Faturamento</h1>
           <p className="text-sm text-ink-500 mt-1">
-            Faturas fiscais, pagamentos online, contas a receber e sessões de caixa
+            NF, pagamentos online, contas a receber e caixas
           </p>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1 bg-bone-100 rounded-xl p-1 overflow-x-auto">
+        {/* Tabs DOMUS pattern — charcoal pill ativo */}
+        <div className="card-glass p-1 inline-flex gap-1 overflow-x-auto">
           {([
             { id: 'invoices' as Tab, label: 'Faturas (NF)', icon: <Receipt size={14} strokeWidth={1.5} />, count: counts.invoices },
             { id: 'payments' as Tab, label: 'Pagamentos', icon: <CreditCard size={14} strokeWidth={1.5} />, count: counts.payments },
@@ -196,17 +196,18 @@ export default function BillingPage() {
               key={it.id}
               onClick={() => setTab(it.id)}
               className={cn(
-                'flex-shrink-0 flex items-center gap-1.5 py-2 px-3 rounded-lg text-sm font-medium transition-all whitespace-nowrap',
-                tab === it.id ? 'bg-white text-ink-600 shadow-luxury' : 'text-ink-400 hover:text-ink-500',
+                'flex-shrink-0 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm transition whitespace-nowrap',
+                tab === it.id ? 'bg-ink-700 text-bone-50 shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
               )}
             >
               {it.icon}
               <span>{it.label}</span>
-              {it.count > 0 && (
-                <span className="text-[10px] font-mono bg-clay-100 text-clay-700 rounded-full px-1.5">
-                  {it.count}
-                </span>
-              )}
+              <span className={cn(
+                'text-[10px] font-mono rounded-full px-1.5 tabular-nums',
+                tab === it.id ? 'bg-bone-50/20 text-bone-50' : 'bg-bone-200/60 text-ink-500',
+              )}>
+                {it.count}
+              </span>
             </button>
           ))}
         </div>
@@ -353,58 +354,97 @@ function InvoicesTab({ invoices, onRefresh }: { invoices: FiscalInvoice[]; onRef
     setCancelTarget(null); setCancelReason('')
     onRefresh()
   }
+  const stats = {
+    queued: invoices.filter(i => i.status === 'queued').length,
+    issued: invoices.filter(i => i.status === 'issued').length,
+    error: invoices.filter(i => i.status === 'error').length,
+    cancelled: invoices.filter(i => i.status === 'cancelled').length,
+  }
+  const totalIssued = invoices.filter(i => i.status === 'issued').reduce((s, i) => s + Number(i.total_amount), 0)
+
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <Search size={14} strokeWidth={1.5} className="text-ink-400" />
-        <input
-          placeholder="Buscar por nº NF ou folio…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="cc-input !py-2 !text-sm flex-1"
-        />
-      </div>
-      {filtered.length === 0 ? (
-        <div className="card-luxury p-6 text-center text-sm text-ink-400">Nenhuma fatura encontrada.</div>
+    <div className="space-y-4">
+      {/* KPIs */}
+      {invoices.length > 0 && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <KpiTile label="Em fila" count={stats.queued} value={null} tone="attention" />
+          <KpiTile label="Emitidas" count={stats.issued} value={formatBRL(totalIssued)} tone="ready" />
+          <KpiTile label="Erro" count={stats.error} value={null} tone={stats.error > 0 ? 'alert' : 'neutral'} />
+          <KpiTile label="Canceladas" count={stats.cancelled} value={null} tone="neutral" />
+        </div>
+      )}
+
+      {invoices.length > 0 && (
+        <div className="card-glass p-3 flex items-center gap-3">
+          <Search size={14} strokeWidth={1.5} className="text-ink-400 shrink-0" />
+          <input
+            placeholder="Buscar por nº NF, folio ou ID…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="input !border-0 !bg-transparent !p-0 focus:!ring-0 focus:!shadow-none"
+          />
+        </div>
+      )}
+
+      {invoices.length === 0 ? (
+        <div className="card-glass p-12 text-center">
+          <Receipt size={32} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
+          <p className="font-display text-lg text-ink-700 mb-1.5">Sem faturas ainda.</p>
+          <p className="text-sm text-ink-500">Emita NF a partir do folio quando o hóspede fizer check-out.</p>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="card-glass p-8 text-center text-sm text-ink-500">
+          Nenhuma fatura bate com a busca.
+        </div>
       ) : (
-        <div className="card-luxury divide-y divide-cc-border">
+        <div className="space-y-2">
           {filtered.map(inv => (
-            <div key={inv.id} className="p-3 flex items-center gap-3 text-sm flex-wrap md:flex-nowrap">
-              <InvoiceStatusBadge status={inv.status} />
-              <div className="flex-1 min-w-0">
-                <div className="text-ink-700 font-medium">
-                  {inv.invoice_number ?? <span className="text-ink-400 font-normal">— sem nº ainda —</span>}
+            <div key={inv.id} className="card-glass p-4 hover:ring-1 hover:ring-sage-300/50 transition-all">
+              <div className="flex items-center gap-4 flex-wrap md:flex-nowrap">
+                <InvoiceStatusBadge status={inv.status} />
+                <div className="flex-1 min-w-0">
+                  <div className="font-display text-base text-ink-700 mb-0.5">
+                    {inv.invoice_number ?? <span className="text-ink-400 font-normal italic">sem número</span>}
+                  </div>
+                  <div className="text-[11px] text-ink-400 inline-flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] uppercase tracking-wide bg-bone-200/50 px-1.5 py-0.5 rounded">
+                      {inv.provider}
+                    </span>
+                    <span className="font-mono">{inv.folio_id.replace(/^f_/, '')}</span>
+                  </div>
+                  {inv.error_message && (
+                    <div className="text-[11px] text-status-alert mt-1 truncate inline-flex items-center gap-1">
+                      <AlertCircle size={11} strokeWidth={1.5} />
+                      {inv.error_message}
+                    </div>
+                  )}
                 </div>
-                <div className="text-[11px] text-ink-400 font-mono truncate">
-                  {inv.provider} · folio {inv.folio_id}
+                <div className="font-display text-xl text-ink-700 tabular-nums shrink-0">
+                  {formatBRL(inv.total_amount)}
                 </div>
-                {inv.error_message && (
-                  <div className="text-[11px] text-status-alert mt-0.5 truncate">{inv.error_message}</div>
-                )}
+                <div className="flex items-center gap-1 shrink-0">
+                  {inv.invoice_url && (
+                    <a
+                      href={inv.invoice_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-clay-700 hover:text-clay-800 px-2 py-1 inline-flex items-center gap-1"
+                    >
+                      Ver NF
+                    </a>
+                  )}
+                  {(inv.status === 'issued' || inv.status === 'queued') && (
+                    <button
+                      onClick={() => { setCancelTarget(inv); setCancelReason('') }}
+                      className="text-xs text-status-alert hover:text-status-alert-text px-2 py-1 inline-flex items-center gap-1"
+                      title="Cancelar NF"
+                    >
+                      <Ban size={11} strokeWidth={1.5} />
+                      Cancelar
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="tabular-nums font-medium text-ink-700 flex-shrink-0">
-                {formatBRL(inv.total_amount)}
-              </div>
-              {inv.invoice_url && (
-                <a
-                  href={inv.invoice_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="cc-btn-ghost inline-flex items-center gap-1 text-xs flex-shrink-0"
-                >
-                  Ver NF
-                </a>
-              )}
-              {(inv.status === 'issued' || inv.status === 'queued') && (
-                <button
-                  onClick={() => { setCancelTarget(inv); setCancelReason('') }}
-                  className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full text-status-alert-text hover:bg-status-alert-soft transition flex-shrink-0"
-                  title="Cancelar NF"
-                >
-                  <Ban size={11} strokeWidth={1.5} />
-                  Cancelar
-                </button>
-              )}
             </div>
           ))}
         </div>
@@ -470,41 +510,167 @@ function InvoicesTab({ invoices, onRefresh }: { invoices: FiscalInvoice[]; onRef
 // ─── Tab: Pagamentos online ──────────────────────────────────────────
 
 function PaymentsTab({ payments }: { payments: Payment[] }) {
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | Payment['status']>('all')
+
+  const stats = useMemo(() => ({
+    pending: payments.filter(p => p.status === 'pending'),
+    paid: payments.filter(p => p.status === 'paid'),
+    failed: payments.filter(p => p.status === 'failed' || p.status === 'expired'),
+    refunded: payments.filter(p => p.status === 'refunded'),
+  }), [payments])
+
+  const totalPending = stats.pending.reduce((s, p) => s + Number(p.amount), 0)
+  const totalPaid = stats.paid.reduce((s, p) => s + Number(p.amount), 0)
+
+  const filtered = payments.filter(p => {
+    if (statusFilter !== 'all' && p.status !== statusFilter) return false
+    if (search && !p.folio_id.toLowerCase().includes(search.toLowerCase())
+        && !p.method.toLowerCase().includes(search.toLowerCase())
+        && !p.provider.toLowerCase().includes(search.toLowerCase())) return false
+    return true
+  })
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      {/* KPI summary */}
+      {payments.length > 0 && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <KpiTile label="Pendente" count={stats.pending.length} value={formatBRL(totalPending)} tone="attention" />
+          <KpiTile label="Pago" count={stats.paid.length} value={formatBRL(totalPaid)} tone="ready" />
+          <KpiTile label="Falhou / Expirou" count={stats.failed.length} value={null} tone={stats.failed.length > 0 ? 'alert' : 'neutral'} />
+          <KpiTile label="Estornado" count={stats.refunded.length} value={null} tone="neutral" />
+        </div>
+      )}
+
+      {/* Filtros */}
+      {payments.length > 0 && (
+        <div className="card-glass p-3 flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+            <Search size={14} strokeWidth={1.5} className="text-ink-400 shrink-0" />
+            <input
+              placeholder="Buscar por folio, método ou provider…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="input !border-0 !bg-transparent !p-0 focus:!ring-0 focus:!shadow-none"
+            />
+          </div>
+          <div className="flex gap-1 overflow-x-auto">
+            {([
+              { v: 'all' as const, label: 'Todos', count: payments.length },
+              { v: 'pending' as const, label: 'Pendente', count: stats.pending.length },
+              { v: 'paid' as const, label: 'Pago', count: stats.paid.length },
+              { v: 'refunded' as const, label: 'Estornado', count: stats.refunded.length },
+            ]).map(opt => (
+              <button
+                key={opt.v}
+                onClick={() => setStatusFilter(opt.v)}
+                className={cn(
+                  'px-3 py-1 rounded-full text-xs whitespace-nowrap transition',
+                  statusFilter === opt.v
+                    ? 'bg-ink-700 text-bone-50'
+                    : 'text-ink-500 hover:bg-bone-100/60',
+                )}
+              >
+                {opt.label} <span className="text-[10px] tabular-nums ml-1 opacity-70">{opt.count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Lista */}
       {payments.length === 0 ? (
-        <div className="card-luxury p-6 text-center text-sm text-ink-400">Nenhum pagamento criado.</div>
+        <div className="card-glass p-12 text-center">
+          <CreditCard size={32} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
+          <p className="font-display text-lg text-ink-700 mb-1.5">Sem pagamentos ainda.</p>
+          <p className="text-sm text-ink-500">
+            Pagamentos online aparecem aqui assim que você cobrar via PIX, cartão ou boleto a partir do folio.
+          </p>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="card-glass p-8 text-center text-sm text-ink-500">
+          Nenhum pagamento bate com o filtro.
+        </div>
       ) : (
-        <div className="card-luxury divide-y divide-cc-border">
-          {payments.map(p => (
-            <div key={p.id} className="p-3 flex items-center gap-3 text-sm flex-wrap md:flex-nowrap">
-              <PaymentStatusBadge status={p.status} />
-              <div className="flex-1 min-w-0">
-                <div className="text-ink-700 font-medium">
-                  {p.method.toUpperCase()} · {p.provider}
+        <div className="space-y-2">
+          {filtered.map(p => (
+            <div key={p.id} className="card-glass p-4 hover:ring-1 hover:ring-sage-300/50 transition-all">
+              <div className="flex items-center gap-4 flex-wrap md:flex-nowrap">
+                <PaymentStatusBadge status={p.status} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                    <span className="font-display text-base text-ink-700">
+                      {methodLabel(p.method)}
+                    </span>
+                    <span className="text-[10px] uppercase tracking-wide text-ink-400 bg-bone-200/50 px-1.5 py-0.5 rounded">
+                      {p.provider}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-ink-400 inline-flex items-center gap-2 flex-wrap">
+                    <span className="font-mono">{p.folio_id.replace(/^f_/, '')}</span>
+                    {p.paid_at && (
+                      <>
+                        <span>·</span>
+                        <span>pago em {new Date(p.paid_at).toLocaleDateString('pt-BR')}</span>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="text-[11px] text-ink-400 font-mono truncate">
-                  folio {p.folio_id}
-                  {p.paid_at && ` · pago em ${new Date(p.paid_at).toLocaleDateString('pt-BR')}`}
+                <div className="text-right shrink-0">
+                  <div className="font-display text-xl text-ink-700 tabular-nums">
+                    {formatBRL(p.amount)}
+                  </div>
                 </div>
+                {p.checkout_url && p.status === 'pending' && (
+                  <a
+                    href={p.checkout_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cc-btn-primary !px-3 !py-1.5 !text-xs inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <Send size={12} strokeWidth={1.5} />
+                    Cobrar
+                  </a>
+                )}
               </div>
-              <div className="tabular-nums font-medium text-ink-700 flex-shrink-0">
-                {formatBRL(p.amount)}
-              </div>
-              {p.checkout_url && p.status === 'pending' && (
-                <a
-                  href={p.checkout_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="cc-btn-ghost inline-flex items-center gap-1 text-xs flex-shrink-0"
-                >
-                  Cobrar
-                </a>
-              )}
             </div>
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+function methodLabel(method: string): string {
+  const m: Record<string, string> = {
+    pix: 'PIX',
+    card: 'Cartão',
+    credit_card: 'Crédito',
+    debit_card: 'Débito',
+    boleto: 'Boleto',
+    cash: 'Dinheiro',
+    transfer: 'Transferência',
+  }
+  return m[method.toLowerCase()] ?? method.toUpperCase()
+}
+
+function KpiTile({ label, count, value, tone }: { label: string; count: number; value: string | null; tone: 'attention' | 'ready' | 'alert' | 'neutral' }) {
+  const toneClass = tone === 'attention' ? 'text-status-attention'
+    : tone === 'ready' ? 'text-sage-700'
+    : tone === 'alert' ? 'text-status-alert'
+    : 'text-ink-700'
+  return (
+    <div className="card-glass p-3">
+      <div className="text-[10px] uppercase tracking-wide text-ink-500 mb-1">{label}</div>
+      <div className="flex items-baseline gap-2">
+        <div className={cn('font-display text-xl tabular-nums', toneClass)}>
+          {count}
+        </div>
+        {value && (
+          <div className="text-[11px] text-ink-500 tabular-nums truncate">{value}</div>
+        )}
+      </div>
     </div>
   )
 }
@@ -515,45 +681,78 @@ function LedgerTab({
   accounts, onNewAccount, onRefresh,
 }: { accounts: CityLedgerAccount[]; onNewAccount: () => void; onRefresh: () => void }) {
   const totalAR = accounts.reduce((s, a) => s + Number(a.current_balance), 0)
+  const overLimitCount = accounts.filter(a => a.credit_limit > 0 && a.current_balance > a.credit_limit).length
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-[11px] uppercase tracking-wider text-cc-text-muted">Total a receber</span>
-          <span className="font-display text-xl text-ink-700 tabular-nums">{formatBRL(totalAR)}</span>
+      {accounts.length > 0 && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <KpiTile label="Total a receber" count={accounts.length} value={formatBRL(totalAR)} tone="attention" />
+          <KpiTile label="Empresas ativas" count={accounts.filter(a => a.status === 'active').length} value={null} tone="ready" />
+          <KpiTile label="Acima do limite" count={overLimitCount} value={null} tone={overLimitCount > 0 ? 'alert' : 'neutral'} />
+          <KpiTile label="Suspensas" count={accounts.filter(a => a.status === 'suspended').length} value={null} tone="neutral" />
         </div>
-        <button onClick={onNewAccount} className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs">
+      )}
+
+      <div className="flex items-center justify-end">
+        <button onClick={onNewAccount} className="cc-btn-primary !px-3 !py-1.5 !text-xs inline-flex items-center gap-1.5">
           <Plus size={12} strokeWidth={1.5} />
           Nova conta
         </button>
       </div>
+
       {accounts.length === 0 ? (
-        <div className="card-luxury p-6 text-center text-sm text-ink-400">
-          Nenhuma conta cadastrada. Use "Nova conta" pra cadastrar empresas/agências que pagam mensal.
+        <div className="card-glass p-12 text-center">
+          <Building2 size={32} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
+          <p className="font-display text-lg text-ink-700 mb-1.5">Nenhuma conta cadastrada.</p>
+          <p className="text-sm text-ink-500">
+            Cadastre empresas/agências que pagam postpaid mensal — fatura única consolidada.
+          </p>
         </div>
       ) : (
-        <div className="card-luxury divide-y divide-cc-border">
+        <div className="space-y-2">
           {accounts.map(acc => {
             const overLimit = acc.credit_limit > 0 && acc.current_balance > acc.credit_limit
             return (
-              <div key={acc.id} className="p-3 flex items-center gap-3 text-sm flex-wrap md:flex-nowrap">
-                <div className="flex-1 min-w-0">
-                  <div className="text-ink-700 font-medium flex items-center gap-2">
-                    {acc.name}
-                    <span className="text-[10px] uppercase tracking-wider text-ink-400">{acc.account_kind}</span>
-                    {overLimit && (
-                      <span className="text-[10px] text-status-alert inline-flex items-center gap-0.5">
-                        <AlertCircle size={10} strokeWidth={1.5} /> acima do limite
+              <div key={acc.id} className={cn(
+                'card-glass p-4 hover:ring-1 hover:ring-sage-300/50 transition-all',
+                overLimit && 'ring-1 ring-status-alert/30',
+              )}>
+                <div className="flex items-center gap-4 flex-wrap md:flex-nowrap">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                      <span className="font-display text-base text-ink-700">{acc.name}</span>
+                      <span className="text-[10px] uppercase tracking-wide bg-bone-200/50 text-ink-500 px-1.5 py-0.5 rounded">
+                        {acc.account_kind}
                       </span>
-                    )}
+                      {overLimit && (
+                        <span className="text-[10px] text-status-alert bg-status-alert/10 px-1.5 py-0.5 rounded inline-flex items-center gap-1">
+                          <AlertCircle size={10} strokeWidth={1.5} />
+                          acima do limite
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-ink-500 inline-flex items-center gap-2 flex-wrap">
+                      <span className="font-mono">{acc.document_number ?? '—'}</span>
+                      <span>·</span>
+                      <span>prazo {acc.payment_terms_days}d</span>
+                      {acc.credit_limit > 0 && (
+                        <>
+                          <span>·</span>
+                          <span>limite {formatBRL(acc.credit_limit)}</span>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-ink-400 font-mono">
-                    {acc.document_number ?? '—'} · prazo {acc.payment_terms_days}d
-                    {acc.credit_limit > 0 && ` · limite ${formatBRL(acc.credit_limit)}`}
+                  <div className="text-right shrink-0">
+                    <div className={cn(
+                      'font-display text-xl tabular-nums',
+                      acc.current_balance > 0 ? 'text-status-attention' : 'text-ink-700',
+                    )}>
+                      {formatBRL(acc.current_balance)}
+                    </div>
+                    <div className="text-[10px] text-ink-400">saldo</div>
                   </div>
-                </div>
-                <div className="tabular-nums font-medium text-ink-700 flex-shrink-0">
-                  {formatBRL(acc.current_balance)}
                 </div>
               </div>
             )
@@ -571,34 +770,50 @@ function CashiersTab({
 }: { sessions: CashierSession[]; profilesById: Map<string, string> }) {
   const open = sessions.filter(s => s.status === 'open')
   const closed = sessions.filter(s => s.status === 'closed').slice(0, 30)
+  const totalOpen = open.reduce((s, x) => s + Number(x.opening_amount), 0)
+  const totalDiff = closed.reduce((s, x) => s + Math.abs(Number(x.difference ?? 0)), 0)
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* KPIs */}
+      {sessions.length > 0 && (
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+          <KpiTile label="Caixas abertos" count={open.length} value={formatBRL(totalOpen)} tone={open.length > 0 ? 'attention' : 'neutral'} />
+          <KpiTile label="Sessões fechadas" count={closed.length} value={null} tone="ready" />
+          <KpiTile label="Soma de diferenças" count={closed.filter(c => Math.abs(Number(c.difference ?? 0)) > 0.01).length} value={formatBRL(totalDiff)} tone={totalDiff > 0 ? 'alert' : 'neutral'} />
+        </div>
+      )}
+
+      {/* Abertos */}
       <section>
         <div className="flex items-center gap-2 mb-3">
-          <Wallet size={14} strokeWidth={1.5} className="text-clay-400" />
-          <h2 className="text-[11px] uppercase tracking-wider text-cc-text-muted">
-            Caixas abertos · {open.length}
-          </h2>
+          <Wallet size={14} strokeWidth={1.5} className="text-ink-500" />
+          <h2 className="kicker text-ink-500">Caixas abertos · {open.length}</h2>
         </div>
         {open.length === 0 ? (
-          <div className="card-luxury p-6 text-center text-sm text-ink-400">
-            Nenhum caixa aberto. Cada usuário abre o próprio caixa em /manager/cash-close.
+          <div className="card-glass p-8 text-center text-sm text-ink-500">
+            Nenhum caixa aberto agora. Cada usuário abre em <span className="font-mono text-ink-700">/manager/cash-close</span>.
           </div>
         ) : (
-          <div className="card-luxury divide-y divide-cc-border">
+          <div className="space-y-2">
             {open.map(s => (
-              <div key={s.id} className="p-3 flex items-center gap-3 text-sm">
-                <Clock size={14} strokeWidth={1.5} className="text-clay-400" />
-                <div className="flex-1 min-w-0">
-                  <div className="text-ink-700 font-medium">
-                    {profilesById.get(s.opened_by) ?? s.opened_by}
+              <div key={s.id} className="card-glass p-4 ring-1 ring-status-attention/20">
+                <div className="flex items-center gap-4">
+                  <Clock size={16} strokeWidth={1.5} className="text-status-attention shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <div className="font-display text-base text-ink-700">
+                      {profilesById.get(s.opened_by) ?? s.opened_by}
+                    </div>
+                    <div className="text-[11px] text-ink-500">
+                      aberto em {new Date(s.opened_at).toLocaleString('pt-BR')}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-ink-400">
-                    aberto em {new Date(s.opened_at).toLocaleString('pt-BR')}
+                  <div className="text-right shrink-0">
+                    <div className="font-display text-xl text-ink-700 tabular-nums">
+                      {formatBRL(Number(s.opening_amount))}
+                    </div>
+                    <div className="text-[10px] text-ink-400">abertura</div>
                   </div>
-                </div>
-                <div className="tabular-nums text-ink-700">
-                  {formatBRL(Number(s.opening_amount))}
                 </div>
               </div>
             ))}
@@ -606,42 +821,58 @@ function CashiersTab({
         )}
       </section>
 
+      {/* Histórico fechado */}
       <section>
         <div className="flex items-center gap-2 mb-3">
-          <CheckCircle2 size={14} strokeWidth={1.5} className="text-sage-600" />
-          <h2 className="text-[11px] uppercase tracking-wider text-cc-text-muted">
-            Histórico · {closed.length}
-          </h2>
+          <CheckCircle2 size={14} strokeWidth={1.5} className="text-ink-500" />
+          <h2 className="kicker text-ink-500">Histórico · {closed.length}</h2>
         </div>
         {closed.length === 0 ? (
-          <div className="card-luxury p-6 text-center text-sm text-ink-400">
+          <div className="card-glass p-8 text-center text-sm text-ink-500">
             Nenhuma sessão fechada ainda.
           </div>
         ) : (
-          <div className="card-luxury divide-y divide-cc-border">
+          <div className="space-y-2">
             {closed.map(s => {
               const diff = Number(s.difference ?? 0)
+              const hasDiff = Math.abs(diff) > 0.01
               return (
-                <div key={s.id} className="p-3 flex items-center gap-3 text-sm flex-wrap">
-                  <div className="flex-1 min-w-0">
-                    <div className="text-ink-700 font-medium">
-                      {profilesById.get(s.opened_by) ?? s.opened_by}
-                    </div>
-                    <div className="text-[11px] text-ink-400">
-                      {new Date(s.opened_at).toLocaleString('pt-BR')}
-                      {s.closed_at && ` → ${new Date(s.closed_at).toLocaleString('pt-BR')}`}
-                      · {s.item_count} transações
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="tabular-nums font-medium text-ink-700">
-                      {formatBRL(Number(s.counted_amount ?? 0))}
-                    </div>
-                    {Math.abs(diff) > 0.01 && (
-                      <div className={`text-[11px] tabular-nums ${diff < 0 ? 'text-status-alert' : 'text-sage-600'}`}>
-                        {diff > 0 ? '+' : ''}{formatBRL(diff)}
+                <div key={s.id} className={cn(
+                  'card-glass p-4',
+                  hasDiff && diff < 0 && 'ring-1 ring-status-alert/20',
+                )}>
+                  <div className="flex items-center gap-4 flex-wrap md:flex-nowrap">
+                    <div className="flex-1 min-w-0">
+                      <div className="font-display text-base text-ink-700">
+                        {profilesById.get(s.opened_by) ?? s.opened_by}
                       </div>
-                    )}
+                      <div className="text-[11px] text-ink-500 inline-flex flex-wrap items-center gap-x-1.5">
+                        <span>{new Date(s.opened_at).toLocaleString('pt-BR')}</span>
+                        {s.closed_at && (
+                          <>
+                            <span>→</span>
+                            <span>{new Date(s.closed_at).toLocaleString('pt-BR')}</span>
+                          </>
+                        )}
+                        <span>·</span>
+                        <span>{s.item_count} transações</span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-display text-xl text-ink-700 tabular-nums">
+                        {formatBRL(Number(s.counted_amount ?? 0))}
+                      </div>
+                      {hasDiff ? (
+                        <div className={cn(
+                          'text-[11px] tabular-nums',
+                          diff < 0 ? 'text-status-alert' : 'text-sage-700',
+                        )}>
+                          {diff > 0 ? '+' : ''}{formatBRL(diff)}
+                        </div>
+                      ) : (
+                        <div className="text-[10px] text-sage-700">batido ✓</div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )
