@@ -1019,3 +1019,124 @@ export interface FolioItem {
   metadata: Record<string, unknown>;
   createdAt: Date;
 }
+
+// ─── Sprint 13: Group blocks & Corporate ──────────────────────────────
+
+export type GroupBlockKind = 'wedding' | 'corporate_event' | 'tour_group' | 'incentive' | 'leisure' | 'other';
+export type GroupBlockBillingMode = 'master' | 'individual' | 'split';
+export type GroupBlockStatus = 'tentative' | 'confirmed' | 'in_house' | 'departed' | 'cancelled';
+
+export interface GroupBlock {
+  id: string;
+  propertyId: string;
+  code: string;
+  name: string;
+  description?: string;
+  blockStartDate: Date;
+  blockEndDate: Date;
+  cutoffDate?: Date;
+  kind: GroupBlockKind;
+  billingMode: GroupBlockBillingMode;
+  masterGuestId?: string;
+  masterCorporateAccountId?: string;
+  masterFolioId?: string;
+  contractRate?: number;
+  ratePlanId?: string;
+  status: GroupBlockStatus;
+  totalRooms: number;
+  totalNights: number;
+  expectedGuests: number;
+  internalNotes?: string;
+  createdAt: Date;
+  createdBy?: string;
+  confirmedAt?: Date;
+  cancelledAt?: Date;
+  cancelledReason?: string;
+  updatedAt: Date;
+}
+
+export interface GroupBlockRoom {
+  id: string;
+  groupBlockId: string;
+  propertyId: string;
+  roomTypeId: string;
+  roomsCount: number;
+  roomsPickedUp: number;
+  rateAmount?: number;
+  notes?: string;
+  createdAt: Date;
+}
+
+export interface CorporateAccount {
+  id: string;
+  propertyId: string;
+  code: string;
+  legalName: string;
+  tradeName?: string;
+  cnpj?: string;
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+  country: string;
+  paymentTermsDays: number;
+  creditLimit?: number;
+  currentBalance: number;
+  defaultContractId?: string;
+  notes?: string;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type CorporateInvoiceStatus = 'open' | 'partial' | 'paid' | 'overdue' | 'cancelled';
+
+export interface CorporateInvoice {
+  id: string;
+  propertyId: string;
+  corporateAccountId: string;
+  invoiceNumber: string;
+  periodStart: Date;
+  periodEnd: Date;
+  issuedAt: Date;
+  dueDate?: Date;
+  totalAmount: number;
+  paidAmount: number;
+  status: CorporateInvoiceStatus;
+  reservationIds: string[];
+  notes?: string;
+  pdfUrl?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type ContractRateType = 'flat' | 'discount_pct' | 'rack_minus';
+
+export interface Contract {
+  id: string;
+  propertyId: string;
+  corporateAccountId?: string;
+  code: string;
+  name: string;
+  description?: string;
+  validFrom: Date;
+  validTo: Date;
+  rateType: ContractRateType;
+  rateValue: number;
+  applicableRoomTypeIds?: string[];
+  applicableRatePlanIds?: string[];
+  minNights?: number;
+  commissionPct: number;
+  isNonRefundable: boolean;
+  cancellationPolicyId?: string;
+  minimumRoomNightsYear?: number;
+  active: boolean;
+  pdfUrl?: string;
+  signedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}

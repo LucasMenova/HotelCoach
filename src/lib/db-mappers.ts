@@ -27,6 +27,7 @@ import type {
   Reservation, ReservationItem, GuestStay, Folio, FolioItem,
   NightlyBreakdown,
   CancellationPolicy, PackageDeal, PromoCode,
+  GroupBlock, GroupBlockRoom, CorporateAccount, CorporateInvoice, Contract,
 } from './types'
 
 // ─── Generic helpers ────────────────────────────────────────────────
@@ -1680,6 +1681,188 @@ export const folioItemMapper = {
       fiscal_document_ref: i.fiscalDocumentRef ?? null,
       posted_by: i.postedBy ?? null,
       metadata: i.metadata ?? {},
+    }
+  },
+}
+
+// ─── Sprint 13: Group blocks & Corporate ───────────────────────────────
+
+export const groupBlockMapper = {
+  fromDb(r: Row): GroupBlock {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      code: str(r.code),
+      name: str(r.name),
+      description: str(r.description) || undefined,
+      blockStartDate: date(r.block_start_date),
+      blockEndDate: date(r.block_end_date),
+      cutoffDate: optDate(r.cutoff_date),
+      kind: str(r.kind, 'other') as GroupBlock['kind'],
+      billingMode: str(r.billing_mode, 'master') as GroupBlock['billingMode'],
+      masterGuestId: str(r.master_guest_id) || undefined,
+      masterCorporateAccountId: str(r.master_corporate_account_id) || undefined,
+      masterFolioId: str(r.master_folio_id) || undefined,
+      contractRate: r.contract_rate != null ? num(r.contract_rate) : undefined,
+      ratePlanId: str(r.rate_plan_id) || undefined,
+      status: str(r.status, 'tentative') as GroupBlock['status'],
+      totalRooms: num(r.total_rooms),
+      totalNights: num(r.total_nights),
+      expectedGuests: num(r.expected_guests),
+      internalNotes: str(r.internal_notes) || undefined,
+      createdAt: date(r.created_at),
+      createdBy: str(r.created_by) || undefined,
+      confirmedAt: optDate(r.confirmed_at),
+      cancelledAt: optDate(r.cancelled_at),
+      cancelledReason: str(r.cancelled_reason) || undefined,
+      updatedAt: date(r.updated_at),
+    }
+  },
+}
+
+export const groupBlockRoomMapper = {
+  fromDb(r: Row): GroupBlockRoom {
+    return {
+      id: str(r.id),
+      groupBlockId: str(r.group_block_id),
+      propertyId: str(r.property_id),
+      roomTypeId: str(r.room_type_id),
+      roomsCount: num(r.rooms_count),
+      roomsPickedUp: num(r.rooms_picked_up, 0),
+      rateAmount: r.rate_amount != null ? num(r.rate_amount) : undefined,
+      notes: str(r.notes) || undefined,
+      createdAt: date(r.created_at),
+    }
+  },
+}
+
+export const corporateAccountMapper = {
+  fromDb(r: Row): CorporateAccount {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      code: str(r.code),
+      legalName: str(r.legal_name),
+      tradeName: str(r.trade_name) || undefined,
+      cnpj: str(r.cnpj) || undefined,
+      contactName: str(r.contact_name) || undefined,
+      contactEmail: str(r.contact_email) || undefined,
+      contactPhone: str(r.contact_phone) || undefined,
+      addressLine1: str(r.address_line1) || undefined,
+      addressLine2: str(r.address_line2) || undefined,
+      city: str(r.city) || undefined,
+      state: str(r.state) || undefined,
+      zipCode: str(r.zip_code) || undefined,
+      country: str(r.country, 'BR'),
+      paymentTermsDays: num(r.payment_terms_days, 30),
+      creditLimit: r.credit_limit != null ? num(r.credit_limit) : undefined,
+      currentBalance: num(r.current_balance, 0),
+      defaultContractId: str(r.default_contract_id) || undefined,
+      notes: str(r.notes) || undefined,
+      active: bool(r.active, true),
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(a: CorporateAccount, propertyId?: string): Row {
+    return {
+      id: a.id,
+      property_id: propertyId ?? a.propertyId,
+      code: a.code,
+      legal_name: a.legalName,
+      trade_name: a.tradeName ?? null,
+      cnpj: a.cnpj ?? null,
+      contact_name: a.contactName ?? null,
+      contact_email: a.contactEmail ?? null,
+      contact_phone: a.contactPhone ?? null,
+      address_line1: a.addressLine1 ?? null,
+      address_line2: a.addressLine2 ?? null,
+      city: a.city ?? null,
+      state: a.state ?? null,
+      zip_code: a.zipCode ?? null,
+      country: a.country,
+      payment_terms_days: a.paymentTermsDays,
+      credit_limit: a.creditLimit ?? null,
+      current_balance: a.currentBalance,
+      default_contract_id: a.defaultContractId ?? null,
+      notes: a.notes ?? null,
+      active: a.active,
+    }
+  },
+}
+
+export const corporateInvoiceMapper = {
+  fromDb(r: Row): CorporateInvoice {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      corporateAccountId: str(r.corporate_account_id),
+      invoiceNumber: str(r.invoice_number),
+      periodStart: date(r.period_start),
+      periodEnd: date(r.period_end),
+      issuedAt: date(r.issued_at),
+      dueDate: optDate(r.due_date),
+      totalAmount: num(r.total_amount),
+      paidAmount: num(r.paid_amount, 0),
+      status: str(r.status, 'open') as CorporateInvoice['status'],
+      reservationIds: Array.isArray(r.reservation_ids) ? r.reservation_ids as string[] : [],
+      notes: str(r.notes) || undefined,
+      pdfUrl: str(r.pdf_url) || undefined,
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+}
+
+export const contractMapper = {
+  fromDb(r: Row): Contract {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      corporateAccountId: str(r.corporate_account_id) || undefined,
+      code: str(r.code),
+      name: str(r.name),
+      description: str(r.description) || undefined,
+      validFrom: date(r.valid_from),
+      validTo: date(r.valid_to),
+      rateType: str(r.rate_type, 'flat') as Contract['rateType'],
+      rateValue: num(r.rate_value),
+      applicableRoomTypeIds: Array.isArray(r.applicable_room_type_ids) ? r.applicable_room_type_ids as string[] : undefined,
+      applicableRatePlanIds: Array.isArray(r.applicable_rate_plan_ids) ? r.applicable_rate_plan_ids as string[] : undefined,
+      minNights: r.min_nights != null ? num(r.min_nights) : undefined,
+      commissionPct: num(r.commission_pct, 0),
+      isNonRefundable: bool(r.is_non_refundable, false),
+      cancellationPolicyId: str(r.cancellation_policy_id) || undefined,
+      minimumRoomNightsYear: r.minimum_room_nights_year != null ? num(r.minimum_room_nights_year) : undefined,
+      active: bool(r.active, true),
+      pdfUrl: str(r.pdf_url) || undefined,
+      signedAt: optDate(r.signed_at),
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(c: Contract, propertyId?: string): Row {
+    return {
+      id: c.id,
+      property_id: propertyId ?? c.propertyId,
+      corporate_account_id: c.corporateAccountId ?? null,
+      code: c.code,
+      name: c.name,
+      description: c.description ?? null,
+      valid_from: dateOnly(c.validFrom),
+      valid_to: dateOnly(c.validTo),
+      rate_type: c.rateType,
+      rate_value: c.rateValue,
+      applicable_room_type_ids: c.applicableRoomTypeIds ?? null,
+      applicable_rate_plan_ids: c.applicableRatePlanIds ?? null,
+      min_nights: c.minNights ?? null,
+      commission_pct: c.commissionPct,
+      is_non_refundable: c.isNonRefundable,
+      cancellation_policy_id: c.cancellationPolicyId ?? null,
+      minimum_room_nights_year: c.minimumRoomNightsYear ?? null,
+      active: c.active,
+      pdf_url: c.pdfUrl ?? null,
+      signed_at: c.signedAt ? c.signedAt.toISOString() : null,
     }
   },
 }

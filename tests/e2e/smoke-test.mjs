@@ -239,8 +239,14 @@ try {
     r.status === 200 && r.errors.length === 0 && !r.bouncedToLogin && !hasAppError,
     hasAppError ? 'APPLICATION ERROR DETECTED' : r.errors[0])
 
-  // 19. Inventory + maintenance + tasks + suppliers + checklists + financial + menu + schedule + documents + deliveries + protocols + wellness + chat + billing + cash-close + reports + preferences + timeline
-  for (const route of ['inventory', 'maintenance', 'tasks', 'suppliers', 'checklists', 'financial', 'menu', 'schedule', 'documents', 'deliveries', 'protocols', 'wellness', 'chat', 'billing', 'cash-close', 'reports', 'preferences', 'timeline']) {
+  // 19. Sprint 13 routes + the rest
+  for (const route of [
+    'groups', 'corporate', 'settings/contracts',  // Sprint 13
+    'inventory', 'maintenance', 'tasks', 'suppliers', 'checklists',
+    'financial', 'menu', 'schedule', 'documents', 'deliveries',
+    'protocols', 'wellness', 'chat', 'billing', 'cash-close',
+    'reports', 'preferences', 'timeline',
+  ]) {
     r = await visit(`/manager/${route}`)
     await ssh(`22-${route}`)
     const appErr = await page.locator('text=/Application error|client-side exception/i').count() > 0
