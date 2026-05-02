@@ -39,6 +39,7 @@ type EventRow = {
   actor_role: string | null
   entity_type: string
   entity_id: string
+  entity_label: string | null  // Sprint 14 polish — humanizado via JOIN
   payload: Record<string, unknown>
   created_at: string
 }
@@ -167,25 +168,75 @@ function formatPayload(payload: Record<string, unknown>): { key: string; value: 
     staff_id: 'Atribuído pra',
     rooms_count: 'Quartos',
     nights: 'Noites',
+    days: 'Dias',
+    new_paid: 'Pago acumulado',
+    promo_name: 'Nome do cupom',
+    package_name: 'Nome do pacote',
+    restored_amount: 'Valor restaurado',
+    new_balance: 'Novo saldo',
+    fee_amount: 'Multa',
+    fee_pct: 'Multa %',
+    fee_kind: 'Tipo de multa',
+    cancellation_reason: 'Motivo cancelamento',
   }
+
+  // Status human map
+  const STATUS_LABELS: Record<string, string> = {
+    pending: 'Pendente',
+    in_progress: 'Em progresso',
+    completed: 'Concluído',
+    cancelled: 'Cancelado',
+    confirmed: 'Confirmado',
+    paid: 'Pago',
+    queued: 'Em fila',
+    collected: 'Coletado',
+    washing: 'Lavando',
+    drying: 'Secando',
+    folded: 'Dobrado',
+    delivered: 'Entregue',
+    no_show: 'No-show',
+    free: 'Grátis',
+    late_cancel: 'Cancelamento tardio',
+    found: 'Encontrado',
+    claimed: 'Devolvido',
+    donated: 'Doado',
+    disposed: 'Descartado',
+    shipped: 'Enviado',
+  }
+
+  const HIDE_KEYS = new Set(['actorId', 'actor_id'])
+  // Esconder IDs crús que viram label entity (pra não duplicar info)
+  const ID_KEYS_TO_HIDE = new Set(['reservation_id', 'room_id', 'folio_id', 'guest_id'])
+
   return Object.entries(payload)
-    .filter(([k]) => k !== 'actorId') // duplicado com actor_id
+    .filter(([k, v]) => {
+      if (HIDE_KEYS.has(k)) return false
+      // Esconde IDs crús que parecem códigos do banco (>20 chars, com underscores)
+      if (ID_KEYS_TO_HIDE.has(k) && typeof v === 'string' && v.length > 20 && v.includes('_')) {
+        return false
+      }
+      return true
+    })
     .map(([k, v]) => {
       let displayValue: string
       if (v === null || v === undefined) displayValue = '—'
       else if (typeof v === 'number') {
-        // Format BRL se for amount
-        if (k.includes('amount') || k.includes('total') || k.includes('discount') || k.includes('value')) {
+        if (k.includes('amount') || k.includes('total') || k.includes('discount') || k.includes('value') || k === 'multa' || k === 'fee' || k === 'restored') {
           displayValue = `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
         } else if (k.includes('pct')) {
           displayValue = `${v}%`
+        } else if (k.includes('minutes')) {
+          displayValue = `${v} min`
         } else {
-          displayValue = String(v)
+          displayValue = v.toLocaleString('pt-BR')
         }
       }
-      else if (typeof v === 'string') displayValue = v
+      else if (typeof v === 'string') {
+        displayValue = STATUS_LABELS[v] ?? v
+      }
+      else if (typeof v === 'boolean') displayValue = v ? 'Sim' : 'Não'
       else displayValue = JSON.stringify(v)
-      return { key: KEY_LABELS[k] ?? k, value: displayValue }
+      return { key: KEY_LABELS[k] ?? k.replace(/_/g, ' '), value: displayValue }
     })
 }
 
@@ -215,7 +266,7 @@ export default function AuditPage() {
   const load = useCallback(async () => {
     if (authLoading || !currentUser || !propertyId) return
     setLoading(true)
-    const { data, error } = await supabase.rpc('audit_log_search', {
+    const { data, error } = await supabase.rpc('audit_log_search_enriched', {
       p_property_id: propertyId,
       p_event_type: filters.event_type || null,
       p_entity_type: filters.entity_type || null,
@@ -576,7 +627,7 @@ export default function AuditPage() {
                                   <Icon size={14} strokeWidth={1.5} />
                                 </div>
 
-                                {/* Pill + actor */}
+                                {/* Pill + actor + entity humanizado */}
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center gap-2 flex-wrap mb-0.5">
                                     <span className={cn('text-[11px] px-2 py-0.5 rounded-full font-medium', tone.pill)}>
@@ -596,8 +647,9 @@ export default function AuditPage() {
                                       )}
                                     </span>
                                   </div>
-                                  <div className="text-[10px] font-mono text-ink-400 truncate">
-                                    {e.entity_type} · {e.entity_id}
+                                  {/* Mostra label humanizado, não ID crú */}
+                                  <div className="text-xs text-ink-700 truncate">
+                                    {e.entity_label ?? `${e.entity_type} · ${e.entity_id.slice(0, 8)}`}
                                   </div>
                                 </div>
 
