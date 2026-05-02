@@ -1,61 +1,90 @@
 'use client'
 
 /**
- * Pre-checkins inbox — recepção valida dados que hóspede preencheu via
- * link público (/book/checkin/[token]).
+ * Pré-check-ins — manager review (Sprint 21 reescrita).
  *
- * Sprint 10 gap completion: a RPC approve_pre_checkin já existia, mas
- * faltava UI pra recepção ver/aprovar/rejeitar.
+ * KPIs (pendentes / aprovados / rejeitados / chegando hoje sem checkin)
+ * + lista filtrada + ações inline (aprovar / rejeitar com motivo /
+ * reenviar token).
+ *
+ * Backend: pre_checkin_dashboard, pre_checkin_list, approve_pre_checkin,
+ * reject_pre_checkin, pre_checkin_resend_token (migrations 028+076).
  */
+
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import {
-  FileCheck, Clock, AlertCircle, CheckCircle2, XCircle,
-  ChevronDown, ChevronUp, User as UserIcon, Calendar,
+  Inbox, CheckCircle2, XCircle, RefreshCw, Send,
+  ClipboardCheck, Calendar, Clock, AlertTriangle,
+  Mail, Phone, FileText, MapPin, Users as UsersIcon, Plane,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { EmptyState } from '@/components/shared/EmptyState'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
-import { translateRpcError } from '@/lib/rpc-errors'
-import Link from 'next/link'
 import { cn } from '@/lib/utils'
+
+type Dashboard = {
+  ok: boolean
+  total: number
+  pending_review: number
+  approved: number
+  rejected: number
+  amended: number
+  arriving_today_no_checkin: number
+}
 
 type PreCheckin = {
   id: string
   reservation_id: string
-  property_id: string
+  confirmation_code: string | null
+  check_in_date: string | null
+  check_out_date: string | null
+  days_to_arrival: number | null
   full_name: string
   document_type: string | null
   document_number: string | null
   date_of_birth: string | null
   email: string | null
   phone: string | null
-  address: string | null
   city: string | null
   state: string | null
-  country: string | null
-  zip_code: string | null
+  arrival_time_estimate: string | null
   travel_purpose: string | null
   travel_origin_city: string | null
-  arrival_time_estimate: string | null
-  transport_means: string | null
-  companions: unknown[]
-  terms_accepted_at: string | null
-  privacy_accepted_at: string | null
-  marketing_opt_in: boolean
+  companions: { full_name?: string; document_number?: string }[]
+  has_photo: boolean
+  status: 'submitted' | 'approved' | 'rejected' | 'amended'
   submitted_at: string
   approved_at: string | null
   rejection_reason: string | null
-  status: 'submitted' | 'approved' | 'rejected' | 'amended'
-  // Joined dados pra mostrar contexto da reserva
-  reservation_code?: string
-  check_in_date?: string
-  check_out_date?: string
+  approved_by_name: string | null
 }
 
-type Tab = 'submitted' | 'approved' | 'all'
+const STATUS_LABEL: Record<PreCheckin['status'], { label: string; cls: string; icon: React.ReactNode }> = {
+  submitted: { label: 'Aguardando review', cls: 'bg-clay-50 border-clay-200 text-clay-700', icon: <Inbox size={11} strokeWidth={1.5} /> },
+  approved:  { label: 'Aprovado',          cls: 'bg-sage-50 border-sage-200 text-sage-700', icon: <CheckCircle2 size={11} strokeWidth={1.5} /> },
+  rejected:  { label: 'Rejeitado',         cls: 'bg-clay-100 border-clay-300 text-clay-800', icon: <XCircle size={11} strokeWidth={1.5} /> },
+  amended:   { label: 'Corrigido',         cls: 'bg-bone-100 border-bone-200 text-ink-500',  icon: <RefreshCw size={11} strokeWidth={1.5} /> },
+}
+
+function formatDateBR(d: string | null): string {
+  if (!d) return '—'
+  const [y, m, day] = d.split('-').map(Number)
+  return `${String(day).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`
+}
+
+function formatRelative(d: string | null): string {
+  if (!d) return '—'
+  const days = Math.floor((Date.now() - new Date(d).getTime()) / (1000 * 60 * 60 * 24))
+  if (days < 0) return `em ${Math.abs(days)}d`
+  if (days === 0) return 'hoje'
+  if (days < 7) return `há ${days}d`
+  return `há ${Math.floor(days / 7)}sem`
+}
 
 export default function PreCheckinsPage() {
   const { t } = useTheme()
@@ -64,225 +93,159 @@ export default function PreCheckinsPage() {
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null)
   const [items, setItems] = useState<PreCheckin[]>([])
-  const [tab, setTab] = useState<Tab>('submitted')
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [filter, setFilter] = useState<'all' | PreCheckin['status']>('submitted')
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [rejectingId, setRejectingId] = useState<string | null>(null)
+  const [rejectionReason, setRejectionReason] = useState('')
 
   const load = useCallback(async () => {
     if (authLoading || !currentUser || !propertyId) return
     setLoading(true)
-    const { data, error } = await supabase
-      .from('reservation_pre_checkin_data')
-      .select(`*, reservations!inner(confirmation_code, check_in_date, check_out_date)`)
-      .eq('property_id', propertyId)
-      .order('submitted_at', { ascending: false })
-      .limit(200)
-    if (error) { toast.error(error.message); setLoading(false); return }
-    const enriched = (data ?? []).map((row) => {
-      const r = row as PreCheckin & { reservations?: { confirmation_code?: string; check_in_date?: string; check_out_date?: string } }
-      return {
-        ...r,
-        reservation_code: r.reservations?.confirmation_code,
-        check_in_date: r.reservations?.check_in_date,
-        check_out_date: r.reservations?.check_out_date,
-      }
-    })
-    setItems(enriched)
+    const [dashRes, listRes] = await Promise.all([
+      supabase.rpc('pre_checkin_dashboard', { p_property_id: propertyId }),
+      supabase.rpc('pre_checkin_list', { p_property_id: propertyId, p_status: filter }),
+    ])
+    if (!dashRes.error) setDashboard(dashRes.data as Dashboard)
+    if (listRes.error) {
+      toast.error(listRes.error.message)
+      setItems([])
+    } else {
+      const r = listRes.data as { ok: boolean; pre_checkins: PreCheckin[] } | null
+      setItems(r?.pre_checkins ?? [])
+    }
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId, authLoading, currentUser, filter])
 
   useEffect(() => { load() }, [load])
 
-  const filtered = items.filter(i => {
-    if (tab === 'submitted') return i.status === 'submitted' || i.status === 'amended'
-    if (tab === 'approved') return i.status === 'approved'
-    return true
-  })
-
-  const counts = {
-    submitted: items.filter(i => i.status === 'submitted' || i.status === 'amended').length,
-    approved: items.filter(i => i.status === 'approved').length,
-    all: items.length,
-  }
-
   const approve = async (id: string) => {
-    setBusy(true)
-    const { data, error } = await supabase.rpc('approve_pre_checkin', {
-      p_pre_checkin_id: id,
-    })
-    setBusy(false)
-    if (error) { toast.error(translateRpcError(error, t)); return }
-    const result = data as { ok: boolean; error?: string }
-    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
-    toast.success('Pré-check-in aprovado · dados sincronizados com hóspede')
-    await load()
+    setBusyId(id)
+    const { data, error } = await supabase.rpc('approve_pre_checkin', { p_pre_checkin_id: id })
+    setBusyId(null)
+    if (error) { toast.error(error.message); return }
+    const r = data as { ok: boolean; error?: string } | null
+    if (!r?.ok) { toast.error(r?.error ?? 'Erro'); return }
+    toast.success('Pré-check-in aprovado')
+    load()
   }
 
   const reject = async (id: string) => {
-    const reason = prompt('Motivo da rejeição (será mostrado ao hóspede pra correção):')
-    if (!reason || reason.trim().length < 5) return
-    setBusy(true)
-    const { error } = await supabase
-      .from('reservation_pre_checkin_data')
-      .update({ status: 'rejected', rejection_reason: reason.trim() })
-      .eq('id', id)
-    setBusy(false)
+    if (!rejectionReason.trim() || rejectionReason.trim().length < 3) {
+      toast.error('Informe o motivo (3+ caracteres)')
+      return
+    }
+    setBusyId(id)
+    const { data, error } = await supabase.rpc('reject_pre_checkin', {
+      p_pre_checkin_id: id, p_reason: rejectionReason.trim(),
+    })
+    setBusyId(null)
+    setRejectingId(null)
+    setRejectionReason('')
     if (error) { toast.error(error.message); return }
-    toast.success('Marcado como rejeitado')
-    await load()
+    const r = data as { ok: boolean; error?: string } | null
+    if (!r?.ok) { toast.error(r?.error ?? 'Erro'); return }
+    toast.success('Pré-check-in rejeitado')
+    load()
   }
 
-  if (loading) {
-    return (
-      <div className="page-enter">
-        <Header title="Pré-check-ins" />
-        <div className="p-8 text-center text-sm text-ink-500">{t('common.loading')}</div>
-      </div>
-    )
+  const resend = async (reservationId: string) => {
+    setBusyId(reservationId)
+    const { data, error } = await supabase.rpc('pre_checkin_resend_token', { p_reservation_id: reservationId })
+    setBusyId(null)
+    if (error) { toast.error(error.message); return }
+    const r = data as { ok: boolean; token: string; error?: string } | null
+    if (!r?.ok) { toast.error(r?.error ?? 'Erro'); return }
+    toast.success(`Novo link gerado · /checkin/${r.token.slice(0, 12)}…`)
   }
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
       <Header title="Pré-check-ins" />
-      <div className="mx-auto max-w-[1200px] px-6 md:px-10 py-6 space-y-5">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="font-display text-3xl text-ink-700">Pré-check-ins</h1>
-            <p className="text-sm text-ink-500 mt-1">
-              {counts.submitted === 0
-                ? 'Nada pra revisar.'
-                : `${counts.submitted} ${counts.submitted === 1 ? 'aguardando' : 'aguardando'} revisão`}
-            </p>
-          </div>
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
+        <div>
+          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+            Pré-check-ins
+          </h1>
+          <p className="text-sm text-ink-400">
+            Hóspedes que preencheram dados antes da chegada. Aprove ou peça correção antes do dia.
+          </p>
         </div>
 
-        {/* Tabs */}
-        <div className="card-glass p-1 inline-flex gap-1">
+        {/* KPIs */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <KpiTile icon={<Inbox size={16} strokeWidth={1.5} />}
+            label="Aguardando review"
+            value={dashboard?.pending_review ?? '—'}
+            tone={dashboard && dashboard.pending_review > 0 ? 'attention' : 'neutral'}
+            hint="precisa da sua aprovação" />
+          <KpiTile icon={<CheckCircle2 size={16} strokeWidth={1.5} />}
+            label="Aprovados"
+            value={dashboard?.approved ?? '—'}
+            tone="success" />
+          <KpiTile icon={<XCircle size={16} strokeWidth={1.5} />}
+            label="Rejeitados"
+            value={dashboard?.rejected ?? '—'} />
+          <KpiTile icon={<AlertTriangle size={16} strokeWidth={1.5} />}
+            label="Chegam hoje sem check-in"
+            value={dashboard?.arriving_today_no_checkin ?? '—'}
+            tone={dashboard && dashboard.arriving_today_no_checkin > 0 ? 'alert' : 'neutral'}
+            hint="reenviar link?" />
+        </div>
+
+        {/* Filtros */}
+        <div className="flex items-center gap-2 flex-wrap">
           {([
-            { id: 'submitted' as Tab, label: 'A revisar', count: counts.submitted },
-            { id: 'approved' as Tab, label: 'Aprovados', count: counts.approved },
-            { id: 'all' as Tab, label: 'Todos', count: counts.all },
-          ]).map(it => (
+            { id: 'submitted', label: 'Aguardando', count: dashboard?.pending_review ?? 0 },
+            { id: 'approved',  label: 'Aprovados',  count: dashboard?.approved ?? 0 },
+            { id: 'rejected',  label: 'Rejeitados', count: dashboard?.rejected ?? 0 },
+            { id: 'amended',   label: 'Corrigidos', count: dashboard?.amended ?? 0 },
+            { id: 'all',       label: 'Todos',      count: dashboard?.total ?? 0 },
+          ] as const).map(c => (
             <button
-              key={it.id}
-              onClick={() => setTab(it.id)}
+              key={c.id} onClick={() => setFilter(c.id)}
               className={cn(
-                'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm transition',
-                tab === it.id ? 'bg-ink-700 text-bone-50 shadow-sm' : 'text-ink-600 hover:bg-bone-100/60',
+                'text-xs px-3 py-1.5 rounded-full border transition-colors',
+                filter === c.id
+                  ? 'bg-ink-700 text-bone-50 border-ink-700'
+                  : 'bg-bone-50 text-ink-500 border-bone-200 hover:border-ink-300'
               )}
             >
-              <span>{it.label}</span>
-              <span className={cn('text-[10px] font-mono', tab === it.id ? 'text-bone-50/70' : 'text-ink-400')}>
-                {it.count}
-              </span>
+              {c.label} · {c.count}
             </button>
           ))}
         </div>
 
-        {/* List */}
-        {filtered.length === 0 ? (
-          <div className="card-glass p-12 text-center">
-            <FileCheck size={32} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
-            <p className="font-display text-lg text-ink-600 mb-1">Nada requer você.</p>
-            <p className="text-sm text-ink-500">
-              {tab === 'submitted'
-                ? 'Quando hóspedes preencherem o pré-check-in, aparecem aqui.'
-                : 'Nenhum registro nesta visão.'}
-            </p>
+        {/* Lista */}
+        {loading ? (
+          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+        ) : items.length === 0 ? (
+          <div className="card-luxury">
+            <EmptyState
+              icon={<ClipboardCheck size={24} strokeWidth={1.5} className="text-sage-500" />}
+              title="Nada aqui."
+              description={filter === 'submitted'
+                ? 'Nenhum pré-check-in aguardando aprovação.'
+                : 'Sem registros pra esse filtro.'}
+            />
           </div>
         ) : (
-          <div className="card-glass divide-y divide-cc-border">
-            {filtered.map(p => {
-              const expanded = expandedId === p.id
-              return (
-                <div key={p.id} className="p-4">
-                  <div className="flex items-start gap-3 flex-wrap">
-                    <StatusBadge status={p.status} />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="font-medium text-ink-700">{p.full_name}</p>
-                        {p.reservation_code && (
-                          <Link
-                            href={`/manager/reservations/${p.reservation_id}`}
-                            className="text-xs text-ink-400 font-mono hover:underline"
-                          >
-                            {p.reservation_code}
-                          </Link>
-                        )}
-                      </div>
-                      <div className="text-xs text-ink-500 mt-1 flex items-center gap-3 flex-wrap">
-                        {p.document_type && p.document_number && (
-                          <span>{p.document_type.toUpperCase()} {p.document_number}</span>
-                        )}
-                        {p.email && <span>{p.email}</span>}
-                        {p.phone && <span>{p.phone}</span>}
-                      </div>
-                      <div className="text-[11px] text-ink-400 mt-1">
-                        Submetido em {new Date(p.submitted_at).toLocaleString('pt-BR')}
-                        {p.check_in_date && ` · check-in ${new Date(p.check_in_date).toLocaleDateString('pt-BR')}`}
-                      </div>
-                      {p.rejection_reason && (
-                        <p className="text-[11px] text-status-alert-text mt-1 italic">
-                          Rejeição: {p.rejection_reason}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      <button
-                        onClick={() => setExpandedId(expanded ? null : p.id)}
-                        className="p-1.5 rounded-full hover:bg-bone-100 text-ink-500"
-                        title="Ver dados completos"
-                      >
-                        {expanded
-                          ? <ChevronUp size={14} strokeWidth={1.5} />
-                          : <ChevronDown size={14} strokeWidth={1.5} />}
-                      </button>
-                      {(p.status === 'submitted' || p.status === 'amended') && (
-                        <>
-                          <button
-                            onClick={() => approve(p.id)}
-                            disabled={busy}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs bg-ink-700 text-bone-50 hover:bg-ink-600 transition"
-                          >
-                            <CheckCircle2 size={12} strokeWidth={1.5} />
-                            Aprovar
-                          </button>
-                          <button
-                            onClick={() => reject(p.id)}
-                            disabled={busy}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs text-status-alert-text hover:bg-status-alert-soft transition"
-                          >
-                            <XCircle size={12} strokeWidth={1.5} />
-                            Rejeitar
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {expanded && (
-                    <div className="mt-3 pl-2 border-l-2 border-bone-300/60 space-y-1 text-[11px] text-ink-600">
-                      {p.date_of_birth && <div><span className="text-ink-400">Nascimento:</span> {new Date(p.date_of_birth).toLocaleDateString('pt-BR')}</div>}
-                      {p.travel_purpose && <div><span className="text-ink-400">Motivo:</span> {p.travel_purpose}</div>}
-                      {p.travel_origin_city && <div><span className="text-ink-400">Origem:</span> {p.travel_origin_city}</div>}
-                      {p.transport_means && <div><span className="text-ink-400">Transporte:</span> {p.transport_means}</div>}
-                      {p.arrival_time_estimate && <div><span className="text-ink-400">Chegada estimada:</span> {p.arrival_time_estimate}</div>}
-                      {p.address && <div><span className="text-ink-400">Endereço:</span> {p.address}, {p.city ?? ''} {p.state ?? ''} {p.zip_code ?? ''} {p.country ?? ''}</div>}
-                      <div>
-                        <span className="text-ink-400">Aceites:</span>{' '}
-                        {p.terms_accepted_at && <span className="text-sage-700">termos ✓ </span>}
-                        {p.privacy_accepted_at && <span className="text-sage-700">privacidade ✓ </span>}
-                        {p.marketing_opt_in && <span className="text-clay-600">marketing ✓</span>}
-                      </div>
-                      {Array.isArray(p.companions) && p.companions.length > 0 && (
-                        <div><span className="text-ink-400">Acompanhantes:</span> {p.companions.length}</div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
+          <div className="space-y-3">
+            {items.map(item => (
+              <PreCheckinCard
+                key={item.id} item={item}
+                busy={busyId === item.id || busyId === item.reservation_id}
+                isRejecting={rejectingId === item.id}
+                rejectionReason={rejectionReason}
+                setRejectionReason={setRejectionReason}
+                onStartReject={() => { setRejectingId(item.id); setRejectionReason('') }}
+                onCancelReject={() => { setRejectingId(null); setRejectionReason('') }}
+                onApprove={() => approve(item.id)}
+                onReject={() => reject(item.id)}
+                onResend={() => resend(item.reservation_id)}
+              />
+            ))}
           </div>
         )}
       </div>
@@ -290,17 +253,190 @@ export default function PreCheckinsPage() {
   )
 }
 
-function StatusBadge({ status }: { status: PreCheckin['status'] }) {
-  const cfg = {
-    submitted: { label: 'Aguardando', cls: 'bg-status-attention-soft text-status-attention-text border-status-attention-border', icon: <Clock size={11} strokeWidth={1.5} /> },
-    amended: { label: 'Corrigido', cls: 'bg-clay-50 text-clay-700 border-clay-200', icon: <Clock size={11} strokeWidth={1.5} /> },
-    approved: { label: 'Aprovado', cls: 'bg-sage-100 text-sage-800 border-sage-300', icon: <CheckCircle2 size={11} strokeWidth={1.5} /> },
-    rejected: { label: 'Rejeitado', cls: 'bg-status-alert-soft text-status-alert-text border-status-alert-border', icon: <AlertCircle size={11} strokeWidth={1.5} /> },
-  }[status]
+function KpiTile({
+  icon, label, value, hint, tone,
+}: {
+  icon: React.ReactNode
+  label: string
+  value: number | string
+  hint?: string
+  tone?: 'attention' | 'alert' | 'success' | 'neutral'
+}) {
+  const cls = tone === 'attention' ? 'text-clay-500' :
+              tone === 'alert' ? 'text-clay-700' :
+              tone === 'success' ? 'text-sage-600' :
+              'text-ink-400'
   return (
-    <span className={cn('inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full border font-medium flex-shrink-0', cfg.cls)}>
-      {cfg.icon}
-      {cfg.label}
-    </span>
+    <div className="card-luxury p-4">
+      <div className={cn('flex items-center gap-1.5 text-[11px] uppercase tracking-wider', cls)}>
+        {icon}<span>{label}</span>
+      </div>
+      <div className="font-display text-3xl text-ink-700 mt-1">{value}</div>
+      {hint && <div className="text-[10px] text-ink-400 mt-0.5">{hint}</div>}
+    </div>
+  )
+}
+
+function PreCheckinCard({
+  item, busy, isRejecting, rejectionReason, setRejectionReason,
+  onStartReject, onCancelReject, onApprove, onReject, onResend,
+}: {
+  item: PreCheckin
+  busy: boolean
+  isRejecting: boolean
+  rejectionReason: string
+  setRejectionReason: (s: string) => void
+  onStartReject: () => void
+  onCancelReject: () => void
+  onApprove: () => void
+  onReject: () => void
+  onResend: () => void
+}) {
+  const status = STATUS_LABEL[item.status]
+  const arrivalSoon = item.days_to_arrival !== null && item.days_to_arrival <= 1
+
+  return (
+    <div className={cn('card-luxury p-4', arrivalSoon && item.status === 'submitted' && 'border-clay-300 border-l-4')}>
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap mb-1">
+            <h3 className="font-medium text-ink-700 truncate">{item.full_name}</h3>
+            <span className={cn('text-[10px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1', status.cls)}>
+              {status.icon}
+              {status.label}
+            </span>
+            {arrivalSoon && (
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-clay-100 border border-clay-300 text-clay-700 inline-flex items-center gap-1">
+                <Clock size={10} strokeWidth={1.5} />
+                {item.days_to_arrival === 0 ? 'chega hoje' : 'chega amanhã'}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-3 text-[11px] text-ink-500 flex-wrap">
+            {item.confirmation_code && (
+              <Link href={`/manager/reservations/${item.reservation_id}`}
+                className="font-mono hover:text-sage-600 hover:underline">
+                {item.confirmation_code}
+              </Link>
+            )}
+            {item.check_in_date && (
+              <span className="inline-flex items-center gap-1">
+                <Calendar size={10} strokeWidth={1.5} />
+                {formatDateBR(item.check_in_date)} → {formatDateBR(item.check_out_date)}
+              </span>
+            )}
+            <span>enviado {formatRelative(item.submitted_at)}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Detalhes */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-bone-100 text-[11px] text-ink-500">
+        {item.document_number && (
+          <div className="inline-flex items-center gap-1.5">
+            <FileText size={11} strokeWidth={1.5} className="text-ink-400" />
+            {item.document_type?.toUpperCase()} {item.document_number}
+            {item.has_photo && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-sage-50 text-sage-700 border border-sage-200">
+                com foto
+              </span>
+            )}
+          </div>
+        )}
+        {item.email && (
+          <div className="inline-flex items-center gap-1.5 truncate">
+            <Mail size={11} strokeWidth={1.5} className="text-ink-400" />
+            <span className="truncate">{item.email}</span>
+          </div>
+        )}
+        {item.phone && (
+          <div className="inline-flex items-center gap-1.5">
+            <Phone size={11} strokeWidth={1.5} className="text-ink-400" />
+            {item.phone}
+          </div>
+        )}
+        {(item.city || item.state) && (
+          <div className="inline-flex items-center gap-1.5">
+            <MapPin size={11} strokeWidth={1.5} className="text-ink-400" />
+            {[item.city, item.state].filter(Boolean).join('/')}
+          </div>
+        )}
+        {item.travel_origin_city && (
+          <div className="inline-flex items-center gap-1.5">
+            <Plane size={11} strokeWidth={1.5} className="text-ink-400" />
+            vindo de {item.travel_origin_city}
+            {item.travel_purpose && ` · ${item.travel_purpose}`}
+          </div>
+        )}
+        {item.arrival_time_estimate && (
+          <div className="inline-flex items-center gap-1.5">
+            <Clock size={11} strokeWidth={1.5} className="text-ink-400" />
+            chegada às {item.arrival_time_estimate}
+          </div>
+        )}
+        {item.companions.length > 0 && (
+          <div className="inline-flex items-center gap-1.5 col-span-full">
+            <UsersIcon size={11} strokeWidth={1.5} className="text-ink-400" />
+            {item.companions.length} {item.companions.length === 1 ? 'acompanhante' : 'acompanhantes'}:
+            <span className="text-ink-700">
+              {item.companions.map(c => c.full_name).filter(Boolean).join(', ')}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Rejection reason / approval audit */}
+      {item.status === 'rejected' && item.rejection_reason && (
+        <div className="mt-3 p-2 rounded-lg bg-clay-50 border border-clay-200 text-[11px] text-clay-700">
+          <strong>Motivo da rejeição:</strong> {item.rejection_reason}
+        </div>
+      )}
+      {item.status === 'approved' && item.approved_by_name && (
+        <div className="mt-3 text-[11px] text-ink-400">
+          Aprovado por {item.approved_by_name} {formatRelative(item.approved_at)}
+        </div>
+      )}
+
+      {/* Actions */}
+      {(item.status === 'submitted' || item.status === 'amended') && !isRejecting && (
+        <div className="mt-3 pt-3 border-t border-bone-100 flex items-center gap-2 justify-end flex-wrap">
+          <button onClick={onResend} disabled={busy}
+            className="text-xs px-3 py-1.5 border border-bone-200 rounded-full text-ink-500 hover:border-ink-300 inline-flex items-center gap-1 disabled:opacity-50">
+            <Send size={11} strokeWidth={1.5} /> Reenviar link
+          </button>
+          <button onClick={onStartReject} disabled={busy}
+            className="text-xs px-3 py-1.5 border border-clay-300 rounded-full text-clay-700 hover:bg-clay-50 inline-flex items-center gap-1 disabled:opacity-50">
+            <XCircle size={11} strokeWidth={1.5} /> Rejeitar
+          </button>
+          <button onClick={onApprove} disabled={busy}
+            className="text-xs px-3 py-1.5 bg-ink-700 text-bone-50 rounded-full hover:bg-ink-800 inline-flex items-center gap-1 disabled:opacity-50">
+            <CheckCircle2 size={11} strokeWidth={1.5} /> Aprovar
+          </button>
+        </div>
+      )}
+
+      {/* Reject inline form */}
+      {isRejecting && (
+        <div className="mt-3 pt-3 border-t border-bone-100 space-y-2">
+          <label className="text-[11px] uppercase tracking-wider text-ink-400">Motivo da rejeição</label>
+          <textarea
+            className="input min-h-[60px]"
+            placeholder="Ex: Foto do documento ilegível. Por favor reenvie."
+            value={rejectionReason}
+            onChange={e => setRejectionReason(e.target.value)}
+            autoFocus />
+          <div className="flex items-center justify-end gap-2">
+            <button onClick={onCancelReject}
+              className="text-xs px-3 py-1.5 text-ink-500 hover:underline">Cancelar</button>
+            <button onClick={onReject}
+              disabled={busy || rejectionReason.trim().length < 3}
+              className="text-xs px-3 py-1.5 bg-clay-500 text-bone-50 rounded-full hover:bg-clay-600 inline-flex items-center gap-1 disabled:opacity-50">
+              <XCircle size={11} strokeWidth={1.5} />
+              Confirmar rejeição
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

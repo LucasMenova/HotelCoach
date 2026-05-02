@@ -118,10 +118,12 @@ export async function middleware(request: NextRequest) {
   }
 
   // Rule 2 — public routes always pass through (after cookie refresh).
-  // /book/* é a área pública de reservas (avail calendar). Sem auth,
-  // sem cookie — qualquer um pode abrir.
+  // /book/* é a área pública de reservas (avail calendar).
+  // /checkin/[token] é o pré-check-in que o hóspede acessa pelo email/whatsapp.
+  // Sem auth, sem cookie — qualquer um pode abrir.
   if (PUBLIC_PATHS.includes(pathname)) return response
   if (pathname.startsWith('/book/')) return response
+  if (pathname.startsWith('/checkin/')) return response
 
   // Rule 3 — role-scoped routes require a session
   const root = matchesRoleRoot(pathname)

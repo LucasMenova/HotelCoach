@@ -22,7 +22,7 @@ import {
   ClipboardCheck, Receipt, History,
   ShieldCheck, Layers, Ticket,
   Users as UsersIcon, Building2, FileText,
-  Box, WashingMachine, TrendingUp, Megaphone, Star,
+  Box, WashingMachine, TrendingUp, Megaphone, Star, ClipboardCheck as ClipboardCheckIcon,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext'
