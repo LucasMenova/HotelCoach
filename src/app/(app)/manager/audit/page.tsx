@@ -88,7 +88,7 @@ export default function AuditPage() {
 
   const [loading, setLoading] = useState(false)
   const [events, setEvents] = useState<EventRow[]>([])
-  const [staff, setStaff] = useState<Array<{ id: string; full_name: string | null }>>([])
+  const [staff, setStaff] = useState<Array<{ id: string; name: string | null }>>([])
   const [showFilters, setShowFilters] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
@@ -125,9 +125,9 @@ export default function AuditPage() {
   // Carrega staff pra filtro de actor
   useEffect(() => {
     if (!propertyId) return
-    supabase.from('profiles').select('id, full_name')
+    supabase.from('profiles').select('id, name')
       .eq('property_id', propertyId).eq('active', true)
-      .order('full_name')
+      .order('name')
       .then(({ data }) => setStaff(data ?? []))
   }, [propertyId])
 
@@ -223,7 +223,7 @@ export default function AuditPage() {
                 >
                   <option value="">— todos —</option>
                   {staff.map(s => (
-                    <option key={s.id} value={s.id}>{s.full_name ?? s.id}</option>
+                    <option key={s.id} value={s.id}>{s.name ?? s.id}</option>
                   ))}
                 </select>
               </div>

@@ -116,15 +116,15 @@ export default function BillingPage() {
       supabase.from('payments').select('*').eq('property_id', propertyId).order('created_at', { ascending: false }).limit(100),
       supabase.from('city_ledger_accounts').select('*').eq('property_id', propertyId).order('name'),
       supabase.from('cashier_sessions').select('*').eq('property_id', propertyId).order('opened_at', { ascending: false }).limit(50),
-      supabase.from('profiles').select('id, full_name').eq('property_id', propertyId),
+      supabase.from('profiles').select('id, name').eq('property_id', propertyId),
     ])
     setInvoices((invRes.data ?? []) as FiscalInvoice[])
     setPayments((payRes.data ?? []) as Payment[])
     setAccounts((accRes.data ?? []) as CityLedgerAccount[])
     setSessions((sesRes.data ?? []) as CashierSession[])
     const m = new Map<string, string>()
-    ;(profRes.data ?? []).forEach((p: { id: string; full_name: string | null }) => {
-      m.set(p.id, p.full_name ?? p.id)
+    ;(profRes.data ?? []).forEach((p: { id: string; name: string | null }) => {
+      m.set(p.id, p.name ?? p.id)
     })
     setProfilesById(m)
     setLoading(false)

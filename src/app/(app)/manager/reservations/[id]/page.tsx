@@ -361,8 +361,8 @@ export default function ReservationDetailPage() {
     // Resolve actor_name pra os eventos que vieram por payload (não tem JOIN)
     if (actorIds.size > 0) {
       const { data: profs } = await supabase.from('profiles')
-        .select('id, full_name').in('id', Array.from(actorIds))
-      const profMap = new Map((profs ?? []).map(p => [p.id, p.full_name as string | null]))
+        .select('id, name').in('id', Array.from(actorIds))
+      const profMap = new Map((profs ?? []).map(p => [p.id, p.name as string | null]))
       eventsMap.forEach((ev, key) => {
         if (!ev.actor_name && ev.actor_id) {
           eventsMap.set(key, { ...ev, actor_name: profMap.get(ev.actor_id) ?? null })

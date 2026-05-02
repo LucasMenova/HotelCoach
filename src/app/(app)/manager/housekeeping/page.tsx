@@ -50,7 +50,7 @@ type HkTask = {
   notes: string | null
 }
 
-type StaffProfile = { id: string; full_name: string | null; role: string | null }
+type StaffProfile = { id: string; name: string | null; role: string | null }
 
 const TASK_KIND_LABELS: Record<HkTask['kind'], string> = {
   turn_down: 'Arrumação noturna',
@@ -123,9 +123,9 @@ export default function HousekeepingPage() {
         .eq('property_id', propertyId)
         .eq('scheduled_for', today)
         .order('priority', { ascending: false }),
-      supabase.from('profiles').select('id, full_name, role')
+      supabase.from('profiles').select('id, name, role')
         .eq('property_id', propertyId).eq('active', true)
-        .order('full_name'),
+        .order('name'),
     ])
     setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
     setRoomTypes((typesRes.data ?? []).map(roomTypeMapper.fromDb))
@@ -452,14 +452,14 @@ export default function HousekeepingPage() {
                         >
                           <option value="">— sem camareira —</option>
                           {staff.map(s => (
-                            <option key={s.id} value={s.id}>{s.full_name ?? s.id}</option>
+                            <option key={s.id} value={s.id}>{s.name ?? s.id}</option>
                           ))}
                         </select>
                       )}
                       {isDone && assignee && (
                         <span className="text-[11px] text-sage-600 inline-flex items-center gap-1">
                           <CheckCircle2 size={11} strokeWidth={1.5} />
-                          {assignee.full_name ?? '—'}
+                          {assignee.name ?? '—'}
                           {tk.actual_minutes && <span className="text-ink-400">({tk.actual_minutes}min)</span>}
                         </span>
                       )}
