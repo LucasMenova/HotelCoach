@@ -8,7 +8,7 @@ import {
   UtensilsCrossed, ShoppingCart, Users, Building, Calendar, DollarSign,
   Settings, CheckSquare, Truck, Heart, BarChart2, Star, LogOut,
   Clock, CircleCheck, BookOpen, FolderOpen, CalendarClock, Shield, BedDouble,
-  CalendarCheck, Tag, UserCircle, Globe, ClipboardCheck, Receipt, TrendingUp,
+  CalendarCheck, Tag, UserCircle, Globe, ClipboardCheck, Receipt, TrendingUp, Megaphone,
 } from 'lucide-react'
 import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -88,6 +88,7 @@ export default function Header({ title }: { title?: string }) {
     { label: t('nav.schedule'), href: '/manager/schedule', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: t('nav.reports'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
     { label: 'Auditoria', href: '/manager/audit', icon: <Clock size={18} strokeWidth={1.5} /> },
+    { label: 'Campanhas', href: '/manager/campaigns', icon: <Megaphone size={18} strokeWidth={1.5} /> },
     { label: 'Políticas do hotel', href: '/manager/preferences', icon: <Shield size={18} strokeWidth={1.5} /> },
     { label: t('nav.documents'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
   ]
