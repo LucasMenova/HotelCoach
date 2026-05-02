@@ -22,7 +22,7 @@ import {
   ClipboardCheck, Receipt, History,
   ShieldCheck, Layers, Ticket,
   Users as UsersIcon, Building2, FileText,
-  Box, WashingMachine, TrendingUp, Megaphone,
+  Box, WashingMachine, TrendingUp, Megaphone, Star,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext'
@@ -126,6 +126,7 @@ function useNavItems() {
     { label: t('nav.reports'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
     { label: 'Analíticos', href: '/manager/reports/analytics', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
     { label: 'Auditoria', href: '/manager/audit', icon: <History size={18} strokeWidth={1.5} /> },
+    { label: 'Reviews / NPS', href: '/manager/reviews', icon: <Star size={18} strokeWidth={1.5} /> },
     { label: 'Campanhas', href: '/manager/campaigns', icon: <Megaphone size={18} strokeWidth={1.5} /> },
     { label: 'Políticas do hotel', href: '/manager/preferences', icon: <ShieldCheck size={18} strokeWidth={1.5} /> },
     { label: t('nav.documents'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },

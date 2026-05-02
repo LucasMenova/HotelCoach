@@ -10,6 +10,7 @@ import {
   Clock, CircleCheck, BookOpen, FolderOpen, CalendarClock, Shield, BedDouble,
   CalendarCheck, Tag, UserCircle, Globe, ClipboardCheck, Receipt, TrendingUp, Megaphone,
 } from 'lucide-react'
+import { Star as StarIcon } from 'lucide-react'
 import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -88,6 +89,7 @@ export default function Header({ title }: { title?: string }) {
     { label: t('nav.schedule'), href: '/manager/schedule', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: t('nav.reports'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
     { label: 'Auditoria', href: '/manager/audit', icon: <Clock size={18} strokeWidth={1.5} /> },
+    { label: 'Reviews / NPS', href: '/manager/reviews', icon: <StarIcon size={18} strokeWidth={1.5} /> },
     { label: 'Campanhas', href: '/manager/campaigns', icon: <Megaphone size={18} strokeWidth={1.5} /> },
     { label: 'Políticas do hotel', href: '/manager/preferences', icon: <Shield size={18} strokeWidth={1.5} /> },
     { label: t('nav.documents'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
