@@ -116,16 +116,22 @@ export default function ReportsPage() {
   const load = useCallback(async () => {
     if (authLoading || !currentUser || !propertyId) return
     setLoading(true)
-    const [occHist, channelRes, sourceRes, topGuestsRes, aggRes] = await Promise.all([
-      supabase.rpc('analytics_occupancy_history', {
+    // ATENÇÃO: nomes dos params variam entre RPCs (debt do schema):
+    //   analytics_revpar_adr        → p_start_date / p_end_date
+    //   analytics_revenue_by_channel → p_start_date / p_end_date
+    //   analytics_source_breakdown   → p_date_from / p_date_to
+    //   analytics_top_guests         → p_limit (sem range)
+    //   analytics_revenue_daily_metrics → p_start_date / p_end_date (mig 061)
+    const [dailyRes, channelRes, sourceRes, topGuestsRes, aggRes] = await Promise.all([
+      supabase.rpc('analytics_revenue_daily_metrics', {
         p_property_id: propertyId,
-        p_date_from: range.from,
-        p_date_to: range.to,
+        p_start_date: range.from,
+        p_end_date: range.to,
       }),
       supabase.rpc('analytics_revenue_by_channel', {
         p_property_id: propertyId,
-        p_date_from: range.from,
-        p_date_to: range.to,
+        p_start_date: range.from,
+        p_end_date: range.to,
       }),
       supabase.rpc('analytics_source_breakdown', {
         p_property_id: propertyId,
@@ -138,23 +144,38 @@ export default function ReportsPage() {
       }),
       supabase.rpc('analytics_revpar_adr', {
         p_property_id: propertyId,
-        p_date_from: range.from,
-        p_date_to: range.to,
+        p_start_date: range.from,
+        p_end_date: range.to,
       }),
     ])
 
-    setOccupancyHistory((occHist.data as RevparAdrRow[]) ?? [])
-    setRevenueByChannel((channelRes.data as ChannelRow[]) ?? [])
+    // Daily metrics — array direto
+    const daily = Array.isArray(dailyRes.data) ? dailyRes.data as RevparAdrRow[] : []
+    setOccupancyHistory(daily)
+
+    // Channel — array direto (ou {ok:false} em forbidden)
+    setRevenueByChannel(Array.isArray(channelRes.data) ? channelRes.data as ChannelRow[] : [])
+
+    // Source breakdown — { ok, by_category: [], by_channel: [] }
     const srcData = sourceRes.data as { ok?: boolean; by_category?: SourceRow[] } | null
     setSourceBreakdown(srcData?.by_category ?? [])
-    setTopGuests((topGuestsRes.data as TopGuestRow[]) ?? [])
-    const agg = aggRes.data as { adr: number; revpar: number; occ_pct: number; total_revenue: number } | null
-    setAggregateRevpar(agg ? {
-      adr: Number(agg.adr ?? 0),
-      revpar: Number(agg.revpar ?? 0),
-      occ: Number(agg.occ_pct ?? 0),
-      revenue: Number(agg.total_revenue ?? 0),
-    } : null)
+
+    // Top guests — array direto
+    setTopGuests(Array.isArray(topGuestsRes.data) ? topGuestsRes.data as TopGuestRow[] : [])
+
+    // Aggregate revpar — { ok, total_revenue, adr, revpar, occupancy_pct }
+    const agg = aggRes.data as { ok?: boolean; adr?: number; revpar?: number; occupancy_pct?: number; total_revenue?: number } | null
+    if (agg && agg.ok !== false) {
+      setAggregateRevpar({
+        adr: Number(agg.adr ?? 0),
+        revpar: Number(agg.revpar ?? 0),
+        occ: Number(agg.occupancy_pct ?? 0),
+        revenue: Number(agg.total_revenue ?? 0),
+      })
+    } else {
+      setAggregateRevpar(null)
+    }
+
     setLoading(false)
   }, [propertyId, range.from, range.to, authLoading, currentUser])
 
