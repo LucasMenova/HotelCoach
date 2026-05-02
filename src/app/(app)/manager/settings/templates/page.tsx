@@ -12,7 +12,7 @@
  * Sprint 10 gap completion. RLS já protege.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, Save, Trash2, X, FileText } from 'lucide-react'
+import { Plus, Save, Trash2, X, FileText, Code, ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -20,6 +20,17 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
+
+const PLACEHOLDERS: { key: string; desc: string }[] = [
+  { key: 'guest_first_name', desc: 'Primeiro nome do hóspede' },
+  { key: 'guest_name', desc: 'Nome completo' },
+  { key: 'hotel_name', desc: 'Nome do hotel' },
+  { key: 'check_in_date', desc: 'Data de chegada (dd/mm)' },
+  { key: 'check_out_date', desc: 'Data de saída' },
+  { key: 'reservation_code', desc: 'Código da reserva' },
+  { key: 'checkin_link', desc: 'Link do pré-check-in' },
+  { key: 'survey_link', desc: 'Link da pesquisa pós-stay' },
+]
 
 type Template = {
   id: string
@@ -78,6 +89,7 @@ export default function TemplatesPage() {
   const [templates, setTemplates] = useState<Template[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
+  const [showPlaceholders, setShowPlaceholders] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const [createForm, setCreateForm] = useState({
@@ -176,24 +188,18 @@ export default function TemplatesPage() {
     <div className="page-enter min-h-screen glass-canvas">
       <Header title="Templates de mensagem" />
       <div className="mx-auto max-w-[1100px] px-6 md:px-10 py-6 space-y-5">
+
+        {/* Header limpo: título + contagem + ações */}
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="font-display text-3xl text-ink-700">Templates</h1>
             <p className="text-sm text-ink-500 mt-1">
-              {templates.length} {templates.length === 1 ? 'template' : 'templates'} · placeholders: <code>{'{{guest_first_name}}'}</code>, <code>{'{{hotel_name}}'}</code>, <code>{'{{check_in_date}}'}</code>, <code>{'{{checkin_link}}'}</code>, <code>{'{{survey_link}}'}</code>, <code>{'{{reservation_code}}'}</code>
+              {templates.length} {templates.length === 1 ? 'modelo configurado' : 'modelos configurados'}
+              {' · '}
+              {templates.filter(t => t.active).length} ativo{templates.filter(t => t.active).length !== 1 ? 's' : ''}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            {templates.length === 0 && (
-              <button
-                onClick={seedDefaults}
-                disabled={busy}
-                className="cc-btn-ghost inline-flex items-center gap-1.5 text-sm"
-              >
-                <FileText size={14} strokeWidth={1.5} />
-                Carregar templates padrão
-              </button>
-            )}
+          {templates.length > 0 && (
             <button
               onClick={() => setShowCreate(true)}
               className="cc-btn-primary inline-flex items-center gap-2"
@@ -201,21 +207,69 @@ export default function TemplatesPage() {
               <Plus size={14} strokeWidth={1.5} />
               Novo template
             </button>
-          </div>
+          )}
+        </div>
+
+        {/* Placeholders — collapsable info card (não polui o header) */}
+        <div className="card-glass overflow-hidden">
+          <button
+            onClick={() => setShowPlaceholders(s => !s)}
+            className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-bone-100/40 transition-colors"
+          >
+            <div className="inline-flex items-center gap-2">
+              <Code size={14} strokeWidth={1.5} className="text-ink-500" />
+              <span className="text-sm font-medium text-ink-700">Placeholders disponíveis</span>
+              <span className="text-xs text-ink-400">·</span>
+              <span className="text-xs text-ink-500">{PLACEHOLDERS.length} variáveis</span>
+            </div>
+            {showPlaceholders ? (
+              <ChevronUp size={14} strokeWidth={1.5} className="text-ink-400" />
+            ) : (
+              <ChevronDown size={14} strokeWidth={1.5} className="text-ink-400" />
+            )}
+          </button>
+          {showPlaceholders && (
+            <div className="border-t border-bone-300/40 p-4 grid grid-cols-1 md:grid-cols-2 gap-2">
+              {PLACEHOLDERS.map(p => (
+                <div key={p.key} className="flex items-baseline gap-3 text-sm">
+                  <code
+                    className="font-mono text-[11px] text-sage-800 bg-sage-50 px-1.5 py-0.5 rounded shrink-0 select-all"
+                    title="Clique pra copiar"
+                  >
+                    {`{{${p.key}}}`}
+                  </code>
+                  <span className="text-ink-500 text-xs">{p.desc}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {templates.length === 0 ? (
           <div className="card-glass p-12 text-center">
             <FileText size={32} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
-            <p className="font-display text-lg text-ink-600 mb-1">Sem templates ainda.</p>
-            <p className="text-sm text-ink-500 mb-4">
-              Carregue o conjunto padrão (5 templates PT-BR cobrindo pre-arrival D-3, D-1,
-              link de check-in e survey) ou crie os seus do zero.
+            <p className="font-display text-lg text-ink-700 mb-1.5">Sem templates ainda.</p>
+            <p className="text-sm text-ink-500 mb-6 max-w-md mx-auto">
+              Carregue o conjunto padrão com 5 mensagens prontas em PT-BR:
+              pre-arrival D-3 · D-1 · link de check-in · pesquisa pós-stay.
             </p>
-            <button onClick={seedDefaults} disabled={busy} className="cc-btn-primary inline-flex items-center gap-2">
-              <FileText size={14} strokeWidth={1.5} />
-              Carregar conjunto padrão
-            </button>
+            <div className="inline-flex items-center gap-3 flex-wrap justify-center">
+              <button
+                onClick={seedDefaults}
+                disabled={busy}
+                className="cc-btn-primary inline-flex items-center gap-2"
+              >
+                <Sparkles size={14} strokeWidth={1.5} />
+                Carregar conjunto padrão
+              </button>
+              <button
+                onClick={() => setShowCreate(true)}
+                className="text-sm text-ink-500 hover:text-ink-700 inline-flex items-center gap-1.5"
+              >
+                <Plus size={14} strokeWidth={1.5} />
+                ou criar do zero
+              </button>
+            </div>
           </div>
         ) : (
           <div className="card-glass divide-y divide-cc-border">
