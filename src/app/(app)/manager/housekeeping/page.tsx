@@ -175,7 +175,7 @@ export default function HousekeepingPage() {
     setTaskBusy(taskId)
     const { error } = await supabase.rpc('assign_housekeeping_task', {
       p_task_id: taskId,
-      p_assigned_to: profileId || null,
+      p_staff_id: profileId || null,
     })
     setTaskBusy(null)
     if (error) { toast.error(error.message); return }
@@ -183,10 +183,21 @@ export default function HousekeepingPage() {
     load()
   }
 
+  const startTask = async (taskId: string) => {
+    setTaskBusy(taskId)
+    const { error } = await supabase.rpc('start_housekeeping_task', { p_task_id: taskId })
+    setTaskBusy(null)
+    if (error) { toast.error(error.message); return }
+    toast.success('Iniciada')
+    load()
+  }
+
   const completeTask = async (taskId: string) => {
     setTaskBusy(taskId)
     const { error } = await supabase.rpc('complete_housekeeping_task', {
       p_task_id: taskId,
+      p_photos_after: null,
+      p_notes: null,
     })
     setTaskBusy(null)
     if (error) { toast.error(error.message); return }
@@ -451,6 +462,15 @@ export default function HousekeepingPage() {
                           {assignee.full_name ?? '—'}
                           {tk.actual_minutes && <span className="text-ink-400">({tk.actual_minutes}min)</span>}
                         </span>
+                      )}
+                      {!isDone && tk.status === 'pending' && (
+                        <button
+                          onClick={() => startTask(tk.id)}
+                          disabled={isBusy}
+                          className="cc-btn-ghost inline-flex items-center gap-1 text-xs"
+                        >
+                          ▶ Iniciar
+                        </button>
                       )}
                       {!isDone && (
                         <button

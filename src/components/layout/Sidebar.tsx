@@ -22,6 +22,7 @@ import {
   ClipboardCheck, Receipt, History,
   ShieldCheck, Layers, Ticket,
   Users as UsersIcon, Building2, FileText,
+  Box, WashingMachine,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext'
@@ -114,6 +115,8 @@ function useNavItems() {
     { label: t('nav.staff'), href: '/manager/staff', icon: <Users size={18} strokeWidth={1.5} /> },
     { label: t('nav.wellness'), href: '/manager/wellness', icon: <Dumbbell size={18} strokeWidth={1.5} /> },
     { label: t('nav.housekeeping'), href: '/manager/housekeeping', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
+    { label: 'Lavanderia', href: '/manager/laundry', icon: <WashingMachine size={18} strokeWidth={1.5} /> },
+    { label: 'Lost & Found', href: '/manager/lost-found', icon: <Box size={18} strokeWidth={1.5} /> },
     { label: 'Night Audit', href: '/manager/night-audit', icon: <ClipboardCheck size={18} strokeWidth={1.5} /> },
     { label: t('nav.cashClose'), href: '/manager/cash-close', icon: <DollarSign size={18} strokeWidth={1.5} /> },
     { label: 'Cobrança', href: '/manager/billing', icon: <Receipt size={18} strokeWidth={1.5} /> },

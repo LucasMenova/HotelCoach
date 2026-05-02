@@ -239,9 +239,10 @@ try {
     r.status === 200 && r.errors.length === 0 && !r.bouncedToLogin && !hasAppError,
     hasAppError ? 'APPLICATION ERROR DETECTED' : r.errors[0])
 
-  // 19. Sprint 13 routes + the rest
+  // 19. Sprint 13 + 14 routes + the rest
   for (const route of [
     'groups', 'corporate', 'settings/contracts',  // Sprint 13
+    'lost-found', 'laundry',                       // Sprint 14
     'inventory', 'maintenance', 'tasks', 'suppliers', 'checklists',
     'financial', 'menu', 'schedule', 'documents', 'deliveries',
     'protocols', 'wellness', 'chat', 'billing', 'cash-close',

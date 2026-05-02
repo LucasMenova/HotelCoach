@@ -28,6 +28,7 @@ import type {
   NightlyBreakdown,
   CancellationPolicy, PackageDeal, PromoCode,
   GroupBlock, GroupBlockRoom, CorporateAccount, CorporateInvoice, Contract,
+  LostItem, LaundryOrder, LaundryItem,
 } from './types'
 
 // ─── Generic helpers ────────────────────────────────────────────────
@@ -1863,6 +1864,102 @@ export const contractMapper = {
       active: c.active,
       pdf_url: c.pdfUrl ?? null,
       signed_at: c.signedAt ? c.signedAt.toISOString() : null,
+    }
+  },
+}
+
+// ─── Sprint 14: Housekeeping operations ───────────────────────────────
+
+export const lostItemMapper = {
+  fromDb(r: Row): LostItem {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      foundAtRoomId: str(r.found_at_room_id) || undefined,
+      foundLocation: str(r.found_location) || undefined,
+      foundAt: date(r.found_at),
+      foundBy: str(r.found_by) || undefined,
+      category: str(r.category, 'other') as LostItem['category'],
+      description: str(r.description),
+      photos: Array.isArray(r.photos) ? r.photos as string[] : [],
+      status: str(r.status, 'found') as LostItem['status'],
+      guestId: str(r.guest_id) || undefined,
+      reservationId: str(r.reservation_id) || undefined,
+      claimedAt: optDate(r.claimed_at),
+      claimedByName: str(r.claimed_by_name) || undefined,
+      claimedByDocument: str(r.claimed_by_document) || undefined,
+      claimedNotes: str(r.claimed_notes) || undefined,
+      shippedAt: optDate(r.shipped_at),
+      shippingTracking: str(r.shipping_tracking) || undefined,
+      shippingCost: r.shipping_cost != null ? num(r.shipping_cost) : undefined,
+      disposedAt: optDate(r.disposed_at),
+      disposedReason: str(r.disposed_reason) || undefined,
+      notes: str(r.notes) || undefined,
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+  toDb(it: LostItem, propertyId?: string): Row {
+    return {
+      id: it.id,
+      property_id: propertyId ?? it.propertyId,
+      found_at_room_id: it.foundAtRoomId ?? null,
+      found_location: it.foundLocation ?? null,
+      found_at: it.foundAt.toISOString(),
+      found_by: it.foundBy ?? null,
+      category: it.category,
+      description: it.description,
+      photos: it.photos,
+      status: it.status,
+      guest_id: it.guestId ?? null,
+      reservation_id: it.reservationId ?? null,
+      notes: it.notes ?? null,
+    }
+  },
+}
+
+export const laundryOrderMapper = {
+  fromDb(r: Row): LaundryOrder {
+    return {
+      id: str(r.id),
+      propertyId: str(r.property_id),
+      kind: str(r.kind, 'guest') as LaundryOrder['kind'],
+      roomId: str(r.room_id) || undefined,
+      reservationId: str(r.reservation_id) || undefined,
+      guestId: str(r.guest_id) || undefined,
+      laundryVendor: str(r.laundry_vendor, 'in_house') as LaundryOrder['laundryVendor'],
+      externalVendorName: str(r.external_vendor_name) || undefined,
+      status: str(r.status, 'queued') as LaundryOrder['status'],
+      totalPieces: num(r.total_pieces, 0),
+      totalAmount: num(r.total_amount, 0),
+      chargeToFolio: bool(r.charge_to_folio, false),
+      folioId: str(r.folio_id) || undefined,
+      requestedAt: date(r.requested_at),
+      collectedAt: optDate(r.collected_at),
+      expectedDelivery: optDate(r.expected_delivery),
+      deliveredAt: optDate(r.delivered_at),
+      requestedBy: str(r.requested_by) || undefined,
+      collectedBy: str(r.collected_by) || undefined,
+      deliveredBy: str(r.delivered_by) || undefined,
+      notes: str(r.notes) || undefined,
+      createdAt: date(r.created_at),
+      updatedAt: date(r.updated_at),
+    }
+  },
+}
+
+export const laundryItemMapper = {
+  fromDb(r: Row): LaundryItem {
+    return {
+      id: str(r.id),
+      laundryOrderId: str(r.laundry_order_id),
+      propertyId: str(r.property_id),
+      description: str(r.description),
+      quantity: num(r.quantity),
+      unitPrice: r.unit_price != null ? num(r.unit_price) : undefined,
+      totalPrice: r.total_price != null ? num(r.total_price) : undefined,
+      notes: str(r.notes) || undefined,
+      createdAt: date(r.created_at),
     }
   },
 }

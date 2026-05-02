@@ -1020,6 +1020,80 @@ export interface FolioItem {
   createdAt: Date;
 }
 
+// ─── Sprint 14: Housekeeping operations ───────────────────────────────
+
+export type LostItemCategory = 'document' | 'electronics' | 'jewelry' | 'clothing' | 'bag' | 'cosmetics' | 'medication' | 'cash' | 'other';
+export type LostItemStatus = 'found' | 'claimed' | 'shipped' | 'donated' | 'disposed';
+
+export interface LostItem {
+  id: string;
+  propertyId: string;
+  foundAtRoomId?: string;
+  foundLocation?: string;
+  foundAt: Date;
+  foundBy?: string;
+  category: LostItemCategory;
+  description: string;
+  photos: string[];
+  status: LostItemStatus;
+  guestId?: string;
+  reservationId?: string;
+  claimedAt?: Date;
+  claimedByName?: string;
+  claimedByDocument?: string;
+  claimedNotes?: string;
+  shippedAt?: Date;
+  shippingTracking?: string;
+  shippingCost?: number;
+  disposedAt?: Date;
+  disposedReason?: string;
+  notes?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type LaundryKind = 'guest' | 'linen' | 'towel';
+export type LaundryVendor = 'in_house' | 'outsourced';
+export type LaundryStatus = 'queued' | 'collected' | 'washing' | 'drying' | 'folded' | 'delivered' | 'cancelled';
+
+export interface LaundryOrder {
+  id: string;
+  propertyId: string;
+  kind: LaundryKind;
+  roomId?: string;
+  reservationId?: string;
+  guestId?: string;
+  laundryVendor: LaundryVendor;
+  externalVendorName?: string;
+  status: LaundryStatus;
+  totalPieces: number;
+  totalAmount: number;
+  chargeToFolio: boolean;
+  folioId?: string;
+  requestedAt: Date;
+  collectedAt?: Date;
+  expectedDelivery?: Date;
+  deliveredAt?: Date;
+  requestedBy?: string;
+  collectedBy?: string;
+  deliveredBy?: string;
+  notes?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface LaundryItem {
+  id: string;
+  laundryOrderId: string;
+  propertyId: string;
+  description: string;
+  quantity: number;
+  unitPrice?: number;
+  totalPrice?: number;
+  notes?: string;
+  createdAt: Date;
+}
+
 // ─── Sprint 13: Group blocks & Corporate ──────────────────────────────
 
 export type GroupBlockKind = 'wedding' | 'corporate_event' | 'tour_group' | 'incentive' | 'leisure' | 'other';
