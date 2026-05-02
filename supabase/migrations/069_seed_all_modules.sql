@@ -355,50 +355,65 @@ ON CONFLICT (id) DO NOTHING;
 -- ═══════════════════════════════════════════════════════════════════
 -- 10. PRE-CHECKINS — dados que hóspedes preencheram antes de chegar
 -- ═══════════════════════════════════════════════════════════════════
--- Usa reservas confirmadas existentes
-WITH future_res AS (
-  SELECT r.id AS reservation_id, ri.check_in_date, g.full_name, g.email, g.phone,
-         g.document_type, g.document_number
-  FROM reservations r
-  JOIN reservation_items ri ON ri.reservation_id = r.id
-  LEFT JOIN hotel_guests g  ON g.id = r.primary_guest_id
-  WHERE r.property_id = 'hc-demo-01'
-    AND r.status IN ('confirmed', 'tentative')
-    AND ri.check_in_date >= CURRENT_DATE
-    AND ri.check_in_date <= CURRENT_DATE + 14
-  LIMIT 4
-)
-INSERT INTO reservation_pre_checkin_data (id, reservation_id, property_id,
-  token, full_name, document_type, document_number, document_country,
-  date_of_birth, nationality, email, phone, city, state, country,
-  arrival_time_estimate, travel_purpose, travel_origin_city,
-  status, submitted_at, approved_at, approved_by,
-  terms_accepted_at, privacy_accepted_at, marketing_opt_in)
-SELECT
-  'pck-' || md5(reservation_id),
-  reservation_id, 'hc-demo-01',
-  'tok_' || replace(gen_random_uuid()::text, '-', ''),
-  COALESCE(full_name, 'Hóspede'),
-  COALESCE(document_type, 'cpf'), document_number, 'BR',
-  '1985-04-12'::date, 'BR', email, phone,
-  'São Paulo', 'SP', 'BR',
-  '15:30', 'lazer', 'São Paulo',
-  'submitted',
-  now() - interval '2 days',
-  NULL, NULL,
-  now() - interval '2 days',
-  now() - interval '2 days',
-  false
-FROM future_res
-ON CONFLICT (id) DO NOTHING;
+-- Cria token primeiro (FK), depois pre_checkin_data referenciando o token
+DO $$
+DECLARE
+  rec record;
+  v_token text;
+  v_count integer := 0;
+BEGIN
+  FOR rec IN
+    SELECT r.id AS reservation_id, ri.check_in_date,
+           r.primary_guest_id, g.full_name, g.email, g.phone,
+           g.document_type, g.document_number
+    FROM reservations r
+    JOIN reservation_items ri ON ri.reservation_id = r.id
+    LEFT JOIN hotel_guests g  ON g.id = r.primary_guest_id
+    WHERE r.property_id = 'hc-demo-01'
+      AND r.status IN ('confirmed', 'tentative')
+      AND ri.check_in_date >= CURRENT_DATE
+      AND ri.check_in_date <= CURRENT_DATE + 14
+    LIMIT 4
+  LOOP
+    v_token := 'tok_seed_' || substr(md5(rec.reservation_id), 1, 24);
 
--- Marca um deles como approved
-UPDATE reservation_pre_checkin_data
-SET status = 'approved',
-    approved_at = now() - interval '1 day',
-    approved_by = 'st-roberto'
-WHERE property_id = 'hc-demo-01'
-  AND id IN (SELECT id FROM reservation_pre_checkin_data WHERE property_id = 'hc-demo-01' LIMIT 2);
+    -- Cria token (FK do pre_checkin_data)
+    INSERT INTO reservation_checkin_tokens (
+      token, reservation_id, property_id, guest_id, expires_at, created_at
+    ) VALUES (
+      v_token, rec.reservation_id, 'hc-demo-01', rec.primary_guest_id,
+      rec.check_in_date + 1, now() - interval '2 days'
+    ) ON CONFLICT (token) DO NOTHING;
+
+    -- Cria pre_checkin_data
+    INSERT INTO reservation_pre_checkin_data (
+      id, reservation_id, property_id, token,
+      full_name, document_type, document_number, document_country,
+      date_of_birth, nationality, email, phone, city, state, country,
+      arrival_time_estimate, travel_purpose, travel_origin_city,
+      status, submitted_at, terms_accepted_at, privacy_accepted_at,
+      marketing_opt_in,
+      approved_at, approved_by
+    ) VALUES (
+      'pck-' || substr(md5(rec.reservation_id), 1, 16),
+      rec.reservation_id, 'hc-demo-01', v_token,
+      COALESCE(rec.full_name, 'Hóspede'),
+      COALESCE(rec.document_type, 'cpf'), rec.document_number, 'BR',
+      '1985-04-12'::date, 'BR', rec.email, rec.phone,
+      'São Paulo', 'SP', 'BR',
+      '15:30', 'lazer', 'São Paulo',
+      CASE WHEN v_count < 2 THEN 'approved' ELSE 'submitted' END,
+      now() - interval '2 days',
+      now() - interval '2 days',
+      now() - interval '2 days',
+      false,
+      CASE WHEN v_count < 2 THEN now() - interval '1 day' ELSE NULL END,
+      CASE WHEN v_count < 2 THEN 'st-roberto' ELSE NULL END
+    ) ON CONFLICT (id) DO NOTHING;
+
+    v_count := v_count + 1;
+  END LOOP;
+END $$;
 
 -- ═══════════════════════════════════════════════════════════════════
 -- 11. RATE SUGGESTION LOG — histórico de yield (sugestões aceitas/rejeitadas)
@@ -620,13 +635,13 @@ VALUES
   ('doc-004', 'hc-demo-01', 'Contrato Booking.com 2026',
    'contract', 'Contrato OTA assinado · comissão 15%',
    'contrato-booking-2026.pdf', 'pdf', '850 KB',
-   now() - interval '200 days', 'lucas',
+   now() - interval '200 days', 'st-roberto',
    '2026-12-31 23:59:59+00', 'manager',
    ARRAY['contrato','ota','booking']::text[], false),
   ('doc-005', 'hc-demo-01', 'Política de privacidade (LGPD)',
    'compliance', 'Documento publicado no site · revisado por advogado',
    'lgpd-politica.pdf', 'pdf', '180 KB',
-   now() - interval '90 days', 'lucas',
+   now() - interval '90 days', 'st-roberto',
    NULL, 'public',
    ARRAY['lgpd','privacidade','juridico']::text[], false),
   ('doc-006', 'hc-demo-01', 'Cardápio café da manhã',
@@ -670,7 +685,7 @@ VALUES
    52, 'Limpeza pesada — tinha mancha de café no carpete', 'st-roberto'),
   ('hkt-007', 'hc-demo-01', 'rm-301', 'inspection', 'st-paulo',
    'pending', 'normal', CURRENT_DATE + 1, 30, NULL, NULL, NULL,
-   'Inspeção mensal · check de manutenção preventiva', 'lucas'),
+   'Inspeção mensal · check de manutenção preventiva', 'st-roberto'),
   ('hkt-008', 'hc-demo-01', 'rm-302', 'deep_clean', 'st-marcela',
    'pending', 'low', CURRENT_DATE + 2, 90, NULL, NULL, NULL,
    'Quarto vai ficar vazio dia 04/05 · aproveitar pra limpeza profunda', 'st-roberto')
