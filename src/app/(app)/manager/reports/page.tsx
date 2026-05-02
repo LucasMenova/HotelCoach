@@ -111,6 +111,7 @@ export default function ReportsPage() {
   const [sourceBreakdown, setSourceBreakdown] = useState<SourceRow[]>([])
   const [topGuests, setTopGuests] = useState<TopGuestRow[]>([])
   const [aggregateRevpar, setAggregateRevpar] = useState<{ adr: number; revpar: number; occ: number; revenue: number } | null>(null)
+  const [expensesByCategory, setExpensesByCategory] = useState<{ category: string; spent: number; budgeted: number }[]>([])
   const [loading, setLoading] = useState(true)
 
   const load = useCallback(async () => {
@@ -176,8 +177,40 @@ export default function ReportsPage() {
       setAggregateRevpar(null)
     }
 
+    // Expenses reais do banco (filtradas pelo range) agregadas por categoria
+    const expensesRes = await supabase
+      .from('expenses')
+      .select('category, amount, status')
+      .eq('property_id', propertyId)
+      .gte('date', range.from)
+      .lte('date', range.to)
+      .in('status', ['approved', 'pending'])
+
+    const expenseRows = (expensesRes.data as { category: string; amount: number }[]) ?? []
+    const realizadoMap = new Map<string, number>()
+    expenseRows.forEach(e => {
+      realizadoMap.set(e.category, (realizadoMap.get(e.category) ?? 0) + Number(e.amount))
+    })
+
+    // Mescla com orçamento (mock data via useData) — pega categorias do
+    // monthly budget (orçado) + categorias só do realizado (despesa nova).
+    const budgetCategories = (monthlyBudgetData?.categories ?? []) as { category: string; budgeted: number; spent: number }[]
+    const allCategoryKeys = new Set<string>([
+      ...budgetCategories.map(c => c.category),
+      ...Array.from(realizadoMap.keys()),
+    ])
+    const merged = Array.from(allCategoryKeys).map(category => {
+      const budgetItem = budgetCategories.find(c => c.category.toLowerCase() === category.toLowerCase())
+      return {
+        category,
+        spent: realizadoMap.get(category) ?? 0,
+        budgeted: Number(budgetItem?.budgeted ?? 0),
+      }
+    }).sort((a, b) => b.spent - a.spent)
+    setExpensesByCategory(merged)
+
     setLoading(false)
-  }, [propertyId, range.from, range.to, authLoading, currentUser])
+  }, [propertyId, range.from, range.to, authLoading, currentUser, monthlyBudgetData])
 
   useEffect(() => { load() }, [load])
 
@@ -367,7 +400,7 @@ export default function ReportsPage() {
                           tab === 'occupancy' ? occupancyHistory as unknown as Record<string, unknown>[] :
                           tab === 'revenue' ? revenueByChannel as unknown as Record<string, unknown>[] :
                           tab === 'guests' ? topGuests as unknown as Record<string, unknown>[] :
-                          tab === 'expenses' && monthlyBudgetData ? (monthlyBudgetData.categories as unknown as Record<string, unknown>[]) :
+                          tab === 'expenses' ? expensesByCategory as unknown as Record<string, unknown>[] :
                           occupancyHistory as unknown as Record<string, unknown>[]
                         exportCSV(data, `${tab}`)
                       }}
@@ -446,7 +479,7 @@ export default function ReportsPage() {
           <RevenueTab byChannel={revenueByChannel} bySource={sourceBreakdown} chartColors={chartColors} />
         )}
         {tab === 'expenses' && (
-          <ExpensesTab monthlyBudget={monthlyBudgetData ?? undefined} />
+          <ExpensesTab byCategory={expensesByCategory} loading={loading} />
         )}
         {tab === 'guests' && (
           <GuestsTab topGuests={topGuests} />
@@ -706,21 +739,35 @@ function RevenueTab({ byChannel, bySource, chartColors }: { byChannel: ChannelRo
 
 // ─── Tab: Despesas ───────────────────────────────────────────────────
 
-function ExpensesTab({ monthlyBudget }: { monthlyBudget: { categories: { category: string; budgeted: number; spent: number }[] } | undefined }) {
-  if (!monthlyBudget?.categories || monthlyBudget.categories.length === 0) {
+function ExpensesTab({
+  byCategory, loading,
+}: {
+  byCategory: { category: string; spent: number; budgeted: number }[]
+  loading: boolean
+}) {
+  if (loading) {
+    return (
+      <div className="card-glass p-12 text-center text-sm text-ink-500">Carregando despesas…</div>
+    )
+  }
+
+  const totalSpent = byCategory.reduce((s, c) => s + c.spent, 0)
+
+  if (byCategory.length === 0 || totalSpent === 0) {
     return (
       <div className="card-glass p-12 text-center">
         <TrendingDown size={32} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
-        <p className="font-display text-lg text-ink-700 mb-1.5">Sem orçamento configurado.</p>
+        <p className="font-display text-lg text-ink-700 mb-1.5">Sem despesas no período.</p>
         <p className="text-sm text-ink-500">
-          Configure orçamento mensal pra acompanhar despesas vs orçado por categoria.
+          Lance despesas em <span className="font-mono text-ink-700">/manager/financial</span> ou ajuste o filtro de período.
         </p>
       </div>
     )
   }
 
-  const total = monthlyBudget.categories.reduce((s, c) => s + c.spent, 0)
-  const totalBudget = monthlyBudget.categories.reduce((s, c) => s + c.budgeted, 0)
+  const total = totalSpent
+  const totalBudget = byCategory.reduce((s, c) => s + c.budgeted, 0)
+  const monthlyBudget = { categories: byCategory }
 
   return (
     <div className="space-y-5">
