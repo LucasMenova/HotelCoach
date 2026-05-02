@@ -8,7 +8,7 @@ import {
   UtensilsCrossed, ShoppingCart, Users, Building, Calendar, DollarSign,
   Settings, CheckSquare, Truck, Heart, BarChart2, Star, LogOut,
   Clock, CircleCheck, BookOpen, FolderOpen, CalendarClock, Shield, BedDouble,
-  CalendarCheck, Tag, UserCircle, Globe, ClipboardCheck, Receipt,
+  CalendarCheck, Tag, UserCircle, Globe, ClipboardCheck, Receipt, TrendingUp,
 } from 'lucide-react'
 import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -68,6 +68,7 @@ export default function Header({ title }: { title?: string }) {
     { label: 'Rooming list', href: '/manager/rooming-list', icon: <BedDouble size={18} strokeWidth={1.5} /> },
     { label: t('nav.rooms'), href: '/manager/rooms', icon: <BedDouble size={18} strokeWidth={1.5} /> },
     { label: t('nav.rates'), href: '/manager/rates', icon: <Tag size={18} strokeWidth={1.5} /> },
+    { label: 'Tarifas dinâmicas', href: '/manager/yield', icon: <TrendingUp size={18} strokeWidth={1.5} /> },
     { label: t('nav.channels'), href: '/manager/channels', icon: <Globe size={18} strokeWidth={1.5} /> },
     { label: t('nav.guests'), href: '/manager/guests', icon: <UserCircle size={18} strokeWidth={1.5} /> },
     { label: t('nav.checklists'), href: '/manager/checklists', icon: <ClipboardList size={18} strokeWidth={1.5} /> },
@@ -87,6 +88,7 @@ export default function Header({ title }: { title?: string }) {
     { label: t('nav.schedule'), href: '/manager/schedule', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: t('nav.reports'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
     { label: 'Auditoria', href: '/manager/audit', icon: <Clock size={18} strokeWidth={1.5} /> },
+    { label: 'Políticas do hotel', href: '/manager/preferences', icon: <Shield size={18} strokeWidth={1.5} /> },
     { label: t('nav.documents'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
   ]
 
