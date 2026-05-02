@@ -1,356 +1,344 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+/**
+ * Cronograma — timeline operacional do dia ou semana.
+ *
+ * Backend: timeline_day (entries do dia) + timeline_week_summary (totais
+ * por dia da semana). Migration 081.
+ *
+ * Mostra checklists, housekeeping, manutenção e preventivas em uma única
+ * trilha vertical de horas, com cores por tipo.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import Header from '@/components/layout/Header'
-import { useData } from '@/contexts/DataContext'
-import { useTheme } from '@/contexts/ThemeContext'
-import { formatTime, getStaffRoleLabel, cn } from '@/lib/utils'
-import { useLocalizedFormatters } from '@/lib/useLocalizedFormatters'
 import {
   ChevronLeft, ChevronRight, Calendar, Clock, CheckCircle2,
-  Circle, AlertCircle, User, ClipboardList, Wrench, Filter
+  Circle, AlertCircle, ClipboardList, Wrench, Sparkles, BedDouble,
 } from 'lucide-react'
+import Header from '@/components/layout/Header'
+import { useTheme } from '@/contexts/ThemeContext'
+import { useProperty } from '@/contexts/PropertyContext'
+import { useAuth } from '@/contexts/AuthContext'
+import { supabase } from '@/lib/supabase'
+import { cn } from '@/lib/utils'
 
-type ViewMode = 'day' | 'week'
-
-interface TimelineEntry {
+type Entry = {
   id: string
+  type: 'checklist' | 'housekeeping' | 'maintenance' | 'preventive'
   title: string
-  type: 'checklist' | 'maintenance' | 'preventive'
-  time: Date
-  endTime?: Date
+  time: string
   status: string
   assignee: string
-  assigneeId: string
-  area: string
-  completion?: number
+  assignee_id: string | null
+  area: string | null
+  completion: number
   href: string
 }
 
-const statusIcon = (status: string) => {
-  switch (status) {
-    case 'completed': return <CheckCircle2 size={14} strokeWidth={1.5} className="text-green-500" />
-    case 'in_progress': return <Clock size={14} strokeWidth={1.5} className="text-status-progress-dot animate-pulse" />
-    case 'overdue': return <AlertCircle size={14} strokeWidth={1.5} className="text-status-alert-dot" />
-    case 'open': return <AlertCircle size={14} strokeWidth={1.5} className="text-clay-300" />
-    default: return <Circle size={14} strokeWidth={1.5} className="text-ink-300" />
+type DaySummary = {
+  date: string
+  total: number
+  done: number
+  overdue: number
+}
+
+const TYPE_CONFIG: Record<Entry['type'], { label: string; cls: string; icon: React.ReactNode }> = {
+  checklist:    { label: 'Checklist',    cls: 'border-l-sage-500 bg-sage-50/30',     icon: <ClipboardList size={12} strokeWidth={1.5} /> },
+  housekeeping: { label: 'Governança',   cls: 'border-l-clay-400 bg-clay-50/30',     icon: <BedDouble size={12} strokeWidth={1.5} /> },
+  maintenance:  { label: 'Manutenção',   cls: 'border-l-clay-600 bg-clay-50/40',     icon: <Wrench size={12} strokeWidth={1.5} /> },
+  preventive:   { label: 'Preventiva',   cls: 'border-l-ink-500 bg-ink-50/30',       icon: <Sparkles size={12} strokeWidth={1.5} /> },
+}
+
+function statusIcon(status: string) {
+  if (status === 'completed' || status === 'done' || status === 'resolved')
+    return <CheckCircle2 size={14} strokeWidth={1.5} className="text-sage-600" />
+  if (status === 'in_progress')
+    return <Clock size={14} strokeWidth={1.5} className="text-clay-500 animate-pulse" />
+  if (status === 'overdue')
+    return <AlertCircle size={14} strokeWidth={1.5} className="text-clay-700" />
+  return <Circle size={14} strokeWidth={1.5} className="text-ink-300" />
+}
+
+function statusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    completed: 'Concluído', done: 'Feito', resolved: 'Resolvido',
+    in_progress: 'Em andamento', overdue: 'Atrasado',
+    open: 'Aberto', pending: 'Pendente', scheduled: 'Agendado',
   }
+  return labels[status] ?? status
 }
 
-const typeIcon = (type: string) => {
-  switch (type) {
-    case 'checklist': return <ClipboardList size={12} strokeWidth={1.5} />
-    case 'maintenance': return <Wrench size={12} strokeWidth={1.5} />
-    case 'preventive': return <Calendar size={12} strokeWidth={1.5} />
-    default: return <Circle size={12} strokeWidth={1.5} />
-  }
+function isDone(status: string): boolean {
+  return status === 'completed' || status === 'done' || status === 'resolved'
 }
 
-const typeColor: Record<string, string> = {
-  checklist: 'border-l-sage-500 bg-sage-50/30',
-  maintenance: 'border-l-amber-500 bg-status-attention-soft/30',
-  preventive: 'border-l-blue-500 bg-status-progress-soft/30',
+function isOverdue(status: string, time: string): boolean {
+  if (status === 'overdue') return true
+  if (isDone(status)) return false
+  return new Date(time) < new Date()
 }
 
-const hours = Array.from({ length: 15 }, (_, i) => i + 6) // 6:00 to 20:00
-
-function getDayNum(date: Date): number { return date.getDate() }
-
-function isSameDay(a: Date, b: Date): boolean {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+function ymd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+
+function dayOfWeekShort(date: Date): string {
+  return date.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').slice(0, 3)
+}
+
+const HOURS = Array.from({ length: 17 }, (_, i) => i + 5) // 5h às 21h
 
 export default function TimelinePage() {
-  const { checklists, tickets, staff: staffMembers, preventiveMaintenance } = useData()
   const { t } = useTheme()
-  const { toLocaleDate } = useLocalizedFormatters()
-  const getDayName = (date: Date) => toLocaleDate(date, { weekday: 'short' }).replace('.', '')
-  const [viewMode, setViewMode] = useState<ViewMode>('day')
-  const [currentDate, setCurrentDate] = useState(new Date())
-  const [staffFilter, setStaffFilter] = useState<string>('all')
-  const [showFilters, setShowFilters] = useState(false)
+  const { currentProperty } = useProperty()
+  const { currentUser, loading: authLoading } = useAuth()
+  const propertyId = currentProperty?.id
 
-  // Build timeline entries
-  const allEntries = useMemo<TimelineEntry[]>(() => {
-    const entries: TimelineEntry[] = []
+  const [view, setView] = useState<'day' | 'week'>('day')
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date())
+  const [loading, setLoading] = useState(true)
+  const [entries, setEntries] = useState<Entry[]>([])
+  const [weekSummary, setWeekSummary] = useState<DaySummary[]>([])
 
-    // Checklists
-    checklists.forEach(c => {
-      entries.push({
-        id: c.id, title: c.templateName, type: 'checklist',
-        time: c.dueDate, status: c.status, assignee: c.assignedToName,
-        assigneeId: c.assignedTo, area: c.area, completion: c.completionPercentage,
-        href: `/manager/checklists/${c.id}`,
+  const dateStr = useMemo(() => ymd(selectedDate), [selectedDate])
+
+  const load = useCallback(async () => {
+    if (authLoading || !currentUser || !propertyId) return
+    setLoading(true)
+    if (view === 'day') {
+      const { data, error } = await supabase.rpc('timeline_day', {
+        p_property_id: propertyId, p_date: dateStr,
       })
-    })
-
-    // Maintenance tickets
-    tickets.filter(t => t.status !== 'resolved').forEach(t => {
-      entries.push({
-        id: t.id, title: t.title, type: 'maintenance',
-        time: t.createdAt, status: t.status, assignee: t.reportedByName,
-        assigneeId: t.reportedBy, area: t.area,
-        href: `/manager/maintenance/${t.id}`,
-      })
-    })
-
-    // Preventive maintenance (upcoming)
-    preventiveMaintenance.forEach(pm => {
-      const daysUntil = Math.ceil((new Date(pm.nextDue).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      if (daysUntil <= 14) {
-        entries.push({
-          id: pm.id, title: pm.name, type: 'preventive',
-          time: new Date(pm.nextDue), status: daysUntil < 0 ? 'overdue' : 'pending',
-          assignee: pm.supplierName || 'A definir', assigneeId: '',
-          area: pm.area, href: '/manager/maintenance',
-        })
+      if (!error) {
+        const r = data as { ok: boolean; entries: Entry[] } | null
+        setEntries(r?.entries ?? [])
       }
-    })
+    } else {
+      const weekStart = new Date(selectedDate)
+      weekStart.setDate(selectedDate.getDate() - selectedDate.getDay())
+      const { data, error } = await supabase.rpc('timeline_week_summary', {
+        p_property_id: propertyId, p_start_date: ymd(weekStart),
+      })
+      if (!error) {
+        const r = data as { ok: boolean; days: DaySummary[] } | null
+        setWeekSummary(r?.days ?? [])
+      }
+    }
+    setLoading(false)
+  }, [propertyId, authLoading, currentUser, view, dateStr, selectedDate])
 
-    return entries
-  }, [checklists, tickets])
+  useEffect(() => { load() }, [load])
 
-  // Filter
-  const filteredEntries = staffFilter === 'all'
-    ? allEntries
-    : allEntries.filter(e => e.assigneeId === staffFilter)
+  const counts = useMemo(() => {
+    const total = entries.length
+    const done = entries.filter(e => isDone(e.status)).length
+    const overdue = entries.filter(e => isOverdue(e.status, e.time)).length
+    return { total, done, overdue }
+  }, [entries])
 
-  // Navigation
-  const goToday = () => setCurrentDate(new Date())
-  const goPrev = () => {
-    const d = new Date(currentDate)
-    d.setDate(d.getDate() - (viewMode === 'week' ? 7 : 1))
-    setCurrentDate(d)
+  const shiftDay = (delta: number) => {
+    const next = new Date(selectedDate)
+    next.setDate(next.getDate() + delta)
+    setSelectedDate(next)
   }
-  const goNext = () => {
-    const d = new Date(currentDate)
-    d.setDate(d.getDate() + (viewMode === 'week' ? 7 : 1))
-    setCurrentDate(d)
-  }
 
-  // Week days
-  const weekDays = useMemo(() => {
-    const start = new Date(currentDate)
-    start.setDate(start.getDate() - start.getDay()) // Sunday
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(start)
-      d.setDate(d.getDate() + i)
-      return d
-    })
-  }, [currentDate])
-
-  // Entries for current view
-  const getEntriesForDay = (date: Date) =>
-    filteredEntries.filter(e => isSameDay(new Date(e.time), date))
-      .sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime())
-
-  const todayEntries = getEntriesForDay(currentDate)
-  const isToday = isSameDay(currentDate, new Date())
-
-  // Stats
-  const dayStats = (entries: TimelineEntry[]) => ({
-    total: entries.length,
-    done: entries.filter(e => e.status === 'completed').length,
-    overdue: entries.filter(e => e.status === 'overdue').length,
-  })
-
-  const activeStaff = Array.from(new Set(allEntries.map(e => e.assigneeId).filter(Boolean)))
+  const groupedByHour = useMemo(() => {
+    const map = new Map<number, Entry[]>()
+    for (const e of entries) {
+      const h = new Date(e.time).getHours()
+      const list = map.get(h) || []
+      list.push(e)
+      map.set(h, list)
+    }
+    return map
+  }, [entries])
 
   return (
-    <div className="page-enter">
-      <Header title={t('timeline.title')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
-
-        {/* Header */}
-        <div className="flex items-center justify-between mb-5">
+    <div className="page-enter min-h-screen glass-canvas">
+      <Header title="Cronograma" />
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">{t('timeline.title')}</h1>
-            <p className="text-sm text-ink-400">{t('timeline.subtitle')}</p>
+            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+              Cronograma
+            </h1>
+            <p className="text-sm text-ink-400">
+              Tarefas, checklists, governança e manutenção em ordem temporal.
+            </p>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => setShowFilters(!showFilters)} className={cn('p-2 rounded-lg border transition-colors', showFilters ? 'bg-sage-50 border-sage-300 text-sage-700' : 'border-bone-200 text-ink-400 hover:border-ink-300')}>
-              <Filter size={16} strokeWidth={1.5} />
+          <div className="inline-flex items-center bg-bone-100 rounded-xl p-1">
+            <button onClick={() => setView('day')}
+              className={cn('text-xs px-4 py-1.5 rounded-lg transition-colors',
+                view === 'day' ? 'bg-bone-50 text-ink-700' : 'text-ink-500')}>
+              Dia
             </button>
-            <div className="flex bg-bone-100 rounded-lg p-0.5">
-              <button onClick={() => setViewMode('day')} className={cn('px-3 py-1.5 rounded-md text-xs font-medium transition-all', viewMode === 'day' ? 'bg-white text-ink-600 shadow-sm' : 'text-ink-400')}>{t('timeline.day')}</button>
-              <button onClick={() => setViewMode('week')} className={cn('px-3 py-1.5 rounded-md text-xs font-medium transition-all', viewMode === 'week' ? 'bg-white text-ink-600 shadow-sm' : 'text-ink-400')}>{t('timeline.week')}</button>
-            </div>
+            <button onClick={() => setView('week')}
+              className={cn('text-xs px-4 py-1.5 rounded-lg transition-colors',
+                view === 'week' ? 'bg-bone-50 text-ink-700' : 'text-ink-500')}>
+              Semana
+            </button>
           </div>
         </div>
 
-        {/* Staff filter */}
-        {showFilters && (
-          <div className="card-luxury p-4 mb-4">
-            <p className="text-xs text-ink-400 uppercase tracking-wide mb-2">{t('timeline.filterByStaff')}</p>
-            <div className="flex flex-wrap gap-1.5">
-              <button onClick={() => setStaffFilter('all')} className={cn('text-xs px-2.5 py-1.5 rounded-lg border transition-all', staffFilter === 'all' ? 'bg-sage-500 text-white border-sage-500' : 'bg-white text-ink-500 border-bone-200')}>
-                {t('all')}
-              </button>
-              {activeStaff.map(id => {
-                const s = staffMembers.find(m => m.id === id)
-                return s ? (
-                  <button key={id} onClick={() => setStaffFilter(id)} className={cn('text-xs px-2.5 py-1.5 rounded-lg border transition-all flex items-center gap-1', staffFilter === id ? 'bg-sage-500 text-white border-sage-500' : 'bg-white text-ink-500 border-bone-200')}>
-                    <User size={10} strokeWidth={1.5} /> {s.name.split(' ')[0]}
-                  </button>
-                ) : null
-              })}
+        {/* Date navigator */}
+        <div className="card-luxury p-3 flex items-center justify-between">
+          <button onClick={() => shiftDay(-1)}
+            className="p-2 hover:bg-bone-100 rounded-lg text-ink-500">
+            <ChevronLeft size={18} strokeWidth={1.5} />
+          </button>
+          <div className="text-center">
+            <div className="text-sm font-medium text-ink-700">
+              {selectedDate.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}
             </div>
-          </div>
-        )}
-
-        {/* Date navigation */}
-        <div className="card-luxury p-3 mb-5 flex items-center justify-between">
-          <button onClick={goPrev} className="p-1.5 hover:bg-bone-50 rounded-lg"><ChevronLeft size={18} strokeWidth={1.5} className="text-ink-400" /></button>
-          <div className="flex items-center gap-3">
-            <h2 className="font-display text-base text-ink-600">
-              {viewMode === 'day'
-                ? toLocaleDate(currentDate, { weekday: 'long', day: 'numeric', month: 'long' })
-                : `${weekDays[0].getDate()} — ${weekDays[6].getDate()} de ${toLocaleDate(weekDays[0], { month: 'long' })}`
-              }
-            </h2>
-            {!isToday && (
-              <button onClick={goToday} className="text-[10px] text-sage-600 bg-sage-50 border border-sage-200 px-2 py-0.5 rounded-full hover:bg-sage-100">{t('today')}</button>
+            {ymd(selectedDate) === ymd(new Date()) && (
+              <div className="text-[10px] uppercase tracking-wider text-sage-600 mt-0.5">Hoje</div>
             )}
           </div>
-          <button onClick={goNext} className="p-1.5 hover:bg-bone-50 rounded-lg"><ChevronRight size={18} strokeWidth={1.5} className="text-ink-400" /></button>
+          <button onClick={() => shiftDay(1)}
+            className="p-2 hover:bg-bone-100 rounded-lg text-ink-500">
+            <ChevronRight size={18} strokeWidth={1.5} />
+          </button>
         </div>
 
-        {/* ═══ DAY VIEW ═══ */}
-        {viewMode === 'day' && (
-          <div>
-            {/* Day stats */}
-            {(() => {
-              const s = dayStats(todayEntries)
-              return (
-                <div className="grid grid-cols-3 gap-3 mb-5">
-                  <div className="card-luxury p-3 text-center">
-                    <p className="font-display text-xl text-ink-700">{s.total}</p>
-                    <p className="text-[10px] text-ink-400 uppercase">{t('timeline.total')}</p>
-                  </div>
-                  <div className="card-luxury p-3 text-center">
-                    <p className="font-display text-xl text-status-ready-text">{s.done}</p>
-                    <p className="text-[10px] text-ink-400 uppercase">{t('timeline.completed')}</p>
-                  </div>
-                  <div className="card-luxury p-3 text-center">
-                    <p className="font-display text-xl text-status-alert-text">{s.overdue}</p>
-                    <p className="text-[10px] text-ink-400 uppercase">{t('timeline.overdue')}</p>
-                  </div>
-                </div>
-              )
-            })()}
+        {view === 'day' && (
+          <>
+            {/* KPIs */}
+            <div className="grid grid-cols-3 gap-3">
+              <KpiTile label="Total"     value={counts.total} />
+              <KpiTile label="Concluídos" value={counts.done} tone="success" />
+              <KpiTile label="Atrasados"  value={counts.overdue} tone={counts.overdue > 0 ? 'alert' : 'neutral'} />
+            </div>
 
             {/* Timeline */}
-            <div className="relative">
-              {hours.map(hour => {
-                const hourEntries = todayEntries.filter(e => new Date(e.time).getHours() === hour)
-                const hasEntries = hourEntries.length > 0
-                const isNowHour = isToday && new Date().getHours() === hour
-
-                return (
-                  <div key={hour} className="flex gap-3 min-h-[56px]">
-                    {/* Hour label */}
-                    <div className="w-12 flex-shrink-0 text-right pt-0.5">
-                      <span className={cn('text-xs font-mono', isNowHour ? 'text-sage-600 font-bold' : 'text-ink-300')}>{String(hour).padStart(2, '0')}:00</span>
-                    </div>
-
-                    {/* Line */}
-                    <div className="flex flex-col items-center flex-shrink-0">
-                      <div className={cn('w-2 h-2 rounded-full mt-1.5', isNowHour ? 'bg-sage-500' : hasEntries ? 'bg-ink-300' : 'bg-bone-200')} />
-                      <div className={cn('w-px flex-1', isNowHour ? 'bg-sage-300' : 'bg-bone-200')} />
-                    </div>
-
-                    {/* Entries */}
-                    <div className="flex-1 pb-2 space-y-1.5">
-                      {hourEntries.map(entry => (
-                        <Link key={entry.id} href={entry.href}
-                          className={cn('block card-luxury p-3 border-l-[3px] hover:shadow-luxury-md transition-all', typeColor[entry.type])}>
-                          <div className="flex items-start gap-2">
-                            {statusIcon(entry.status)}
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <p className="text-sm font-medium text-ink-600">{entry.title}</p>
-                                <span className="text-[10px] text-ink-300 bg-bone-50 border border-bone-200 px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
-                                  {typeIcon(entry.type)} {entry.type === 'checklist' ? t('timeline.checklist') : entry.type === 'maintenance' ? t('timeline.ticket') : t('timeline.preventive')}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2 mt-1 text-[10px] text-ink-400">
-                                <span className="flex items-center gap-0.5"><Clock size={9} strokeWidth={1.5} /> {formatTime(entry.time)}</span>
-                                <span className="flex items-center gap-0.5"><User size={9} strokeWidth={1.5} /> {entry.assignee}</span>
-                                <span>{entry.area}</span>
-                              </div>
-                              {entry.completion !== undefined && entry.status !== 'completed' && entry.status !== 'pending' && (
-                                <div className="flex items-center gap-2 mt-1.5">
-                                  <div className="flex-1 h-1 bg-bone-100 rounded-full overflow-hidden">
-                                    <div className="h-full bg-sage-400 rounded-full" style={{ width: `${entry.completion}%` }} />
-                                  </div>
-                                  <span className="text-[10px] text-ink-400">{entry.completion}%</span>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </Link>
-                      ))}
-                      {!hasEntries && isNowHour && (
-                        <div className="py-1 px-2">
-                          <div className="h-px bg-sage-400 relative">
-                            <span className="absolute -top-2.5 left-0 text-[10px] text-sage-500 bg-surface px-1">{t('timeline.now')}</span>
-                          </div>
+            {loading ? (
+              <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+            ) : entries.length === 0 ? (
+              <div className="card-luxury p-10 text-center">
+                <Calendar size={24} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
+                <p className="text-sm text-ink-500">Sem tarefas agendadas para esse dia.</p>
+              </div>
+            ) : (
+              <div className="card-luxury p-5">
+                <div className="space-y-3">
+                  {HOURS.map(h => {
+                    const hourEntries = groupedByHour.get(h) ?? []
+                    if (hourEntries.length === 0) return (
+                      <div key={h} className="grid grid-cols-[60px_1fr] gap-3 items-start opacity-30">
+                        <div className="text-[11px] font-mono text-ink-400 pt-0.5">
+                          {String(h).padStart(2, '0')}:00
                         </div>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+                        <div className="border-l border-bone-200 pl-3 min-h-[8px]" />
+                      </div>
+                    )
+                    return (
+                      <div key={h} className="grid grid-cols-[60px_1fr] gap-3 items-start">
+                        <div className="text-[11px] font-mono text-ink-500 font-medium pt-1">
+                          {String(h).padStart(2, '0')}:00
+                        </div>
+                        <div className="space-y-2">
+                          {hourEntries.map(e => <EntryCard key={e.id} entry={e} />)}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </>
         )}
 
-        {/* ═══ WEEK VIEW ═══ */}
-        {viewMode === 'week' && (
+        {view === 'week' && (
           <div className="grid grid-cols-7 gap-2">
-            {weekDays.map(day => {
-              const dayEntries = getEntriesForDay(day)
-              const isSelectedDay = isSameDay(day, new Date())
-
+            {weekSummary.map(d => {
+              const date = new Date(d.date + 'T12:00:00')
+              const isToday = ymd(date) === ymd(new Date())
+              const isSelected = ymd(date) === ymd(selectedDate)
               return (
-                <div key={day.toISOString()} className="min-h-[200px]">
-                  {/* Day header */}
-                  <button onClick={() => { setCurrentDate(day); setViewMode('day') }}
-                    className={cn('w-full text-center p-2 rounded-xl mb-2 transition-colors',
-                      isSelectedDay ? 'bg-sage-500 text-white' : 'bg-bone-50 hover:bg-bone-100')}>
-                    <p className={cn('text-[10px] uppercase', isSelectedDay ? 'text-white/80' : 'text-ink-400')}>{getDayName(day)}</p>
-                    <p className={cn('text-lg font-display', isSelectedDay ? 'text-white' : 'text-ink-600')}>{getDayNum(day)}</p>
-                    {dayEntries.length > 0 && (
-                      <p className={cn('text-[10px]', isSelectedDay ? 'text-white/70' : 'text-ink-300')}>{dayEntries.length} {dayEntries.length > 1 ? t('items') : t('item')}</p>
-                    )}
-                  </button>
-
-                  {/* Day entries */}
-                  <div className="space-y-1">
-                    {dayEntries.slice(0, 4).map(entry => (
-                      <Link key={entry.id} href={entry.href}
-                        className={cn('block p-1.5 rounded-lg border-l-2 text-left hover:shadow-sm transition-all', typeColor[entry.type])}>
-                        <div className="flex items-center gap-1">
-                          {statusIcon(entry.status)}
-                          <p className="text-[10px] text-ink-600 truncate font-medium">{entry.title}</p>
-                        </div>
-                        <p className="text-[10px] text-ink-400 mt-0.5 truncate">{formatTime(entry.time)} · {entry.assignee.split(' ')[0]}</p>
-                      </Link>
-                    ))}
-                    {dayEntries.length > 4 && (
-                      <button onClick={() => { setCurrentDate(day); setViewMode('day') }}
-                        className="text-[10px] text-sage-600 hover:text-sage-700 font-medium px-1.5">
-                        +{dayEntries.length - 4} {t('timeline.more')}
-                      </button>
-                    )}
+                <button key={d.date}
+                  onClick={() => { setSelectedDate(date); setView('day') }}
+                  className={cn(
+                    'card-luxury p-3 text-left transition-colors',
+                    isSelected && 'border-ink-700',
+                    isToday && !isSelected && 'border-sage-400'
+                  )}>
+                  <div className="text-[10px] uppercase tracking-wider text-ink-400">
+                    {dayOfWeekShort(date)}
                   </div>
-                </div>
+                  <div className="font-display text-2xl text-ink-700 mt-1">
+                    {date.getDate()}
+                  </div>
+                  <div className="mt-2 text-[10px] space-y-0.5">
+                    <div className="text-ink-500">{d.total} total</div>
+                    {d.done > 0 && <div className="text-sage-600">{d.done} concluídos</div>}
+                    {d.overdue > 0 && <div className="text-clay-700">{d.overdue} atrasado{d.overdue === 1 ? '' : 's'}</div>}
+                  </div>
+                </button>
               )
             })}
           </div>
         )}
       </div>
     </div>
+  )
+}
+
+function KpiTile({
+  label, value, tone,
+}: { label: string; value: number; tone?: 'success' | 'alert' | 'neutral' }) {
+  const cls = tone === 'success' ? 'text-sage-600' :
+              tone === 'alert' ? 'text-clay-700' :
+              'text-ink-700'
+  return (
+    <div className="card-luxury p-4 text-center">
+      <div className="text-[11px] uppercase tracking-wider text-ink-400">{label}</div>
+      <div className={cn('font-display text-3xl mt-1', cls)}>{value}</div>
+    </div>
+  )
+}
+
+function EntryCard({ entry }: { entry: Entry }) {
+  const cfg = TYPE_CONFIG[entry.type]
+  const time = new Date(entry.time).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const overdue = isOverdue(entry.status, entry.time)
+
+  return (
+    <Link href={entry.href}
+      className={cn(
+        'card-luxury p-3 border-l-4 hover:border-r-2 hover:border-r-ink-400 transition-colors block',
+        cfg.cls,
+        overdue && 'border-r-2 border-r-clay-500'
+      )}>
+      <div className="flex items-start gap-3">
+        <span className="mt-1 flex-shrink-0">{statusIcon(entry.status)}</span>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap mb-1">
+            <span className="text-sm font-medium text-ink-700 truncate">{entry.title}</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-bone-100 text-ink-500 inline-flex items-center gap-1">
+              {cfg.icon}{cfg.label}
+            </span>
+            {overdue && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-clay-100 text-clay-700 inline-flex items-center gap-1">
+                <AlertCircle size={9} strokeWidth={1.5} /> atrasado
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-3 text-[11px] text-ink-500 flex-wrap">
+            <span className="font-mono">{time}</span>
+            <span>·</span>
+            <span>{entry.assignee}</span>
+            {entry.area && <><span>·</span><span>{entry.area}</span></>}
+            <span>·</span>
+            <span>{statusLabel(entry.status)}</span>
+            {entry.completion > 0 && entry.completion < 100 && (
+              <>
+                <span>·</span>
+                <span className="text-clay-500">{entry.completion}%</span>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </Link>
   )
 }
