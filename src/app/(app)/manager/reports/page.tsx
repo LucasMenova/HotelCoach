@@ -17,10 +17,11 @@
  * Sprint 14 · DOMUS pattern liquid glass · usa RPCs analytics_* existentes.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import {
   TrendingDown, TrendingUp, CheckCircle2, Wrench, Package, Users,
   Calendar, Download, FileText, BedDouble, DollarSign, Layers,
-  BarChart3, Activity, ChevronDown, FileSpreadsheet,
+  BarChart3, Activity, ChevronDown, FileSpreadsheet, Receipt,
 } from 'lucide-react'
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, PieChart, Pie, Cell, Legend } from 'recharts'
 import toast from 'react-hot-toast'
@@ -335,6 +336,17 @@ export default function ReportsPage() {
             <p className="text-sm text-ink-500 mt-1">
               {range.label} · {new Date(range.from + 'T00:00').toLocaleDateString('pt-BR')} → {new Date(range.to + 'T00:00').toLocaleDateString('pt-BR')}
             </p>
+            <div className="mt-3 flex items-center gap-2">
+              <Link href="/manager/reports/dre"
+                className="text-xs px-3 py-1.5 rounded-full border border-ink-700 bg-ink-700 text-bone-50 hover:bg-ink-800 inline-flex items-center gap-1.5">
+                <Receipt size={12} strokeWidth={1.5} />
+                DRE / P&L
+              </Link>
+              <Link href="/manager/reports/analytics"
+                className="text-xs px-3 py-1.5 rounded-full border border-bone-200 text-ink-500 hover:border-ink-300 inline-flex items-center gap-1.5">
+                Analíticos
+              </Link>
+            </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {/* Period chips */}
