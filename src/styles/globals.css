@@ -203,6 +203,84 @@ h1, h2, h3 {
   letter-spacing: 0.08em;
 }
 
+/* ─────────────────────────────────────────────────────────────────
+ * Möbius brand surface — usado pelas páginas do módulo Mobius.
+ * Brandbook v2.0 · 01.2026. Petróleo profundo (70%), Marfim antigo
+ * pra texto, Ember só em assinatura/marcador, Soot pra bordas.
+ * Cria contraste editorial vs Domus (bone bege).
+ * ───────────────────────────────────────────────────────────────── */
+.mob-canvas {
+  background: #0E2A33;
+  color: #EDE4D3;
+  font-family: 'Fraunces', ui-serif, Georgia, serif;
+  min-height: 100vh;
+}
+
+.mob-card {
+  background: #163741;
+  border: 1px solid rgba(237, 228, 211, 0.08);
+  border-radius: 14px;
+}
+
+.mob-mono {
+  font-family: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.mob-kicker {
+  font-family: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(237, 228, 211, 0.55);
+}
+
+/* CTA primário Möbius — ember sobre petróleo, parcimônia (≤5%) */
+.mob-btn-primary {
+  background: #D9621C;
+  color: #EDE4D3;
+  font-family: 'Fraunces', ui-serif, Georgia, serif;
+  font-weight: 400;
+  border-radius: 999px;
+  padding: 0.5rem 1.25rem;
+  transition: background 200ms cubic-bezier(.2,.7,.2,1);
+}
+.mob-btn-primary:hover {
+  background: #B85317;
+}
+
+.mob-btn-secondary {
+  background: transparent;
+  color: #EDE4D3;
+  border: 1px solid rgba(237, 228, 211, 0.25);
+  border-radius: 999px;
+  padding: 0.5rem 1.25rem;
+  transition: border-color 200ms cubic-bezier(.2,.7,.2,1);
+}
+.mob-btn-secondary:hover {
+  border-color: rgba(237, 228, 211, 0.5);
+}
+
+.mob-input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  background: rgba(14, 42, 51, 0.6);
+  border: 1px solid rgba(237, 228, 211, 0.15);
+  color: #EDE4D3;
+  border-radius: 8px;
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 200ms cubic-bezier(.2,.7,.2,1);
+}
+.mob-input:focus {
+  border-color: rgba(217, 98, 28, 0.5);
+}
+.mob-input::placeholder {
+  color: rgba(237, 228, 211, 0.3);
+}
+
 /* DOMUS selo — reusável como span inline */
 .domus-seal {
   display: inline-flex;

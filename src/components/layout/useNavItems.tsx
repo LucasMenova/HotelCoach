@@ -14,7 +14,7 @@ import {
   BedDouble, CalendarCheck, Tag, UserCircle, Clock, MessageCircle, ClipboardCheck,
   Receipt, History, ShieldCheck, Layers, Ticket, Building2, FileText, Box,
   WashingMachine, TrendingUp, Megaphone, Star, Target, Users as UsersIcon,
-  UtensilsCrossed, PartyPopper, Flower2,
+  UtensilsCrossed, PartyPopper, Flower2, Car,
 } from 'lucide-react'
 import { useTheme } from '@/contexts/ThemeContext'
 
@@ -72,6 +72,7 @@ export function useNavItems() {
     { label: 'Restaurante & Bar', href: '/manager/fb', icon: <UtensilsCrossed size={18} strokeWidth={1.5} /> },
     { label: 'Eventos & MICE', href: '/manager/events', icon: <PartyPopper size={18} strokeWidth={1.5} /> },
     { label: 'Spa', href: '/manager/spa', icon: <Flower2 size={18} strokeWidth={1.5} /> },
+    { label: 'Möbius · mobilidade', href: '/manager/mobius', icon: <Car size={18} strokeWidth={1.5} /> },
     { label: 'Lavanderia', href: '/manager/laundry', icon: <WashingMachine size={18} strokeWidth={1.5} /> },
     { label: 'Lost & Found', href: '/manager/lost-found', icon: <Box size={18} strokeWidth={1.5} /> },
     { label: 'Night Audit', href: '/manager/night-audit', icon: <ClipboardCheck size={18} strokeWidth={1.5} /> },

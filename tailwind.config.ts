@@ -117,6 +117,22 @@ const config: Config = {
           soft: '#C17C74',
         },
 
+        // ─── Möbius brand (módulo Mobius dentro do Domus) ───────────────
+        // Fita de Möbius · superfície contínua · "uma só fita". Brandbook
+        // v2.0 · 01.2026. Petróleo profundo (70% das superfícies), Marfim
+        // antigo (texto/inverso), Ember (acento, parcimônia · NUNCA bg ou
+        // gradiente), Soot (variação técnica, bordas).
+        mob: {
+          petroleo: '#0E2A33',
+          marfim:   '#EDE4D3',
+          ember:    '#D9621C',
+          soot:     '#163741',
+          // Variações operacionais derivadas (sempre coerentes com a paleta)
+          'petroleo-soft': '#1A3641', // levemente mais clara, hover de superfície
+          'marfim-muted':  '#C7BEA8', // marfim 70% — texto secundário em petróleo
+          'marfim-soft':   '#9A917D', // marfim 50% — text muted em petróleo
+        },
+
         // ─── Semantic tokens (DOMUS) ──────────────────────────────────
         // Preferidos em código novo. Sem cc-* prefix.
         domus: {
