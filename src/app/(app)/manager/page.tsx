@@ -217,68 +217,31 @@ export default function ManagerDashboard() {
               </div>
             </section>
 
-            {/* Performance — ocupação + receita */}
+            {/* Performance — só operacional (financeiro mora no bloco Saúde) */}
             <section>
               <h2 className="text-[11px] uppercase tracking-wider text-ink-500 mb-3 flex items-center gap-2">
-                <TrendingUp size={12} strokeWidth={1.5} />
+                <Activity size={12} strokeWidth={1.5} />
                 Performance
               </h2>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <KpiTile
                   icon={<Calendar size={14} strokeWidth={1.5} />}
                   label="Ocupação hoje"
                   value={`${data.occupancy.today_pct.toFixed(1)}%`}
-                  hint={`amanhã: ${data.occupancy.tomorrow_pct.toFixed(0)}% · 7d: ${data.occupancy.week_avg_pct.toFixed(0)}%`}
-                />
-                <KpiTile
-                  icon={<Wallet size={14} strokeWidth={1.5} />}
-                  label="Receita do mês"
-                  value={formatBRLshort(data.revenue.mtd)}
-                  hint={data.revenue.vs_last_pct === 0 ? 'sem comparativo' :
-                        `${data.revenue.vs_last_pct > 0 ? '+' : ''}${data.revenue.vs_last_pct.toFixed(0)}% vs mês anterior`}
-                  hintTone={data.revenue.vs_last_pct > 0 ? 'positive' : data.revenue.vs_last_pct < 0 ? 'negative' : 'neutral'}
-                />
-                <KpiTile
-                  icon={<Wallet size={14} strokeWidth={1.5} />}
-                  label="Caixa atual"
-                  value={formatBRLshort(data.finance.cash_balance)}
-                  hint="sessões abertas"
+                  hint={`amanhã ${data.occupancy.tomorrow_pct.toFixed(0)}% · média 7 dias ${data.occupancy.week_avg_pct.toFixed(0)}%`}
                 />
                 <KpiTile
                   icon={<Zap size={14} strokeWidth={1.5} />}
                   label="Yield aplicado"
                   value={data.yield.recent_applied_7d}
-                  hint="sugestões aceitas em 7d"
+                  hint="sugestões aceitas nos últimos 7 dias"
                   href="/manager/yield"
                 />
               </div>
             </section>
 
-            {/* Finanças */}
-            <section>
-              <h2 className="text-[11px] uppercase tracking-wider text-ink-500 mb-3 flex items-center gap-2">
-                <Wallet size={12} strokeWidth={1.5} />
-                Finanças
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <KpiCard
-                  icon={<FileText size={14} strokeWidth={1.5} />}
-                  label="Aprovações pendentes"
-                  primary={`${data.finance.pending_approvals_count}`}
-                  primaryHint={data.finance.pending_approvals_count > 0 ? formatBRLshort(data.finance.pending_approvals_value) : 'tudo ok'}
-                  tone={data.finance.pending_approvals_count > 0 ? 'attention' : 'neutral'}
-                  href="/manager/financial"
-                />
-                <KpiCard
-                  icon={<AlertCircle size={14} strokeWidth={1.5} />}
-                  label="Faturas vencidas"
-                  primary={`${data.finance.overdue_invoices_count}`}
-                  primaryHint={data.finance.overdue_invoices_count > 0 ? formatBRLshort(data.finance.overdue_invoices_value) : 'tudo em dia'}
-                  tone={data.finance.overdue_invoices_count > 0 ? 'alert' : 'ok'}
-                  href="/manager/corporate"
-                />
-              </div>
-            </section>
+            {/* Saúde financeira — bloco editorial unificado */}
+            <FinancialHealth data={data} />
 
             {/* Operações */}
             <section>
