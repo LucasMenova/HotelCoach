@@ -25,6 +25,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Stats = {
@@ -137,7 +138,7 @@ export default function CampaignsPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser, statusFilter])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   return (
     <div className="page-enter min-h-screen glass-canvas">

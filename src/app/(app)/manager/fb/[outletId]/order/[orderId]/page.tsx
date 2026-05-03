@@ -18,6 +18,7 @@ import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type OrderItem = {
@@ -150,7 +151,7 @@ export default function OrderDetailPage() {
     setLoading(false)
   }, [authLoading, currentUser, orderId, outletId, router])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const filteredMenu = useMemo(() => {
     if (!search.trim()) return menu

@@ -21,6 +21,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Entry = {
@@ -128,7 +129,7 @@ export default function TimelinePage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser, view, dateStr, selectedDate])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const counts = useMemo(() => {
     const total = entries.length

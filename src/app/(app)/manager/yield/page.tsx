@@ -28,6 +28,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/shared/EmptyState'
 
@@ -128,7 +129,7 @@ export default function YieldPage() {
     setLoading(false)
   }, [propertyId, horizon, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const filtered = useMemo(() => {
     if (filter === 'all') return rows

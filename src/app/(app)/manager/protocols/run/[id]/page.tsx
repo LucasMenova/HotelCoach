@@ -20,6 +20,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Step = { order: number; text: string }
@@ -97,7 +98,7 @@ export default function ProtocolRunnerPage() {
     setExec(result.execution)
   }, [propertyId, executionId, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   // Tick a cada segundo pra atualizar duração ao vivo
   useEffect(() => {

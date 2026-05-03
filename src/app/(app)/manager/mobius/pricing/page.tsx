@@ -12,6 +12,7 @@ import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import MobiusLogo from '@/components/brand/MobiusLogo'
 import { cn } from '@/lib/utils'
 
@@ -67,7 +68,7 @@ export default function MobiusPricingPage() {
     setLoading(false)
   }, [authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   function set<K extends keyof Config>(key: K, val: Config[K]) {
     setEdited(prev => ({ ...prev, [key]: val }))

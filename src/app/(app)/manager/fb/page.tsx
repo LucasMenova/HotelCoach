@@ -15,6 +15,7 @@ import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Outlet = {
@@ -63,7 +64,7 @@ export default function FBHubPage() {
     setLoading(false)
   }, [authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const totals = outlets.reduce(
     (acc, o) => ({

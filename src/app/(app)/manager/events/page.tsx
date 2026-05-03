@@ -15,6 +15,7 @@ import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Dashboard = {
@@ -109,7 +110,7 @@ export default function EventsHubPage() {
     setLoading(false)
   }, [authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const filteredEvents = events.filter(e => {
     if (filter !== 'all' && e.status !== filter) return false

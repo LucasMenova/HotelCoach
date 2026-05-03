@@ -27,6 +27,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { emitClientEvent } from '@/lib/client-events'
 import { cn } from '@/lib/utils'
 
@@ -145,7 +146,7 @@ export default function HotelGuestsPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser, search, filter])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   // Debounce search
   useEffect(() => {

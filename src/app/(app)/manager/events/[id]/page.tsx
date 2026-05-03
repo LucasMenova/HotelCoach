@@ -17,6 +17,7 @@ import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type ProposalItem = { kind: string; description: string; qty: number; unit_price: number; total: number }
@@ -128,7 +129,7 @@ export default function EventDetailPage() {
     setLoading(false)
   }, [authLoading, currentUser, eventId])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   if (loading || !evt) {
     return (

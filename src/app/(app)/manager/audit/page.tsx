@@ -28,6 +28,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type EventRow = {
@@ -282,7 +283,7 @@ export default function AuditPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser, filters])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   // Carrega staff pra filtro de usuário
   useEffect(() => {

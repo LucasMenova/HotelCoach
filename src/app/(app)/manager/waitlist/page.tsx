@@ -18,6 +18,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { translateRpcError } from '@/lib/rpc-errors'
 import { whatsappUrl, displayPhone } from '@/lib/whatsapp'
 import type { RoomType } from '@/lib/types'
@@ -101,7 +102,7 @@ export default function WaitlistPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const waiting = useMemo(() => entries.filter(e => e.status === 'waiting'), [entries])
   const history = useMemo(() => entries.filter(e => e.status !== 'waiting'), [entries])

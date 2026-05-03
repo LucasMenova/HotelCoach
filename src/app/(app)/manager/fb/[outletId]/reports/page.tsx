@@ -19,6 +19,7 @@ import {
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Sales = {
@@ -102,7 +103,7 @@ export default function FBReportsPage() {
     setLoading(false)
   }, [authLoading, currentUser, outletId, days])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   return (
     <div className="page-enter min-h-screen glass-canvas">

@@ -22,6 +22,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 function formatBRL(n: number): string {
@@ -130,7 +131,7 @@ export default function BillingPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const counts = useMemo(() => ({
     invoices: invoices.filter(i => i.status === 'queued' || i.status === 'error').length,

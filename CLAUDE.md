@@ -183,6 +183,65 @@ Ao criar uma página nova, confira:
 2. Add nav item to `Sidebar.tsx` (in `useNavItems()` hook)
 3. Add nav item to `Header.tsx` (in `managerNav` array)
 4. Add translation key to `translations.ts` if needed
+5. **Use `usePageBootstrap(load, setLoading)`** para bootstrap de dados —
+   ver "Pattern de carregamento de dados" abaixo. NUNCA usar `useEffect(() => { load() }, [load])`
+   simples — causa tela travada em "Carregando…" em soft-nav.
+
+### Pattern de carregamento de dados — OBRIGATÓRIO
+
+Toda page que carrega dados de RPC DEVE seguir esse pattern. Sem exceção.
+
+```tsx
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
+
+export default function MyPage() {
+  const { currentProperty } = useProperty()
+  const propertyId = currentProperty?.id
+
+  const [loading, setLoading] = useState(true)
+  const [data, setData] = useState<MyData | null>(null)
+
+  const load = useCallback(async () => {
+    if (!propertyId) return
+    setLoading(true)
+    try {
+      const { data: r, error } = await supabase.rpc('my_rpc', { p_property_id: propertyId })
+      if (!error && r) setData(r as MyData)
+    } finally {
+      setLoading(false)  // ← OBRIGATÓRIO no finally
+    }
+  }, [propertyId])
+
+  usePageBootstrap(load, setLoading)
+
+  // ... render
+}
+```
+
+**Por que esse pattern existe:** o pattern antigo `useEffect(() => { load() }, [load])`
+combinado com `if (!propertyId) return` no início do load() causava bug recorrente
+de tela travada em "Carregando dados…" quando soft-nav remontava o componente
+antes do `PropertyContext` popular `currentProperty`. O hook `usePageBootstrap`
+encapsula a guarda correta + try/finally é obrigatório pra setLoading(false)
+rodar mesmo em erro de RPC.
+
+**Para múltiplas RPCs em paralelo**, basta chamar Promise.all dentro do try/finally:
+```tsx
+const load = useCallback(async () => {
+  if (!propertyId) return
+  setLoading(true)
+  try {
+    const [a, b, c] = await Promise.all([
+      supabase.rpc('a'), supabase.rpc('b'), supabase.rpc('c')
+    ])
+    if (!a.error) setX(a.data)
+    if (!b.error) setY(b.data)
+    if (!c.error) setZ(c.data)
+  } finally {
+    setLoading(false)
+  }
+}, [propertyId])
+```
 
 ### Adding a New Property
 1. Add to `properties` array in `PropertyContext.tsx`

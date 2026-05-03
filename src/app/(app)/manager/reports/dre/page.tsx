@@ -30,6 +30,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type DRE = {
@@ -133,7 +134,7 @@ export default function DREReportPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser, range, year])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   return (
     <div className="page-enter min-h-screen glass-canvas">

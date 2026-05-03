@@ -22,6 +22,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { roomTypeMapper, corporateAccountMapper } from '@/lib/db-mappers'
 import type { RoomType, CorporateAccount, GroupBlockKind, GroupBlockBillingMode, GroupBlockStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -117,7 +118,7 @@ export default function GroupsPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const startCreate = () => {
     setForm(emptyForm)

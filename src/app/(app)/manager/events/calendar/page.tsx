@@ -11,6 +11,7 @@ import { ArrowLeft, Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Booking = {
@@ -66,7 +67,7 @@ export default function VenueCalendarPage() {
     setLoading(false)
   }, [authLoading, currentUser, days])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   function shift(months: number) {
     const d = new Date(anchor); d.setMonth(d.getMonth() + months); setAnchor(d)

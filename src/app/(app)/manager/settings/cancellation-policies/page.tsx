@@ -24,6 +24,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cancellationPolicyMapper } from '@/lib/db-mappers'
 import type { CancellationPolicy } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -79,7 +80,7 @@ export default function CancellationPoliciesPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const startCreate = () => {
     setEditingId(null)

@@ -21,6 +21,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { lostItemMapper, roomMapper } from '@/lib/db-mappers'
 import type { LostItem, LostItemCategory, LostItemStatus, Room } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -94,7 +95,7 @@ export default function LostFoundPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const counts = {
     all: items.length,

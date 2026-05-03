@@ -17,6 +17,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Step = { order: number; text: string }
@@ -107,7 +108,7 @@ export default function ProtocolDetailPage() {
     setData(result)
   }, [propertyId, protocolId, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const start = async () => {
     if (!propertyId) return

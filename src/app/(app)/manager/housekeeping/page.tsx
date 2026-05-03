@@ -25,6 +25,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import {
   roomMapper, roomTypeMapper, reservationMapper,
   reservationItemMapper, hotelGuestMapper,
@@ -217,7 +218,7 @@ export default function HousekeepingPage() {
     return m
   }, [rooms])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   // Reservation atual por roomId pra mostrar nome do hóspede no card
   const currentByRoom = useMemo(() => {

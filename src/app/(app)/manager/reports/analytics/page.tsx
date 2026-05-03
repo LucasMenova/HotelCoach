@@ -32,6 +32,7 @@ import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { exportCsv, exportPdf } from '@/lib/export'
 
 const CHART_COLORS = ['#3E5435', '#CC8B62', '#A66B47', '#6B6B5F', '#C9D0BD', '#1C1C17']
@@ -127,7 +128,7 @@ export default function AnalyticsPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser, range])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const cancelData = useMemo(() => {
     if (!cancels) return []

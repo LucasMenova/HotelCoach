@@ -15,6 +15,7 @@ import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import MobiusLogo from '@/components/brand/MobiusLogo'
 import { cn } from '@/lib/utils'
 
@@ -68,7 +69,7 @@ export default function MobiusDriversPage() {
     setLoading(false)
   }, [authLoading, currentUser, filter])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   async function decideKyc(driverId: string, decision: string, reason?: string) {
     const { data, error } = await supabase.rpc('mob_kyc_decision', {

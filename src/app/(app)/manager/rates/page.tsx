@@ -9,6 +9,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { ratePlanMapper, rateMapper, roomTypeMapper, cancellationPolicyMapper } from '@/lib/db-mappers'
 import { emitClientEvent } from '@/lib/client-events'
 import type { RatePlan, Rate, RoomType, MealPlan, CancellationPolicy } from '@/lib/types'
@@ -99,7 +100,7 @@ export default function RatesPage() {
     setLoading(false)
   }, [propertyId, startDate, activePlan])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const startEditPlan = (p: RatePlan) => {
     setEditingPlanId(p.id)

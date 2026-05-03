@@ -15,6 +15,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
 import {
   reservationMapper, reservationItemMapper, roomTypeMapper,
@@ -196,7 +197,7 @@ export default function ReservationsPage() {
     setLoading(false)
   }, [propertyId, today, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const guestById = useMemo(() => {
     const m = new Map<string, HotelGuest>()

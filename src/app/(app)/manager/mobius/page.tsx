@@ -16,6 +16,7 @@ import {
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import MobiusLogo from '@/components/brand/MobiusLogo'
 import { cn } from '@/lib/utils'
 
@@ -111,7 +112,7 @@ export default function MobiusHubPage() {
     setLoading(false)
   }, [authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   return (
     <div className="mob-canvas">

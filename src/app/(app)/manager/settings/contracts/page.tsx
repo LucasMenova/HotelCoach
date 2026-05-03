@@ -21,6 +21,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { contractMapper, corporateAccountMapper, ratePlanMapper, roomTypeMapper, cancellationPolicyMapper } from '@/lib/db-mappers'
 import type { Contract, CorporateAccount, RatePlan, RoomType, CancellationPolicy, ContractRateType } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -97,7 +98,7 @@ export default function ContractsPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const startCreate = () => {
     setEditingId(null)

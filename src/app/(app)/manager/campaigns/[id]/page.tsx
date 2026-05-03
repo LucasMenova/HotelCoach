@@ -19,6 +19,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Campaign = {
@@ -127,7 +128,7 @@ export default function CampaignDetailPage() {
     setLoading(false)
   }, [propertyId, campaignId, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const sendNow = async () => {
     if (!campaign) return

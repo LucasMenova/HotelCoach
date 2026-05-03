@@ -33,6 +33,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useChartColors } from '@/lib/useChartColors'
 import { formatCurrency } from '@/lib/utils'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type PeriodOption = 'today' | '7d' | '30d' | 'mtd' | 'ytd' | 'custom'
@@ -213,7 +214,7 @@ export default function ReportsPage() {
     setLoading(false)
   }, [propertyId, range.from, range.to, authLoading, currentUser, monthlyBudgetData])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   // ─── Export ──────────────────────────────────────────────────────
   const exportCSV = (rows: Record<string, unknown>[], filename: string) => {

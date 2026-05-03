@@ -22,6 +22,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Dashboard = {
@@ -85,7 +86,7 @@ export default function NetworkPage() {
     setLoading(false)
   }, [authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const isSinglProperty = dashboard && dashboard.total_properties <= 1
 

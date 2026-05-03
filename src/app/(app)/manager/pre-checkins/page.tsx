@@ -25,6 +25,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Dashboard = {
@@ -118,7 +119,7 @@ export default function PreCheckinsPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser, filter])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const approve = async (id: string) => {
     setBusyId(id)

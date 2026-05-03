@@ -19,6 +19,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Cell = { d: string; s: 'available' | 'reserved' | 'occupied' | 'blocked' }
@@ -53,7 +54,7 @@ export default function YearlyMapPage() {
     setLoading(false)
   }, [propertyId, authLoading, currentUser, year])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   // Agrega contadores totais por status pra resumo
   const summary = useMemo(() => {

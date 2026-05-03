@@ -21,6 +21,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import {
   reservationMapper, reservationItemMapper, roomMapper, hotelGuestMapper,
 } from '@/lib/db-mappers'
@@ -67,9 +68,9 @@ export default function TodayPage() {
   const today = useMemo(() => toYmd(new Date()), [])
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser) return
     if (!propertyId) return
     setLoading(true)
+    try {
 
     // Puxamos reserva + item num range curto pra evitar trazer tudo.
     // Arrivals: check_in_date <= hoje (inclui atrasos) + status em (tentative, confirmed)
@@ -146,10 +147,12 @@ export default function TodayPage() {
     setArrivals(arr)
     setInHouse(inh)
     setDepartures(dep)
-    setLoading(false)
-  }, [propertyId, today, authLoading, currentUser])
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId, today])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const doCheckIn = async (row: Row) => {
     if (!row.item.roomId) {

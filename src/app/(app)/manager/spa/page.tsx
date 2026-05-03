@@ -15,6 +15,7 @@ import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
 type Treatment = {
@@ -110,7 +111,7 @@ export default function SpaHubPage() {
     setLoading(false)
   }, [authLoading, currentUser, date])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   function shiftDate(days: number) {
     const d = new Date(date); d.setDate(d.getDate() + days); setDate(d)

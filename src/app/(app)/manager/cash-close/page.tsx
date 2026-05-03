@@ -24,6 +24,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { emitClientEvent } from '@/lib/client-events'
 
 function toYmd(d: Date): string {
@@ -138,7 +139,7 @@ export default function CashClosePage() {
     setLoading(false)
   }, [propertyId, today, authLoading, currentUser, t])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const openSession = async () => {
     if (!propertyId) return

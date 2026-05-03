@@ -21,6 +21,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import {
   reservationMapper, reservationItemMapper, hotelGuestMapper,
   roomMapper, roomTypeMapper, folioMapper, folioItemMapper,
@@ -393,7 +394,7 @@ export default function ReservationDetailPage() {
     setLoading(false)
   }, [propertyId, reservationId, router, t, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   // Sprint 12 — derive applied promo info pra exibir + atualizar form fonte
   useEffect(() => {
