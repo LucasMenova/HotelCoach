@@ -253,37 +253,52 @@ export default function OutletDetailPage() {
             {tab === 'salao' && (
               <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
                 {tables.map(t => (
-                  <button key={t.id}
-                    onClick={() => {
+                  <div key={t.id} className={cn(
+                    'card-luxury p-4 text-left transition-all',
+                    statusClass(t.status),
+                  )}>
+                    <button onClick={() => {
                       if (t.open_order) {
                         router.push(`/manager/fb/${outletId}/order/${t.open_order.id}`)
                       } else if (t.status === 'free') {
                         setOpenTableModal(t)
                       }
                     }}
-                    className={cn(
-                      'card-luxury p-4 text-left transition-all hover:shadow-sm',
-                      statusClass(t.status),
-                      (t.status !== 'free' && !t.open_order) && 'cursor-default opacity-70',
-                    )}>
-                    <div className="flex items-baseline justify-between mb-2">
-                      <div className="font-display text-2xl">{t.number}</div>
-                      <div className="text-[10px] uppercase tracking-wider opacity-70">{statusLabel(t.status)}</div>
-                    </div>
-                    <div className="text-[11px] mb-2 flex items-center gap-1">
-                      <Users size={10} strokeWidth={1.5} />{t.capacity} pax
-                      {t.location && <span className="opacity-70">· {t.location}</span>}
-                    </div>
-                    {t.open_order && (
-                      <div className="pt-2 border-t border-current/10 text-[11px] space-y-0.5">
-                        <div className="font-medium truncate">{t.open_order.guest_name}</div>
-                        <div className="opacity-70">
-                          {t.open_order.guests_count} pax · {t.open_order.server_name || '—'}
-                        </div>
-                        <div className="font-display text-base">{fmtBRL(Number(t.open_order.total || 0))}</div>
+                      disabled={t.status === 'out_of_service'}
+                      className={cn(
+                        'w-full text-left',
+                        (t.status !== 'free' && !t.open_order) && 'cursor-default'
+                      )}>
+                      <div className="flex items-baseline justify-between mb-2">
+                        <div className="font-display text-2xl">{t.number}</div>
+                        <div className="text-[10px] uppercase tracking-wider opacity-70">{statusLabel(t.status)}</div>
                       </div>
+                      <div className="text-[11px] mb-2 flex items-center gap-1">
+                        <Users size={10} strokeWidth={1.5} />{t.capacity} pax
+                        {t.location && <span className="opacity-70">· {t.location}</span>}
+                      </div>
+                      {t.open_order && (
+                        <div className="pt-2 border-t border-current/10 text-[11px] space-y-0.5">
+                          <div className="font-medium truncate">{t.open_order.guest_name}</div>
+                          <div className="opacity-70">
+                            {t.open_order.guests_count} pax · {t.open_order.server_name || '—'}
+                          </div>
+                          <div className="font-display text-base">{fmtBRL(Number(t.open_order.total || 0))}</div>
+                        </div>
+                      )}
+                    </button>
+                    {t.status === 'dirty' && (
+                      <button onClick={async () => {
+                        const { data, error } = await supabase.rpc('fb_mark_table_clean', { p_table_id: t.id })
+                        if (error) { toast.error(error.message); return }
+                        const r = data as { ok: boolean }
+                        if (r.ok) { toast.success(`Mesa ${t.number} liberada`); load() }
+                      }}
+                        className="mt-2 w-full text-[10px] uppercase tracking-wider px-2 py-1 rounded bg-current/10 hover:bg-current/20">
+                        Liberar
+                      </button>
                     )}
-                  </button>
+                  </div>
                 ))}
               </div>
             )}
