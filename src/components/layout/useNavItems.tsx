@@ -37,6 +37,7 @@ export function useNavItems() {
   ]
   const managerNav: NavItem[] = [
     { label: t('nav.dashboard'), href: '/manager', icon: <Home size={18} strokeWidth={1.5} /> },
+    { label: 'Rede de hotéis', href: '/manager/network', icon: <Building2 size={18} strokeWidth={1.5} /> },
     { label: t('nav.chat'), href: '/manager/chat', icon: <MessageCircle size={18} strokeWidth={1.5} /> },
     { label: t('nav.today'), href: '/manager/today', icon: <Clock size={18} strokeWidth={1.5} /> },
     { label: t('nav.reservations'), href: '/manager/reservations', icon: <CalendarCheck size={18} strokeWidth={1.5} /> },
