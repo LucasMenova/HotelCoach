@@ -1,245 +1,185 @@
 'use client'
 
-import { useState } from 'react'
-import Header from '@/components/layout/Header'
-import { useTheme } from '@/contexts/ThemeContext'
-import { useData } from '@/contexts/DataContext'
-import { formatCurrency } from '@/lib/utils'
-import { EmptyState } from '@/components/shared/EmptyState'
-import { ShoppingCart, Check, Plus, X } from 'lucide-react'
+/**
+ * Lista de compras. Refatorado pra supabase.
+ */
+import { useCallback, useState } from 'react'
+import { Plus, X, ShoppingCart, CheckCircle2 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import Header from '@/components/layout/Header'
+import { useProperty } from '@/contexts/PropertyContext'
+import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { cn } from '@/lib/utils'
+
+type Item = {
+  id: string; name: string; quantity: number; unit: string | null;
+  store: string | null; purchased: boolean; price: number | null;
+  category: string | null; created_at: string;
+}
+
+function fmtBRL(v: number) {
+  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}
 
 export default function ShoppingPage() {
-  const { t } = useTheme()
-  const { shoppingItems, addShoppingItem, updateShoppingItem } = useData()
-  const [items, setItems] = useState(shoppingItems)
-  const [showAddForm, setShowAddForm] = useState(false)
-  const [newItem, setNewItem] = useState({ name: '', quantity: '1', unit: 'unidade', store: '', price: '', payment: 'corporate_card' })
+  const { currentProperty } = useProperty()
+  const propertyId = currentProperty?.id
 
-  const toggleItem = (id: string) => {
-    const item = items.find(i => i.id === id)
-    setItems(prev => prev.map(i => i.id === id ? { ...i, purchased: !i.purchased } : i))
-    if (item) updateShoppingItem(id, { purchased: !item.purchased })
-  }
+  const [loading, setLoading] = useState(true)
+  const [items, setItems] = useState<Item[]>([])
+  const [filter, setFilter] = useState<'pending' | 'all' | 'purchased'>('pending')
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState({ name: '', quantity: '1', unit: 'un', store: '', category: '' })
+  const [busy, setBusy] = useState(false)
 
-  const addItem = () => {
-    if (!newItem.name.trim()) return
-    const item = {
-      id: `s-new-${Date.now()}`,
-      name: newItem.name.trim(),
-      quantity: parseInt(newItem.quantity) || 1,
-      unit: newItem.unit || 'unidade',
-      store: newItem.store || undefined,
+  const load = useCallback(async () => {
+    if (!propertyId) return
+    setLoading(true)
+    try {
+      const { data } = await supabase.from('shopping_items')
+        .select('*').eq('property_id', propertyId).order('created_at', { ascending: false })
+      setItems((data ?? []) as Item[])
+    } finally { setLoading(false) }
+  }, [propertyId])
+
+  usePageBootstrap(load, setLoading)
+
+  async function handleCreate() {
+    if (!form.name.trim()) { toast.error('Nome obrigatório'); return }
+    setBusy(true)
+    const id = `shop-${Date.now()}`
+    const { error } = await supabase.from('shopping_items').insert({
+      id, property_id: propertyId, name: form.name.trim(),
+      quantity: parseInt(form.quantity) || 1, unit: form.unit || null,
+      store: form.store.trim() || null, category: form.category.trim() || null,
       purchased: false,
-      price: parseFloat(newItem.price) || undefined,
-    }
-    setItems(prev => [item, ...prev])
-    addShoppingItem(item)
-    setNewItem({ name: '', quantity: '1', unit: 'unidade', store: '', price: '', payment: 'corporate_card' })
-    setShowAddForm(false)
-    toast.success(`"${item.name}" ${t('shopping.addedToList')}`)
+    })
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    toast.success('Item adicionado à lista')
+    setForm({ name: '', quantity: '1', unit: 'un', store: '', category: '' })
+    setShowForm(false); load()
   }
 
-  const pending = items.filter(i => !i.purchased)
-  const purchased = items.filter(i => i.purchased)
-  const totalEstimate = items.reduce((sum, i) => sum + (i.price || 0) * i.quantity, 0)
-  const purchasedTotal = purchased.reduce((sum, i) => sum + (i.price || 0) * i.quantity, 0)
+  async function togglePurchased(item: Item) {
+    const { error } = await supabase.from('shopping_items')
+      .update({ purchased: !item.purchased }).eq('id', item.id)
+    if (error) { toast.error(error.message); return }
+    load()
+  }
 
-  const groupedByStore = pending.reduce<Record<string, typeof items>>((acc, item) => {
-    const store = item.store || t('shopping.noStore')
-    if (!acc[store]) acc[store] = []
-    acc[store].push(item)
-    return acc
-  }, {})
+  const filtered = items.filter(i => {
+    if (filter === 'pending') return !i.purchased
+    if (filter === 'purchased') return i.purchased
+    return true
+  })
+
+  const pendingCount = items.filter(i => !i.purchased).length
+  const totalSpent = items.filter(i => i.purchased).reduce((s, i) => s + Number(i.price || 0), 0)
 
   return (
-    <div className="page-enter">
-      <Header title={t('nav.shopping')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
-
-        <div className="flex items-center justify-between mb-6">
+    <div className="page-enter min-h-screen glass-canvas">
+      <Header title="Lista de compras" />
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
+        <div className="flex items-end justify-between flex-wrap gap-3">
           <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">{t('shopping.title')}</h1>
+            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+              Lista de compras
+            </h1>
             <p className="text-sm text-ink-400">
-              {pending.length} {t('shopping.pending')} · {purchased.length} {t('shopping.purchased')}
+              {pendingCount} {pendingCount === 1 ? 'item pendente' : 'itens pendentes'}
+              {totalSpent > 0 && <> · gasto: {fmtBRL(totalSpent)}</>}
             </p>
           </div>
-          <button
-            onClick={() => setShowAddForm(true)}
-            className="cc-btn-primary"
-          >
-            <Plus size={16} strokeWidth={1.5} />
-            <span className="hidden sm:inline">{t('shopping.add')}</span>
+          <button onClick={() => setShowForm(true)}
+            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full inline-flex items-center gap-1.5">
+            <Plus size={14} strokeWidth={1.5} />Adicionar
           </button>
         </div>
 
-        {/* Add Item Form */}
-        {showAddForm && (
-          <div className="card-luxury p-5 mb-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-display text-base text-ink-600">{t('shopping.newItem')}</h3>
-              <button onClick={() => setShowAddForm(false)} className="p-1 hover:bg-bone-50 rounded-lg">
-                <X size={16} strokeWidth={1.5} className="text-ink-400" />
+        <div className="flex gap-1 p-1 bg-bone-100 rounded-full text-xs w-max">
+          {[
+            { id: 'pending' as const, label: `Pendentes (${pendingCount})` },
+            { id: 'purchased' as const, label: `Comprados (${items.length - pendingCount})` },
+            { id: 'all' as const, label: `Todos (${items.length})` },
+          ].map(f => (
+            <button key={f.id} onClick={() => setFilter(f.id)}
+              className={cn('px-3 py-1.5 rounded-full', filter === f.id ? 'bg-white shadow-sm text-ink-700' : 'text-ink-500')}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        {showForm && (
+          <div className="card-luxury p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-display text-base text-ink-700">Novo item</h3>
+              <button onClick={() => setShowForm(false)} className="text-ink-400 hover:text-ink-700">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <div className="space-y-3">
-              <input
-                type="text"
-                placeholder={t('shopping.itemName')}
-                value={newItem.name}
-                onChange={e => setNewItem(prev => ({ ...prev, name: e.target.value }))}
-                className="input"
-                autoFocus
-              />
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  placeholder={t('shopping.qty')}
-                  value={newItem.quantity}
-                  onChange={e => setNewItem(prev => ({ ...prev, quantity: e.target.value }))}
-                  className="input"
-                />
-                <input
-                  type="text"
-                  placeholder={t('inventory.unit')}
-                  value={newItem.unit}
-                  onChange={e => setNewItem(prev => ({ ...prev, unit: e.target.value }))}
-                  className="input"
-                />
-                <input
-                  type="text"
-                  placeholder={t('shopping.price')}
-                  value={newItem.price}
-                  onChange={e => setNewItem(prev => ({ ...prev, price: e.target.value }))}
-                  className="input"
-                />
+              <input type="text" placeholder="Nome do item"
+                value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              <div className="grid grid-cols-3 gap-3">
+                <input type="number" placeholder="Qtd" value={form.quantity}
+                  onChange={e => setForm({ ...form, quantity: e.target.value })}
+                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                <input type="text" placeholder="Unidade" value={form.unit}
+                  onChange={e => setForm({ ...form, unit: e.target.value })}
+                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                <input type="text" placeholder="Categoria" value={form.category}
+                  onChange={e => setForm({ ...form, category: e.target.value })}
+                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  placeholder={`${t('shopping.store')} (${t('optional')})`}
-                  value={newItem.store}
-                  onChange={e => setNewItem(prev => ({ ...prev, store: e.target.value }))}
-                  className="input"
-                />
-                <select
-                  value={newItem.payment}
-                  onChange={e => setNewItem(prev => ({ ...prev, payment: e.target.value }))}
-                  className="input"
-                >
-                  <option value="corporate_card">{t('shopping.corporateCard')}</option>
-                  <option value="pix">{t('shopping.pix')}</option>
-                  <option value="boleto">{t('shopping.boleto')}</option>
-                  <option value="cash">{t('shopping.cash')}</option>
-                  <option value="debit">{t('shopping.debit')}</option>
-                </select>
-              </div>
-              <button
-                onClick={addItem}
-                disabled={!newItem.name.trim()}
-                className="cc-btn-primary w-full justify-center disabled:opacity-40"
-              >
-                <Plus size={14} strokeWidth={1.5} />
-                {t('shopping.addToList')}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Summary */}
-        <div className="card-luxury p-4 mb-6 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-ink-400 mb-0.5">{t('shopping.totalEstimate')}</p>
-            <p className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">{formatCurrency(totalEstimate)}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs text-ink-400 mb-0.5">{t('shopping.alreadyPurchased')}</p>
-            <p className="font-display text-xl text-sage-600">{formatCurrency(purchasedTotal)}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs text-ink-400 mb-0.5">{t('shopping.remaining')}</p>
-            <p className="font-display text-xl text-status-attention">{formatCurrency(totalEstimate - purchasedTotal)}</p>
-          </div>
-        </div>
-
-        {/* Empty state */}
-        {items.length === 0 && (
-          <div className="card-luxury">
-            <EmptyState
-              icon={<ShoppingCart size={24} strokeWidth={1.5} className="text-sage-500" />}
-              title={t('empty.shopping.title')}
-              description={t('empty.shopping.description')}
-              action={
-                <button onClick={() => setShowAddForm(true)} className="cc-btn-primary">
-                  <Plus size={14} strokeWidth={1.5} /> {t('shopping.add')}
+              <input type="text" placeholder="Loja preferida (opc)" value={form.store}
+                onChange={e => setForm({ ...form, store: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">Cancelar</button>
+                <button onClick={handleCreate} disabled={busy}
+                  className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50">
+                  {busy ? 'Adicionando…' : 'Adicionar'}
                 </button>
-              }
-            />
+              </div>
+            </div>
           </div>
         )}
 
-        {/* Items by Store */}
-        {Object.entries(groupedByStore).map(([store, storeItems]) => (
-          <div key={store} className="mb-5">
-            <div className="flex items-center gap-2 mb-2">
-              <ShoppingCart size={14} strokeWidth={1.5} className="text-sage-500" />
-              <h3 className="text-sm font-medium text-ink-500">{store}</h3>
-              <div className="flex-1 h-px bg-bone-200" />
-              <span className="text-xs text-ink-400">{storeItems.length} {t('common.items')}</span>
-            </div>
-            <div className="space-y-2">
-              {storeItems.map(item => (
-                <div
-                  key={item.id}
-                  className="card-luxury flex items-center gap-3 p-3 cursor-pointer hover:shadow-luxury-md transition-shadow"
-                  onClick={() => toggleItem(item.id)}
-                >
-                  <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
-                    item.purchased ? 'bg-sage-500 border-sage-500' : 'border-ink-200'
-                  }`}>
-                    {item.purchased && <Check size={12} strokeWidth={1.5} className="text-white" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className={`text-sm font-medium ${item.purchased ? 'line-through text-ink-400' : 'text-ink-600'}`}>
-                      {item.name}
-                    </p>
-                    <p className="text-xs text-ink-400">{item.quantity} {item.unit}</p>
-                  </div>
-                  {item.price && (
-                    <p className="text-sm text-ink-500 flex-shrink-0">{formatCurrency(item.price * item.quantity)}</p>
-                  )}
-                </div>
-              ))}
-            </div>
+        {loading ? (
+          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+        ) : filtered.length === 0 ? (
+          <div className="card-luxury p-10 text-center">
+            <ShoppingCart size={32} strokeWidth={1.5} className="mx-auto mb-3 text-ink-300" />
+            <p className="text-sm text-ink-400">
+              {filter === 'pending' ? 'Sem pendências · tudo comprado' :
+               filter === 'purchased' ? 'Nada comprado ainda' : 'Lista vazia'}
+            </p>
           </div>
-        ))}
-
-        {/* Purchased section */}
-        {purchased.length > 0 && (
-          <div className="mt-6">
-            <div className="flex items-center gap-3 mb-2">
-              <Check size={14} strokeWidth={1.5} className="text-sage-500" />
-              <h3 className="text-sm font-medium text-ink-400">{t('shopping.purchased')} ({purchased.length})</h3>
-              <div className="flex-1 h-px bg-bone-200" />
-            </div>
-            <div className="space-y-1.5 opacity-60">
-              {purchased.map(item => (
-                <div
-                  key={item.id}
-                  className="flex items-center gap-3 px-3 py-2 cursor-pointer"
-                  onClick={() => toggleItem(item.id)}
-                >
-                  <div className="w-5 h-5 rounded-full bg-sage-400 flex items-center justify-center flex-shrink-0">
-                    <Check size={11} strokeWidth={1.5} className="text-white" />
+        ) : (
+          <div className="card-luxury divide-y divide-bone-100">
+            {filtered.map(it => (
+              <div key={it.id} className={cn('p-4 flex items-center gap-3', it.purchased && 'opacity-50')}>
+                <button onClick={() => togglePurchased(it)}
+                  className={cn('w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors',
+                    it.purchased ? 'border-sage-500 bg-sage-500 text-white' : 'border-bone-300 hover:border-sage-300')}>
+                  {it.purchased && <CheckCircle2 size={14} strokeWidth={1.5} />}
+                </button>
+                <div className="flex-1 min-w-0">
+                  <div className={cn('font-medium', it.purchased ? 'line-through text-ink-400' : 'text-ink-700')}>
+                    {it.name}
                   </div>
-                  <p className="text-sm line-through text-ink-400 flex-1">{item.name}</p>
-                  {item.price && (
-                    <p className="text-xs text-ink-400">{formatCurrency(item.price * item.quantity)}</p>
-                  )}
+                  <div className="text-[11px] text-ink-400 flex items-center gap-2 mt-0.5">
+                    <span>{it.quantity} {it.unit || 'un'}</span>
+                    {it.store && <span>· {it.store}</span>}
+                    {it.category && <span>· {it.category}</span>}
+                    {it.price && <span className="font-medium text-ink-700">· {fmtBRL(Number(it.price))}</span>}
+                  </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
           </div>
         )}
       </div>

@@ -1,0 +1,19 @@
+import { readFileSync } from 'fs'
+import { resolve } from 'path'
+try {
+  const raw = readFileSync(resolve(process.cwd(), '.env.local'), 'utf-8')
+  for (const line of raw.split('\n')) {
+    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)\s*$/i)
+    if (!m) continue
+    if (!process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
+  }
+} catch {}
+async function main() {
+  const { Client } = await import('pg')
+  const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations', '096_sprint38_setup_wizard_rpc.sql'), 'utf-8')
+  const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } })
+  await c.connect()
+  try { await c.query(sql); console.log('✓ 096 applied') } catch (e: any) { console.error('✗', e.message); process.exitCode = 1 }
+  finally { await c.end() }
+}
+main().catch(e => { console.error(e); process.exit(1) })

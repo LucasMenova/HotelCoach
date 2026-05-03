@@ -1,209 +1,353 @@
 'use client'
 
-// Owner Home — brand v2 + Finding #01 redesign.
-//
-// "The owner's home screen creates anxiety, not calm" — audit §01.
-//
-// Before: 7 full-width sections (greeting, semaphore 6-tile grid, pending
-// approvals grid, delivery alerts, today's events, monthly digest,
-// financial chart) + a FAB. 317 lines, lots of scroll, lots of repeated
-// headings, the chart competing with the decision UI.
-//
-// After (this file): one calm layout —
-//   1. Hero greeting (centered on mobile, left-aligned on desktop)
-//   2. HouseStatusHero — sentence + single dot row (replaces the 6-tile grid)
-//   3. PendingApprovalsCard — compact 3-row list with ONE CTA to /owner/approvals
-//   4. Four SummaryRow entries — Hoje, Encomendas, Financeiro, Wellness
-//   5. Attribution footer ("Atualizado há pouco · Fernanda cuidando")
-//
-// Empty variant (zero pending + all green) → <EmptyDayHero /> alone.
-//
-// What moved:
-//   · Delivery Alerts section → collapsed into "Encomendas" SummaryRow
-//   · Today's Events section → collapsed into "Hoje" SummaryRow
-//   · Monthly Digest section → removed (lives at /owner/digest)
-//   · <FinancialSummary /> chart → removed (lives at /owner/financial)
-//   · "Falar com a equipe" FAB → removed (implied missing functionality)
-
+/**
+ * Dashboard do dono do hotel — visão estratégica.
+ *
+ * Diferente do /manager (operacional · "o que fazer agora"), este é
+ * estratégico: "como meu hotel está indo".
+ *
+ * 4 blocos:
+ *   1. Greeting + resumo do mês (1 frase editorial)
+ *   2. Performance financeira (receita MTD, vs mês anterior, margem, projeção)
+ *   3. Ocupação (atual, próximos 7d, ADR, RevPAR)
+ *   4. Reputação (rating médio, reviews recentes, NPS)
+ */
+import { useCallback, useState } from 'react'
+import Link from 'next/link'
+import {
+  TrendingUp, TrendingDown, BedDouble, Wallet, Star,
+  Activity, AlertTriangle, ChevronRight, Sparkles,
+} from 'lucide-react'
 import Header from '@/components/layout/Header'
-import { HeroGreeting } from '@/components/shared/HeroGreeting'
-import { HouseStatusHero } from '@/components/dashboard/HouseStatusHero'
-import { PendingApprovalsCard } from '@/components/dashboard/PendingApprovalsCard'
-import { SummaryRow } from '@/components/dashboard/SummaryRow'
-import { EmptyDayHero } from '@/components/dashboard/EmptyDayHero'
-import { Calendar, Package, DollarSign, Sparkles } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
-import { useData } from '@/contexts/DataContext'
-import { useTheme } from '@/contexts/ThemeContext'
-import { formatCurrency, getGreeting } from '@/lib/utils'
+import { useProperty } from '@/contexts/PropertyContext'
+import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { cn } from '@/lib/utils'
+
+type Dashboard = {
+  ok: boolean
+  today: { in_house: number; total_rooms: number; arrivals: number; departures: number }
+  occupancy: { today_pct: number; tomorrow_pct: number; week_avg_pct: number }
+  revenue: { mtd: number; last_mtd_same_period: number; vs_last_pct: number }
+  finance: { cash_balance: number; pending_approvals_count: number; pending_approvals_value: number }
+  alerts: Array<{ severity: string; message: string; link: string }>
+}
+
+type DRE = {
+  ok: boolean
+  revenue: { rooms: number; fb: number; spa: number; events: number; other: number; total: number }
+  costs: { commissions: number; staff: number; supplies: number; other: number; total: number }
+  gross_profit: number
+  margin_pct: number
+}
+
+type ReviewsAgg = {
+  ok: boolean
+  count_30d: number
+  avg_stars: number
+  nps: number
+  recent: Array<{ id: string; stars: number; comment: string | null; created_at: string; guest_name: string }>
+}
+
+function fmtBRL(v: number): string {
+  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}
+function fmtBRLshort(v: number): string {
+  if (Math.abs(v) >= 1_000_000) return `R$ ${(v / 1_000_000).toFixed(1)}M`
+  if (Math.abs(v) >= 1_000) return `R$ ${(v / 1_000).toFixed(1)}k`
+  return fmtBRL(v)
+}
 
 export default function OwnerDashboard() {
   const { currentUser } = useAuth()
-  const {
-    semaphore: semaphoreAreas,
-    events: scheduleEvents,
-    deliveryList: deliveries,
-    approvals,
-    manager: activeManager,
-    wellnessSessions,
-    monthlyBudgetData,
-  } = useData()
-  const { t } = useTheme()
+  const { currentProperty } = useProperty()
+  const propertyId = currentProperty?.id
 
-  const firstName = currentUser?.name.split(' ')[0] || 'Clara'
-  const greeting = getGreeting()
+  const [loading, setLoading] = useState(true)
+  const [data, setData] = useState<Dashboard | null>(null)
+  const [dre, setDre] = useState<DRE | null>(null)
+  const [reviews, setReviews] = useState<ReviewsAgg | null>(null)
 
-  // ─── Derived state ───────────────────────────────────────────────
-
-  const pending = approvals.filter((a) => a.status === 'pending').slice(0, 3)
-  const pendingTotal = approvals
-    .filter((a) => a.status === 'pending')
-    .reduce((sum, a) => sum + (a.amount || 0), 0)
-
-  const allGreen = semaphoreAreas.length > 0 && semaphoreAreas.every((a) => a.status === 'green')
-  const isCalm = allGreen && pending.length === 0
-
-  // Manager comes from DataContext.manager (derived from profiles with
-  // role='manager' for the active property) — not from staff, which is
-  // filtered to role='staff' only.
-  const managerFirstName = activeManager?.name.split(' ')[0] || null
-
-  // Hero greeting accent — editorial voice signals calm vs attention.
-  const heroAccent = isCalm ? ' em ordem.' : '.'
-
-  // ─── Empty day path ──────────────────────────────────────────────
-
-  if (isCalm) {
-    return (
-      <div className="page-enter min-h-screen bg-cc-surface">
-        <Header />
-        <div className="px-6 md:px-10 lg:px-16 py-8 md:py-10 max-w-[1440px] mx-auto">
-          <EmptyDayHero
-            firstName={firstName}
-            managerName={activeManager?.name}
-          />
-        </div>
-      </div>
-    )
-  }
-
-  // ─── Summary row copy derivations ────────────────────────────────
-
-  const today = new Date()
-  const todayEvents = scheduleEvents.filter((e) => {
-    const d = new Date(e.startTime)
-    return d.getDate() === today.getDate() && d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear()
-  })
-  const todayDescription =
-    todayEvents.length === 0
-      ? t('owner.section.todayEmpty')
-      : todayEvents.length === 1
-      ? t('owner.section.todayOne')
-      : t('owner.section.todayMany').replace('{count}', todayEvents.length.toString())
-
-  const arrivedToday = deliveries.filter(
-    (d) => d.status === 'delivered' || d.status === 'received',
-  )
-  const enRoute = deliveries.filter(
-    (d) => d.status === 'in_transit' || d.status === 'shipped' || d.status === 'ordered',
-  )
-  const deliveriesDescription =
-    arrivedToday.length === 0 && enRoute.length === 0
-      ? t('owner.section.deliveriesEmpty')
-      : arrivedToday.length > 0 && enRoute.length > 0
-      ? t('owner.section.deliveriesMixed')
-          .replace('{arrived}', arrivedToday.length.toString())
-          .replace('{enRoute}', enRoute.length.toString())
-      : arrivedToday.length > 0
-      ? t('owner.section.deliveriesArrived').replace('{arrived}', arrivedToday.length.toString())
-      : t('owner.section.deliveriesEnRoute').replace('{enRoute}', enRoute.length.toString())
-  const deliveriesBadge =
-    arrivedToday.length > 0
-      ? { tone: 'ready' as const, label: t('owner.arrived') }
-      : undefined
-
-  const financialDescription = (() => {
-    if (!monthlyBudgetData || monthlyBudgetData.total === 0) {
-      return t('owner.section.financialNoBudget')
+  const load = useCallback(async () => {
+    if (!propertyId) return
+    setLoading(true)
+    try {
+      const [d, dr, rv] = await Promise.all([
+        supabase.rpc('manager_dashboard_v2', { p_property_id: propertyId }),
+        supabase.rpc('report_dre', { p_property_id: propertyId, p_start_date: firstDayOfMonth(), p_end_date: today() }),
+        loadReviews(propertyId),
+      ])
+      if (!d.error) setData(d.data as Dashboard)
+      if (!dr.error) setDre(dr.data as DRE)
+      setReviews(rv)
+    } finally {
+      setLoading(false)
     }
-    const pct = Math.round((monthlyBudgetData.totalSpent / monthlyBudgetData.total) * 100)
-    return t('owner.section.financialUsage')
-      .replace('{spent}', formatCurrency(monthlyBudgetData.totalSpent))
-      .replace('{total}', formatCurrency(monthlyBudgetData.total))
-      .replace('{pct}', pct.toString())
-  })()
+  }, [propertyId])
 
-  // Wellness: sessions this week
-  const weekAgo = new Date()
-  weekAgo.setDate(weekAgo.getDate() - 7)
-  const weekSessions = wellnessSessions.filter((s) => new Date(s.startTime) >= weekAgo).length
-  const wellnessDescription =
-    weekSessions === 0
-      ? t('owner.section.wellnessEmpty')
-      : t('owner.section.wellnessSessions').replace('{count}', weekSessions.toString())
+  usePageBootstrap(load, setLoading)
 
-  // Attribution footer
-  const attributionText = managerFirstName
-    ? t('owner.attribution').replace('{manager}', managerFirstName)
-    : t('owner.attributionNoManager')
-
-  // ─── Render ──────────────────────────────────────────────────────
+  const month = new Date().toLocaleDateString('pt-BR', { month: 'long' })
+  const greeting = greetingByHour()
+  const firstName = currentUser?.name?.split(' ')[0] || ''
 
   return (
-    <div className="page-enter min-h-screen bg-cc-surface">
+    <div className="page-enter min-h-screen glass-canvas">
       <Header />
+      <div className="px-6 md:px-10 lg:px-16 py-8 md:py-10 max-w-[1280px] mx-auto space-y-10">
+        {/* Greeting */}
+        <header>
+          <p className="text-[11px] uppercase tracking-wider text-ink-400 font-mono">
+            {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
+          </p>
+          <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.02em] text-[36px] md:text-[44px] mt-1">
+            {greeting}{firstName ? `, ${firstName}` : ''}.
+          </h1>
+          {data && (
+            <p className="text-sm text-ink-500 mt-3">
+              Seu hotel hoje: {data.today.in_house}/{data.today.total_rooms} quartos · {data.today.arrivals} chegadas
+              {data.alerts.length > 0 && ` · ${data.alerts.length} alerta${data.alerts.length === 1 ? '' : 's'} pra revisar`}
+            </p>
+          )}
+        </header>
 
-      <div className="px-6 md:px-10 lg:px-16 py-8 md:py-10 max-w-[1440px] mx-auto">
-        {/* Single column, centered, comfortable reading width. Max-w-2xl
-            keeps the page from stretching into a manager-like grid — this
-            is the owner's calm view, not an operational dashboard. */}
-        <div className="max-w-2xl mx-auto space-y-6">
-          <HeroGreeting
-            greeting={greeting}
-            firstName={firstName}
-            accent={heroAccent}
-            size="sm"
-          />
-
-          <HouseStatusHero areas={semaphoreAreas} />
-
-          {pending.length > 0 ? (
-            <PendingApprovalsCard approvals={pending} total={pendingTotal} />
-          ) : null}
-
-          <div className="space-y-1 -mx-4">
-            <SummaryRow
-              icon={Calendar}
-              title={t('owner.section.today')}
-              description={todayDescription}
-              href="/owner/schedule"
-            />
-            <SummaryRow
-              icon={Package}
-              title={t('owner.section.deliveries')}
-              description={deliveriesDescription}
-              href="/owner/requests"
-              badge={deliveriesBadge}
-            />
-            <SummaryRow
-              icon={DollarSign}
-              title={t('owner.section.financial')}
-              description={financialDescription}
-              href="/owner/financial"
-            />
-            <SummaryRow
-              icon={Sparkles}
-              title={t('owner.section.wellness')}
-              description={wellnessDescription}
-              href="/owner/wellness"
-            />
+        {loading || !data ? (
+          <div className="py-16 text-center text-sm text-ink-400">
+            {loading ? 'Carregando…' : 'Sem dados disponíveis.'}
           </div>
+        ) : (
+          <>
+            {/* PERFORMANCE FINANCEIRA */}
+            <section>
+              <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3">
+                Performance · {month}
+              </h2>
+              <div className="card-luxury p-6 grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
+                <div className="md:col-span-2">
+                  <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">Receita do mês</div>
+                  {Number(data.revenue.mtd) > 0 ? (
+                    <>
+                      <div className="font-display text-[40px] md:text-[48px] text-ink-700 leading-none">
+                        {fmtBRL(Number(data.revenue.mtd))}
+                      </div>
+                      {Number(data.revenue.last_mtd_same_period) > 0 && (
+                        <div className={cn('text-xs mt-2 inline-flex items-center gap-1.5',
+                          data.revenue.vs_last_pct > 0 ? 'text-sage-700' :
+                          data.revenue.vs_last_pct < 0 ? 'text-clay-600' : 'text-ink-400'
+                        )}>
+                          {data.revenue.vs_last_pct > 0 ? <TrendingUp size={12} strokeWidth={1.5} /> :
+                           data.revenue.vs_last_pct < 0 ? <TrendingDown size={12} strokeWidth={1.5} /> : null}
+                          <span>
+                            {data.revenue.vs_last_pct > 0 ? '+' : ''}
+                            {data.revenue.vs_last_pct.toFixed(0)}% vs mesmo período mês anterior
+                          </span>
+                          <span className="text-ink-400 ml-1">· {fmtBRLshort(Number(data.revenue.last_mtd_same_period))}</span>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="font-display text-[40px] md:text-[48px] text-ink-300 leading-none">R$ 0</div>
+                      <div className="text-xs text-ink-500 mt-2 italic">
+                        Aguardando primeiros pagamentos do mês.
+                      </div>
+                    </>
+                  )}
+                </div>
+                {dre && (
+                  <Link href="/manager/reports/dre"
+                    className="block md:border-l md:border-bone-200 md:pl-6 hover:opacity-80 transition-opacity">
+                    <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">Margem bruta</div>
+                    <div className="font-display text-3xl text-ink-700 leading-none">
+                      {dre.margin_pct?.toFixed(1) ?? 0}%
+                    </div>
+                    <div className="text-[11px] text-ink-400 mt-1.5 italic">
+                      lucro bruto {fmtBRLshort(Number(dre.gross_profit ?? 0))}
+                    </div>
+                  </Link>
+                )}
+              </div>
+            </section>
 
-          <footer className="text-center text-[11px] text-cc-text-muted font-mono pt-6">
-            {attributionText}
-          </footer>
-        </div>
+            {/* OCUPAÇÃO */}
+            <section>
+              <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3">
+                Ocupação
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <Stat label="Hoje" value={`${data.occupancy.today_pct.toFixed(1)}%`}
+                  hint={`${data.today.in_house}/${data.today.total_rooms} quartos`}
+                  tone={data.occupancy.today_pct >= 70 ? 'good' : 'neutral'} />
+                <Stat label="Amanhã" value={`${data.occupancy.tomorrow_pct.toFixed(0)}%`}
+                  hint={data.today.arrivals > 0 ? `${data.today.arrivals} chegadas hoje` : 'sem novas chegadas'} />
+                <Stat label="Média 7 dias" value={`${data.occupancy.week_avg_pct.toFixed(0)}%`}
+                  hint="janela móvel" />
+              </div>
+            </section>
+
+            {/* REVENUE BREAKDOWN (DRE) */}
+            {dre && Number(dre.revenue?.total ?? 0) > 0 && (
+              <section>
+                <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3">
+                  Onde a receita vem · {month}
+                </h2>
+                <div className="card-luxury p-5 space-y-2">
+                  {[
+                    { label: 'Quartos', value: dre.revenue.rooms },
+                    { label: 'F&B (restaurante + bar)', value: dre.revenue.fb },
+                    { label: 'Spa', value: dre.revenue.spa },
+                    { label: 'Eventos', value: dre.revenue.events },
+                    { label: 'Outros', value: dre.revenue.other },
+                  ].filter(r => Number(r.value) > 0).map(r => {
+                    const pct = (Number(r.value) / Number(dre.revenue.total)) * 100
+                    return (
+                      <div key={r.label} className="flex items-center gap-3">
+                        <div className="text-xs text-ink-700 w-40">{r.label}</div>
+                        <div className="flex-1 h-2 rounded-full bg-bone-100 overflow-hidden">
+                          <div className="h-full bg-sage-500 rounded-full" style={{ width: `${pct}%` }} />
+                        </div>
+                        <div className="text-xs font-mono text-ink-700 w-24 text-right">{fmtBRLshort(Number(r.value))}</div>
+                        <div className="text-[10px] text-ink-400 font-mono w-12 text-right">{pct.toFixed(0)}%</div>
+                      </div>
+                    )
+                  })}
+                  <div className="pt-3 border-t border-bone-200 flex items-center justify-between">
+                    <span className="text-sm text-ink-500">Total</span>
+                    <span className="font-display text-2xl text-ink-700">{fmtBRL(Number(dre.revenue.total))}</span>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* REPUTAÇÃO */}
+            {reviews && reviews.count_30d > 0 && (
+              <section>
+                <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3">
+                  Reputação · 30 dias
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <Stat label="Avaliação média" value={
+                    <span className="inline-flex items-baseline gap-1">
+                      {reviews.avg_stars.toFixed(2)}
+                      <Star size={16} strokeWidth={1.5} fill="#CC8B62" className="text-clay-400" />
+                    </span>
+                  } hint={`${reviews.count_30d} ${reviews.count_30d === 1 ? 'review' : 'reviews'}`} />
+                  <Stat label="NPS" value={reviews.nps.toString()} hint="net promoter score" tone={reviews.nps >= 50 ? 'good' : reviews.nps >= 0 ? 'neutral' : 'bad'} />
+                  <Link href="/manager/reviews" className="card-luxury p-4 hover:border-sage-300 transition-colors block group">
+                    <div className="text-[11px] uppercase tracking-wider text-ink-400">Ver detalhes</div>
+                    <div className="font-display text-base text-ink-700 mt-1 inline-flex items-center gap-1">
+                      Página de reviews
+                      <ChevronRight size={14} strokeWidth={1.5} className="text-ink-400 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                    <div className="text-[11px] text-ink-400 mt-1.5">comentários + sentiment</div>
+                  </Link>
+                </div>
+              </section>
+            )}
+
+            {/* ALERTAS QUE PRECISAM ATENÇÃO DO DONO */}
+            {data.alerts.length > 0 && (
+              <section>
+                <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3 inline-flex items-center gap-2">
+                  <AlertTriangle size={12} strokeWidth={1.5} />
+                  Requer sua atenção
+                </h2>
+                <div className="space-y-2">
+                  {data.alerts.slice(0, 5).map((a, i) => (
+                    <Link key={i} href={a.link}
+                      className={cn(
+                        'card-luxury p-3 flex items-center gap-3 hover:border-ink-400 transition-colors border-l-4',
+                        a.severity === 'high' ? 'border-l-clay-500' :
+                        a.severity === 'medium' ? 'border-l-clay-400' :
+                        a.severity === 'info' ? 'border-l-sage-500' : 'border-l-ink-300'
+                      )}>
+                      <span className="flex-1 text-sm text-ink-700">{a.message}</span>
+                      <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300" />
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* LINKS PRA APROFUNDAR */}
+            <section>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <DrillLink href="/manager/forecast" label="Forecast & Budget" sub="próximos 90/180d" />
+                <DrillLink href="/manager/reports/analytics" label="Analíticos" sub="por canal/segmento/RM" />
+                <DrillLink href="/manager/network" label="Rede de hotéis" sub="comparativo multi-property" />
+                <DrillLink href="/manager/reports/dre" label="DRE / P&L" sub="completo · mês corrente" />
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </div>
   )
+}
+
+function Stat({ label, value, hint, tone }: {
+  label: string; value: React.ReactNode; hint?: string;
+  tone?: 'good' | 'neutral' | 'bad'
+}) {
+  const cls = tone === 'good' ? 'text-sage-700' : tone === 'bad' ? 'text-clay-700' : 'text-ink-700'
+  return (
+    <div className="card-luxury p-4">
+      <div className="text-[11px] uppercase tracking-wider text-ink-400">{label}</div>
+      <div className={cn('font-display text-3xl mt-1 leading-none', cls)}>{value}</div>
+      {hint && <div className="text-[11px] text-ink-400 mt-1.5">{hint}</div>}
+    </div>
+  )
+}
+
+function DrillLink({ href, label, sub }: { href: string; label: string; sub: string }) {
+  return (
+    <Link href={href} className="card-luxury p-4 hover:border-sage-300 transition-colors group">
+      <div className="text-[11px] uppercase tracking-wider text-ink-400">Detalhar</div>
+      <div className="font-display text-base text-ink-700 mt-0.5 inline-flex items-center gap-1">
+        {label}
+        <ChevronRight size={12} strokeWidth={1.5} className="text-ink-400 group-hover:translate-x-0.5 transition-transform" />
+      </div>
+      <div className="text-[10px] text-ink-400 italic mt-1">{sub}</div>
+    </Link>
+  )
+}
+
+function greetingByHour(): string {
+  const h = new Date().getHours()
+  return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'
+}
+function firstDayOfMonth(): string {
+  const d = new Date(); d.setDate(1)
+  return d.toISOString().slice(0, 10)
+}
+function today(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+async function loadReviews(propertyId: string): Promise<ReviewsAgg> {
+  const { data, error } = await supabase
+    .from('reservation_post_stay_surveys')
+    .select('id, overall_rating, comments, created_at, guest_name')
+    .eq('property_id', propertyId)
+    .gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString())
+    .order('created_at', { ascending: false })
+  if (error || !data) {
+    return { ok: false, count_30d: 0, avg_stars: 0, nps: 0, recent: [] }
+  }
+  const ratings = data.map((r: any) => Number(r.overall_rating || 0)).filter((n) => n > 0)
+  const avg = ratings.length > 0 ? ratings.reduce((a, b) => a + b, 0) / ratings.length : 0
+  const promoters = ratings.filter(r => r >= 9).length
+  const detractors = ratings.filter(r => r <= 6).length
+  const nps = ratings.length > 0 ? Math.round(((promoters - detractors) / ratings.length) * 100) : 0
+  return {
+    ok: true,
+    count_30d: ratings.length,
+    avg_stars: avg,
+    nps,
+    recent: data.slice(0, 5).map((r: any) => ({
+      id: r.id, stars: r.overall_rating, comment: r.comments,
+      created_at: r.created_at, guest_name: r.guest_name,
+    })),
+  }
 }

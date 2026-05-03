@@ -14,7 +14,7 @@ import {
   BedDouble, CalendarCheck, Tag, UserCircle, Clock, MessageCircle, ClipboardCheck,
   Receipt, History, ShieldCheck, Layers, Ticket, Building2, FileText, Box,
   WashingMachine, TrendingUp, Megaphone, Star, Target, Users as UsersIcon,
-  UtensilsCrossed, PartyPopper, Flower2, Car,
+  UtensilsCrossed, PartyPopper, Flower2, Car, Plus,
 } from 'lucide-react'
 import { useTheme } from '@/contexts/ThemeContext'
 
@@ -67,7 +67,6 @@ export function useNavItems() {
     { label: t('nav.deliveries'), href: '/manager/deliveries', icon: <Package size={18} strokeWidth={1.5} /> },
     { label: t('nav.suppliers'), href: '/manager/suppliers', icon: <Truck size={18} strokeWidth={1.5} /> },
     { label: t('nav.staff'), href: '/manager/staff', icon: <Users size={18} strokeWidth={1.5} /> },
-    { label: t('nav.wellness'), href: '/manager/wellness', icon: <Dumbbell size={18} strokeWidth={1.5} /> },
     { label: t('nav.housekeeping'), href: '/manager/housekeeping', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
     { label: 'Restaurante & Bar', href: '/manager/fb', icon: <UtensilsCrossed size={18} strokeWidth={1.5} /> },
     { label: 'Eventos & MICE', href: '/manager/events', icon: <PartyPopper size={18} strokeWidth={1.5} /> },
@@ -88,6 +87,7 @@ export function useNavItems() {
     { label: 'Campanhas', href: '/manager/campaigns', icon: <Megaphone size={18} strokeWidth={1.5} /> },
     { label: 'Políticas do hotel', href: '/manager/preferences', icon: <ShieldCheck size={18} strokeWidth={1.5} /> },
     { label: t('nav.documents'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
+    { label: '+ Nova propriedade', href: '/setup/new-property', icon: <Plus size={18} strokeWidth={1.5} /> },
   ]
   const staffNav: NavItem[] = [
     { label: t('nav.home'), href: '/staff', icon: <Home size={18} strokeWidth={1.5} /> },

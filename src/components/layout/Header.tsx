@@ -18,6 +18,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { cn } from '@/lib/utils'
 import { useLocalizedFormatters } from '@/lib/useLocalizedFormatters'
 import { Logo } from './Logo'
+import { NotificationBell } from './NotificationBell'
 
 const notifIconMap: Record<string, React.ReactNode> = {
   restock: <Package size={16} strokeWidth={1.5} />,
@@ -127,80 +128,8 @@ export default function Header({ title }: { title?: string }) {
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* Notification Bell */}
-          <div className="relative">
-            <button
-              onClick={() => setShowNotifications(!showNotifications)}
-              className="relative p-2 rounded-lg hover:bg-bone-50 dark:hover:bg-ink-500/50 text-ink-500 dark:text-bone-200 transition-colors"
-            >
-              <Bell size={18} strokeWidth={1.5} />
-              {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 bg-status-red text-white text-[10px] rounded-full flex items-center justify-center font-medium">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </button>
-
-            {showNotifications && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
-                <div className="fixed md:absolute left-2 right-2 md:left-auto md:right-0 top-14 md:top-full md:mt-2 md:w-96 bg-white rounded-xl shadow-luxury-lg border border-bone-200 z-50 overflow-hidden">
-                  <div className="flex items-center justify-between px-4 py-3 border-b border-bone-100">
-                    <h3 className="font-medium text-ink-600 text-sm">{t('notif.title')}</h3>
-                    <div className="flex items-center gap-2">
-                      {unreadCount > 0 && (
-                        <button
-                          onClick={markAllAsRead}
-                          className="text-xs text-sage-500 hover:text-sage-600 flex items-center gap-1"
-                        >
-                          <Check size={12} strokeWidth={1.5} />
-                          {t('notif.markAllRead')}
-                        </button>
-                      )}
-                      <button onClick={() => setShowNotifications(false)} className="p-1 hover:bg-bone-50 rounded">
-                        <X size={14} strokeWidth={1.5} className="text-ink-400" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="max-h-80 overflow-y-auto divide-y divide-bone-50">
-                    {userNotifications.length === 0 ? (
-                      <div className="px-4 py-8 text-center">
-                        <Bell size={24} strokeWidth={1.5} className="mx-auto text-ink-200 mb-2" />
-                        <p className="text-sm text-ink-400">{t('notif.noNotifications')}</p>
-                      </div>
-                    ) : userNotifications.map(n => (
-                      <button
-                        key={n.id}
-                        onClick={() => markAsRead(n.id)}
-                        className={cn(
-                          'w-full text-left px-4 py-3 hover:bg-bone-50 transition-colors',
-                          !n.read && 'bg-sage-50/50'
-                        )}
-                      >
-                        <div className="flex items-start gap-3">
-                          <span className="text-ink-400 mt-0.5 flex-shrink-0">
-                            {notifIconMap[n.type] || <Bell size={16} strokeWidth={1.5} />}
-                        </span>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className={cn('text-sm font-medium text-ink-600 truncate', !n.read && 'text-ink-700')}>
-                                {n.title}
-                              </p>
-                              {!n.read && (
-                                <span className="w-2 h-2 bg-sage-500 rounded-full flex-shrink-0" />
-                              )}
-                            </div>
-                            <p className="text-xs text-ink-400 mt-0.5 line-clamp-2">{n.message}</p>
-                            <p className="text-xs text-ink-300 mt-1">{formatRelative(n.createdAt)}</p>
-                          </div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
+          {/* Notification Bell — real-time via Supabase Realtime */}
+          <NotificationBell />
 
           {/* User Avatar — click to go to settings */}
           {currentUser && (

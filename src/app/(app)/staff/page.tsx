@@ -1,230 +1,239 @@
 'use client'
 
-// Staff Agora — brand v2.
-// Brand book §7 "Componentes · Card agora": sage gradient with left
-// sage-500 rule marks the checklist currently in-flight. Hero display
-// is centered on mobile (staff primarily uses the phone).
-//
-// Layout (mobile-first, readable on 360px):
-//   1. HeroGreeting (centered, size=sm) — "Bom dia, Maria"
-//   2. Progress card — big Fraunces numerator over bone-100 dots
-//   3. Agora card — highlights the currently in_progress checklist
-//   4. List of remaining tasks as default cards
-//   5. FAB "Reportar problema" (ink primary, rounded pill)
-
+/**
+ * Dashboard do funcionário (camareira, garçom, recepção, etc).
+ *
+ * Foco: tarefas do dia, tickets atribuídos, próximos turnos.
+ * Diferente do /manager (visão geral) e /owner (estratégico).
+ */
+import { useCallback, useState } from 'react'
 import Link from 'next/link'
+import {
+  CheckCircle2, Clock, Wrench, ChevronRight, Calendar, ListChecks,
+} from 'lucide-react'
 import Header from '@/components/layout/Header'
-import { StatusBadge, SemaphoreDot } from '@/components/shared/StatusBadge'
-import { HeroGreeting } from '@/components/shared/HeroGreeting'
-import { Card } from '@/components/ui/Card'
-import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
-import { useTheme } from '@/contexts/ThemeContext'
-import { getGreeting, formatTime, getStaffRoleLabel } from '@/lib/utils'
-import { Plus, CheckCircle2, Circle, ChevronRight, Clock } from 'lucide-react'
-import toast from 'react-hot-toast'
+import { useProperty } from '@/contexts/PropertyContext'
+import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { cn } from '@/lib/utils'
+
+type HKTask = {
+  id: string; room_id: string; kind: string; status: string;
+  priority: string; scheduled_for: string; notes: string | null;
+}
+type Ticket = {
+  id: string; title: string; priority: string; status: string;
+  area: string | null; created_at: string;
+}
+type Shift = {
+  id: string; start_time: string; end_time: string; role: string | null;
+  status: string;
+}
+
+const HK_KIND_LABELS: Record<string, string> = {
+  stayover: 'Limpeza diária', departure: 'Turn-over (pós checkout)',
+  turn_down: 'Arrumação noturna', deep_clean: 'Limpeza profunda',
+  inspection: 'Vistoria', maintenance: 'Manutenção',
+}
 
 export default function StaffDashboard() {
   const { currentUser } = useAuth()
-  const { checklists: checklistExecutions } = useData()
-  const { t } = useTheme()
-  const greeting = getGreeting()
-  const firstName = currentUser?.name.split(' ')[0] || 'Maria'
+  const { currentProperty } = useProperty()
+  const propertyId = currentProperty?.id
 
-  // Filter tasks by staff role
-  const myChecklists = checklistExecutions.filter(c => {
-    if (!currentUser?.staffRole) return true
-    if (currentUser.staffRole === 'housekeeper') return ['Suíte Master', 'Suítes', 'Sala de Jantar'].includes(c.area)
-    if (currentUser.staffRole === 'chef') return ['Cozinha'].includes(c.area)
-    if (currentUser.staffRole === 'pool_tech') return c.area === 'Piscina'
-    if (currentUser.staffRole === 'gardener') return c.area === 'Jardim'
-    return c.assignedTo === currentUser.id
-  })
+  const [loading, setLoading] = useState(true)
+  const [tasks, setTasks] = useState<HKTask[]>([])
+  const [tickets, setTickets] = useState<Ticket[]>([])
+  const [shifts, setShifts] = useState<Shift[]>([])
 
-  const statusToDot: Record<string, 'green' | 'yellow' | 'red'> = {
-    completed: 'green',
-    in_progress: 'yellow',
-    pending: 'yellow',
-    overdue: 'red',
+  const load = useCallback(async () => {
+    if (!propertyId || !currentUser?.id) return
+    setLoading(true)
+    try {
+      const [hkRes, tkRes, shRes] = await Promise.all([
+        supabase.from('housekeeping_tasks')
+          .select('*').eq('property_id', propertyId)
+          .or(`assigned_to.eq.${currentUser.id},assigned_to.is.null`)
+          .in('status', ['pending', 'in_progress'])
+          .order('priority', { ascending: false }),
+        supabase.from('maintenance_tickets')
+          .select('id, title, priority, status, area, created_at')
+          .eq('property_id', propertyId)
+          .or(`assigned_to.eq.${currentUser.id},assigned_to.is.null`)
+          .not('status', 'in', '(completed,resolved,cancelled)')
+          .order('priority', { ascending: false }).limit(10),
+        supabase.from('staff_shifts')
+          .select('id, start_time, end_time, role, status')
+          .eq('property_id', propertyId)
+          .eq('staff_id', currentUser.id)
+          .gte('start_time', new Date().toISOString())
+          .order('start_time').limit(5),
+      ])
+      if (!hkRes.error) setTasks((hkRes.data ?? []) as HKTask[])
+      if (!tkRes.error) setTickets((tkRes.data ?? []) as Ticket[])
+      if (!shRes.error) setShifts((shRes.data ?? []) as Shift[])
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId, currentUser?.id])
+
+  usePageBootstrap(load, setLoading)
+
+  const greeting = greetingByHour()
+  const firstName = currentUser?.name?.split(' ')[0] || ''
+
+  async function startTask(taskId: string) {
+    await supabase.from('housekeeping_tasks').update({
+      status: 'in_progress', started_at: new Date().toISOString(),
+      assigned_to: currentUser?.id || null,
+    }).eq('id', taskId)
+    load()
   }
 
-  const completedToday = myChecklists.filter(c => c.status === 'completed').length
-  const totalToday = myChecklists.length
-  const nowChecklist = myChecklists.find(c => c.status === 'in_progress')
-  const pendingChecklists = myChecklists.filter(c => c !== nowChecklist)
-  const allDone = completedToday === totalToday && totalToday > 0
+  async function doneTask(taskId: string) {
+    await supabase.from('housekeeping_tasks').update({
+      status: 'done', completed_at: new Date().toISOString(),
+    }).eq('id', taskId)
+    load()
+  }
 
   return (
-    <div className="page-enter min-h-screen bg-cc-surface">
+    <div className="page-enter min-h-screen glass-canvas">
       <Header />
-      <div className="px-4 py-8 max-w-2xl mx-auto space-y-8">
-
-        {/* Hero greeting — centered on mobile */}
-        <HeroGreeting
-          greeting={greeting}
-          firstName={firstName}
-          accent={allDone ? ' pronta.' : '.'}
-          subtitle={currentUser?.staffRole ? getStaffRoleLabel(currentUser.staffRole) : undefined}
-          size="sm"
-          centered
-        />
-
-        {/* Today's Progress */}
-        <Card padding="lg" className="text-center">
-          <p className="cc-kicker mb-4">{t('staffDash.progress')}</p>
-          <div className="flex items-center justify-center gap-2 mb-5 flex-wrap">
-            {myChecklists.length === 0 ? (
-              <span className="text-bone-400 font-mono text-[11px]">—</span>
-            ) : (
-              myChecklists.map((c, i) =>
-                c.status === 'completed' ? (
-                  <CheckCircle2
-                    key={i}
-                    size={22}
-                    strokeWidth={1.5}
-                    className="text-sage-500"
-                  />
-                ) : (
-                  <Circle key={i} size={22} strokeWidth={1.5} className="text-bone-300" />
-                ),
-              )
-            )}
-          </div>
-          <p className="font-display text-[64px] leading-none text-ink-700 mb-1 tracking-[-0.015em]">
-            {completedToday}
-            <span className="text-[28px] text-bone-400">/{totalToday || 0}</span>
+      <div className="px-6 md:px-10 lg:px-16 py-8 md:py-10 max-w-[1280px] mx-auto space-y-8">
+        <header>
+          <p className="text-[11px] uppercase tracking-wider text-ink-400 font-mono">
+            {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
-          <p className="text-[13px] text-cc-text-muted">{t('staffDash.tasksCompleted')}</p>
-          {allDone ? (
-            <p className="font-display italic text-[16px] text-sage-600 mt-4">
-              {t('staffDash.allDone')}
-            </p>
-          ) : null}
-        </Card>
+          <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.02em] text-[36px] md:text-[44px] mt-1">
+            {greeting}{firstName ? `, ${firstName}` : ''}.
+          </h1>
+          <p className="text-sm text-ink-500 mt-3">
+            {tasks.length} {tasks.length === 1 ? 'tarefa pendente' : 'tarefas pendentes'} ·
+            {' '}{tickets.length} {tickets.length === 1 ? 'chamado aberto' : 'chamados abertos'}
+          </p>
+        </header>
 
-        {/* Agora — checklist em andamento */}
-        {nowChecklist ? (
-          <Link
-            href={`/staff/checklists/${nowChecklist.id}`}
-            className="block active:scale-[0.99] transition duration-cc-fast"
-          >
-            <Card variant="agora" padding="lg">
-              <div className="flex items-baseline gap-3 mb-3">
-                <p className="cc-kicker text-sage-600">
-                  Agora · {formatTime(nowChecklist.dueDate)}
-                </p>
-              </div>
-              <h3 className="font-display text-[22px] text-ink-700 leading-tight mb-2">
-                {nowChecklist.templateName}
-              </h3>
-              <p className="text-[13px] text-ink-500 mb-4">
-                {nowChecklist.items.filter((i) => i.completed).length} de{' '}
-                {nowChecklist.items.length} itens · em andamento
-              </p>
-              <div className="flex items-center gap-3">
-                <div className="flex-1 h-1.5 bg-white/60 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-sage-500 transition-[width] duration-500"
-                    style={{ width: `${nowChecklist.completionPercentage}%` }}
-                  />
+        {loading ? (
+          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+        ) : (
+          <>
+            {shifts[0] && (
+              <section>
+                <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3">
+                  Próximo turno
+                </h2>
+                <div className="card-luxury p-4 flex items-center gap-3">
+                  <Calendar size={18} strokeWidth={1.5} className="text-ink-500 shrink-0" />
+                  <div className="flex-1">
+                    <div className="font-medium text-ink-700">
+                      {new Date(shifts[0].start_time).toLocaleString('pt-BR', { weekday: 'long', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      {' → '}
+                      {new Date(shifts[0].end_time).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                    {shifts[0].role && <div className="text-xs text-ink-500">{shifts[0].role}</div>}
+                  </div>
                 </div>
-                <span className="font-mono text-[11px] text-sage-600 tabular-nums">
-                  {nowChecklist.completionPercentage}%
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 mt-4 text-[12.5px] text-sage-600 font-medium">
-                Continuar
-                <ChevronRight size={14} strokeWidth={1.5} />
-              </div>
-            </Card>
-          </Link>
-        ) : null}
+              </section>
+            )}
 
-        {/* My Checklists (remaining) */}
-        <section>
-          <h2 className="font-display text-[22px] text-ink-700 leading-tight mb-4">
-            {t('staffDash.myTasks')}
-          </h2>
-          {pendingChecklists.length === 0 && !nowChecklist ? (
-            <Card variant="quiet" padding="lg">
-              <p className="cc-kicker mb-3 text-bone-400">Nada agora</p>
-              <p className="font-display italic text-[22px] leading-snug text-bone-50">
-                {t('staffDash.noTasks') || 'Tudo pronto para hoje'}
-                <em className="text-clay-300 not-italic">.</em>
-              </p>
-              <p className="text-[13px] text-ink-200 mt-3 leading-relaxed">
-                {t('staffDash.enjoyDay') || 'Fica à vontade.'}
-              </p>
-            </Card>
-          ) : pendingChecklists.length === 0 ? (
-            <p className="text-[13px] text-cc-text-muted italic text-center py-4">
-              Nada mais pendente.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {pendingChecklists.map((exec) => (
-                <Link
-                  key={exec.id}
-                  href={`/staff/checklists/${exec.id}`}
-                  className="block active:scale-[0.98] transition duration-cc-fast"
-                >
-                  <Card>
-                    <div className="flex items-start gap-3">
-                      <SemaphoreDot status={statusToDot[exec.status]} size="lg" />
+            <section>
+              <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3 inline-flex items-center gap-2">
+                <ListChecks size={12} strokeWidth={1.5} />
+                Suas tarefas
+              </h2>
+              {tasks.length === 0 ? (
+                <div className="card-luxury p-10 text-center text-sm text-ink-400">
+                  Nada pendente · bom trabalho.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {tasks.map(t => (
+                    <div key={t.id} className={cn('card-luxury p-4 flex items-center gap-3',
+                      t.status === 'in_progress' && 'border-l-4 border-l-clay-400')}>
+                      <div className={cn('w-2 h-2 rounded-full shrink-0',
+                        t.priority === 'urgent' ? 'bg-clay-500 animate-pulse' :
+                        t.priority === 'high' ? 'bg-clay-400' :
+                        t.priority === 'low' ? 'bg-bone-300' : 'bg-sage-500')} />
                       <div className="flex-1 min-w-0">
-                        {/* Top row wraps on narrow screens so time + badge
-                            never overlap the title. */}
-                        <div className="flex items-baseline gap-3 flex-wrap">
-                          <h3 className="font-medium text-ink-600 leading-snug flex-1 min-w-0 truncate">
-                            {exec.templateName}
-                          </h3>
-                          <span className="text-[11px] font-mono text-bone-500 inline-flex items-center gap-1 shrink-0">
-                            <Clock size={10} strokeWidth={1.5} />
-                            {formatTime(exec.dueDate)}
-                          </span>
-                          <StatusBadge
-                            status={exec.status}
-                            size="sm"
-                            className="shrink-0"
-                          />
+                        <div className="font-medium text-ink-700">
+                          Quarto {t.room_id.replace('rm-', '')} · {HK_KIND_LABELS[t.kind] || t.kind}
                         </div>
-                        <div className="flex items-center gap-2.5 mt-3">
-                          <div className="flex-1 h-1.5 bg-bone-100 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-[width] duration-500 ${
-                                exec.completionPercentage === 100
-                                  ? 'bg-sage-500'
-                                  : exec.status === 'overdue'
-                                    ? 'bg-clay-400'
-                                    : 'bg-clay-300'
-                              }`}
-                              style={{ width: `${exec.completionPercentage}%` }}
-                            />
-                          </div>
-                          <span className="text-[11px] font-mono tabular-nums text-ink-400 shrink-0 min-w-[32px] text-right">
-                            {exec.completionPercentage}%
-                          </span>
-                        </div>
+                        {t.notes && <div className="text-[11px] text-ink-500 mt-0.5">{t.notes}</div>}
+                      </div>
+                      <div className="flex gap-2 shrink-0">
+                        {t.status === 'pending' && (
+                          <button onClick={() => startTask(t.id)}
+                            className="text-[11px] px-3 py-1.5 rounded-full bg-clay-50 text-clay-700 hover:bg-clay-100">
+                            Iniciar
+                          </button>
+                        )}
+                        {t.status === 'in_progress' && (
+                          <button onClick={() => doneTask(t.id)}
+                            className="text-[11px] px-3 py-1.5 rounded-full bg-sage-50 text-sage-700 hover:bg-sage-100 inline-flex items-center gap-1">
+                            <CheckCircle2 size={11} strokeWidth={1.5} />Concluir
+                          </button>
+                        )}
                       </div>
                     </div>
-                  </Card>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
+                  ))}
+                </div>
+              )}
+            </section>
 
-        {/* Report Problem FAB */}
-        <div className="fixed bottom-24 md:bottom-8 right-4 left-4 md:left-auto md:right-6 md:w-auto">
-          <button
-            onClick={() => toast.success(t('staff.reportFormOpened'))}
-            className="w-full md:w-auto flex items-center justify-center gap-2 bg-ink-600 hover:bg-ink-700 text-white rounded-full px-6 py-4 shadow-cc-lg font-medium transition duration-cc-fast hover:scale-[1.02] active:scale-[0.98]"
-          >
-            <Plus size={20} strokeWidth={1.5} />
-            {t('staff.reportProblem')}
-          </button>
-        </div>
+            {tickets.length > 0 && (
+              <section>
+                <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3 inline-flex items-center gap-2">
+                  <Wrench size={12} strokeWidth={1.5} />
+                  Chamados ({tickets.length})
+                </h2>
+                <div className="space-y-2">
+                  {tickets.map(t => (
+                    <Link key={t.id} href={`/manager/maintenance/${t.id}`}
+                      className="card-luxury p-3 flex items-center gap-3 hover:border-sage-300 transition-colors">
+                      <div className={cn('w-2 h-2 rounded-full shrink-0',
+                        t.priority === 'urgent' ? 'bg-clay-500 animate-pulse' :
+                        t.priority === 'high' ? 'bg-clay-400' : 'bg-bone-300')} />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm text-ink-700">{t.title}</div>
+                        {t.area && <div className="text-[11px] text-ink-500">📍 {t.area}</div>}
+                      </div>
+                      <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 shrink-0" />
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <Link href="/staff/tasks" className="card-luxury p-4 hover:border-sage-300 transition-colors text-center">
+                  <ListChecks size={20} strokeWidth={1.5} className="mx-auto text-ink-500 mb-1" />
+                  <div className="text-xs text-ink-700">Todas as tarefas</div>
+                </Link>
+                <Link href="/staff/tickets" className="card-luxury p-4 hover:border-sage-300 transition-colors text-center">
+                  <Wrench size={20} strokeWidth={1.5} className="mx-auto text-ink-500 mb-1" />
+                  <div className="text-xs text-ink-700">Manutenção</div>
+                </Link>
+                <Link href="/staff/chat" className="card-luxury p-4 hover:border-sage-300 transition-colors text-center">
+                  <Clock size={20} strokeWidth={1.5} className="mx-auto text-ink-500 mb-1" />
+                  <div className="text-xs text-ink-700">Chat</div>
+                </Link>
+                <Link href="/settings" className="card-luxury p-4 hover:border-sage-300 transition-colors text-center">
+                  <Calendar size={20} strokeWidth={1.5} className="mx-auto text-ink-500 mb-1" />
+                  <div className="text-xs text-ink-700">Meu perfil</div>
+                </Link>
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </div>
   )
+}
+
+function greetingByHour(): string {
+  const h = new Date().getHours()
+  return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'
 }

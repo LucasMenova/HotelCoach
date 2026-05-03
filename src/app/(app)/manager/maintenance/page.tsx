@@ -1,202 +1,239 @@
 'use client'
 
-import { useState, useRef } from 'react'
+/**
+ * Manutenção — tickets reais via maintenance_tickets.
+ *
+ * Refatoração: era useData() mock residencial → agora usa supabase.
+ */
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import Header from '@/components/layout/Header'
-import { useTheme } from '@/contexts/ThemeContext'
-import { StatusBadge } from '@/components/shared/StatusBadge'
-import { useData } from '@/contexts/DataContext'
-import { useLocalizedFormatters } from '@/lib/useLocalizedFormatters'
-import { EmptyState } from '@/components/shared/EmptyState'
-import { Plus, Wrench, Calendar, AlertTriangle, Snowflake, Waves, Bug, Zap, Flower2, Droplets, ShieldAlert, X, CheckCircle2 } from 'lucide-react'
+import {
+  Plus, Wrench, AlertTriangle, X, ChevronRight, Clock,
+} from 'lucide-react'
 import toast from 'react-hot-toast'
+import Header from '@/components/layout/Header'
+import { useProperty } from '@/contexts/PropertyContext'
+import { useAuth } from '@/contexts/AuthContext'
+import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { cn } from '@/lib/utils'
 
-const maintenanceTypeIcons: Record<string, React.ReactNode> = {
-  ac: <Snowflake size={20} strokeWidth={1.5} />, pool: <Waves size={20} strokeWidth={1.5} />,
-  pest: <Bug size={20} strokeWidth={1.5} />, generator: <Zap size={20} strokeWidth={1.5} />,
-  garden: <Flower2 size={20} strokeWidth={1.5} />, water: <Droplets size={20} strokeWidth={1.5} />,
-  safety: <ShieldAlert size={20} strokeWidth={1.5} />,
+type Ticket = {
+  id: string; property_id: string;
+  title: string; description: string | null;
+  area: string | null; priority: 'low' | 'medium' | 'high' | 'urgent';
+  status: string;
+  photo_url: string | null;
+  reported_by: string; reported_by_name: string | null;
+  assigned_to: string | null;
+  supplier_id: string | null; supplier_name: string | null;
+  created_at: string; resolved_at: string | null;
+}
+
+const PRIORITY_LABELS: Record<string, string> = {
+  low: 'Baixa', medium: 'Média', high: 'Alta', urgent: 'Urgente',
+}
+const PRIORITY_CLS: Record<string, string> = {
+  low: 'bg-bone-100 text-ink-500',
+  medium: 'bg-bone-200 text-ink-600',
+  high: 'bg-clay-50 text-clay-700',
+  urgent: 'bg-clay-100 text-clay-800 ring-1 ring-clay-300',
+}
+const STATUS_LABELS: Record<string, string> = {
+  open: 'Aberto', in_progress: 'Em andamento', completed: 'Concluído',
+  resolved: 'Resolvido', cancelled: 'Cancelado',
 }
 
 export default function MaintenancePage() {
-  const { tickets, addTicket, preventiveMaintenance } = useData()
-  const { t } = useTheme()
-  const { formatDate, formatRelative } = useLocalizedFormatters()
-  const [view, setView] = useState<'tickets' | 'preventive'>('tickets')
-  const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ title: '', description: '', area: '', priority: 'medium' as 'low' | 'medium' | 'high' | 'urgent', photoPreview: '' })
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const { currentProperty } = useProperty()
+  const { currentUser } = useAuth()
+  const propertyId = currentProperty?.id
 
-  const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = (ev) => setForm(p => ({ ...p, photoPreview: ev.target?.result as string }))
-    reader.readAsDataURL(file)
+  const [loading, setLoading] = useState(true)
+  const [tickets, setTickets] = useState<Ticket[]>([])
+  const [showForm, setShowForm] = useState(false)
+  const [filter, setFilter] = useState<'open' | 'all' | 'urgent'>('open')
+  const [form, setForm] = useState({
+    title: '', description: '', area: '',
+    priority: 'medium' as 'low' | 'medium' | 'high' | 'urgent',
+  })
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    if (!propertyId) return
+    setLoading(true)
+    try {
+      const { data, error } = await supabase
+        .from('maintenance_tickets')
+        .select('*')
+        .eq('property_id', propertyId)
+        .order('created_at', { ascending: false })
+      if (!error && data) setTickets(data as Ticket[])
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId])
+
+  usePageBootstrap(load, setLoading)
+
+  async function handleCreate() {
+    if (!form.title.trim()) { toast.error('Informe o título'); return }
+    if (!currentUser?.id) { toast.error('Sem usuário autenticado'); return }
+    setBusy(true)
+    const id = `mt-${Date.now()}`
+    const { error } = await supabase.from('maintenance_tickets').insert({
+      id, property_id: propertyId,
+      title: form.title.trim(),
+      description: form.description.trim() || null,
+      area: form.area.trim() || null,
+      priority: form.priority,
+      status: 'open',
+      reported_by: currentUser.id,
+      reported_by_name: currentUser.name || null,
+    })
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    toast.success('Ticket criado')
+    setForm({ title: '', description: '', area: '', priority: 'medium' })
+    setShowForm(false); load()
   }
 
-  const openTickets = tickets.filter(t => t.status !== 'resolved')
-  const resolvedTickets = tickets.filter(t => t.status === 'resolved')
-  const urgentPrev = preventiveMaintenance.filter(pm => {
-    const daysUntil = Math.ceil((new Date(pm.nextDue).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-    return daysUntil <= 7
+  const filtered = tickets.filter(t => {
+    if (filter === 'open') return !['completed', 'resolved', 'cancelled'].includes(t.status)
+    if (filter === 'urgent') return t.priority === 'urgent' && !['completed', 'resolved', 'cancelled'].includes(t.status)
+    return true
   })
 
-  const handleCreate = () => {
-    if (!form.title.trim()) { toast.error(t('maintenance.fillTitle')); return }
-    addTicket({
-      id: `tick-new-${Date.now()}`, title: form.title.trim(), description: form.description,
-      area: form.area || 'Geral', priority: form.priority, status: 'open',
-      photoUrl: form.photoPreview || '', reportedBy: 'fernanda', reportedByName: 'Fernanda Oliveira',
-      createdAt: new Date(),
-    })
-    toast.success(`"${form.title}" ${t('maintenance.created')}`)
-    setForm({ title: '', description: '', area: '', priority: 'medium', photoPreview: '' }); setShowForm(false)
-  }
+  const openCount = tickets.filter(t => !['completed', 'resolved', 'cancelled'].includes(t.status)).length
+  const urgentCount = tickets.filter(t => t.priority === 'urgent' && !['completed', 'resolved', 'cancelled'].includes(t.status)).length
 
   return (
-    <div className="page-enter">
-      <Header title={t('maintenance.title')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
-        <div className="flex items-center justify-between mb-6">
+    <div className="page-enter min-h-screen glass-canvas">
+      <Header title="Manutenção" />
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
+        <div className="flex items-end justify-between flex-wrap gap-3">
           <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">{t('maintenance.title')}</h1>
-            <p className="text-sm text-ink-400">{openTickets.length} {t('maintenance.openTickets')} · {urgentPrev.length} {t('maintenance.nearPreventive')}</p>
+            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+              Manutenção
+            </h1>
+            <p className="text-sm text-ink-400">
+              {openCount} {openCount === 1 ? 'ticket aberto' : 'tickets abertos'}
+              {urgentCount > 0 && (
+                <> · <span className="text-clay-700">{urgentCount} {urgentCount === 1 ? 'urgente' : 'urgentes'}</span></>
+              )}
+            </p>
           </div>
-          <button onClick={() => setShowForm(true)} className="cc-btn-primary">
-            <Plus size={16} strokeWidth={1.5} /><span className="hidden sm:inline">{t('maintenance.newTicket')}</span>
+          <button onClick={() => setShowForm(true)}
+            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full inline-flex items-center gap-1.5">
+            <Plus size={14} strokeWidth={1.5} />Novo ticket
           </button>
         </div>
 
+        {/* Filtros */}
+        <div className="flex gap-1 p-1 bg-bone-100 rounded-full text-xs w-max">
+          {[
+            { id: 'open' as const, label: `Abertos (${openCount})` },
+            { id: 'urgent' as const, label: `Urgentes (${urgentCount})` },
+            { id: 'all' as const, label: `Todos (${tickets.length})` },
+          ].map(f => (
+            <button key={f.id} onClick={() => setFilter(f.id)}
+              className={cn('px-3 py-1.5 rounded-full transition-colors',
+                filter === f.id ? 'bg-white shadow-sm text-ink-700' : 'text-ink-500')}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Form */}
         {showForm && (
-          <div className="card-luxury p-5 mb-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-display text-base text-ink-600">{t('maintenance.newTicket')}</h3>
-              <button onClick={() => setShowForm(false)} className="p-1 hover:bg-bone-50 rounded-lg"><X size={16} strokeWidth={1.5} className="text-ink-400" /></button>
+          <div className="card-luxury p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-display text-base text-ink-700">Novo ticket</h3>
+              <button onClick={() => setShowForm(false)} className="text-ink-400 hover:text-ink-700">
+                <X size={18} strokeWidth={1.5} />
+              </button>
             </div>
             <div className="space-y-3">
-              <input type="text" placeholder={t('maintenance.ticketTitle')} value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} className="input" autoFocus />
-              <textarea placeholder={t('maintenance.problemDesc')} value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} rows={2} className="input resize-none" />
-              <div className="grid grid-cols-2 gap-2">
-                <input type="text" placeholder={t('maintenance.areaPlaceholder')} value={form.area} onChange={e => setForm(p => ({ ...p, area: e.target.value }))} className="input" />
-                <select value={form.priority} onChange={e => setForm(p => ({ ...p, priority: e.target.value as typeof form.priority }))} className="input">
-                  <option value="low">{t('maintenance.low')}</option><option value="medium">{t('maintenance.medium')}</option><option value="high">{t('maintenance.high')}</option><option value="urgent">{t('maintenance.urgent')}</option>
+              <input type="text" value={form.title}
+                onChange={e => setForm({ ...form, title: e.target.value })}
+                placeholder="Título · ex: Ar-condicionado quarto 302 com ruído"
+                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              <textarea value={form.description}
+                onChange={e => setForm({ ...form, description: e.target.value })}
+                placeholder="Descrição do problema" rows={2}
+                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              <div className="grid grid-cols-2 gap-3">
+                <input type="text" value={form.area}
+                  onChange={e => setForm({ ...form, area: e.target.value })}
+                  placeholder="Área · ex: rm-302, lobby, cozinha"
+                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                <select value={form.priority}
+                  onChange={e => setForm({ ...form, priority: e.target.value as any })}
+                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm">
+                  <option value="low">Prioridade baixa</option>
+                  <option value="medium">Prioridade média</option>
+                  <option value="high">Prioridade alta</option>
+                  <option value="urgent">Urgente</option>
                 </select>
               </div>
-              {/* Photo upload */}
-              <div>
-                <input ref={fileInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhoto} />
-                {form.photoPreview ? (
-                  <div className="relative">
-                    <img src={form.photoPreview} alt={t('maintenance.photo')} className="w-full h-32 object-cover rounded-xl border border-bone-200" />
-                    <button onClick={() => setForm(p => ({ ...p, photoPreview: '' }))} className="absolute top-2 right-2 w-6 h-6 bg-white/80 rounded-full flex items-center justify-center"><X size={12} strokeWidth={1.5} /></button>
-                  </div>
-                ) : (
-                  <button onClick={() => fileInputRef.current?.click()} type="button" className="w-full py-3 border border-dashed border-bone-300 rounded-xl text-xs text-ink-400 hover:border-sage-400 hover:text-sage-600 transition-colors flex items-center justify-center gap-2">
-                    <Plus size={14} strokeWidth={1.5} /> {t('maintenance.addPhoto')}
-                  </button>
-                )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+                  Cancelar
+                </button>
+                <button onClick={handleCreate} disabled={busy}
+                  className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50">
+                  {busy ? 'Criando…' : 'Criar ticket'}
+                </button>
               </div>
-              <button onClick={handleCreate} disabled={!form.title.trim()} className="cc-btn-primary w-full justify-center disabled:opacity-40">
-                <Plus size={14} strokeWidth={1.5} /> {t('maintenance.openTicket')}
-              </button>
             </div>
           </div>
         )}
 
-        <div className="flex gap-1 bg-bone-100 rounded-xl p-1 mb-6 w-fit">
-          <button onClick={() => setView('tickets')} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${view === 'tickets' ? 'bg-white text-ink-600 shadow-luxury' : 'text-ink-400'}`}><Wrench size={14} strokeWidth={1.5} /> {t('maintenance.tickets')}</button>
-          <button onClick={() => setView('preventive')} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${view === 'preventive' ? 'bg-white text-ink-600 shadow-luxury' : 'text-ink-400'}`}><Calendar size={14} strokeWidth={1.5} /> {t('maintenance.preventive')}</button>
-        </div>
-
-        {view === 'tickets' ? (
-          <div className="space-y-6">
-            {tickets.length === 0 && (
-              <div className="card-luxury">
-                <EmptyState
-                  icon={<CheckCircle2 size={24} strokeWidth={1.5} className="text-sage-500" />}
-                  title={t('empty.maintenance.tickets')}
-                  description={t('empty.maintenance.ticketsDesc')}
-                  action={
-                    <button onClick={() => setShowForm(true)} className="cc-btn-primary">
-                      <Plus size={14} strokeWidth={1.5} /> {t('maintenance.newTicket')}
-                    </button>
-                  }
-                />
-              </div>
-            )}
-            {openTickets.length > 0 && (
-              <div>
-                <div className="flex items-center gap-2 mb-3"><AlertTriangle size={15} strokeWidth={1.5} className="text-clay-300" /><h2 className="font-medium text-ink-600">{t('maintenance.open')} ({openTickets.length})</h2></div>
-                <div className="space-y-3">
-                  {openTickets.map(ticket => (
-                    <Link key={ticket.id} href={`/manager/maintenance/${ticket.id}`} className="card-luxury p-4 flex items-start gap-4 hover:shadow-luxury-md transition-shadow">
-                      {ticket.photoUrl ? <img src={ticket.photoUrl} alt="" className="w-16 h-16 object-cover rounded-xl flex-shrink-0" /> : <div className="w-16 h-16 bg-bone-100 rounded-xl flex items-center justify-center flex-shrink-0"><Wrench size={20} strokeWidth={1.5} className="text-ink-300" /></div>}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2 mb-1"><h3 className="font-medium text-sm text-ink-600">{ticket.title}</h3><StatusBadge status={ticket.priority} type="priority" size="sm" /></div>
-                        <p className="text-xs text-ink-400 line-clamp-2 mb-2">{ticket.description}</p>
-                        <div className="flex items-center gap-3 flex-wrap">
-                          <span className="text-xs bg-bone-100 text-ink-500 px-2 py-0.5 rounded-full">{ticket.area}</span>
-                          <span className="text-xs text-ink-400">{t('maintenance.by')} {ticket.reportedByName}</span>
-                          <span className="text-xs text-ink-300">{formatRelative(ticket.createdAt)}</span>
-                        </div>
-                        {ticket.supplierName && <p className="text-xs text-sage-600 mt-1.5">{t('maintenance.assigned')}: {ticket.supplierName}</p>}
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
-            {resolvedTickets.length > 0 && (
-              <div>
-                <div className="flex items-center gap-3 mb-3"><h2 className="font-medium text-ink-500 text-sm">{t('maintenance.resolved')}</h2><div className="flex-1 h-px bg-bone-200" /></div>
-                <div className="space-y-2">
-                  {resolvedTickets.map(ticket => (
-                    <div key={ticket.id} className="card-luxury p-3 flex items-center gap-3 opacity-60">
-                      <div className="w-2 h-2 rounded-full bg-sage-400 flex-shrink-0" />
-                      <div className="flex-1 min-w-0"><p className="text-sm text-ink-500 truncate">{ticket.title}</p><p className="text-xs text-ink-400">{ticket.area}</p></div>
-                      <StatusBadge status="resolved" size="sm" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+        {/* Lista */}
+        {loading ? (
+          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+        ) : filtered.length === 0 ? (
+          <div className="card-luxury p-10 text-center">
+            <Wrench size={32} strokeWidth={1.5} className="mx-auto mb-3 text-ink-300" />
+            <p className="text-sm text-ink-400">
+              {filter === 'urgent' ? 'Nenhum ticket urgente · tudo sob controle' :
+               filter === 'open' ? 'Nenhum ticket aberto' : 'Nenhum ticket cadastrado'}
+            </p>
           </div>
         ) : (
-          <div className="space-y-3">
-            {preventiveMaintenance.length === 0 && (
-              <div className="card-luxury">
-                <EmptyState
-                  icon={<Calendar size={24} strokeWidth={1.5} className="text-sage-500" />}
-                  title={t('empty.maintenance.preventive')}
-                  description={t('empty.maintenance.preventiveDesc')}
-                />
-              </div>
-            )}
-            {preventiveMaintenance.sort((a, b) => new Date(a.nextDue).getTime() - new Date(b.nextDue).getTime()).map(pm => {
-              const daysUntil = Math.ceil((new Date(pm.nextDue).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-              const isUrgent = daysUntil <= 7; const isOverdue = daysUntil < 0
-              return (
-                <div key={pm.id} className={`card-luxury p-4 ${isUrgent ? 'border-status-attention-border' : ''}`}>
-                  <div className="flex items-start gap-4">
-                    <div className="text-ink-400 flex-shrink-0">{maintenanceTypeIcons[pm.type] || <Wrench size={20} strokeWidth={1.5} />}</div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <div><h3 className="font-medium text-sm text-ink-600">{pm.name}</h3><p className="text-xs text-ink-400 mt-0.5">{pm.area}</p></div>
-                        <div className={`text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0 ${isOverdue ? 'bg-status-alert-soft text-status-alert border border-status-alert-border' : isUrgent ? 'bg-status-attention-soft text-status-attention border border-status-attention-border' : 'bg-sage-50 text-sage-600 border border-sage-200'}`}>
-                          {isOverdue ? t('maintenance.overdue') : isUrgent ? `${daysUntil} ${t('maintenance.days')}` : formatDate(pm.nextDue)}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4 mt-2 text-xs text-ink-400">
-                        <span>{t('maintenance.every')} {pm.frequencyDays} {t('maintenance.days')}</span>
-                        {pm.lastDone && <span>{t('maintenance.last')}: {formatDate(pm.lastDone)}</span>}
-                        {pm.supplierName && <span className="text-sage-600">{pm.supplierName}</span>}
-                      </div>
-                    </div>
-                  </div>
+          <div className="space-y-2">
+            {filtered.map(t => (
+              <Link key={t.id} href={`/manager/maintenance/${t.id}`}
+                className="card-luxury p-4 flex items-start gap-4 hover:border-sage-300 transition-colors group">
+                <div className={cn('w-10 h-10 rounded-full flex items-center justify-center shrink-0',
+                  t.priority === 'urgent' ? 'bg-clay-100 text-clay-700' : 'bg-bone-100 text-ink-500')}>
+                  {t.priority === 'urgent' ? <AlertTriangle size={18} strokeWidth={1.5} /> : <Wrench size={18} strokeWidth={1.5} />}
                 </div>
-              )
-            })}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium text-ink-700">{t.title}</span>
+                    <span className={cn('text-[10px] px-2 py-0.5 rounded-full', PRIORITY_CLS[t.priority])}>
+                      {PRIORITY_LABELS[t.priority]}
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-500">
+                      {STATUS_LABELS[t.status] || t.status}
+                    </span>
+                  </div>
+                  <div className="text-xs text-ink-500 mt-1 flex items-center gap-3 flex-wrap">
+                    {t.area && <span>📍 {t.area}</span>}
+                    <span className="inline-flex items-center gap-1">
+                      <Clock size={11} strokeWidth={1.5} />
+                      {new Date(t.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                    {t.reported_by_name && <span>· {t.reported_by_name}</span>}
+                  </div>
+                  {t.description && (
+                    <p className="text-xs text-ink-500 mt-1 line-clamp-2">{t.description}</p>
+                  )}
+                </div>
+                <ChevronRight size={16} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-600 shrink-0" />
+              </Link>
+            ))}
           </div>
         )}
       </div>
