@@ -90,7 +90,7 @@ function formatBRLshort(v: number): string {
 
 export default function ManagerDashboard() {
   const { currentUser } = useAuth()
-  const { currentProperty } = useProperty()
+  const { currentProperty, loading: propertyLoading } = useProperty()
   const { t } = useTheme()
   const propertyId = currentProperty?.id
 
@@ -100,13 +100,24 @@ export default function ManagerDashboard() {
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
-    const { data: r, error } = await supabase.rpc('manager_dashboard_v2', { p_property_id: propertyId })
-    setLoading(false)
-    if (error) return
-    setData(r as Dashboard)
+    try {
+      const { data: r, error } = await supabase.rpc('manager_dashboard_v2', { p_property_id: propertyId })
+      if (!error && r) setData(r as Dashboard)
+    } finally {
+      // garante que loading sai de true mesmo em caso de erro/timeout
+      setLoading(false)
+    }
   }, [propertyId])
 
-  useEffect(() => { load() }, [load])
+  // Aguarda PropertyContext resolver antes de tentar carregar.
+  // Sem essa guarda, soft-nav (voltar pra dashboard) pode disparar load()
+  // quando propertyId ainda é undefined → early return sem setLoading(false)
+  // → tela trava em "Carregando dados…" pra sempre.
+  useEffect(() => {
+    if (propertyLoading) return
+    if (!propertyId) { setLoading(false); return }
+    load()
+  }, [propertyLoading, propertyId, load])
 
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite'
