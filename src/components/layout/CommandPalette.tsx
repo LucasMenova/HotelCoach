@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search, X } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
-import { useNavItems } from './Sidebar'
+import { useNavItems } from './useNavItems'
 import { cn } from '@/lib/utils'
 
 type Item = {

@@ -30,13 +30,7 @@ import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext
 import { cn } from '@/lib/utils'
 import { Logo } from './Logo'
 import { SidebarSearch } from './CommandPalette'
-
-interface NavItem {
-  label: string
-  href: string
-  icon: React.ReactNode
-  badge?: number
-}
+import { useNavItems, type NavItem } from './useNavItems'
 
 function NavLink({ item }: { item: NavItem }) {
   const pathname = usePathname()
@@ -75,7 +69,11 @@ function NavLink({ item }: { item: NavItem }) {
   )
 }
 
-export function useNavItems() {
+function _legacy_useNavItems_DEPRECATED() {
+  // Movido pra ./useNavItems.tsx — esta cópia está aqui apenas por
+  // backward-compat se algum import antigo ainda existir. Será removida
+  // depois que tudo passar a usar o arquivo novo.
+  // (Mantemos só pra não quebrar build se algo importava daqui.)
   const { t } = useTheme()
   const ownerNav: NavItem[] = [
     { label: t('nav.home'), href: '/owner', icon: <Home size={18} strokeWidth={1.5} /> },
