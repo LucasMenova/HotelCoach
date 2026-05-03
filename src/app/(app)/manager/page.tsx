@@ -23,11 +23,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
-  LogIn, LogOut, BedDouble, Calendar, Wallet,
-  Crown, Sparkles, Moon, Cake, Megaphone, Send, Eye,
-  Wrench, Package, Box, ShieldAlert, Users, ChevronRight,
-  AlertTriangle, AlertCircle, Info, CheckCircle2, Clock,
-  Activity, FileText, Zap, ArrowRight,
+  Sparkles, AlertTriangle, AlertCircle, Info, ChevronRight,
+  Zap,
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
@@ -126,25 +123,22 @@ export default function ManagerDashboard() {
   return (
     <div className="page-enter min-h-screen glass-canvas">
       <Header />
-      <div className="px-6 md:px-10 lg:px-16 py-8 max-w-[1440px] mx-auto space-y-8">
+      <div className="px-6 md:px-10 lg:px-16 py-8 md:py-10 max-w-[1280px] mx-auto space-y-10">
 
-        {/* Greeting */}
-        <div>
-          <p className="text-ink-400 text-sm mb-1">
+        {/* Greeting compacto — uma linha de meta + display + resumo */}
+        <header>
+          <p className="text-[11px] uppercase tracking-wider text-ink-400 font-mono">
             {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[28px] md:text-cc-display-md">
+          <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.02em] text-[36px] md:text-[44px] mt-1">
             {greeting}{firstName ? `, ${firstName}` : ''}.
           </h1>
           {data && (
-            <p className="text-sm text-ink-500 mt-2">
-              {data.today.arrivals} {data.today.arrivals === 1 ? 'chegada' : 'chegadas'} ·
-              {' '}{data.today.departures} {data.today.departures === 1 ? 'saída' : 'saídas'} ·
-              {' '}{data.today.in_house} em casa
-              {data.alerts.length > 0 && ` · ${data.alerts.length} ${data.alerts.length === 1 ? 'alerta' : 'alertas'} requerem atenção`}
+            <p className="text-sm text-ink-500 mt-3">
+              {summarize(data)}
             </p>
           )}
-        </div>
+        </header>
 
         {loading ? (
           <div className="py-16 text-center text-sm text-ink-400">Carregando dados…</div>
@@ -152,172 +146,106 @@ export default function ManagerDashboard() {
           <div className="py-16 text-center text-sm text-ink-400">Não foi possível carregar o dashboard.</div>
         ) : (
           <>
-            {/* Alertas — primeira coisa que aparece se houver */}
+            {/* Alertas — banner compacto se houver */}
             {data.alerts.length > 0 && (
-              <section className="space-y-2">
-                <h2 className="text-[11px] uppercase tracking-wider text-ink-500 mb-2 flex items-center gap-2">
-                  <AlertTriangle size={12} strokeWidth={1.5} />
-                  Requer sua atenção · {data.alerts.length}
-                </h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                  {data.alerts.map((a, i) => {
-                    const tone = ALERT_TONE[a.severity]
-                    return (
-                      <Link key={i} href={a.link}
-                        className={cn(
-                          'card-luxury p-3 flex items-center gap-3 hover:border-ink-400 transition-colors',
-                          'border-l-4',
-                          a.severity === 'high'   ? 'border-l-clay-500' :
-                          a.severity === 'medium' ? 'border-l-clay-400' :
-                          a.severity === 'info'   ? 'border-l-sage-500' :
-                                                    'border-l-ink-300'
-                        )}>
-                        <span className={cn('w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0', tone.cls)}>
-                          {tone.icon}
-                        </span>
-                        <span className="flex-1 text-sm text-ink-700">{a.message}</span>
-                        <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 flex-shrink-0" />
-                      </Link>
-                    )
-                  })}
-                </div>
-              </section>
+              <Alerts alerts={data.alerts} />
             )}
 
-            {/* Hoje — bloco hero com 3 ações primárias */}
-            <section>
-              <h2 className="text-[11px] uppercase tracking-wider text-ink-500 mb-3 flex items-center gap-2">
-                <Activity size={12} strokeWidth={1.5} />
-                Hoje
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <ActionTile
-                  icon={<LogIn size={18} strokeWidth={1.5} />}
+            {/* OPERAÇÃO DO DIA — 4 stats numa linha (chegadas/em-casa/saídas/ocupação) */}
+            <Block title="Operação do dia">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <Stat
                   label="Chegadas"
                   value={data.today.arrivals}
                   hint={data.today.arrivals_late > 0 ? `${data.today.arrivals_late} atrasada${data.today.arrivals_late === 1 ? '' : 's'}` : 'em dia'}
-                  hintTone={data.today.arrivals_late > 0 ? 'alert' : 'ok'}
+                  hintTone={data.today.arrivals_late > 0 ? 'alert' : data.today.arrivals > 0 ? 'ok' : 'mute'}
                   href="/manager/today"
                 />
-                <ActionTile
-                  icon={<BedDouble size={18} strokeWidth={1.5} />}
+                <Stat
                   label="Em casa"
                   value={data.today.in_house}
-                  hint={`${data.today.total_rooms} quartos · ${data.occupancy.today_pct.toFixed(0)}% ocupado`}
+                  hint={`${data.today.total_rooms} quartos`}
                   href="/manager/today"
                 />
-                <ActionTile
-                  icon={<LogOut size={18} strokeWidth={1.5} />}
+                <Stat
                   label="Saídas"
                   value={data.today.departures}
                   hint={data.today.departures_unpaid > 0 ? `${data.today.departures_unpaid} com saldo aberto` : 'tudo pago'}
-                  hintTone={data.today.departures_unpaid > 0 ? 'attention' : 'ok'}
+                  hintTone={data.today.departures_unpaid > 0 ? 'attention' : data.today.departures > 0 ? 'ok' : 'mute'}
                   href="/manager/today"
                 />
-              </div>
-            </section>
-
-            {/* Performance — só operacional (financeiro mora no bloco Saúde) */}
-            <section>
-              <h2 className="text-[11px] uppercase tracking-wider text-ink-500 mb-3 flex items-center gap-2">
-                <Activity size={12} strokeWidth={1.5} />
-                Performance
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <KpiTile
-                  icon={<Calendar size={14} strokeWidth={1.5} />}
-                  label="Ocupação hoje"
+                <Stat
+                  label="Ocupação"
                   value={`${data.occupancy.today_pct.toFixed(1)}%`}
-                  hint={`amanhã ${data.occupancy.tomorrow_pct.toFixed(0)}% · média 7 dias ${data.occupancy.week_avg_pct.toFixed(0)}%`}
-                />
-                <KpiTile
-                  icon={<Zap size={14} strokeWidth={1.5} />}
-                  label="Yield aplicado"
-                  value={data.yield.recent_applied_7d}
-                  hint="sugestões aceitas nos últimos 7 dias"
-                  href="/manager/yield"
+                  hint={`amanhã ${data.occupancy.tomorrow_pct.toFixed(0)}% · 7d ${data.occupancy.week_avg_pct.toFixed(0)}%`}
                 />
               </div>
-            </section>
+            </Block>
 
-            {/* Saúde financeira — bloco editorial unificado */}
+            {/* SAÚDE FINANCEIRA — bloco editorial unificado */}
             <FinancialHealth data={data} />
 
-            {/* Operações */}
-            <section>
-              <h2 className="text-[11px] uppercase tracking-wider text-ink-500 mb-3 flex items-center gap-2">
-                <CheckCircle2 size={12} strokeWidth={1.5} />
-                Operações
-              </h2>
+            {/* OPERAÇÕES — 4 stats compactos */}
+            <Block title="Operações" subtitle="o que precisa de atenção agora">
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <KpiTile
-                  icon={<CheckCircle2 size={14} strokeWidth={1.5} />}
-                  label="Tarefas governança"
+                <Stat
+                  label="Governança"
                   value={data.operations.housekeeping_pending}
-                  hint="pendentes"
+                  hint="tarefas pendentes"
+                  hintTone="mute"
                   href="/manager/housekeeping"
                 />
-                <KpiTile
-                  icon={<Wrench size={14} strokeWidth={1.5} />}
+                <Stat
                   label="Manutenção urgente"
                   value={data.operations.maintenance_urgent}
                   hint={data.operations.maintenance_urgent > 0 ? 'alta prioridade' : 'tudo ok'}
                   hintTone={data.operations.maintenance_urgent > 0 ? 'alert' : 'ok'}
                   href="/manager/maintenance"
                 />
-                <KpiTile
-                  icon={<Box size={14} strokeWidth={1.5} />}
+                <Stat
                   label="Lost & Found"
                   value={data.operations.lost_found_pending}
-                  hint="aguardando >7 dias"
-                  hintTone={data.operations.lost_found_pending > 0 ? 'attention' : 'ok'}
+                  hint="esquecidos >7d"
+                  hintTone={data.operations.lost_found_pending > 0 ? 'attention' : 'mute'}
                   href="/manager/lost-found"
                 />
-                <KpiTile
-                  icon={<Package size={14} strokeWidth={1.5} />}
+                <Stat
                   label="Estoque baixo"
                   value={data.operations.low_stock}
-                  hint={data.operations.low_stock > 0 ? 'precisa repor' : 'tudo cheio'}
+                  hint={data.operations.low_stock > 0 ? 'precisa repor' : 'cheio'}
                   hintTone={data.operations.low_stock > 0 ? 'attention' : 'ok'}
                   href="/manager/inventory"
                 />
               </div>
-            </section>
+            </Block>
 
-            {/* CRM + Marketing */}
-            <section>
-              <h2 className="text-[11px] uppercase tracking-wider text-ink-500 mb-3 flex items-center gap-2">
-                <Users size={12} strokeWidth={1.5} />
-                Hóspedes & Campanhas
-              </h2>
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                <KpiTile icon={<Crown size={14} strokeWidth={1.5} />}
-                  label="VIPs" value={data.crm.vips_total} href="/manager/guests" />
-                <KpiTile icon={<Moon size={14} strokeWidth={1.5} />}
-                  label="Dormentes" value={data.crm.dormant_total}
-                  hint={data.crm.dormant_total > 0 ? 'oportunidade' : undefined}
-                  hintTone={data.crm.dormant_total > 0 ? 'attention' : undefined}
-                  href="/manager/guests" />
-                <KpiTile icon={<Cake size={14} strokeWidth={1.5} />}
-                  label="Aniversário"
-                  value={data.crm.birthday_month}
-                  hint="neste mês"
-                  href="/manager/guests" />
-                <KpiTile icon={<Send size={14} strokeWidth={1.5} />}
-                  label="Campanhas ativas"
-                  value={data.marketing.campaigns_active}
-                  href="/manager/campaigns" />
-                <KpiTile icon={<Megaphone size={14} strokeWidth={1.5} />}
-                  label="Enviadas 30d"
-                  value={data.marketing.campaigns_sent_30d}
-                  href="/manager/campaigns" />
-                <KpiTile icon={<Eye size={14} strokeWidth={1.5} />}
-                  label="Alcance 30d"
-                  value={data.marketing.reach_30d}
-                  hint="hóspedes únicos"
-                  href="/manager/campaigns" />
-              </div>
-            </section>
+            {/* HÓSPEDES + CAMPANHAS — 2 sub-blocos lado a lado */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <Block title="Hóspedes" subtitle="seu CRM em números">
+                <div className="grid grid-cols-3 gap-3">
+                  <Stat label="VIPs" value={data.crm.vips_total} href="/manager/guests" />
+                  <Stat
+                    label="Dormentes"
+                    value={data.crm.dormant_total}
+                    hint={data.crm.dormant_total > 0 ? 'oportunidade' : undefined}
+                    hintTone={data.crm.dormant_total > 0 ? 'attention' : undefined}
+                    href="/manager/guests"
+                  />
+                  <Stat label="Aniversários" hint="neste mês"
+                    value={data.crm.birthday_month} href="/manager/guests" />
+                </div>
+              </Block>
+              <Block title="Campanhas" subtitle="alcance e atividade">
+                <div className="grid grid-cols-3 gap-3">
+                  <Stat label="Ativas" value={data.marketing.campaigns_active}
+                    href="/manager/campaigns" />
+                  <Stat label="Enviadas" hint="30 dias"
+                    value={data.marketing.campaigns_sent_30d} href="/manager/campaigns" />
+                  <Stat label="Alcance" hint="hóspedes únicos"
+                    value={data.marketing.reach_30d} href="/manager/campaigns" />
+                </div>
+              </Block>
+            </div>
           </>
         )}
       </div>
@@ -326,102 +254,97 @@ export default function ManagerDashboard() {
 }
 
 // ─────────────────────────────────────────────────────────────────
-// Sub-componentes
+// Resumo editorial do dia em uma frase
 // ─────────────────────────────────────────────────────────────────
 
-function ActionTile({
-  icon, label, value, hint, hintTone, href,
-}: {
-  icon: React.ReactNode
-  label: string
-  value: number
-  hint?: string
-  hintTone?: 'alert' | 'attention' | 'ok'
-  href: string
-}) {
-  const hintCls =
-    hintTone === 'alert' ? 'text-clay-600' :
-    hintTone === 'attention' ? 'text-clay-500' :
-    hintTone === 'ok' ? 'text-sage-600' :
-    'text-ink-400'
+function summarize(d: Dashboard): string {
+  const parts: string[] = []
+  if (d.today.arrivals > 0) parts.push(`${d.today.arrivals} ${d.today.arrivals === 1 ? 'chegada' : 'chegadas'}`)
+  if (d.today.departures > 0) parts.push(`${d.today.departures} ${d.today.departures === 1 ? 'saída' : 'saídas'}`)
+  parts.push(`${d.today.in_house} em casa`)
+  if (d.alerts.length > 0) parts.push(`${d.alerts.length} ${d.alerts.length === 1 ? 'alerta' : 'alertas'}`)
+  return parts.join(' · ')
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Sub-componentes — design system unificado
+// ─────────────────────────────────────────────────────────────────
+
+/** Container de seção com kicker + subtitle opcional. */
+function Block({
+  title, subtitle, children,
+}: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="card-luxury p-5 hover:border-sage-300 transition-colors group">
-      <div className="flex items-start justify-between mb-3">
-        <span className="w-10 h-10 rounded-full bg-bone-100 flex items-center justify-center text-ink-600">
-          {icon}
-        </span>
-        <ArrowRight size={16} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-600 transition-colors" />
+    <section>
+      <div className="mb-3">
+        <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+          {title}
+        </h2>
+        {subtitle && (
+          <p className="text-[11px] text-ink-400 mt-0.5 italic">{subtitle}</p>
+        )}
       </div>
-      <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">{label}</div>
-      <div className="font-display text-3xl text-ink-700">{value}</div>
-      {hint && <div className={cn('text-[11px] mt-1', hintCls)}>{hint}</div>}
-    </Link>
+      {children}
+    </section>
   )
 }
 
-function KpiTile({
-  icon, label, value, hint, hintTone, href,
+/** Stat tile compacto e padronizado — sem ícone redundante em circle. */
+function Stat({
+  label, value, hint, hintTone, href,
 }: {
-  icon: React.ReactNode
   label: string
   value: number | string
   hint?: string
-  hintTone?: 'alert' | 'attention' | 'ok' | 'positive' | 'negative' | 'neutral'
+  hintTone?: 'alert' | 'attention' | 'ok' | 'mute'
   href?: string
 }) {
   const hintCls =
-    hintTone === 'alert' || hintTone === 'negative' ? 'text-clay-600' :
+    hintTone === 'alert'     ? 'text-clay-700' :
     hintTone === 'attention' ? 'text-clay-500' :
-    hintTone === 'ok' || hintTone === 'positive' ? 'text-sage-600' :
-    'text-ink-400'
-
+    hintTone === 'ok'        ? 'text-sage-700' :
+    hintTone === 'mute'      ? 'text-ink-300'  :
+                                'text-ink-400'
   const inner = (
-    <div className="card-luxury p-4 h-full">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-ink-400">
-        {icon}
-        <span>{label}</span>
-      </div>
-      <div className="font-display text-2xl text-ink-700 mt-1">{value}</div>
-      {hint && <div className={cn('text-[10px] mt-0.5', hintCls)}>{hint}</div>}
+    <div className={cn(
+      'card-luxury p-4 h-full transition-colors',
+      href && 'hover:border-sage-300 group',
+    )}>
+      <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">{label}</div>
+      <div className="font-display text-3xl text-ink-700 leading-none">{value}</div>
+      {hint && <div className={cn('text-[11px] mt-1.5', hintCls)}>{hint}</div>}
     </div>
   )
-  return href ? (
-    <Link href={href} className="block hover:opacity-90 transition-opacity">{inner}</Link>
-  ) : inner
+  return href ? <Link href={href} className="block">{inner}</Link> : inner
 }
 
-function KpiCard({
-  icon, label, primary, primaryHint, tone, href,
-}: {
-  icon: React.ReactNode
-  label: string
-  primary: string
-  primaryHint: string
-  tone: 'alert' | 'attention' | 'ok' | 'neutral'
-  href: string
-}) {
-  const dotCls =
-    tone === 'alert'     ? 'bg-clay-500'  :
-    tone === 'attention' ? 'bg-clay-400'  :
-    tone === 'ok'        ? 'bg-sage-500'  :
-                            'bg-bone-300'
+/** Alertas — banner compacto de pendências. */
+function Alerts({ alerts }: { alerts: Dashboard['alerts'] }) {
   return (
-    <Link href={href} className="card-luxury p-4 flex items-center gap-3 hover:border-sage-300 transition-colors group">
-      <span className="w-10 h-10 rounded-full bg-bone-100 flex items-center justify-center text-ink-600 flex-shrink-0">
-        {icon}
-      </span>
-      <div className="flex-1 min-w-0">
-        <div className="text-[11px] uppercase tracking-wider text-ink-400 flex items-center gap-1.5">
-          <span className={cn('w-1.5 h-1.5 rounded-full', dotCls)} />
-          {label}
-        </div>
-        <div className="flex items-baseline gap-2 mt-0.5">
-          <span className="font-display text-2xl text-ink-700">{primary}</span>
-          <span className="text-xs text-ink-500">{primaryHint}</span>
-        </div>
+    <Block title={`Requer sua atenção · ${alerts.length}`}>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        {alerts.map((a, i) => {
+          const tone = ALERT_TONE[a.severity]
+          return (
+            <Link key={i} href={a.link}
+              className={cn(
+                'card-luxury p-3 flex items-center gap-3 hover:border-ink-400 transition-colors',
+                'border-l-4',
+                a.severity === 'high'   ? 'border-l-clay-500' :
+                a.severity === 'medium' ? 'border-l-clay-400' :
+                a.severity === 'info'   ? 'border-l-sage-500' :
+                                          'border-l-ink-300'
+              )}>
+              <span className={cn('w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0', tone.cls)}>
+                {tone.icon}
+              </span>
+              <span className="flex-1 text-sm text-ink-700">{a.message}</span>
+              <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 flex-shrink-0" />
+            </Link>
+          )
+        })}
       </div>
-      <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-600 flex-shrink-0" />
-    </Link>
+    </Block>
   )
 }
 
@@ -440,55 +363,73 @@ function FinancialHealth({ data }: { data: Dashboard }) {
 
   return (
     <section>
-      <h2 className="text-[11px] uppercase tracking-wider text-ink-500 mb-3 flex items-center gap-2">
-        <Wallet size={12} strokeWidth={1.5} />
-        Saúde financeira · {month}
-      </h2>
+      <div className="mb-3">
+        <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+          Saúde financeira · {month}
+        </h2>
+        <p className="text-[11px] text-ink-400 mt-0.5 italic">receita, fluxo e pendências</p>
+      </div>
 
       <div className="card-luxury divide-y divide-bone-200">
-        {/* Hero: Receita MTD */}
-        <div className="p-6">
-          <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">
-            Receita do mês até hoje
+        {/* Hero: Receita MTD em destaque + Yield à direita (lado a lado) */}
+        <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
+          <div className="md:col-span-2">
+            <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">
+              Receita do mês até hoje
+            </div>
+            {mtd > 0 ? (
+              <>
+                <div className="font-display text-[40px] md:text-[48px] text-ink-700 leading-none">
+                  {formatBRL(mtd)}
+                </div>
+                {hasComparison && (
+                  <div className={cn(
+                    'text-xs mt-2',
+                    data.revenue.vs_last_pct > 0 ? 'text-sage-700' :
+                    data.revenue.vs_last_pct < 0 ? 'text-clay-600' : 'text-ink-400'
+                  )}>
+                    {data.revenue.vs_last_pct > 0 ? '+' : ''}
+                    {data.revenue.vs_last_pct.toFixed(0)}% vs mesmo período mês anterior
+                    <span className="text-ink-400 ml-2">· {formatBRLshort(lastMtd)}</span>
+                  </div>
+                )}
+                {!hasComparison && (
+                  <div className="text-xs text-ink-400 mt-2 italic">
+                    Sem dado comparável no mês anterior.
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="font-display text-[40px] md:text-[48px] text-ink-300 leading-none">
+                  R$ 0
+                </div>
+                <div className="text-xs text-ink-500 mt-2 italic">
+                  Aguardando primeiros pagamentos do mês.
+                </div>
+              </>
+            )}
           </div>
-          {mtd > 0 ? (
-            <>
-              <div className="font-display text-4xl text-ink-700 leading-none">
-                {formatBRL(mtd)}
-              </div>
-              {hasComparison && (
-                <div className={cn(
-                  'text-xs mt-2',
-                  data.revenue.vs_last_pct > 0 ? 'text-sage-700' :
-                  data.revenue.vs_last_pct < 0 ? 'text-clay-600' : 'text-ink-400'
-                )}>
-                  {data.revenue.vs_last_pct > 0 ? '+' : ''}
-                  {data.revenue.vs_last_pct.toFixed(0)}% vs mesmo período mês anterior
-                  <span className="text-ink-400 ml-2">· {formatBRLshort(lastMtd)}</span>
-                </div>
-              )}
-              {!hasComparison && (
-                <div className="text-xs text-ink-400 mt-2">
-                  Sem dado comparável no mês anterior.
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="font-display text-4xl text-ink-300 leading-none">
-                R$ 0
-              </div>
-              <div className="text-xs text-ink-500 mt-2 italic">
-                Aguardando primeiros pagamentos do mês.
-              </div>
-            </>
-          )}
+          {/* Yield aplicado — secundário, ao lado da receita */}
+          <Link href="/manager/yield"
+            className="block md:border-l md:border-bone-200 md:pl-6 hover:opacity-80 transition-opacity">
+            <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1 flex items-center gap-1.5">
+              <Zap size={11} strokeWidth={1.5} />Yield aplicado · 7 dias
+            </div>
+            <div className="font-display text-3xl text-ink-700 leading-none">
+              {data.yield.recent_applied_7d}
+            </div>
+            <div className="text-[11px] text-ink-400 mt-1.5 italic">
+              {data.yield.recent_applied_7d > 0
+                ? 'sugestões aceitas pela gerência'
+                : 'nenhuma sugestão aceita ainda'}
+            </div>
+          </Link>
         </div>
 
         {/* Lista compacta */}
         <div className="divide-y divide-bone-100">
           <FinancialRow
-            icon={<Wallet size={14} strokeWidth={1.5} />}
             label="Caixa em sessões abertas"
             primary={data.finance.cash_balance > 0 ? formatBRL(data.finance.cash_balance) : 'Nenhuma sessão aberta'}
             secondary={data.finance.cash_balance > 0 ? 'soma das sessões em curso' : undefined}
@@ -496,7 +437,6 @@ function FinancialHealth({ data }: { data: Dashboard }) {
             tone={data.finance.cash_balance > 0 ? 'positive' : 'neutral'}
           />
           <FinancialRow
-            icon={<FileText size={14} strokeWidth={1.5} />}
             label="Aprovações pendentes"
             count={data.finance.pending_approvals_count}
             primary={
@@ -506,14 +446,13 @@ function FinancialHealth({ data }: { data: Dashboard }) {
             }
             secondary={
               data.finance.pending_approvals_count > 0
-                ? `${data.finance.pending_approvals_count} ${data.finance.pending_approvals_count === 1 ? 'pedido aguarda' : 'pedidos aguardam'} sua revisão`
+                ? 'aguardam sua revisão'
                 : undefined
             }
             href="/manager/financial"
             tone={data.finance.pending_approvals_count > 0 ? 'attention' : 'neutral'}
           />
           <FinancialRow
-            icon={<AlertCircle size={14} strokeWidth={1.5} />}
             label="Faturas vencidas"
             count={data.finance.overdue_invoices_count}
             primary={
@@ -523,7 +462,7 @@ function FinancialHealth({ data }: { data: Dashboard }) {
             }
             secondary={
               data.finance.overdue_invoices_count > 0
-                ? `${data.finance.overdue_invoices_count} ${data.finance.overdue_invoices_count === 1 ? 'cliente em atraso' : 'clientes em atraso'} · cobrar`
+                ? 'clientes em atraso · cobrar'
                 : undefined
             }
             href="/manager/corporate"
@@ -536,9 +475,8 @@ function FinancialHealth({ data }: { data: Dashboard }) {
 }
 
 function FinancialRow({
-  icon, label, count, primary, secondary, href, tone,
+  label, count, primary, secondary, href, tone,
 }: {
-  icon: React.ReactNode
   label: string
   count?: number
   primary: string
@@ -550,33 +488,38 @@ function FinancialRow({
     tone === 'alert'     ? 'text-clay-700' :
     tone === 'attention' ? 'text-clay-600' :
     tone === 'positive'  ? 'text-sage-700' :
-    tone === 'ok'        ? 'text-ink-400'  :
                            'text-ink-400'
 
-  const iconCls =
-    tone === 'alert'     ? 'bg-clay-50 text-clay-700 ring-1 ring-clay-200' :
-    tone === 'attention' ? 'bg-clay-50 text-clay-600' :
-    tone === 'positive'  ? 'bg-sage-50 text-sage-700' :
-                           'bg-bone-100 text-ink-500'
+  // Bullet color sinalizando criticidade — substituiu o ícone em circle
+  const bulletCls =
+    tone === 'alert'     ? 'bg-clay-500'  :
+    tone === 'attention' ? 'bg-clay-300'  :
+    tone === 'positive'  ? 'bg-sage-500'  :
+                           'bg-bone-300'
 
   const isHot = tone === 'alert' || tone === 'attention'
 
   return (
-    <Link href={href} className="flex items-center gap-3 p-4 hover:bg-bone-50/50 transition-colors group">
-      <span className={cn('w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0', iconCls)}>
-        {icon}
-      </span>
-      <div className="flex-1 min-w-0">
-        <div className="text-[11px] uppercase tracking-wider text-ink-500">{label}</div>
-        <div className="flex items-baseline gap-2 mt-0.5">
-          <span className={cn('font-display', isHot ? 'text-xl' : 'text-base', valueCls)}>{primary}</span>
-          {typeof count === 'number' && count > 0 && (
-            <span className="text-[11px] text-ink-400 font-mono">· {count}</span>
+    <Link href={href} className="flex items-center gap-4 px-6 py-4 hover:bg-bone-50/50 transition-colors group">
+      <span className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0', bulletCls,
+        tone === 'alert' && 'animate-pulse')} />
+      <div className="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-[1fr_auto] md:items-baseline md:gap-4">
+        <div>
+          <div className="text-[11px] uppercase tracking-wider text-ink-500">{label}</div>
+          {secondary && (
+            <div className="text-[11px] text-ink-400 mt-0.5 italic">{secondary}</div>
           )}
         </div>
-        {secondary && (
-          <div className="text-[11px] text-ink-400 mt-0.5">{secondary}</div>
-        )}
+        <div className="flex items-baseline gap-2 mt-1 md:mt-0">
+          <span className={cn('font-display whitespace-nowrap', isHot ? 'text-2xl' : 'text-base', valueCls)}>
+            {primary}
+          </span>
+          {typeof count === 'number' && count > 0 && (
+            <span className="text-[10px] text-ink-400 font-mono uppercase tracking-wider">
+              {count} {count === 1 ? 'caso' : 'casos'}
+            </span>
+          )}
+        </div>
       </div>
       <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-600 flex-shrink-0" />
     </Link>
