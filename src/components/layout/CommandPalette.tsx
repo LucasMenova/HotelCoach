@@ -1,22 +1,22 @@
 'use client'
 
 /**
- * Command Palette — busca rápida de módulos com predição.
+ * SidebarSearch — busca rápida de módulos como dropdown inline.
  *
- * Abre via:
- *   · Click no botão "Buscar (Ctrl+K)" no topo do Sidebar
- *   · Atalho de teclado Ctrl+K / Cmd+K (em qualquer lugar do app)
+ * UX (Lucas pediu — modal era overhead):
+ *   · Input direto no sidebar
+ *   · Type → dropdown aparece abaixo já filtrado (sem clique extra)
+ *   · ↑/↓ navega · Enter abre · Esc limpa+blur · Ctrl+K foca
+ *   · Click fora fecha
  *
- * UX:
- *   · Type → filtragem por substring + match parcial em palavras
- *   · ↑/↓ navega · Enter abre · Esc fecha
- *   · Lista vem direta de useNavItems() — single source of truth
- *   · Highlight do match dentro do label
+ * Filtragem por matchScore com 5 níveis:
+ *   exact (1000) > prefix (500) > word start (300) > substring (100) > iniciais (50)
+ * Acentos normalizados ("pre check" bate "Pré-check-ins").
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, X, ChevronRight, Command } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useNavItems } from './Sidebar'
 import { cn } from '@/lib/utils'
@@ -25,7 +25,6 @@ type Item = {
   label: string
   href: string
   icon: React.ReactNode
-  group: string
 }
 
 function normalize(s: string): string {
@@ -42,9 +41,8 @@ function matchScore(label: string, query: string): number {
   const q = normalize(query)
   if (l === q) return 1000
   if (l.startsWith(q)) return 500
-  if (l.includes(' ' + q)) return 300  // começo de palavra
+  if (l.includes(' ' + q)) return 300
   if (l.includes(q)) return 100
-  // Match por iniciais: "tar dna" → "Tarifas dinâmicas"
   const words = l.split(' ')
   const qWords = q.split(' ')
   if (qWords.every(qw => words.some(w => w.startsWith(qw)))) return 50
@@ -52,14 +50,15 @@ function matchScore(label: string, query: string): number {
 }
 
 function highlightMatch(label: string, query: string): React.ReactNode {
-  if (!query) return label
-  const ll = normalize(label)
-  const lq = normalize(query)
-  const idx = ll.indexOf(lq)
-  if (idx === -1) return label
-  // Como `normalize` deformou (acento removido), mapeamos pos no label original
-  // Fallback simples: encontra a substring case-insensitive no label original
+  if (!query.trim()) return label
   const re = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'i')
+  if (!re.test(label)) {
+    // Fallback: testa sem acentos
+    const ll = normalize(label)
+    const lq = normalize(query)
+    if (!ll.includes(lq)) return label
+    return label
+  }
   const parts = label.split(re)
   return (
     <>
@@ -72,35 +71,32 @@ function highlightMatch(label: string, query: string): React.ReactNode {
   )
 }
 
-export function CommandPalette({
-  open, onClose,
-}: {
-  open: boolean
-  onClose: () => void
-}) {
+export function SidebarSearch() {
   const router = useRouter()
   const { currentUser } = useAuth()
   const { ownerNav, managerNav, staffNav } = useNavItems()
   const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
   const [activeIdx, setActiveIdx] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
 
-  // Compila lista única de items por role
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform)
+
+  // Items por role (single source via useNavItems)
   const allItems: Item[] = useMemo(() => {
     if (!currentUser) return []
     const role = (currentUser as { role?: string })?.role ?? 'manager'
     const items: Item[] = []
     if (role === 'owner') {
-      ownerNav.forEach(i => items.push({ ...i, group: 'Owner' }))
-      managerNav.forEach(i => items.push({ ...i, group: 'Gerência' }))
-      staffNav.forEach(i => items.push({ ...i, group: 'Staff' }))
+      ownerNav.forEach(i => items.push(i))
+      managerNav.forEach(i => items.push(i))
+      staffNav.forEach(i => items.push(i))
     } else if (role === 'manager') {
-      managerNav.forEach(i => items.push({ ...i, group: 'Gerência' }))
+      managerNav.forEach(i => items.push(i))
     } else {
-      staffNav.forEach(i => items.push({ ...i, group: 'Staff' }))
+      staffNav.forEach(i => items.push(i))
     }
-    // Dedup por href (caso alguns apareçam em mais de um nav)
     const seen = new Set<string>()
     return items.filter(i => {
       if (seen.has(i.href)) return false
@@ -110,41 +106,53 @@ export function CommandPalette({
   }, [currentUser, ownerNav, managerNav, staffNav])
 
   const filtered = useMemo(() => {
-    if (!query.trim()) return allItems.slice(0, 50)
+    if (!query.trim()) return [] // dropdown só abre quando digita
     return allItems
       .map(item => ({ item, score: matchScore(item.label, query) }))
       .filter(x => x.score > 0)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 30)
+      .slice(0, 8)  // dropdown compacto, top 8
       .map(x => x.item)
   }, [allItems, query])
-
-  // Reset quando abre
-  useEffect(() => {
-    if (open) {
-      setQuery('')
-      setActiveIdx(0)
-      setTimeout(() => inputRef.current?.focus(), 50)
-    }
-  }, [open])
 
   // Reset active idx quando filtra
   useEffect(() => { setActiveIdx(0) }, [query])
 
-  // Scroll item ativo na view
+  // Click fora fecha
   useEffect(() => {
-    if (!listRef.current) return
-    const active = listRef.current.querySelector<HTMLElement>(`[data-idx="${activeIdx}"]`)
-    active?.scrollIntoView({ block: 'nearest' })
-  }, [activeIdx])
+    if (!open) return
+    const handler = (e: MouseEvent) => {
+      if (!containerRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    window.addEventListener('mousedown', handler)
+    return () => window.removeEventListener('mousedown', handler)
+  }, [open])
 
-  // ESC, ↑, ↓, Enter
+  // Atalho global Ctrl+K / Cmd+K foca o input
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        inputRef.current?.focus()
+        inputRef.current?.select()
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
+
   const handleKey = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
-      e.preventDefault(); onClose()
+      e.preventDefault()
+      setQuery('')
+      setOpen(false)
+      inputRef.current?.blur()
     } else if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setActiveIdx(i => Math.min(filtered.length - 1, i + 1))
+      if (filtered.length > 0) {
+        setOpen(true)
+        setActiveIdx(i => Math.min(filtered.length - 1, i + 1))
+      }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setActiveIdx(i => Math.max(0, i - 1))
@@ -153,135 +161,93 @@ export function CommandPalette({
       const item = filtered[activeIdx]
       if (item) {
         router.push(item.href)
-        onClose()
+        setQuery('')
+        setOpen(false)
+        inputRef.current?.blur()
       }
     }
-  }, [filtered, activeIdx, onClose, router])
+  }, [filtered, activeIdx, router])
 
-  if (!open) return null
-
-  // Agrupa por group
-  const grouped = filtered.reduce<Record<string, Item[]>>((acc, item) => {
-    (acc[item.group] = acc[item.group] || []).push(item)
-    return acc
-  }, {})
-
-  let runningIdx = -1
+  const showDropdown = open && query.trim().length > 0
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-ink-700/40 backdrop-blur-sm flex items-start justify-center p-4 pt-[10vh]"
-      onClick={onClose}>
-      <div
-        className="card-luxury w-full max-w-xl overflow-hidden shadow-2xl"
-        onClick={e => e.stopPropagation()}
-        onKeyDown={handleKey}>
-        {/* Search input */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-bone-100">
-          <Search size={18} strokeWidth={1.5} className="text-ink-400 flex-shrink-0" />
-          <input
-            ref={inputRef}
-            type="text"
-            placeholder="Buscar módulos, telas, configurações…"
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            className="flex-1 bg-transparent text-sm text-ink-700 placeholder:text-ink-400 outline-none"
-          />
-          <kbd className="text-[10px] font-mono text-ink-400 px-1.5 py-0.5 rounded bg-bone-100 border border-bone-200 hidden sm:inline-block">
-            ESC
-          </kbd>
-          <button onClick={onClose} className="p-1 hover:bg-bone-100 rounded sm:hidden">
-            <X size={16} strokeWidth={1.5} className="text-ink-500" />
+    <div ref={containerRef} className="relative">
+      {/* Input */}
+      <div className={cn(
+        'flex items-center gap-2 px-3 py-2 rounded-cc-md border transition-colors',
+        showDropdown
+          ? 'bg-bone-50 dark:bg-ink-500/40 border-sage-400 dark:border-sage-500'
+          : 'bg-bone-50 dark:bg-ink-500/40 border-bone-200 dark:border-ink-400 hover:border-ink-300 dark:hover:border-ink-300'
+      )}>
+        <Search size={14} strokeWidth={1.5} className="flex-shrink-0 text-ink-400 dark:text-bone-400" />
+        <input
+          ref={inputRef}
+          type="text"
+          placeholder="Buscar módulos…"
+          value={query}
+          onChange={e => { setQuery(e.target.value); setOpen(true) }}
+          onFocus={() => { if (query.trim()) setOpen(true) }}
+          onKeyDown={handleKey}
+          className="flex-1 bg-transparent text-xs text-ink-700 dark:text-bone-50 placeholder:text-ink-400 dark:placeholder:text-bone-400 outline-none min-w-0"
+        />
+        {query ? (
+          <button
+            onClick={() => { setQuery(''); inputRef.current?.focus() }}
+            className="p-0.5 hover:bg-bone-200 dark:hover:bg-ink-400 rounded text-ink-400 flex-shrink-0">
+            <X size={12} strokeWidth={1.5} />
           </button>
-        </div>
+        ) : (
+          <kbd className="text-[9px] font-mono px-1 py-0.5 rounded bg-bone-100 dark:bg-ink-600 border border-bone-200 dark:border-ink-400 text-ink-500 dark:text-bone-400 hidden md:inline-block flex-shrink-0">
+            {isMac ? '⌘K' : 'Ctrl K'}
+          </kbd>
+        )}
+      </div>
 
-        {/* Results */}
-        <div ref={listRef} className="max-h-[60vh] overflow-y-auto">
+      {/* Dropdown */}
+      {showDropdown && (
+        <div className="absolute left-0 right-0 top-full mt-1 z-50 card-luxury overflow-hidden shadow-xl">
           {filtered.length === 0 ? (
-            <div className="px-4 py-12 text-center">
-              <Search size={20} strokeWidth={1.5} className="text-ink-300 mx-auto mb-2" />
-              <p className="text-sm text-ink-500">Nenhum módulo encontrado pra "{query}"</p>
-              <p className="text-[11px] text-ink-400 mt-1">Tente outra palavra ou só parte do nome</p>
+            <div className="px-3 py-4 text-center text-xs text-ink-400">
+              Nenhum módulo encontrado
             </div>
           ) : (
-            Object.entries(grouped).map(([group, items]) => (
-              <div key={group}>
-                <div className="px-4 pt-3 pb-1 text-[10px] uppercase tracking-wider text-ink-400">
-                  {group}
-                </div>
-                {items.map(item => {
-                  runningIdx++
-                  const idx = runningIdx
-                  const isActive = idx === activeIdx
-                  return (
-                    <button
-                      key={item.href}
-                      data-idx={idx}
-                      onClick={() => { router.push(item.href); onClose() }}
-                      onMouseEnter={() => setActiveIdx(idx)}
-                      className={cn(
-                        'w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors',
-                        isActive ? 'bg-bone-100' : 'hover:bg-bone-50'
-                      )}>
-                      <span className={cn('flex-shrink-0', isActive ? 'text-sage-600' : 'text-ink-400')}>
-                        {item.icon}
-                      </span>
-                      <span className="flex-1 text-sm text-ink-700 truncate">
-                        {highlightMatch(item.label, query)}
-                      </span>
-                      <span className={cn(
-                        'text-[10px] font-mono text-ink-400 truncate hidden md:inline-block',
-                        isActive && 'text-ink-500'
-                      )}>
-                        {item.href}
-                      </span>
-                      {isActive && (
-                        <ChevronRight size={14} strokeWidth={1.5} className="text-ink-400 flex-shrink-0" />
-                      )}
-                    </button>
-                  )
-                })}
+            <>
+              {filtered.map((item, idx) => {
+                const isActive = idx === activeIdx
+                return (
+                  <button
+                    key={item.href}
+                    onClick={() => {
+                      router.push(item.href)
+                      setQuery('')
+                      setOpen(false)
+                      inputRef.current?.blur()
+                    }}
+                    onMouseEnter={() => setActiveIdx(idx)}
+                    className={cn(
+                      'w-full flex items-center gap-2 px-3 py-2 text-left transition-colors',
+                      isActive ? 'bg-sage-50 dark:bg-sage-500/20' : 'hover:bg-bone-50 dark:hover:bg-ink-500/40'
+                    )}>
+                    <span className={cn('flex-shrink-0', isActive ? 'text-sage-600 dark:text-sage-300' : 'text-ink-400 dark:text-bone-400')}>
+                      {item.icon}
+                    </span>
+                    <span className="flex-1 text-xs text-ink-700 dark:text-bone-50 truncate">
+                      {highlightMatch(item.label, query)}
+                    </span>
+                  </button>
+                )
+              })}
+              <div className="px-3 py-1.5 border-t border-bone-100 dark:border-ink-500 text-[10px] text-ink-400 flex items-center justify-between">
+                <span className="inline-flex items-center gap-2">
+                  <span><kbd className="font-mono">↑↓</kbd> nav</span>
+                  <span><kbd className="font-mono">↵</kbd> abrir</span>
+                </span>
+                <span>{filtered.length} de {allItems.length}</span>
               </div>
-            ))
+            </>
           )}
         </div>
-
-        {/* Footer hints */}
-        <div className="px-4 py-2 border-t border-bone-100 flex items-center justify-between text-[10px] text-ink-400">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <kbd className="font-mono px-1 py-0.5 rounded bg-bone-100 border border-bone-200">↑↓</kbd>
-              navegar
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <kbd className="font-mono px-1 py-0.5 rounded bg-bone-100 border border-bone-200">↵</kbd>
-              abrir
-            </span>
-          </div>
-          <span>{filtered.length} resultado{filtered.length === 1 ? '' : 's'}</span>
-        </div>
-      </div>
+      )}
     </div>
   )
-}
-
-/**
- * Hook que registra o atalho global Ctrl+K / Cmd+K.
- * Uso: const { open, setOpen } = useCommandPaletteShortcut()
- */
-export function useCommandPaletteShortcut() {
-  const [open, setOpen] = useState(false)
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setOpen(o => !o)
-      }
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [])
-
-  return { open, setOpen }
 }

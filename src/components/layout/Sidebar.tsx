@@ -29,8 +29,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext'
 import { cn } from '@/lib/utils'
 import { Logo } from './Logo'
-import { CommandPalette, useCommandPaletteShortcut } from './CommandPalette'
-import { Search } from 'lucide-react'
+import { SidebarSearch } from './CommandPalette'
 
 interface NavItem {
   label: string
@@ -149,11 +148,7 @@ export default function Sidebar() {
   const { t, theme, toggleTheme, language, setLanguage } = useTheme()
   const { ownerNav, managerNav, staffNav } = useNavItems()
   const [showLangPicker, setShowLangPicker] = useState(false)
-  const { open: paletteOpen, setOpen: setPaletteOpen } = useCommandPaletteShortcut()
   const langShort: Record<Language, string> = { 'pt-BR': 'PT', en: 'EN', es: 'ES' }
-
-  // Detecta Mac pra mostrar ⌘ vs Ctrl no atalho exibido
-  const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform)
 
   if (!currentUser) return null
 
@@ -170,17 +165,9 @@ export default function Sidebar() {
         <Logo size="md" descriptor="Hotels" />
       </div>
 
-      {/* Search trigger — abre Command Palette */}
+      {/* Busca de módulos com dropdown inline */}
       <div className="px-3 pt-3 shrink-0">
-        <button
-          onClick={() => setPaletteOpen(true)}
-          className="w-full flex items-center gap-2 px-3 py-2 rounded-cc-md bg-bone-50 dark:bg-ink-500/40 border border-bone-200 dark:border-ink-400 text-ink-400 dark:text-bone-300 hover:border-sage-400 hover:text-ink-600 dark:hover:text-bone-50 transition-colors text-sm">
-          <Search size={14} strokeWidth={1.5} className="flex-shrink-0" />
-          <span className="flex-1 text-left text-xs">Buscar módulos…</span>
-          <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-bone-100 dark:bg-ink-600 border border-bone-200 dark:border-ink-400 text-ink-500 dark:text-bone-400 hidden sm:inline-block">
-            {isMac ? '⌘' : 'Ctrl'} K
-          </kbd>
-        </button>
+        <SidebarSearch />
       </div>
 
       {/* Nav (ocupa o meio inteiro) */}
@@ -189,9 +176,6 @@ export default function Sidebar() {
           <NavLink key={item.href} item={item} />
         ))}
       </nav>
-
-      {/* Command Palette modal — fica fora do aside pra não overflow */}
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
 
       {/* Footer — user card + controles compactos */}
       <div className="px-3 py-3 border-t border-cc-border dark:border-ink-500 space-y-0.5">
