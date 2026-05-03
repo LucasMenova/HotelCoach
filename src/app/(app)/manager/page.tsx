@@ -23,7 +23,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
-  LogIn, LogOut, BedDouble, Calendar, Wallet, TrendingUp, TrendingDown,
+  LogIn, LogOut, BedDouble, Calendar, Wallet,
   Crown, Sparkles, Moon, Cake, Megaphone, Send, Eye,
   Wrench, Package, Box, ShieldAlert, Users, ChevronRight,
   AlertTriangle, AlertCircle, Info, CheckCircle2, Clock,
@@ -419,6 +419,164 @@ function KpiCard({
           <span className="font-display text-2xl text-ink-700">{primary}</span>
           <span className="text-xs text-ink-500">{primaryHint}</span>
         </div>
+      </div>
+      <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-600 flex-shrink-0" />
+    </Link>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Saúde financeira — bloco editorial unificado.
+//   Hero: Receita MTD (com empty state se zero, sem -100% espúrio)
+//   Lista compacta: Caixa · Aprovações · Faturas vencidas
+//   Accent só onde realmente importa (count > 0)
+// ─────────────────────────────────────────────────────────────────
+
+function FinancialHealth({ data }: { data: Dashboard }) {
+  const month = new Date().toLocaleDateString('pt-BR', { month: 'long' })
+  const mtd = Number(data.revenue.mtd ?? 0)
+  const lastMtd = Number(data.revenue.last_mtd_same_period ?? 0)
+  const hasComparison = lastMtd > 0 // só mostra comparativo se mês anterior tinha dado real
+
+  return (
+    <section>
+      <h2 className="text-[11px] uppercase tracking-wider text-ink-500 mb-3 flex items-center gap-2">
+        <Wallet size={12} strokeWidth={1.5} />
+        Saúde financeira · {month}
+      </h2>
+
+      <div className="card-luxury divide-y divide-bone-200">
+        {/* Hero: Receita MTD */}
+        <div className="p-6">
+          <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">
+            Receita do mês até hoje
+          </div>
+          {mtd > 0 ? (
+            <>
+              <div className="font-display text-4xl text-ink-700 leading-none">
+                {formatBRL(mtd)}
+              </div>
+              {hasComparison && (
+                <div className={cn(
+                  'text-xs mt-2',
+                  data.revenue.vs_last_pct > 0 ? 'text-sage-700' :
+                  data.revenue.vs_last_pct < 0 ? 'text-clay-600' : 'text-ink-400'
+                )}>
+                  {data.revenue.vs_last_pct > 0 ? '+' : ''}
+                  {data.revenue.vs_last_pct.toFixed(0)}% vs mesmo período mês anterior
+                  <span className="text-ink-400 ml-2">· {formatBRLshort(lastMtd)}</span>
+                </div>
+              )}
+              {!hasComparison && (
+                <div className="text-xs text-ink-400 mt-2">
+                  Sem dado comparável no mês anterior.
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="font-display text-4xl text-ink-300 leading-none">
+                R$ 0
+              </div>
+              <div className="text-xs text-ink-500 mt-2 italic">
+                Aguardando primeiros pagamentos do mês.
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Lista compacta */}
+        <div className="divide-y divide-bone-100">
+          <FinancialRow
+            icon={<Wallet size={14} strokeWidth={1.5} />}
+            label="Caixa em sessões abertas"
+            primary={data.finance.cash_balance > 0 ? formatBRL(data.finance.cash_balance) : 'Nenhuma sessão aberta'}
+            secondary={data.finance.cash_balance > 0 ? 'soma das sessões em curso' : undefined}
+            href="/manager/cash-close"
+            tone={data.finance.cash_balance > 0 ? 'positive' : 'neutral'}
+          />
+          <FinancialRow
+            icon={<FileText size={14} strokeWidth={1.5} />}
+            label="Aprovações pendentes"
+            count={data.finance.pending_approvals_count}
+            primary={
+              data.finance.pending_approvals_count > 0
+                ? formatBRL(data.finance.pending_approvals_value)
+                : 'Tudo aprovado'
+            }
+            secondary={
+              data.finance.pending_approvals_count > 0
+                ? `${data.finance.pending_approvals_count} ${data.finance.pending_approvals_count === 1 ? 'pedido aguarda' : 'pedidos aguardam'} sua revisão`
+                : undefined
+            }
+            href="/manager/financial"
+            tone={data.finance.pending_approvals_count > 0 ? 'attention' : 'neutral'}
+          />
+          <FinancialRow
+            icon={<AlertCircle size={14} strokeWidth={1.5} />}
+            label="Faturas vencidas"
+            count={data.finance.overdue_invoices_count}
+            primary={
+              data.finance.overdue_invoices_count > 0
+                ? formatBRL(data.finance.overdue_invoices_value)
+                : 'Tudo em dia'
+            }
+            secondary={
+              data.finance.overdue_invoices_count > 0
+                ? `${data.finance.overdue_invoices_count} ${data.finance.overdue_invoices_count === 1 ? 'cliente em atraso' : 'clientes em atraso'} · cobrar`
+                : undefined
+            }
+            href="/manager/corporate"
+            tone={data.finance.overdue_invoices_count > 0 ? 'alert' : 'ok'}
+          />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function FinancialRow({
+  icon, label, count, primary, secondary, href, tone,
+}: {
+  icon: React.ReactNode
+  label: string
+  count?: number
+  primary: string
+  secondary?: string
+  href: string
+  tone: 'alert' | 'attention' | 'positive' | 'ok' | 'neutral'
+}) {
+  const valueCls =
+    tone === 'alert'     ? 'text-clay-700' :
+    tone === 'attention' ? 'text-clay-600' :
+    tone === 'positive'  ? 'text-sage-700' :
+    tone === 'ok'        ? 'text-ink-400'  :
+                           'text-ink-400'
+
+  const iconCls =
+    tone === 'alert'     ? 'bg-clay-50 text-clay-700 ring-1 ring-clay-200' :
+    tone === 'attention' ? 'bg-clay-50 text-clay-600' :
+    tone === 'positive'  ? 'bg-sage-50 text-sage-700' :
+                           'bg-bone-100 text-ink-500'
+
+  const isHot = tone === 'alert' || tone === 'attention'
+
+  return (
+    <Link href={href} className="flex items-center gap-3 p-4 hover:bg-bone-50/50 transition-colors group">
+      <span className={cn('w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0', iconCls)}>
+        {icon}
+      </span>
+      <div className="flex-1 min-w-0">
+        <div className="text-[11px] uppercase tracking-wider text-ink-500">{label}</div>
+        <div className="flex items-baseline gap-2 mt-0.5">
+          <span className={cn('font-display', isHot ? 'text-xl' : 'text-base', valueCls)}>{primary}</span>
+          {typeof count === 'number' && count > 0 && (
+            <span className="text-[11px] text-ink-400 font-mono">· {count}</span>
+          )}
+        </div>
+        {secondary && (
+          <div className="text-[11px] text-ink-400 mt-0.5">{secondary}</div>
+        )}
       </div>
       <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-600 flex-shrink-0" />
     </Link>
