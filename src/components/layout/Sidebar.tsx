@@ -23,6 +23,7 @@ import {
   ShieldCheck, Layers, Ticket,
   Users as UsersIcon, Building2, FileText,
   Box, WashingMachine, TrendingUp, Megaphone, Star, ClipboardCheck as ClipboardCheckIcon,
+  Target,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext'
@@ -125,6 +126,7 @@ function useNavItems() {
     { label: t('nav.schedule'), href: '/manager/schedule', icon: <Calendar size={18} strokeWidth={1.5} /> },
     { label: t('nav.reports'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
     { label: 'Analíticos', href: '/manager/reports/analytics', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
+    { label: 'Forecast & Budget', href: '/manager/forecast', icon: <Target size={18} strokeWidth={1.5} /> },
     { label: 'Auditoria', href: '/manager/audit', icon: <History size={18} strokeWidth={1.5} /> },
     { label: 'Reviews / NPS', href: '/manager/reviews', icon: <Star size={18} strokeWidth={1.5} /> },
     { label: 'Campanhas', href: '/manager/campaigns', icon: <Megaphone size={18} strokeWidth={1.5} /> },
