@@ -11,7 +11,7 @@ import Link from 'next/link'
 import {
   ArrowLeft, ChevronRight, Clock, Users, Wallet, Activity,
   ClipboardList, BedDouble, Plus, X, AlertCircle, Star, Wine,
-  UtensilsCrossed, ChefHat,
+  UtensilsCrossed, ChefHat, BarChart2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -195,7 +195,8 @@ export default function OutletDetailPage() {
           <ArrowLeft size={12} strokeWidth={1.5} /> Outlets
         </Link>
 
-        <div>
+        <div className="flex items-end justify-between flex-wrap gap-3">
+          <div>
           <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
             {outletName}
           </h1>
@@ -205,6 +206,11 @@ export default function OutletDetailPage() {
               {fmtBRL(dashboard.revenue_today)} hoje · ticket médio {fmtBRL(dashboard.avg_ticket_today)}
             </p>
           )}
+          </div>
+          <Link href={`/manager/fb/${outletId}/reports`}
+            className="px-3 py-2 text-sm border border-bone-300 text-ink-500 hover:text-ink-700 hover:border-ink-300 rounded-full inline-flex items-center gap-1.5">
+            <BarChart2 size={14} strokeWidth={1.5} />Relatórios
+          </Link>
         </div>
 
         {loading ? (
