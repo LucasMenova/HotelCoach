@@ -1,200 +1,613 @@
 'use client'
 
 /**
- * Mapa anual de ocupação — matriz 365d × rooms.
+ * Mapa anual de ocupação — matriz dias × quartos.
  *
- * Prioridade de status por célula:
- *   blocked > occupied > reserved > available
- *
- * Insights da reunião com Felipe: gerente quer enxergar 12 meses
- * por quarto pra planejar manutenção, eventos, períodos cheios.
- *
- * Padrão DOMUS — glass-canvas + cores tonais (sage/clay/alert/neutral).
+ * Refatorado em 2026-05-04: heatmap muito mais legível, com:
+ * - 3 view modes: ano (default), trimestre, mês com nome do dia da semana
+ * - Sticky header e column · zoom horizontal preservado
+ * - Marca "hoje" com linha vertical destacada
+ * - Quartos agrupados por tipo (Standard, Deluxe, Suite)
+ * - Hover tooltip rico (data formatada + status + cor)
+ * - KPIs em cards · sparkline de ocupação ano todo
+ * - Animation: stagger nas linhas, scroll-into-view do hoje
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ChevronLeft, ChevronRight, Calendar, Layers, ZoomIn, ZoomOut, Locate,
+} from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
-import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
-type Cell = { d: string; s: 'available' | 'reserved' | 'occupied' | 'blocked' }
+type CellStatus = 'available' | 'reserved' | 'occupied' | 'blocked'
+type Cell = { d: string; s: CellStatus }
 type RoomYear = { room_id: string; room_number: string; cells: Cell[] }
+type RoomMeta = { id: string; number: string; type_id: string; type_name: string }
+
+type ViewMode = 'year' | 'quarter' | 'month'
 
 const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+const MONTHS_FULL = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
 
 function daysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate()
 }
 
+function fmtBR(date: Date): string {
+  return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+function fmtBRWeekday(date: Date): string {
+  return date.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })
+}
+
+const STATUS_LABEL: Record<CellStatus, string> = {
+  available: 'Disponível',
+  reserved: 'Reservado',
+  occupied: 'Ocupado',
+  blocked: 'Bloqueado',
+}
+
+const STATUS_BG: Record<CellStatus, string> = {
+  available: 'bg-bone-100',
+  reserved:  'bg-sage-300',
+  occupied:  'bg-sage-700',
+  blocked:   'bg-clay-300',
+}
+
+const STATUS_TEXT_TONE: Record<CellStatus, string> = {
+  available: 'text-ink-400',
+  reserved:  'text-sage-700',
+  occupied:  'text-sage-700',
+  blocked:   'text-clay-700',
+}
+
 export default function YearlyMapPage() {
-  const { t } = useTheme()
+  const { tt } = useTheme()
   const { currentProperty } = useProperty()
-  const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
 
-  const [year, setYear] = useState(new Date().getFullYear())
+  const today = useMemo(() => new Date(), [])
+  const [year, setYear] = useState(today.getFullYear())
+  const [viewMode, setViewMode] = useState<ViewMode>('year')
+  // ano: window 0 = ano todo · trimestre: 0..3 · mês: 0..11
+  const [windowIdx, setWindowIdx] = useState(today.getMonth())  // default: mês atual
+  const [cellSize, setCellSize] = useState<'sm' | 'md' | 'lg'>('sm')
+  const [hovered, setHovered] = useState<{ roomNum: string; cell: Cell; x: number; y: number } | null>(null)
+  const [typeFilter, setTypeFilter] = useState<string | 'all'>('all')
+
   const [loading, setLoading] = useState(true)
   const [rooms, setRooms] = useState<RoomYear[]>([])
+  const [roomMeta, setRoomMeta] = useState<Record<string, RoomMeta>>({})
+
+  const scrollerRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
-    const { data, error } = await supabase.rpc('yearly_occupancy_map', {
-      p_property_id: propertyId,
-      p_year: year,
-    })
-    if (error) { toast.error(error.message); setLoading(false); return }
-    const result = data as { ok: boolean; rooms: RoomYear[] }
-    if (result.ok) setRooms(result.rooms)
-    setLoading(false)
+    try {
+      const [mapRes, roomsRes] = await Promise.all([
+        supabase.rpc('yearly_occupancy_map', { p_property_id: propertyId, p_year: year }),
+        supabase.from('rooms')
+          .select('id, number, room_type_id, room_types(id, name)')
+          .eq('property_id', propertyId)
+          .eq('active', true)
+          .order('number'),
+      ])
+      if (mapRes.error) { toast.error(mapRes.error.message); return }
+      const r = mapRes.data as { ok: boolean; rooms: RoomYear[] }
+      if (r?.ok) setRooms(r.rooms)
+
+      // Map room id → meta (type)
+      if (roomsRes.data) {
+        const meta: Record<string, RoomMeta> = {}
+        for (const row of roomsRes.data as any[]) {
+          meta[row.id] = {
+            id: row.id,
+            number: row.number,
+            type_id: row.room_type_id,
+            type_name: row.room_types?.name ?? '—',
+          }
+        }
+        setRoomMeta(meta)
+      }
+    } finally {
+      setLoading(false)
+    }
   }, [propertyId, year])
 
   usePageBootstrap(load, setLoading)
 
-  // Agrega contadores totais por status pra resumo
-  const summary = useMemo(() => {
+  // Após carregar, scroll automático pra "hoje" (se ano corrente)
+  useEffect(() => {
+    if (loading) return
+    if (year !== today.getFullYear()) return
+    const node = scrollerRef.current?.querySelector('[data-today="true"]')
+    if (node) {
+      ;(node as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+    }
+  }, [loading, year, today, viewMode, windowIdx])
+
+  // Estatísticas anuais
+  const stats = useMemo(() => {
     const s = { available: 0, reserved: 0, occupied: 0, blocked: 0, total: 0 }
-    rooms.forEach(r => {
-      r.cells.forEach(c => {
-        s[c.s] = (s[c.s] ?? 0) + 1
-        s.total += 1
-      })
-    })
+    rooms.forEach(r => r.cells.forEach(c => {
+      s[c.s]++
+      s.total++
+    }))
     return s
   }, [rooms])
 
-  // Constrói layout: linha por quarto, dias agrupados por mês
-  const monthsData = useMemo(() => {
-    return MONTHS.map((label, idx) => ({
-      idx,
-      label,
-      days: daysInMonth(year, idx),
+  // Sparkline mensal (% ocupação por mês)
+  const monthlyOccupancy = useMemo(() => {
+    const byMonth: number[][] = Array.from({ length: 12 }, () => [])
+    rooms.forEach(r => r.cells.forEach(c => {
+      const m = parseInt(c.d.slice(5, 7), 10) - 1
+      byMonth[m].push(c.s === 'occupied' ? 1 : 0)
     }))
-  }, [year])
+    return byMonth.map(arr => arr.length === 0 ? 0 : (arr.reduce((a, b) => a + b, 0) / arr.length) * 100)
+  }, [rooms])
+
+  // Lista de tipos pra filtro
+  const types = useMemo(() => {
+    const seen = new Map<string, string>()
+    Object.values(roomMeta).forEach(m => seen.set(m.type_id, m.type_name))
+    return Array.from(seen).map(([id, name]) => ({ id, name }))
+  }, [roomMeta])
+
+  // Filtra quartos por tipo + agrupa
+  const groupedRooms = useMemo(() => {
+    const filtered = typeFilter === 'all'
+      ? rooms
+      : rooms.filter(r => roomMeta[r.room_id]?.type_id === typeFilter)
+    const groups = new Map<string, { name: string; rooms: RoomYear[] }>()
+    filtered.forEach(r => {
+      const meta = roomMeta[r.room_id]
+      const key = meta?.type_id ?? '—'
+      const name = meta?.type_name ?? 'Sem tipo'
+      if (!groups.has(key)) groups.set(key, { name, rooms: [] })
+      groups.get(key)!.rooms.push(r)
+    })
+    return Array.from(groups.values())
+  }, [rooms, roomMeta, typeFilter])
+
+  // Window: que dias mostrar baseado em viewMode
+  const visibleMonths = useMemo(() => {
+    if (viewMode === 'year') return Array.from({ length: 12 }, (_, i) => i)
+    if (viewMode === 'quarter') {
+      const start = windowIdx * 3
+      return [start, start + 1, start + 2]
+    }
+    return [windowIdx]
+  }, [viewMode, windowIdx])
+
+  const cellW = cellSize === 'sm' ? 'w-3' : cellSize === 'md' ? 'w-5' : 'w-7'
+  const cellH = cellSize === 'sm' ? 'h-6' : cellSize === 'md' ? 'h-8' : 'h-10'
+  const showWeekdayHeader = viewMode !== 'year' || cellSize !== 'sm'
+
+  const todayIso = today.toISOString().slice(0, 10)
+
+  function isInWindow(d: string): boolean {
+    const m = parseInt(d.slice(5, 7), 10) - 1
+    return visibleMonths.includes(m)
+  }
+
+  // Navegação window (← →)
+  function navigatePrev() {
+    if (viewMode === 'year') {
+      setYear(y => y - 1)
+    } else if (viewMode === 'quarter') {
+      if (windowIdx === 0) { setYear(y => y - 1); setWindowIdx(3) }
+      else setWindowIdx(w => w - 1)
+    } else {
+      if (windowIdx === 0) { setYear(y => y - 1); setWindowIdx(11) }
+      else setWindowIdx(w => w - 1)
+    }
+  }
+  function navigateNext() {
+    if (viewMode === 'year') {
+      setYear(y => y + 1)
+    } else if (viewMode === 'quarter') {
+      if (windowIdx === 3) { setYear(y => y + 1); setWindowIdx(0) }
+      else setWindowIdx(w => w + 1)
+    } else {
+      if (windowIdx === 11) { setYear(y => y + 1); setWindowIdx(0) }
+      else setWindowIdx(w => w + 1)
+    }
+  }
+  function goToday() {
+    setYear(today.getFullYear())
+    if (viewMode === 'quarter') setWindowIdx(Math.floor(today.getMonth() / 3))
+    else if (viewMode === 'month') setWindowIdx(today.getMonth())
+  }
+
+  // Header título dinâmico
+  const windowTitle = useMemo(() => {
+    if (viewMode === 'year') return `${year}`
+    if (viewMode === 'quarter') return `T${windowIdx + 1} ${year} · ${MONTHS[windowIdx * 3]}–${MONTHS[windowIdx * 3 + 2]}`
+    return `${MONTHS_FULL[windowIdx]} ${year}`
+  }, [year, viewMode, windowIdx])
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Mapa anual" />
+      <Header title={tt('yearly.title', 'Mapa anual')} />
       <div className="mx-auto max-w-[1600px] px-6 md:px-10 py-6 space-y-5">
-        <div className="flex items-center justify-between flex-wrap gap-3">
+        {/* Header */}
+        <div className="flex items-end justify-between flex-wrap gap-4 animate-fade-in">
           <div>
-            <h1 className="font-display text-3xl text-ink-700">Mapa anual</h1>
+            <h1 className="font-display text-3xl md:text-4xl text-ink-700 tracking-[-0.015em]">
+              {tt('yearly.title', 'Mapa anual')}
+            </h1>
             <p className="text-sm text-ink-500 mt-1">
-              {rooms.length} {rooms.length === 1 ? 'quarto' : 'quartos'} · {summary.total} células
+              {rooms.length} {rooms.length === 1 ? tt('yearly.room', 'quarto') : tt('yearly.rooms', 'quartos')}
+              {' · '}
+              {tt('yearly.occupancy', 'ocupação')} {stats.total > 0 ? ((stats.occupied / stats.total) * 100).toFixed(1) : '0'}%
             </p>
           </div>
+
+          {/* Window navigator */}
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setYear(y => y - 1)}
-              className="p-2 rounded-full hover:bg-bone-100 text-ink-500"
-              title="Ano anterior"
+              onClick={navigatePrev}
+              className="p-2 rounded-full hover:bg-bone-100 text-ink-500 transition-colors tap-press"
+              aria-label="Anterior"
             >
               <ChevronLeft size={16} strokeWidth={1.5} />
             </button>
-            <div className="font-display text-2xl text-ink-700 tabular-nums w-20 text-center">{year}</div>
+            <div className="font-display text-xl text-ink-700 tabular-nums min-w-[180px] text-center">
+              {windowTitle}
+            </div>
             <button
-              onClick={() => setYear(y => y + 1)}
-              className="p-2 rounded-full hover:bg-bone-100 text-ink-500"
-              title="Próximo ano"
+              onClick={navigateNext}
+              className="p-2 rounded-full hover:bg-bone-100 text-ink-500 transition-colors tap-press"
+              aria-label="Próximo"
             >
               <ChevronRight size={16} strokeWidth={1.5} />
+            </button>
+            <button
+              onClick={goToday}
+              className="ml-2 inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border border-bone-200 hover:border-sage-300 text-ink-600 transition-colors tap-press"
+              title="Ir pra hoje"
+            >
+              <Locate size={12} strokeWidth={1.5} />
+              {tt('yearly.today', 'Hoje')}
             </button>
           </div>
         </div>
 
-        {/* Legenda + sumário */}
-        <div className="card-glass p-4 flex items-center gap-6 flex-wrap text-xs text-ink-600">
-          <LegendDot color="bg-bone-200" label="Disponível" count={summary.available} />
-          <LegendDot color="bg-sage-300" label="Reservado" count={summary.reserved} />
-          <LegendDot color="bg-sage-700" label="Ocupado" count={summary.occupied} />
-          <LegendDot color="bg-status-alert" label="Bloqueado" count={summary.blocked} />
-          {summary.total > 0 && (
-            <span className="ml-auto text-ink-500 tabular-nums">
-              Ocupação {((summary.occupied / summary.total) * 100).toFixed(1)}%
-            </span>
-          )}
+        {/* KPIs */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 stagger-in">
+          <KpiCard
+            label={tt('yearly.kpi.available', 'Disponível')}
+            value={stats.available}
+            tone="mute"
+          />
+          <KpiCard
+            label={tt('yearly.kpi.reserved', 'Reservado')}
+            value={stats.reserved}
+            tone="reserved"
+          />
+          <KpiCard
+            label={tt('yearly.kpi.occupied', 'Ocupado')}
+            value={stats.occupied}
+            tone="occupied"
+          />
+          <KpiCard
+            label={tt('yearly.kpi.blocked', 'Bloqueado')}
+            value={stats.blocked}
+            tone="blocked"
+          />
         </div>
 
-        {loading ? (
-          <div className="card-glass p-12 text-center text-sm text-ink-500">Carregando mapa…</div>
-        ) : rooms.length === 0 ? (
-          <div className="card-glass p-12 text-center">
-            <p className="font-display text-lg text-ink-600 mb-1">Sem quartos cadastrados.</p>
-            <p className="text-sm text-ink-500">Cadastre quartos em /manager/rooms primeiro.</p>
-          </div>
-        ) : (
-          <div className="card-glass p-3 overflow-x-auto">
-            <table className="text-[9px] border-collapse">
-              <thead>
-                <tr>
-                  <th className="sticky left-0 bg-bone-50/95 backdrop-blur-sm z-10 px-2 py-1 text-left font-medium text-ink-500 border-r border-bone-300/40">
-                    Quarto
-                  </th>
-                  {monthsData.map(m => (
-                    <th
-                      key={m.idx}
-                      colSpan={m.days}
-                      className="px-1 py-1 text-center font-medium text-ink-500 border-r border-bone-300/40 last:border-r-0"
-                    >
-                      {m.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rooms.map(r => (
-                  <tr key={r.room_id} className="border-t border-bone-200/50">
-                    <td className="sticky left-0 bg-bone-50/95 backdrop-blur-sm z-10 px-2 py-1 font-mono text-[10px] text-ink-700 font-medium border-r border-bone-300/40">
-                      #{r.room_number}
-                    </td>
-                    {r.cells.map(c => (
-                      <td
-                        key={c.d}
-                        title={`${c.d} · ${cellLabel(c.s)}`}
+        {/* Sparkline ocupação mês a mês */}
+        {stats.total > 0 && (
+          <div className="card-luxury p-4 animate-slide-up">
+            <div className="flex items-center justify-between mb-3">
+              <div className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+                {tt('yearly.spark.title', 'Ocupação mês a mês')} · {year}
+              </div>
+              <div className="text-[10px] text-ink-400">
+                {tt('yearly.spark.peak', 'pico')} {Math.max(...monthlyOccupancy).toFixed(0)}%
+              </div>
+            </div>
+            <div className="flex items-end gap-1 h-20">
+              {monthlyOccupancy.map((pct, i) => {
+                const isCurrent = year === today.getFullYear() && i === today.getMonth()
+                return (
+                  <button
+                    key={i}
+                    onClick={() => { setViewMode('month'); setWindowIdx(i) }}
+                    className="flex-1 flex flex-col items-center gap-1 group cursor-pointer"
+                  >
+                    <div className="flex-1 w-full flex items-end">
+                      <div
                         className={cn(
-                          'h-5 w-3 border-r border-bone-50/40',
-                          c.s === 'occupied' ? 'bg-sage-700' :
-                          c.s === 'reserved' ? 'bg-sage-300' :
-                          c.s === 'blocked' ? 'bg-status-alert' :
-                          'bg-bone-200/40',
+                          'w-full rounded-t-sm transition-all',
+                          isCurrent ? 'bg-clay-400 group-hover:bg-clay-500' : 'bg-sage-300 group-hover:bg-sage-500',
                         )}
+                        style={{ height: `${Math.max(2, pct)}%` }}
                       />
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+                    <div className={cn(
+                      'text-[9px] tabular-nums',
+                      isCurrent ? 'text-clay-700 font-medium' : 'text-ink-400 group-hover:text-ink-700',
+                    )}>
+                      {MONTHS[i]}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
           </div>
         )}
 
-        <p className="text-[10px] text-ink-400 text-center">
-          Hover no quadrado pra ver data e status · zoom horizontal pra ler melhor
+        {/* Toolbar: view mode + zoom + type filter */}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-1 p-1 bg-bone-100 rounded-full">
+            {([
+              { id: 'year' as ViewMode, label: tt('yearly.view.year', 'Ano') },
+              { id: 'quarter' as ViewMode, label: tt('yearly.view.quarter', 'Trimestre') },
+              { id: 'month' as ViewMode, label: tt('yearly.view.month', 'Mês') },
+            ]).map(v => (
+              <button
+                key={v.id}
+                onClick={() => {
+                  setViewMode(v.id)
+                  if (v.id === 'quarter') setWindowIdx(Math.floor(today.getMonth() / 3))
+                  else if (v.id === 'month') setWindowIdx(today.getMonth())
+                }}
+                className={cn(
+                  'px-3 py-1.5 text-xs rounded-full transition-all',
+                  viewMode === v.id
+                    ? 'bg-white shadow-sm text-ink-700 font-medium'
+                    : 'text-ink-500 hover:text-ink-700',
+                )}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3">
+            {types.length > 1 && (
+              <div className="flex items-center gap-1.5">
+                <Layers size={12} strokeWidth={1.5} className="text-ink-400" />
+                <select
+                  value={typeFilter}
+                  onChange={e => setTypeFilter(e.target.value)}
+                  className="text-xs bg-bone-50 border border-bone-200 rounded-full px-3 py-1.5 text-ink-600 hover:border-bone-300 transition-colors cursor-pointer"
+                >
+                  <option value="all">{tt('yearly.allTypes', 'Todos os tipos')}</option>
+                  {types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1 p-1 bg-bone-100 rounded-full">
+              <button
+                onClick={() => setCellSize(s => s === 'lg' ? 'md' : 'sm')}
+                className="p-1.5 rounded-full hover:bg-white text-ink-500 transition-colors"
+                aria-label="Diminuir"
+              >
+                <ZoomOut size={12} strokeWidth={1.5} />
+              </button>
+              <button
+                onClick={() => setCellSize(s => s === 'sm' ? 'md' : 'lg')}
+                className="p-1.5 rounded-full hover:bg-white text-ink-500 transition-colors"
+                aria-label="Aumentar"
+              >
+                <ZoomIn size={12} strokeWidth={1.5} />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="card-luxury p-12 text-center text-sm text-ink-500">
+            <Calendar size={24} strokeWidth={1.5} className="mx-auto mb-2 text-ink-300" />
+            {tt('yearly.loading', 'Carregando mapa…')}
+          </div>
+        ) : groupedRooms.length === 0 ? (
+          <div className="card-luxury p-12 text-center">
+            <p className="font-display text-lg text-ink-700 mb-1">
+              {tt('yearly.empty.title', 'Sem quartos pra exibir.')}
+            </p>
+            <p className="text-sm text-ink-500">
+              {typeFilter === 'all'
+                ? tt('yearly.empty.descNoRooms', 'Cadastre quartos em Quartos primeiro.')
+                : tt('yearly.empty.descFilter', 'Limpe o filtro de tipo pra ver os outros.')}
+            </p>
+          </div>
+        ) : (
+          <div ref={scrollerRef} className="card-luxury p-0 overflow-x-auto overflow-y-visible relative">
+            <table className="text-[10px] border-collapse w-max">
+              <thead className="sticky top-0 z-20 bg-bone-50/95 backdrop-blur-md">
+                {/* Linha de meses */}
+                <tr>
+                  <th className="sticky left-0 z-30 bg-bone-50 px-3 py-2 text-left font-medium text-ink-500 border-r border-bone-300/60 min-w-[140px]">
+                    {tt('yearly.col.room', 'Quarto')}
+                  </th>
+                  {visibleMonths.map(monthIdx => {
+                    const days = daysInMonth(year, monthIdx)
+                    return (
+                      <th
+                        key={monthIdx}
+                        colSpan={days}
+                        className="px-1 py-2 text-center font-display text-[12px] text-ink-700 border-r border-bone-300/60 last:border-r-0"
+                      >
+                        {MONTHS[monthIdx]}
+                      </th>
+                    )
+                  })}
+                </tr>
+                {/* Linha de dia (DD) — só em mês/trimestre OU zoom md/lg */}
+                {showWeekdayHeader && (
+                  <tr>
+                    <th className="sticky left-0 z-30 bg-bone-50 px-3 py-1 text-left font-medium text-ink-400 border-r border-bone-300/60" />
+                    {visibleMonths.map(monthIdx => {
+                      const days = daysInMonth(year, monthIdx)
+                      return Array.from({ length: days }, (_, i) => {
+                        const d = i + 1
+                        const date = new Date(year, monthIdx, d)
+                        const wd = date.getDay()
+                        const dateIso = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+                        const isToday = dateIso === todayIso
+                        const isWeekend = wd === 0 || wd === 6
+                        return (
+                          <th
+                            key={`${monthIdx}-${d}`}
+                            className={cn(
+                              cellW,
+                              'py-1 text-center font-mono tabular-nums',
+                              isToday ? 'text-clay-700 font-bold' : isWeekend ? 'text-ink-400' : 'text-ink-500',
+                              i === days - 1 && 'border-r border-bone-300/60',
+                            )}
+                          >
+                            <div className="leading-none">{d}</div>
+                            <div className={cn('text-[8px] mt-0.5 leading-none', isWeekend ? 'text-ink-300' : 'text-ink-400')}>
+                              {WEEKDAYS[wd]}
+                            </div>
+                          </th>
+                        )
+                      })
+                    })}
+                  </tr>
+                )}
+              </thead>
+              <tbody>
+                {groupedRooms.map((group, gi) => (
+                  <Fragment key={`g-${gi}`}>
+                    {/* Group header */}
+                    <tr className="bg-bone-100/50">
+                      <td
+                        colSpan={1 + visibleMonths.reduce((sum, m) => sum + daysInMonth(year, m), 0)}
+                        className="sticky left-0 px-3 py-1.5 text-[10px] uppercase tracking-[0.14em] text-ink-500 font-medium border-y border-bone-200"
+                      >
+                        {group.name} · {group.rooms.length}
+                      </td>
+                    </tr>
+                    {group.rooms.map((r, ri) => (
+                      <tr
+                        key={r.room_id}
+                        className={cn(
+                          'border-t border-bone-200/40 hover:bg-bone-50/40',
+                          'animate-fade-in',
+                        )}
+                        style={{ animationDelay: `${Math.min(ri * 20, 200)}ms` }}
+                      >
+                        <td className="sticky left-0 z-10 bg-bone-50/95 backdrop-blur-md px-3 py-1 text-ink-700 border-r border-bone-300/60">
+                          <div className="font-mono text-[11px] font-medium">#{r.room_number}</div>
+                          <div className="text-[9px] text-ink-400 truncate max-w-[110px]">
+                            {roomMeta[r.room_id]?.type_name ?? '—'}
+                          </div>
+                        </td>
+                        {r.cells.filter(c => isInWindow(c.d)).map(c => {
+                          const isToday = c.d === todayIso
+                          return (
+                            <td
+                              key={c.d}
+                              data-today={isToday ? 'true' : undefined}
+                              className={cn(
+                                cellW, cellH,
+                                STATUS_BG[c.s],
+                                'border-r border-bone-50/60 transition-all',
+                                'cursor-pointer hover:opacity-80 hover:scale-110',
+                                isToday && 'ring-2 ring-clay-400 ring-inset relative z-[5]',
+                              )}
+                              onMouseEnter={(e) => {
+                                const rect = (e.target as HTMLElement).getBoundingClientRect()
+                                setHovered({
+                                  roomNum: r.room_number,
+                                  cell: c,
+                                  x: rect.left + rect.width / 2,
+                                  y: rect.top - 8,
+                                })
+                              }}
+                              onMouseLeave={() => setHovered(null)}
+                            />
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+
+            {/* Tooltip rico no hover */}
+            {hovered && (
+              <div
+                className="fixed z-50 pointer-events-none animate-fade-in"
+                style={{
+                  left: `${hovered.x}px`,
+                  top: `${hovered.y}px`,
+                  transform: 'translate(-50%, -100%)',
+                }}
+              >
+                <div className="bg-ink-700 text-bone-50 px-3 py-2 rounded-lg shadow-lg text-[11px] whitespace-nowrap">
+                  <div className="font-mono">#{hovered.roomNum}</div>
+                  <div className="opacity-70 mt-0.5">
+                    {fmtBRWeekday(new Date(hovered.cell.d + 'T00:00:00'))}
+                  </div>
+                  <div className={cn('mt-1 font-medium inline-flex items-center gap-1.5', STATUS_TEXT_TONE[hovered.cell.s])}>
+                    <span className={cn('w-2 h-2 rounded-full', STATUS_BG[hovered.cell.s])} />
+                    {STATUS_LABEL[hovered.cell.s]}
+                  </div>
+                </div>
+                {/* Caret */}
+                <div
+                  className="absolute left-1/2 -translate-x-1/2 -bottom-1 w-2 h-2 bg-ink-700 rotate-45"
+                  aria-hidden
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        <p className="text-[10px] text-ink-400 text-center pt-2">
+          {tt('yearly.hint', 'Hover na célula pra ver detalhes · clique na barra do mês pra zoom · use as setas pra navegar.')}
         </p>
       </div>
     </div>
   )
 }
 
-function LegendDot({ color, label, count }: { color: string; label: string; count: number }) {
+// ─────────────────────────────────────────────────────────────────
+// KpiCard com tom de cor por status
+// ─────────────────────────────────────────────────────────────────
+
+function KpiCard({
+  label, value, tone,
+}: {
+  label: string
+  value: number
+  tone: 'mute' | 'reserved' | 'occupied' | 'blocked'
+}) {
+  const dotColor = tone === 'reserved' ? 'bg-sage-300'
+    : tone === 'occupied' ? 'bg-sage-700'
+    : tone === 'blocked' ? 'bg-clay-300'
+    : 'bg-bone-300'
+
   return (
-    <div className="inline-flex items-center gap-1.5">
-      <span className={cn('w-3 h-3 rounded-sm', color)} />
-      <span>{label}</span>
-      <span className="text-ink-400 tabular-nums">·{count}</span>
+    <div className="card-luxury p-4 hover-lift">
+      <div className="flex items-center gap-2 mb-1">
+        <span className={cn('w-2.5 h-2.5 rounded-sm', dotColor)} />
+        <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+          {label}
+        </span>
+      </div>
+      <div className="font-display text-2xl text-ink-700 tabular-nums">
+        {value.toLocaleString('pt-BR')}
+      </div>
     </div>
   )
 }
 
-function cellLabel(s: Cell['s']): string {
-  return {
-    available: 'disponível',
-    reserved: 'reservado',
-    occupied: 'ocupado',
-    blocked: 'bloqueado',
-  }[s]
-}
