@@ -102,7 +102,7 @@ export default function PreCheckinsPage() {
   const [rejectionReason, setRejectionReason] = useState('')
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [dashRes, listRes] = await Promise.all([
       supabase.rpc('pre_checkin_dashboard', { p_property_id: propertyId }),
@@ -117,7 +117,7 @@ export default function PreCheckinsPage() {
       setItems(r?.pre_checkins ?? [])
     }
     setLoading(false)
-  }, [propertyId, authLoading, currentUser, filter])
+  }, [propertyId, filter])
 
   usePageBootstrap(load, setLoading)
 

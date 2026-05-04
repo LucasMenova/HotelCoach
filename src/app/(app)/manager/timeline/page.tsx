@@ -105,7 +105,7 @@ export default function TimelinePage() {
   const dateStr = useMemo(() => ymd(selectedDate), [selectedDate])
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     if (view === 'day') {
       const { data, error } = await supabase.rpc('timeline_day', {
@@ -127,7 +127,7 @@ export default function TimelinePage() {
       }
     }
     setLoading(false)
-  }, [propertyId, authLoading, currentUser, view, dateStr, selectedDate])
+  }, [propertyId, view, dateStr, selectedDate])
 
   usePageBootstrap(load, setLoading)
 

@@ -148,7 +148,7 @@ export default function ChatPage() {
   // Carrega perfil do user atual + lista de threads + perfis da property
   // ──────────────────────────────────────────────────────────────────
   const loadInitial = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId || !currentUser) return
 
     // currentUser.id JÁ é o profile.id estável ('fernanda', 'maria' etc.)
     // — vem do AuthContext que mapeia auth.uid() → profile via auth_user_id.
@@ -166,7 +166,7 @@ export default function ChatPage() {
 
     if (threadsRes.data?.threads) setThreads(threadsRes.data.threads)
     if (allProfRes.data) setProfiles(allProfRes.data)
-  }, [authLoading, currentUser, propertyId])
+  }, [propertyId, currentUser])
 
   useEffect(() => { loadInitial() }, [loadInitial])
 

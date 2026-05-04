@@ -155,7 +155,7 @@ export default function ChannelsPage() {
       .limit(10)
     setRecent((data ?? []).map(reservationMapper.fromDb))
     setLoadingRecent(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   useEffect(() => { loadRecent() }, [loadRecent])
 

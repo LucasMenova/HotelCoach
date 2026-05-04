@@ -94,7 +94,7 @@ export default function CorporatePage() {
   const [invoiceForm, setInvoiceForm] = useState({ periodStart: '', periodEnd: '' })
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [acctRes, invRes] = await Promise.all([
       supabase.rpc('list_corporate_accounts_with_balance', { p_property_id: propertyId }),
@@ -128,7 +128,7 @@ export default function CorporatePage() {
     })))
     setInvoices((invRes.data ?? []).map(corporateInvoiceMapper.fromDb))
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

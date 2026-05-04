@@ -83,7 +83,7 @@ export default function PromoCodesPage() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [codesRes, plansRes, statsRes] = await Promise.all([
       supabase.from('promo_codes').select('*').eq('property_id', propertyId).order('created_at', { ascending: false }),
@@ -99,7 +99,7 @@ export default function PromoCodesPage() {
     }))
     setRatePlans((plansRes.data ?? []).map(ratePlanMapper.fromDb))
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

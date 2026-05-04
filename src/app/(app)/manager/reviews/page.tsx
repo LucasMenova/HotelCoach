@@ -106,7 +106,7 @@ export default function ReviewsPage() {
   const [filter, setFilter] = useState<'all' | Survey['band']>('all')
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [dashRes, listRes] = await Promise.all([
       supabase.rpc('survey_dashboard', { p_property_id: propertyId }),
@@ -121,7 +121,7 @@ export default function ReviewsPage() {
       setSurveys(r?.surveys ?? [])
     }
     setLoading(false)
-  }, [propertyId, authLoading, currentUser, filter])
+  }, [propertyId, filter])
 
   usePageBootstrap(load, setLoading)
 

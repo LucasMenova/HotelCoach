@@ -104,7 +104,7 @@ export default function GroupsPage() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [blocksRes, rtRes, acctRes] = await Promise.all([
       supabase.rpc('list_group_blocks_with_stats', { p_property_id: propertyId }),
@@ -116,7 +116,7 @@ export default function GroupsPage() {
     setRoomTypes((rtRes.data ?? []).map(roomTypeMapper.fromDb))
     setAccounts((acctRes.data ?? []).map(corporateAccountMapper.fromDb))
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

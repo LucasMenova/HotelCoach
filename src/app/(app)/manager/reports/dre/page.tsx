@@ -120,7 +120,7 @@ export default function DREReportPage() {
   const [bd, setBd] = useState<Breakdown | null>(null)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const start = ymd(range.start), end = ymd(range.end)
     const [dreRes, plRes, bdRes] = await Promise.all([
@@ -132,7 +132,7 @@ export default function DREReportPage() {
     if (!plRes.error) setPl(plRes.data as PLMonthly)
     if (!bdRes.error) setBd(bdRes.data as Breakdown)
     setLoading(false)
-  }, [propertyId, authLoading, currentUser, range, year])
+  }, [propertyId, range, year])
 
   usePageBootstrap(load, setLoading)
 

@@ -265,7 +265,7 @@ export default function AuditPage() {
   })
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const { data, error } = await supabase.rpc('audit_log_search_enriched', {
       p_property_id: propertyId,
@@ -281,7 +281,7 @@ export default function AuditPage() {
     const result = data as { ok: boolean; events: EventRow[] }
     setEvents(result.ok ? result.events : [])
     setLoading(false)
-  }, [propertyId, authLoading, currentUser, filters])
+  }, [propertyId, filters])
 
   usePageBootstrap(load, setLoading)
 

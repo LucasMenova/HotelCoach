@@ -96,7 +96,7 @@ export default function ProtocolRunnerPage() {
     const result = r as { ok: boolean; execution?: Execution; error?: string } | null
     if (!result?.ok || !result.execution) { toast.error(result?.error ?? 'Erro'); return }
     setExec(result.execution)
-  }, [propertyId, executionId, authLoading, currentUser])
+  }, [propertyId, executionId])
 
   usePageBootstrap(load, setLoading)
 

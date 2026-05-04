@@ -392,7 +392,7 @@ export default function ReservationDetailPage() {
     setCommunications((commRows ?? []) as CommunicationRow[])
 
     setLoading(false)
-  }, [propertyId, reservationId, router, t, authLoading, currentUser])
+  }, [propertyId, reservationId, router, t])
 
   usePageBootstrap(load, setLoading)
 

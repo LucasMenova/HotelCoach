@@ -84,7 +84,7 @@ export default function ReviewDetailPage() {
     const r = data as { ok: boolean; surveys: Survey[] } | null
     const found = (r?.surveys ?? []).find(s => s.id === surveyId)
     setSurvey(found ?? null)
-  }, [propertyId, surveyId, authLoading, currentUser])
+  }, [propertyId, surveyId])
 
   usePageBootstrap(load, setLoading)
 

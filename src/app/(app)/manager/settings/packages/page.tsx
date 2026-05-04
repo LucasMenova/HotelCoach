@@ -66,7 +66,7 @@ export default function PackagesPage() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [pkgRes, planRes] = await Promise.all([
       supabase.from('package_deals').select('*').eq('property_id', propertyId).order('min_nights'),
@@ -76,7 +76,7 @@ export default function PackagesPage() {
     setPackages((pkgRes.data ?? []).map(packageDealMapper.fromDb))
     setRatePlans((planRes.data ?? []).map(ratePlanMapper.fromDb))
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

@@ -136,7 +136,7 @@ export default function ForecastPage() {
   const [summary, setSummary] = useState<BudgetSummary | null>(null)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [oRes, rRes, bRes, sRes] = await Promise.all([
       supabase.rpc('forecast_occupancy', { p_property_id: propertyId, p_days_ahead: horizon }),
@@ -149,7 +149,7 @@ export default function ForecastPage() {
     if (!bRes.error) setBudget(bRes.data as { cells: BudgetCell[] })
     if (!sRes.error) setSummary(sRes.data as BudgetSummary)
     setLoading(false)
-  }, [propertyId, authLoading, currentUser, horizon, year])
+  }, [propertyId, horizon, year])
 
   usePageBootstrap(load, setLoading)
 

@@ -85,7 +85,7 @@ export default function WaitlistPage() {
   })
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [wlRes, rtRes] = await Promise.all([
       supabase.from('reservation_waitlist').select('*')
@@ -100,7 +100,7 @@ export default function WaitlistPage() {
     setEntries((wlRes.data ?? []) as WaitlistEntry[])
     setRoomTypes((rtRes.data ?? []).map(roomTypeMapper.fromDb))
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

@@ -117,7 +117,7 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     // ATENÇÃO: nomes dos params variam entre RPCs (debt do schema):
     //   analytics_revpar_adr        → p_start_date / p_end_date
@@ -212,7 +212,7 @@ export default function ReportsPage() {
     setExpensesByCategory(merged)
 
     setLoading(false)
-  }, [propertyId, range.from, range.to, authLoading, currentUser, monthlyBudgetData])
+  }, [propertyId, range.from, range.to, monthlyBudgetData])
 
   usePageBootstrap(load, setLoading)
 

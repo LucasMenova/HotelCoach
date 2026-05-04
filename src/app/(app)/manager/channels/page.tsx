@@ -99,7 +99,7 @@ export default function ChannelsPage() {
   const [newName, setNewName] = useState('')
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [dashRes, listRes] = await Promise.all([
       supabase.rpc('channel_dashboard', { p_property_id: propertyId }),
@@ -111,7 +111,7 @@ export default function ChannelsPage() {
       setChannels(r?.channels ?? [])
     }
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

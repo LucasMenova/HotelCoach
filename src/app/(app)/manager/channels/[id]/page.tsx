@@ -121,7 +121,7 @@ export default function ChannelDetailPage() {
     const result = r as Detail | null
     if (!result?.ok) { toast.error(result?.error ?? 'Erro'); return }
     setData(result)
-  }, [propertyId, connectionId, authLoading, currentUser])
+  }, [propertyId, connectionId])
 
   usePageBootstrap(load, setLoading)
 

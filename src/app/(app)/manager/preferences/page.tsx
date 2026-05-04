@@ -100,7 +100,7 @@ export default function PoliciesPage() {
     if (!r?.ok) { toast.error(r?.error ?? 'Erro'); return }
     setHotelName(r.name ?? '')
     setPolicies(r.policies ?? {})
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

@@ -42,7 +42,7 @@ export default function YearlyMapPage() {
   const [rooms, setRooms] = useState<RoomYear[]>([])
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const { data, error } = await supabase.rpc('yearly_occupancy_map', {
       p_property_id: propertyId,
@@ -52,7 +52,7 @@ export default function YearlyMapPage() {
     const result = data as { ok: boolean; rooms: RoomYear[] }
     if (result.ok) setRooms(result.rooms)
     setLoading(false)
-  }, [propertyId, authLoading, currentUser, year])
+  }, [propertyId, year])
 
   usePageBootstrap(load, setLoading)
 

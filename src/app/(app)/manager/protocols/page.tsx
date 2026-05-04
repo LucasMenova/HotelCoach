@@ -73,7 +73,7 @@ export default function ProtocolsPage() {
   const [protocols, setProtocols] = useState<Protocol[]>([])
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [dashRes, listRes] = await Promise.all([
       supabase.rpc('protocol_dashboard', { p_property_id: propertyId }),
@@ -85,7 +85,7 @@ export default function ProtocolsPage() {
       setProtocols(r?.protocols ?? [])
     }
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

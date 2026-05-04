@@ -129,7 +129,7 @@ export default function BillingPage() {
     })
     setProfilesById(m)
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

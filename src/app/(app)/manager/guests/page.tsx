@@ -125,7 +125,7 @@ export default function HotelGuestsPage() {
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [segRes, listRes] = await Promise.all([
       supabase.rpc('guest_crm_segments', { p_property_id: propertyId }),
@@ -144,7 +144,7 @@ export default function HotelGuestsPage() {
       setGuests(r?.guests ?? [])
     }
     setLoading(false)
-  }, [propertyId, authLoading, currentUser, search, filter])
+  }, [propertyId, search, filter])
 
   usePageBootstrap(load, setLoading)
 

@@ -80,7 +80,7 @@ export default function ContractsPage() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [contRes, acctRes, rpRes, rtRes, polRes] = await Promise.all([
       supabase.from('contracts').select('*').eq('property_id', propertyId).order('created_at', { ascending: false }),
@@ -96,7 +96,7 @@ export default function ContractsPage() {
     setRoomTypes((rtRes.data ?? []).map(roomTypeMapper.fromDb))
     setPolicies((polRes.data ?? []).map(cancellationPolicyMapper.fromDb))
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

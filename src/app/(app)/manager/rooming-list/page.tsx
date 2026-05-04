@@ -74,7 +74,7 @@ export default function RoomingListPage() {
   const [inHouse, setInHouse] = useState<InHouse[]>([])
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const { data, error } = await supabase.rpc('rooming_list', {
       p_property_id: propertyId,
@@ -93,7 +93,7 @@ export default function RoomingListPage() {
       setInHouse(result.in_house)
     }
     setLoading(false)
-  }, [propertyId, authLoading, currentUser, date])
+  }, [propertyId, date])
 
   usePageBootstrap(load, setLoading)
 

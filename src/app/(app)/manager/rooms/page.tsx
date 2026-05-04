@@ -148,7 +148,7 @@ export default function RoomsPage() {
     setActiveBlocks((blocksData ?? []) as typeof activeBlocks)
 
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   // Round C1 — bloquear UH
   const submitBlock = async () => {

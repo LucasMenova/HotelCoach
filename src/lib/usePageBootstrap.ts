@@ -13,8 +13,12 @@
  *   2. Se não há propertyId após resolução (sem membership), sai do estado
  *      de loading via setLoading(false) — tela mostra empty state, não skeleton
  *   3. Dispara load() apenas quando os contextos estão prontos
+ *   4. Defense-in-depth: se load() retornar prematuramente sem mexer no
+ *      loading state (early return), garante que o spinner não fica eterno.
+ *      Necessário porque algumas pages têm guards adicionais no load() que,
+ *      quando retornam, deixavam loading=true forever.
  *
- * O `load()` interno deve usar `try/finally` para garantir que setLoading(false)
+ * O `load()` interno deve usar `try/finally` pra garantir que setLoading(false)
  * roda mesmo em caso de erro/timeout da RPC.
  *
  * @example
@@ -55,8 +59,19 @@ export function usePageBootstrap(
     if (authLoading || propertyLoading) return
     // Sem property após resolução → sai do loading (em vez de travar em true)
     if (!propertyId) { setLoading(false); return }
-    void load()
-    // load() já tem propertyId nas suas próprias deps via useCallback;
-    // não precisa repetir aqui.
+
+    // Defense-in-depth: se load() rejeitar OU retornar sem mexer no
+    // loading state (early return em pages com guards extras), forçamos
+    // setLoading(false) após o load resolver. Pages bem-comportadas
+    // (try/finally) já chamam setLoading(false) internamente — chamar
+    // de novo é idempotente.
+    let cancelled = false
+    Promise.resolve(load())
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => { cancelled = true }
   }, [load, setLoading, authLoading, propertyLoading, propertyId])
 }

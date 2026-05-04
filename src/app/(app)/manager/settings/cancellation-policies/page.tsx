@@ -67,7 +67,7 @@ export default function CancellationPoliciesPage() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const { data, error } = await supabase
       .from('cancellation_policies')
@@ -78,7 +78,7 @@ export default function CancellationPoliciesPage() {
     if (error) toast.error(error.message)
     setPolicies((data ?? []).map(cancellationPolicyMapper.fromDb))
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

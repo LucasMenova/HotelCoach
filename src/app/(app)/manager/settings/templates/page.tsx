@@ -102,7 +102,7 @@ export default function TemplatesPage() {
   })
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const { data } = await supabase.from('communication_templates')
       .select('*')
@@ -110,7 +110,7 @@ export default function TemplatesPage() {
       .order('kind').order('channel').order('language')
     setTemplates((data ?? []) as Template[])
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

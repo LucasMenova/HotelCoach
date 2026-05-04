@@ -84,7 +84,7 @@ export default function LostFoundPage() {
   const [claimForm, setClaimForm] = useState<ClaimForm | null>(null)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [itemsRes, roomsRes] = await Promise.all([
       supabase.from('lost_and_found').select('*').eq('property_id', propertyId).order('found_at', { ascending: false }),
@@ -93,7 +93,7 @@ export default function LostFoundPage() {
     setItems((itemsRes.data ?? []).map(lostItemMapper.fromDb))
     setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

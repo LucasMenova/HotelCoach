@@ -195,7 +195,7 @@ export default function ReservationsPage() {
     setRates((ratesRes.data ?? []).map(rateMapper.fromDb))
     setGuests((guestsRes.data ?? []).map(hotelGuestMapper.fromDb))
     setLoading(false)
-  }, [propertyId, today, authLoading, currentUser])
+  }, [propertyId, today])
 
   usePageBootstrap(load, setLoading)
 

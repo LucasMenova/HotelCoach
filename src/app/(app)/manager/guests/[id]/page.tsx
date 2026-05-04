@@ -146,7 +146,7 @@ export default function GuestDetailPage() {
     if (!result?.ok) { toast.error(result?.error ?? 'Erro'); return }
     setData(result)
     setNotesDraft(result.guest.notes ?? '')
-  }, [propertyId, guestId, authLoading, currentUser])
+  }, [propertyId, guestId])
 
   usePageBootstrap(load, setLoading)
 

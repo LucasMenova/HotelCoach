@@ -106,7 +106,7 @@ export default function AnalyticsPage() {
   const [cancels, setCancels] = useState<CancelStats | null>(null)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const { start, end } = getDateRange(range)
     const year = new Date().getFullYear()
@@ -126,7 +126,7 @@ export default function AnalyticsPage() {
     if (e.data?.ok) setCancels(e.data)
 
     setLoading(false)
-  }, [propertyId, authLoading, currentUser, range])
+  }, [propertyId, range])
 
   usePageBootstrap(load, setLoading)
 

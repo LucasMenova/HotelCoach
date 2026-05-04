@@ -137,7 +137,7 @@ export default function CashClosePage() {
     if (hErr) toast.error(hErr.message)
     setHistory((hData ?? []) as Closure[])
     setLoading(false)
-  }, [propertyId, today, authLoading, currentUser, t])
+  }, [propertyId, today, t])
 
   usePageBootstrap(load, setLoading)
 

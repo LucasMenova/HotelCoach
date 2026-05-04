@@ -157,7 +157,7 @@ export default function HousekeepingPage() {
     setTasks((tasksRes.data ?? []) as HkTask[])
     setStaff((staffRes.data ?? []) as StaffProfile[])
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   const generateTasks = async () => {
     if (!propertyId) return

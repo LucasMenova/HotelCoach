@@ -127,7 +127,7 @@ export default function YieldPage() {
     }
 
     setLoading(false)
-  }, [propertyId, horizon, authLoading, currentUser])
+  }, [propertyId, horizon])
 
   usePageBootstrap(load, setLoading)
 

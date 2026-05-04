@@ -83,7 +83,7 @@ export default function LaundryPage() {
   const [kindFilter, setKindFilter] = useState<'all' | LaundryKind>('all')
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [ordersRes, roomsRes] = await Promise.all([
       supabase.from('laundry_orders').select('*').eq('property_id', propertyId).order('requested_at', { ascending: false }),
@@ -92,7 +92,7 @@ export default function LaundryPage() {
     setOrders((ordersRes.data ?? []).map(laundryOrderMapper.fromDb))
     setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
     setLoading(false)
-  }, [propertyId, authLoading, currentUser])
+  }, [propertyId])
 
   usePageBootstrap(load, setLoading)
 

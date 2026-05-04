@@ -124,7 +124,7 @@ export default function CampaignsPage() {
   const [showWizard, setShowWizard] = useState(false)
 
   const load = useCallback(async () => {
-    if (authLoading || !currentUser || !propertyId) return
+    if (!propertyId) return
     setLoading(true)
     const [statsRes, listRes] = await Promise.all([
       supabase.rpc('campaign_stats', { p_property_id: propertyId }),
@@ -136,7 +136,7 @@ export default function CampaignsPage() {
       setCampaigns(r?.campaigns ?? [])
     }
     setLoading(false)
-  }, [propertyId, authLoading, currentUser, statusFilter])
+  }, [propertyId, statusFilter])
 
   usePageBootstrap(load, setLoading)
 

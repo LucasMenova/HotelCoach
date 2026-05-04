@@ -101,7 +101,7 @@ export default function NightAuditPage() {
     else if (pData) setPreview(pData as Preview)
     setHistory((hData ?? []) as AuditHistory[])
     setLoading(false)
-  }, [propertyId, today, authLoading, currentUser])
+  }, [propertyId, today])
 
   usePageBootstrap(load, setLoading)
 

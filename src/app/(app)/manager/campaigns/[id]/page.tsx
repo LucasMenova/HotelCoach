@@ -126,7 +126,7 @@ export default function CampaignDetailPage() {
       setRecipients(r?.recipients ?? [])
     }
     setLoading(false)
-  }, [propertyId, campaignId, authLoading, currentUser])
+  }, [propertyId, campaignId])
 
   usePageBootstrap(load, setLoading)
 
