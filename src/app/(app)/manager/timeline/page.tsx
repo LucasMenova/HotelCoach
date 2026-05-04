@@ -42,6 +42,14 @@ type DaySummary = {
   total: number
   done: number
   overdue: number
+  by_type?: {
+    checklist: number
+    housekeeping: number
+    maintenance: number
+    preventive: number
+  }
+  peak_hour?: number | null
+  active_hours?: number[]
 }
 
 const TYPE_CONFIG: Record<Entry['type'], { label: string; cls: string; icon: React.ReactNode }> = {
@@ -249,36 +257,12 @@ export default function TimelinePage() {
           </>
         )}
 
-        {view === 'week' && (
-          <div className="grid grid-cols-7 gap-2">
-            {weekSummary.map(d => {
-              const date = new Date(d.date + 'T12:00:00')
-              const isToday = ymd(date) === ymd(new Date())
-              const isSelected = ymd(date) === ymd(selectedDate)
-              return (
-                <button key={d.date}
-                  onClick={() => { setSelectedDate(date); setView('day') }}
-                  className={cn(
-                    'card-luxury p-3 text-left transition-colors',
-                    isSelected && 'border-ink-700',
-                    isToday && !isSelected && 'border-sage-400'
-                  )}>
-                  <div className="text-[10px] uppercase tracking-wider text-ink-400">
-                    {dayOfWeekShort(date)}
-                  </div>
-                  <div className="font-display text-2xl text-ink-700 mt-1">
-                    {date.getDate()}
-                  </div>
-                  <div className="mt-2 text-[10px] space-y-0.5">
-                    <div className="text-ink-500">{d.total} total</div>
-                    {d.done > 0 && <div className="text-sage-600">{d.done} concluídos</div>}
-                    {d.overdue > 0 && <div className="text-clay-700">{d.overdue} atrasado{d.overdue === 1 ? '' : 's'}</div>}
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        )}
+        {view === 'week' && <WeekView
+          weekSummary={weekSummary}
+          loading={loading}
+          selectedDate={selectedDate}
+          onPickDate={(date) => { setSelectedDate(date); setView('day') }}
+        />}
       </div>
     </div>
   )
@@ -294,6 +278,260 @@ function KpiTile({
     <div className="card-luxury p-4 text-center">
       <div className="text-[11px] uppercase tracking-wider text-ink-400">{label}</div>
       <div className={cn('font-display text-3xl mt-1', cls)}>{value}</div>
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────
+// WeekView — cards ricos por dia com breakdown + progress + heatmap
+// ─────────────────────────────────────────────────────────────────
+
+function WeekView({
+  weekSummary, loading, selectedDate, onPickDate,
+}: {
+  weekSummary: DaySummary[]
+  loading: boolean
+  selectedDate: Date
+  onPickDate: (d: Date) => void
+}) {
+  const todayStr = ymd(new Date())
+
+  const totals = useMemo(() => {
+    const sum = { total: 0, done: 0, overdue: 0,
+      checklist: 0, housekeeping: 0, maintenance: 0, preventive: 0 }
+    for (const d of weekSummary) {
+      sum.total    += d.total
+      sum.done     += d.done
+      sum.overdue  += d.overdue
+      if (d.by_type) {
+        sum.checklist    += d.by_type.checklist ?? 0
+        sum.housekeeping += d.by_type.housekeeping ?? 0
+        sum.maintenance  += d.by_type.maintenance ?? 0
+        sum.preventive   += d.by_type.preventive ?? 0
+      }
+    }
+    return sum
+  }, [weekSummary])
+
+  const completion = totals.total > 0 ? Math.round((totals.done / totals.total) * 100) : 0
+
+  if (loading) {
+    return (
+      <div className="card-luxury p-10 text-center text-sm text-ink-400">
+        Carregando…
+      </div>
+    )
+  }
+
+  const weekRange = (() => {
+    if (weekSummary.length === 0) return ''
+    const start = new Date(weekSummary[0].date + 'T12:00:00')
+    const end = new Date(weekSummary[weekSummary.length - 1].date + 'T12:00:00')
+    const startStr = start.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+    const endStr = end.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+    return `${startStr} — ${endStr}`
+  })()
+
+  return (
+    <div className="space-y-5">
+      {/* KPIs globais da semana */}
+      <div className="card-luxury p-5 animate-fade-in">
+        <div className="flex items-end justify-between flex-wrap gap-3 mb-4">
+          <div>
+            <div className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+              Resumo da semana · {weekRange}
+            </div>
+            <div className="font-display text-3xl text-ink-700 mt-1 tabular-nums">
+              {totals.done}<span className="text-ink-400">/{totals.total}</span>
+              <span className="text-[12px] text-ink-400 font-sans ml-2 normal-case tracking-normal">
+                concluídos · {completion}%
+              </span>
+            </div>
+          </div>
+          {totals.overdue > 0 && (
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-clay-50 border border-clay-200 text-[11px] text-clay-700">
+              <AlertCircle size={12} strokeWidth={1.5} />
+              <span className="tabular-nums font-medium">{totals.overdue} atrasado{totals.overdue === 1 ? '' : 's'}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Progress bar global */}
+        <div className="h-2 bg-bone-100 rounded-full overflow-hidden mb-3">
+          <div
+            className="h-full bg-sage-500 transition-all duration-700"
+            style={{ width: `${completion}%` }}
+          />
+        </div>
+
+        {/* Breakdown por tipo */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <TypePill icon={<ClipboardList size={12} strokeWidth={1.5} />} label="Checklist"   count={totals.checklist}    cls="bg-sage-50 text-sage-700 border-sage-200" />
+          <TypePill icon={<BedDouble size={12} strokeWidth={1.5} />}      label="Governança"  count={totals.housekeeping} cls="bg-clay-50 text-clay-700 border-clay-200" />
+          <TypePill icon={<Wrench size={12} strokeWidth={1.5} />}         label="Manutenção"  count={totals.maintenance}  cls="bg-clay-100 text-clay-800 border-clay-300" />
+          <TypePill icon={<Sparkles size={12} strokeWidth={1.5} />}       label="Preventiva"  count={totals.preventive}   cls="bg-bone-100 text-ink-600 border-bone-300" />
+        </div>
+      </div>
+
+      {/* 7 day cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 stagger-in">
+        {weekSummary.map(d => {
+          const date = new Date(d.date + 'T12:00:00')
+          const isToday = ymd(date) === todayStr
+          const isSelected = ymd(date) === ymd(selectedDate)
+          const dayCompletion = d.total > 0 ? (d.done / d.total) * 100 : 0
+          return (
+            <button
+              key={d.date}
+              onClick={() => onPickDate(date)}
+              className={cn(
+                'card-luxury p-4 text-left transition-all hover-lift tap-press group cursor-pointer',
+                isToday && 'border-clay-400 ring-1 ring-clay-400/30',
+                isSelected && !isToday && 'border-ink-500',
+                d.total === 0 && 'opacity-70 hover:opacity-100',
+              )}
+            >
+              {/* Header: dia + número */}
+              <div className="flex items-baseline justify-between mb-3">
+                <div className={cn(
+                  'text-[10px] uppercase tracking-[0.14em] font-medium',
+                  isToday ? 'text-clay-700' : 'text-ink-500'
+                )}>
+                  {dayOfWeekShort(date)}
+                </div>
+                {isToday && (
+                  <span className="text-[9px] uppercase tracking-wider text-clay-700 font-semibold">
+                    Hoje
+                  </span>
+                )}
+              </div>
+              <div className={cn(
+                'font-display text-3xl tabular-nums leading-none',
+                isToday ? 'text-clay-700' : 'text-ink-700',
+              )}>
+                {date.getDate()}
+                <span className="text-[12px] text-ink-400 font-sans ml-1.5 align-middle">
+                  {date.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}
+                </span>
+              </div>
+
+              {/* Mini-heatmap horas */}
+              <div className="mt-3 mb-3">
+                <HourTrack activeHours={d.active_hours ?? []} peakHour={d.peak_hour ?? null} />
+              </div>
+
+              {/* Progress + número */}
+              {d.total > 0 ? (
+                <>
+                  <div className="flex items-center justify-between text-[11px] mb-1.5">
+                    <span className="text-ink-700 tabular-nums font-medium">
+                      {d.done}<span className="text-ink-400">/{d.total}</span>
+                    </span>
+                    <span className="text-ink-400 tabular-nums">{Math.round(dayCompletion)}%</span>
+                  </div>
+                  <div className="h-1 bg-bone-100 rounded-full overflow-hidden">
+                    <div
+                      className={cn(
+                        'h-full transition-all duration-500',
+                        d.overdue > 0 && d.done === 0 ? 'bg-clay-400'
+                          : dayCompletion === 100 ? 'bg-sage-500'
+                          : 'bg-sage-300',
+                      )}
+                      style={{ width: `${dayCompletion}%` }}
+                    />
+                  </div>
+
+                  {/* Tipo dots */}
+                  {d.by_type && (
+                    <div className="flex items-center gap-1 mt-2.5 flex-wrap">
+                      {d.by_type.checklist > 0 && (
+                        <TinyBadge dotCls="bg-sage-500" count={d.by_type.checklist} title="Checklists" />
+                      )}
+                      {d.by_type.housekeeping > 0 && (
+                        <TinyBadge dotCls="bg-clay-400" count={d.by_type.housekeeping} title="Governança" />
+                      )}
+                      {d.by_type.maintenance > 0 && (
+                        <TinyBadge dotCls="bg-clay-700" count={d.by_type.maintenance} title="Manutenção" />
+                      )}
+                      {d.by_type.preventive > 0 && (
+                        <TinyBadge dotCls="bg-ink-500" count={d.by_type.preventive} title="Preventiva" />
+                      )}
+                    </div>
+                  )}
+
+                  {d.overdue > 0 && (
+                    <div className="mt-2 text-[10px] text-clay-700 inline-flex items-center gap-1">
+                      <AlertCircle size={10} strokeWidth={1.5} />
+                      {d.overdue} atrasado{d.overdue === 1 ? '' : 's'}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="mt-3 text-[10px] text-ink-400 italic">
+                  Sem agenda.
+                </div>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function TypePill({
+  icon, label, count, cls,
+}: { icon: React.ReactNode; label: string; count: number; cls: string }) {
+  return (
+    <div className={cn(
+      'inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg border',
+      count === 0 ? 'opacity-50 bg-bone-50 border-bone-200 text-ink-400' : cls,
+    )}>
+      <span className="inline-flex items-center gap-1.5">
+        {icon}
+        <span className="text-[11px] font-medium">{label}</span>
+      </span>
+      <span className="text-[12px] tabular-nums font-semibold">{count}</span>
+    </div>
+  )
+}
+
+function TinyBadge({
+  dotCls, count, title,
+}: { dotCls: string; count: number; title: string }) {
+  return (
+    <span
+      title={`${title} · ${count}`}
+      className="inline-flex items-center gap-0.5 text-[10px] text-ink-500 tabular-nums px-1.5 py-0.5 rounded-full bg-bone-100"
+    >
+      <span className={cn('w-1.5 h-1.5 rounded-full', dotCls)} />
+      {count}
+    </span>
+  )
+}
+
+function HourTrack({
+  activeHours, peakHour,
+}: { activeHours: number[]; peakHour: number | null }) {
+  // 24 segmentos representando 0-23h. Cinza claro se idle, sage se ativo,
+  // peakHour com cor mais forte. Track baixo (3px) editorial.
+  const set = new Set(activeHours)
+  return (
+    <div className="flex h-1.5 gap-px rounded-full overflow-hidden bg-bone-100">
+      {Array.from({ length: 24 }, (_, h) => {
+        const active = set.has(h)
+        const peak = h === peakHour
+        return (
+          <div
+            key={h}
+            className={cn(
+              'flex-1 transition-colors',
+              peak ? 'bg-sage-700' : active ? 'bg-sage-300' : 'bg-transparent',
+            )}
+            title={`${String(h).padStart(2, '0')}h${active ? ' · ativo' : ''}`}
+          />
+        )
+      })}
     </div>
   )
 }
