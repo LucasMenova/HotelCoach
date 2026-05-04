@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
-  Plus, Wrench, AlertTriangle, X, ChevronRight, Clock,
+  Plus, Wrench, AlertTriangle, X, ChevronRight, Clock, MapPin,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -220,7 +220,11 @@ export default function MaintenancePage() {
                     </span>
                   </div>
                   <div className="text-xs text-ink-500 mt-1 flex items-center gap-3 flex-wrap">
-                    {t.area && <span>📍 {t.area}</span>}
+                    {t.area && (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin size={11} strokeWidth={1.5} />{t.area}
+                      </span>
+                    )}
                     <span className="inline-flex items-center gap-1">
                       <Clock size={11} strokeWidth={1.5} />
                       {new Date(t.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}

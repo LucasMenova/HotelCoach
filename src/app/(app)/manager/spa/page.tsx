@@ -472,8 +472,7 @@ function NewAppointmentModal({
               className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm">
               {treatments.map(t => (
                 <option key={t.id} value={t.id}>
-                  {t.name} · {t.duration_minutes}min · {fmtBRL(Number(t.price))}
-                  {t.is_signature ? ' ⭐' : ''}
+                  {t.name}{t.is_signature ? ' (signature)' : ''} · {t.duration_minutes}min · {fmtBRL(Number(t.price))}
                 </option>
               ))}
             </select>

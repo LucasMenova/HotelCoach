@@ -246,7 +246,7 @@ export default function ChecklistDetailPage() {
                                 <Star
                                   size={18} strokeWidth={1.5}
                                   className={cn(s <= (ratings[item.id] || 0) ? 'text-amber-400' : 'text-ink-200')}
-                                  fill={s <= (ratings[item.id] || 0) ? '#FBBF24' : 'none'}
+                                  fill={s <= (ratings[item.id] || 0) ? 'currentColor' : 'none'}
                                 />
                               </button>
                             ))}
@@ -340,7 +340,7 @@ export default function ChecklistDetailPage() {
               <div className="text-center py-4">
                 <div className="flex items-center justify-center gap-1 mb-2">
                   {[1, 2, 3, 4, 5].map(s => (
-                    <Star key={s} size={22} strokeWidth={1.5} className={s <= overallRating ? 'text-amber-400' : 'text-ink-200'} fill={s <= overallRating ? '#FBBF24' : 'none'} />
+                    <Star key={s} size={22} strokeWidth={1.5} className={s <= overallRating ? 'text-amber-400' : 'text-ink-200'} fill={s <= overallRating ? 'currentColor' : 'none'} />
                   ))}
                 </div>
                 <p className="text-sm text-sage-600 font-medium">{t('review.submitted')}</p>
@@ -363,7 +363,7 @@ export default function ChecklistDetailPage() {
                         <Star
                           size={28} strokeWidth={1.5}
                           className={cn(s <= overallRating ? 'text-amber-400' : 'text-ink-200')}
-                          fill={s <= overallRating ? '#FBBF24' : 'none'}
+                          fill={s <= overallRating ? 'currentColor' : 'none'}
                         />
                       </button>
                     ))}

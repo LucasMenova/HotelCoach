@@ -9,7 +9,7 @@
 import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import {
-  CheckCircle2, Clock, Wrench, ChevronRight, Calendar, ListChecks,
+  CheckCircle2, Clock, Wrench, ChevronRight, Calendar, ListChecks, MapPin,
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
@@ -197,7 +197,11 @@ export default function StaffDashboard() {
                         t.priority === 'high' ? 'bg-clay-400' : 'bg-bone-300')} />
                       <div className="flex-1 min-w-0">
                         <div className="text-sm text-ink-700">{t.title}</div>
-                        {t.area && <div className="text-[11px] text-ink-500">📍 {t.area}</div>}
+                        {t.area && (
+                          <div className="text-[11px] text-ink-500 inline-flex items-center gap-1">
+                            <MapPin size={10} strokeWidth={1.5} />{t.area}
+                          </div>
+                        )}
                       </div>
                       <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 shrink-0" />
                     </Link>

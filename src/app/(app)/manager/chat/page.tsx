@@ -113,7 +113,7 @@ const Avatar = ({ name, src, size = 36 }: { name: string; src: string | null; si
   return (
     <span aria-hidden style={{
       width: size, height: size, borderRadius: '50%',
-      background: '#3E5435', color: '#FBF9F5',
+      background: 'var(--color-brand)', color: 'var(--color-surface)',
       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
       fontSize: size * 0.36, fontWeight: 500, flexShrink: 0,
       fontFamily: 'Inter, sans-serif',
