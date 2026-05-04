@@ -32,6 +32,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 
 type Dashboard = {
   ok: boolean
@@ -87,8 +88,8 @@ function formatBRLshort(v: number): string {
 
 export default function ManagerDashboard() {
   const { currentUser } = useAuth()
-  const { currentProperty, loading: propertyLoading } = useProperty()
-  const { t } = useTheme()
+  const { currentProperty } = useProperty()
+  const { t, tt, language } = useTheme()
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -101,24 +102,20 @@ export default function ManagerDashboard() {
       const { data: r, error } = await supabase.rpc('manager_dashboard_v2', { p_property_id: propertyId })
       if (!error && r) setData(r as Dashboard)
     } finally {
-      // garante que loading sai de true mesmo em caso de erro/timeout
       setLoading(false)
     }
   }, [propertyId])
 
-  // Aguarda PropertyContext resolver antes de tentar carregar.
-  // Sem essa guarda, soft-nav (voltar pra dashboard) pode disparar load()
-  // quando propertyId ainda é undefined → early return sem setLoading(false)
-  // → tela trava em "Carregando dados…" pra sempre.
-  useEffect(() => {
-    if (propertyLoading) return
-    if (!propertyId) { setLoading(false); return }
-    load()
-  }, [propertyLoading, propertyId, load])
+  usePageBootstrap(load, setLoading)
 
   const hour = new Date().getHours()
-  const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite'
+  const greeting = hour < 12
+    ? tt('greeting.morning', 'Bom dia')
+    : hour < 18
+    ? tt('greeting.afternoon', 'Boa tarde')
+    : tt('greeting.evening', 'Boa noite')
   const firstName = currentUser?.name?.split(' ')[0] || ''
+  const localeForDate = language === 'pt-BR' ? 'pt-BR' : language === 'es' ? 'es-ES' : 'en-US'
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
@@ -126,24 +123,24 @@ export default function ManagerDashboard() {
       <div className="px-6 md:px-10 lg:px-16 py-8 md:py-10 max-w-[1280px] mx-auto space-y-10">
 
         {/* Greeting compacto — uma linha de meta + display + resumo */}
-        <header>
+        <header className="animate-fade-in">
           <p className="text-[11px] uppercase tracking-wider text-ink-400 font-mono">
-            {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
+            {new Date().toLocaleDateString(localeForDate, { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
           <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.02em] text-[36px] md:text-[44px] mt-1">
             {greeting}{firstName ? `, ${firstName}` : ''}.
           </h1>
           {data && (
             <p className="text-sm text-ink-500 mt-3">
-              {summarize(data)}
+              {summarize(data, tt)}
             </p>
           )}
         </header>
 
         {loading ? (
-          <div className="py-16 text-center text-sm text-ink-400">Carregando dados…</div>
+          <div className="py-16 text-center text-sm text-ink-400">{tt('dashboard.loading', 'Carregando dados…')}</div>
         ) : !data ? (
-          <div className="py-16 text-center text-sm text-ink-400">Não foi possível carregar o dashboard.</div>
+          <div className="py-16 text-center text-sm text-ink-400">{tt('dashboard.loadError', 'Não foi possível carregar o dashboard.')}</div>
         ) : (
           <>
             {/* Alertas — banner compacto se houver */}
@@ -152,32 +149,36 @@ export default function ManagerDashboard() {
             )}
 
             {/* OPERAÇÃO DO DIA — 4 stats numa linha (chegadas/em-casa/saídas/ocupação) */}
-            <Block title="Operação do dia">
+            <Block title={tt('dashboard.opsToday', 'Operação do dia')}>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <Stat
-                  label="Chegadas"
+                  label={tt('dashboard.arrivals', 'Chegadas')}
                   value={data.today.arrivals}
-                  hint={data.today.arrivals_late > 0 ? `${data.today.arrivals_late} atrasada${data.today.arrivals_late === 1 ? '' : 's'}` : 'em dia'}
+                  hint={data.today.arrivals_late > 0
+                    ? `${data.today.arrivals_late} ${data.today.arrivals_late === 1 ? tt('dashboard.lateOne', 'atrasada') : tt('dashboard.lateMany', 'atrasadas')}`
+                    : tt('dashboard.onTime', 'em dia')}
                   hintTone={data.today.arrivals_late > 0 ? 'alert' : data.today.arrivals > 0 ? 'ok' : 'mute'}
                   href="/manager/today"
                 />
                 <Stat
-                  label="Em casa"
+                  label={tt('dashboard.inHouse', 'Em casa')}
                   value={data.today.in_house}
-                  hint={`${data.today.total_rooms} quartos`}
+                  hint={`${data.today.total_rooms} ${tt('dashboard.rooms', 'quartos')}`}
                   href="/manager/today"
                 />
                 <Stat
-                  label="Saídas"
+                  label={tt('dashboard.departures', 'Saídas')}
                   value={data.today.departures}
-                  hint={data.today.departures_unpaid > 0 ? `${data.today.departures_unpaid} com saldo aberto` : 'tudo pago'}
+                  hint={data.today.departures_unpaid > 0
+                    ? `${data.today.departures_unpaid} ${tt('dashboard.openBalance', 'com saldo aberto')}`
+                    : tt('dashboard.allPaid', 'tudo pago')}
                   hintTone={data.today.departures_unpaid > 0 ? 'attention' : data.today.departures > 0 ? 'ok' : 'mute'}
                   href="/manager/today"
                 />
                 <Stat
-                  label="Ocupação"
+                  label={tt('dashboard.occupancy', 'Ocupação')}
                   value={`${data.occupancy.today_pct.toFixed(1)}%`}
-                  hint={`amanhã ${data.occupancy.tomorrow_pct.toFixed(0)}% · 7d ${data.occupancy.week_avg_pct.toFixed(0)}%`}
+                  hint={`${tt('common.tomorrow', 'amanhã')} ${data.occupancy.tomorrow_pct.toFixed(0)}% · 7d ${data.occupancy.week_avg_pct.toFixed(0)}%`}
                 />
               </div>
             </Block>
@@ -186,33 +187,33 @@ export default function ManagerDashboard() {
             <FinancialHealth data={data} />
 
             {/* OPERAÇÕES — 4 stats compactos */}
-            <Block title="Operações" subtitle="o que precisa de atenção agora">
+            <Block title={tt('dashboard.operations', 'Operações')} subtitle={tt('dashboard.opsSubtitle', 'o que precisa de atenção agora')}>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <Stat
-                  label="Governança"
+                  label={tt('dashboard.housekeeping', 'Governança')}
                   value={data.operations.housekeeping_pending}
-                  hint="tarefas pendentes"
+                  hint={tt('dashboard.tasksPending', 'tarefas pendentes')}
                   hintTone="mute"
                   href="/manager/housekeeping"
                 />
                 <Stat
-                  label="Manutenção urgente"
+                  label={tt('dashboard.maintenanceUrgent', 'Manutenção urgente')}
                   value={data.operations.maintenance_urgent}
-                  hint={data.operations.maintenance_urgent > 0 ? 'alta prioridade' : 'tudo ok'}
+                  hint={data.operations.maintenance_urgent > 0 ? tt('dashboard.highPriority', 'alta prioridade') : tt('dashboard.allOk', 'tudo ok')}
                   hintTone={data.operations.maintenance_urgent > 0 ? 'alert' : 'ok'}
                   href="/manager/maintenance"
                 />
                 <Stat
-                  label="Lost & Found"
+                  label={tt('dashboard.lostFound', 'Lost & Found')}
                   value={data.operations.lost_found_pending}
-                  hint="esquecidos >7d"
+                  hint={tt('dashboard.forgotten7d', 'esquecidos >7d')}
                   hintTone={data.operations.lost_found_pending > 0 ? 'attention' : 'mute'}
                   href="/manager/lost-found"
                 />
                 <Stat
-                  label="Estoque baixo"
+                  label={tt('dashboard.lowStock', 'Estoque baixo')}
                   value={data.operations.low_stock}
-                  hint={data.operations.low_stock > 0 ? 'precisa repor' : 'cheio'}
+                  hint={data.operations.low_stock > 0 ? tt('dashboard.needsRefill', 'precisa repor') : tt('dashboard.full', 'cheio')}
                   hintTone={data.operations.low_stock > 0 ? 'attention' : 'ok'}
                   href="/manager/inventory"
                 />
@@ -221,27 +222,27 @@ export default function ManagerDashboard() {
 
             {/* HÓSPEDES + CAMPANHAS — 2 sub-blocos lado a lado */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Block title="Hóspedes" subtitle="seu CRM em números">
+              <Block title={tt('dashboard.guests', 'Hóspedes')} subtitle={tt('dashboard.guestsSubtitle', 'seu CRM em números')}>
                 <div className="grid grid-cols-3 gap-3">
-                  <Stat label="VIPs" value={data.crm.vips_total} href="/manager/guests" />
+                  <Stat label={tt('dashboard.vips', 'VIPs')} value={data.crm.vips_total} href="/manager/guests" />
                   <Stat
-                    label="Dormentes"
+                    label={tt('dashboard.dormant', 'Dormentes')}
                     value={data.crm.dormant_total}
-                    hint={data.crm.dormant_total > 0 ? 'oportunidade' : undefined}
+                    hint={data.crm.dormant_total > 0 ? tt('dashboard.opportunity', 'oportunidade') : undefined}
                     hintTone={data.crm.dormant_total > 0 ? 'attention' : undefined}
                     href="/manager/guests"
                   />
-                  <Stat label="Aniversários" hint="neste mês"
+                  <Stat label={tt('dashboard.birthdays', 'Aniversários')} hint={tt('dashboard.thisMonth', 'neste mês')}
                     value={data.crm.birthday_month} href="/manager/guests" />
                 </div>
               </Block>
-              <Block title="Campanhas" subtitle="alcance e atividade">
+              <Block title={tt('dashboard.campaigns', 'Campanhas')} subtitle={tt('dashboard.campaignsSubtitle', 'alcance e atividade')}>
                 <div className="grid grid-cols-3 gap-3">
-                  <Stat label="Ativas" value={data.marketing.campaigns_active}
+                  <Stat label={tt('dashboard.active', 'Ativas')} value={data.marketing.campaigns_active}
                     href="/manager/campaigns" />
-                  <Stat label="Enviadas" hint="30 dias"
+                  <Stat label={tt('dashboard.sent', 'Enviadas')} hint={tt('dashboard.thirtyDays', '30 dias')}
                     value={data.marketing.campaigns_sent_30d} href="/manager/campaigns" />
-                  <Stat label="Alcance" hint="hóspedes únicos"
+                  <Stat label={tt('dashboard.reach', 'Alcance')} hint={tt('dashboard.uniqueGuests', 'hóspedes únicos')}
                     value={data.marketing.reach_30d} href="/manager/campaigns" />
                 </div>
               </Block>
@@ -257,12 +258,12 @@ export default function ManagerDashboard() {
 // Resumo editorial do dia em uma frase
 // ─────────────────────────────────────────────────────────────────
 
-function summarize(d: Dashboard): string {
+function summarize(d: Dashboard, tt: (k: string, f: string) => string): string {
   const parts: string[] = []
-  if (d.today.arrivals > 0) parts.push(`${d.today.arrivals} ${d.today.arrivals === 1 ? 'chegada' : 'chegadas'}`)
-  if (d.today.departures > 0) parts.push(`${d.today.departures} ${d.today.departures === 1 ? 'saída' : 'saídas'}`)
-  parts.push(`${d.today.in_house} em casa`)
-  if (d.alerts.length > 0) parts.push(`${d.alerts.length} ${d.alerts.length === 1 ? 'alerta' : 'alertas'}`)
+  if (d.today.arrivals > 0) parts.push(`${d.today.arrivals} ${d.today.arrivals === 1 ? tt('summary.arrivalOne', 'chegada') : tt('summary.arrivalMany', 'chegadas')}`)
+  if (d.today.departures > 0) parts.push(`${d.today.departures} ${d.today.departures === 1 ? tt('summary.departureOne', 'saída') : tt('summary.departureMany', 'saídas')}`)
+  parts.push(`${d.today.in_house} ${tt('summary.inHouse', 'em casa')}`)
+  if (d.alerts.length > 0) parts.push(`${d.alerts.length} ${d.alerts.length === 1 ? tt('summary.alertOne', 'alerta') : tt('summary.alertMany', 'alertas')}`)
   return parts.join(' · ')
 }
 

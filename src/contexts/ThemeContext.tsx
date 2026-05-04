@@ -13,6 +13,17 @@ interface ThemeContextType {
   language: Language
   setLanguage: (l: Language) => void
   t: (key: string) => string
+  /**
+   * Translation helper com fallback inline.
+   * - Se key existe na lang ativa: traduz
+   * - Senão se key existe em PT-BR: usa PT-BR
+   * - Senão: retorna `fallback` (texto PT inline)
+   *
+   * Permite migração gradual: páginas legacy podem usar `tt('some.key', 'Texto PT')`
+   * sem precisar adicionar a key em translations.ts primeiro. Quando key for
+   * adicionada depois, EN/ES traduzem automaticamente.
+   */
+  tt: (key: string, fallback: string) => string
   ocrLang: string
 }
 
@@ -26,7 +37,9 @@ const languageLabels: Record<Language, string> = {
 
 const ThemeContext = createContext<ThemeContextType>({
   theme: 'light', setTheme: () => {}, toggleTheme: () => {},
-  language: 'pt-BR', setLanguage: () => {}, t: (k) => k, ocrLang: 'por',
+  language: 'pt-BR', setLanguage: () => {},
+  t: (k) => k, tt: (_, f) => f,
+  ocrLang: 'por',
 })
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -56,10 +69,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const t = (key: string): string =>
     allTranslations[language]?.[key] || allTranslations['pt-BR']?.[key] || key
 
+  const tt = (key: string, fallback: string): string => {
+    const fromActive = allTranslations[language]?.[key]
+    if (fromActive) return fromActive
+    const fromPt = allTranslations['pt-BR']?.[key]
+    if (fromPt) return fromPt
+    return fallback
+  }
+
   return (
     <ThemeContext.Provider value={{
       theme, setTheme, toggleTheme,
-      language, setLanguage, t,
+      language, setLanguage, t, tt,
       ocrLang: ocrLangMap[language],
     }}>
       {children}
