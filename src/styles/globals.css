@@ -485,6 +485,78 @@ select.input::-ms-expand { display: none; }
   animation: slideInLeft 0.25s ease-out;
 }
 
+/* DOMUS micro-interactions — sutis, sem bounce, respeita prefer-reduced-motion.
+   Brand book §6: 200-300ms · cubic-bezier(.2,.7,.2,1).                       */
+@keyframes domusSlideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes domusScaleIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes domusShimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-fade-in {
+    animation: fadeIn 0.26s cubic-bezier(.2,.7,.2,1);
+  }
+  .animate-slide-up {
+    animation: domusSlideUp 0.26s cubic-bezier(.2,.7,.2,1);
+  }
+  .animate-scale-in {
+    animation: domusScaleIn 0.2s cubic-bezier(.2,.7,.2,1);
+  }
+  /* Hover lift sutil pra cards interativos */
+  .hover-lift {
+    transition: transform 0.2s cubic-bezier(.2,.7,.2,1),
+                box-shadow 0.2s cubic-bezier(.2,.7,.2,1);
+  }
+  .hover-lift:hover {
+    transform: translateY(-1px);
+  }
+  /* Tap feedback em botões/cards (active state) */
+  .tap-press {
+    transition: transform 0.1s cubic-bezier(.2,.7,.2,1);
+  }
+  .tap-press:active {
+    transform: scale(0.98);
+  }
+  /* Skeleton loading shimmer (alternativa ao "Carregando…" textual) */
+  .skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      var(--color-surface-raised, #F5F1E9) 0%,
+      var(--color-surface, #FBF9F5) 50%,
+      var(--color-surface-raised, #F5F1E9) 100%
+    );
+    background-size: 200% 100%;
+    animation: domusShimmer 1.4s ease-in-out infinite;
+  }
+}
+
+/* Stagger children: cada child entra 50ms depois do anterior, max 8 */
+.stagger-in > * {
+  opacity: 0;
+  animation: domusSlideUp 0.26s cubic-bezier(.2,.7,.2,1) forwards;
+}
+.stagger-in > *:nth-child(1) { animation-delay: 0ms; }
+.stagger-in > *:nth-child(2) { animation-delay: 40ms; }
+.stagger-in > *:nth-child(3) { animation-delay: 80ms; }
+.stagger-in > *:nth-child(4) { animation-delay: 120ms; }
+.stagger-in > *:nth-child(5) { animation-delay: 160ms; }
+.stagger-in > *:nth-child(6) { animation-delay: 200ms; }
+.stagger-in > *:nth-child(7) { animation-delay: 240ms; }
+.stagger-in > *:nth-child(n+8) { animation-delay: 280ms; }
+@media (prefers-reduced-motion: reduce) {
+  .stagger-in > * { opacity: 1; animation: none; }
+}
+
 /* Semaphore cards — three distinct tones (brand book §3).
    Sprint 7 revisit: flat editorial fills replace the diagonal gradients.
    The old sage wash read "apagado" next to goldenrod and clay, so the

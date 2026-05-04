@@ -21,6 +21,9 @@ const pt: Record<string, string> = {
   'phone': 'Telefone', 'email': 'Email', 'area': 'Área',
   'now': 'Agora', 'inProgress': 'em andamento', 'of': 'de', 'continue': 'Continuar',
 
+  // ─── Common confirming (cancel/confirm já existem em "Common (PMS)") ───
+  'common.confirming': 'Confirmando…',
+
   // ─── Manager dashboard ───
   'dashboard.loading': 'Carregando dados…',
   'dashboard.loadError': 'Não foi possível carregar o dashboard.',
@@ -1154,6 +1157,8 @@ const en: Record<string, string> = {
   'phone': 'Phone', 'email': 'Email', 'area': 'Area',
   'now': 'Now', 'inProgress': 'in progress', 'of': 'of', 'continue': 'Continue',
 
+  'common.confirming': 'Confirming…',
+
   'dashboard.loading': 'Loading…',
   'dashboard.loadError': 'Could not load the dashboard.',
   'dashboard.opsToday': 'Today’s operation',
@@ -2158,6 +2163,8 @@ const es: Record<string, string> = {
   'description': 'Descripción', 'notes': 'Observaciones', 'name': 'Nombre',
   'phone': 'Teléfono', 'email': 'Correo', 'area': 'Área',
   'now': 'Ahora', 'inProgress': 'en curso', 'of': 'de', 'continue': 'Continuar',
+
+  'common.confirming': 'Confirmando…',
 
   'dashboard.loading': 'Cargando…',
   'dashboard.loadError': 'No se pudo cargar el panel.',

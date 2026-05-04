@@ -150,7 +150,7 @@ export default function ManagerDashboard() {
 
             {/* OPERAÇÃO DO DIA — 4 stats numa linha (chegadas/em-casa/saídas/ocupação) */}
             <Block title={tt('dashboard.opsToday', 'Operação do dia')}>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 stagger-in">
                 <Stat
                   label={tt('dashboard.arrivals', 'Chegadas')}
                   value={data.today.arrivals}
@@ -188,7 +188,7 @@ export default function ManagerDashboard() {
 
             {/* OPERAÇÕES — 4 stats compactos */}
             <Block title={tt('dashboard.operations', 'Operações')} subtitle={tt('dashboard.opsSubtitle', 'o que precisa de atenção agora')}>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 stagger-in">
                 <Stat
                   label={tt('dashboard.housekeeping', 'Governança')}
                   value={data.operations.housekeeping_pending}
@@ -223,7 +223,7 @@ export default function ManagerDashboard() {
             {/* HÓSPEDES + CAMPANHAS — 2 sub-blocos lado a lado */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <Block title={tt('dashboard.guests', 'Hóspedes')} subtitle={tt('dashboard.guestsSubtitle', 'seu CRM em números')}>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-3 stagger-in">
                   <Stat label={tt('dashboard.vips', 'VIPs')} value={data.crm.vips_total} href="/manager/guests" />
                   <Stat
                     label={tt('dashboard.dormant', 'Dormentes')}
@@ -237,7 +237,7 @@ export default function ManagerDashboard() {
                 </div>
               </Block>
               <Block title={tt('dashboard.campaigns', 'Campanhas')} subtitle={tt('dashboard.campaignsSubtitle', 'alcance e atividade')}>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-3 stagger-in">
                   <Stat label={tt('dashboard.active', 'Ativas')} value={data.marketing.campaigns_active}
                     href="/manager/campaigns" />
                   <Stat label={tt('dashboard.sent', 'Enviadas')} hint={tt('dashboard.thirtyDays', '30 dias')}
@@ -309,7 +309,7 @@ function Stat({
   const inner = (
     <div className={cn(
       'card-luxury p-4 h-full transition-colors',
-      href && 'hover:border-sage-300 group',
+      href && 'hover:border-sage-300 group hover-lift tap-press cursor-pointer',
     )}>
       <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">{label}</div>
       <div className="font-display text-3xl text-ink-700 leading-none">{value}</div>

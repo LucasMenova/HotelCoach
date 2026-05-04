@@ -25,6 +25,7 @@ import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import {
   reservationMapper, reservationItemMapper, roomMapper, hotelGuestMapper,
 } from '@/lib/db-mappers'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
 import { emitClientEvent } from '@/lib/client-events'
 import type {
   Reservation, ReservationItem, Room, HotelGuest,
@@ -54,10 +55,11 @@ type Row = {
 }
 
 export default function TodayPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
+  const { confirm, ConfirmHost } = useConfirm()
 
   const [loading, setLoading] = useState(true)
   const [arrivals, setArrivals] = useState<Row[]>([])
@@ -198,26 +200,32 @@ export default function TodayPage() {
   const lateArrivals = useMemo(() => arrivals.filter(a => a.isLate), [arrivals])
   const doBulkNoShow = async () => {
     if (lateArrivals.length === 0) return
-    const confirm = window.confirm(
-      t('today.bulkNoShowConfirm').replace('{count}', String(lateArrivals.length))
-    )
-    if (!confirm) return
+    const ok = await confirm({
+      title: tt('today.bulkNoShowTitle', `Marcar ${lateArrivals.length} ${lateArrivals.length === 1 ? 'chegada atrasada' : 'chegadas atrasadas'} como no-show?`),
+      description: tt(
+        'today.bulkNoShowDesc',
+        'Esta ação libera os quartos pra venda. Cada reserva ficará com status no-show e o folio será fechado.',
+      ),
+      confirmLabel: tt('today.bulkNoShowAction', 'Marcar como no-show'),
+      variant: 'danger',
+    })
+    if (!ok) return
     setBusyId('bulk')
-    let ok = 0
+    let succeeded = 0
     let failed = 0
     for (const row of lateArrivals) {
       const { error } = await supabase.rpc('mark_no_show', {
         p_reservation_id: row.reservation.id,
       })
       if (error) failed++
-      else ok++
+      else succeeded++
     }
     setBusyId(null)
     if (failed > 0) {
       toast.error(`${failed} ${t('today.bulkFailed')}`)
     }
-    if (ok > 0) {
-      toast.success(`${ok} ${t('today.bulkOk')}`)
+    if (succeeded > 0) {
+      toast.success(`${succeeded} ${t('today.bulkOk')}`)
     }
     await load()
   }
@@ -398,6 +406,7 @@ export default function TodayPage() {
           </>
         )}
       </div>
+      <ConfirmHost />
     </div>
   )
 }
