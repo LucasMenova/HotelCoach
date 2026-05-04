@@ -22,7 +22,12 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
-const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!
+// Aceita ambos nomes (legacy SERVICE_ROLE_KEY e canonical SECRET_KEY)
+// pra não quebrar deploys existentes; em prod o Vercel deve ter um dos dois.
+const SERVICE_ROLE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SECRET_KEY ||
+  ''
 const CRON_SECRET = process.env.CRON_SECRET
 
 function ymd(d: Date): string {
@@ -33,9 +38,17 @@ function ymd(d: Date): string {
 }
 
 export async function GET(req: NextRequest) {
-  // Verifica auth do Vercel Cron
+  // FAIL CLOSED: rejeita se CRON_SECRET não estiver configurado em vez de
+  // bypass silencioso. Endpoint usa service-role key — exposição é
+  // crítica.
+  if (!CRON_SECRET) {
+    return NextResponse.json({ error: 'cron_misconfigured' }, { status: 503 })
+  }
+  if (!SERVICE_ROLE_KEY) {
+    return NextResponse.json({ error: 'service_key_missing' }, { status: 503 })
+  }
   const auth = req.headers.get('authorization')
-  if (CRON_SECRET && auth !== `Bearer ${CRON_SECRET}`) {
+  if (auth !== `Bearer ${CRON_SECRET}`) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 

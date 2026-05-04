@@ -1,22 +1,61 @@
+/**
+ * Export financeiro anual.
+ *
+ * Antes usava `xlsx` (CVE high · prototype pollution + ReDoS sem fix). Migrado
+ * pra gerar 3 CSVs separados (matriz, despesas, capex) — abrem direto no Excel
+ * com encoding UTF-8 BOM e funcionam em LibreOffice/Numbers/Sheets.
+ *
+ * Mantida API: `exportAnnualExcel(budget, expenses, capex, propertyName)`.
+ */
 import type { AnnualBudget, Expense, CapexProject } from '@/lib/types'
 
 const MONTHS = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']
+
+function escapeCsv(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  const s = typeof value === 'string' ? value : String(value)
+  if (s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')) {
+    return `"${s.replace(/"/g, '""')}"`
+  }
+  return s
+}
+
+function rowsToCsv(rows: Array<Array<string | number>>): string {
+  const body = rows.map(r => r.map(escapeCsv).join(',')).join('\r\n')
+  return '﻿' + body  // BOM UTF-8 pro Excel respeitar acentos
+}
+
+function downloadCsv(content: string, filename: string) {
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  setTimeout(() => URL.revokeObjectURL(url), 100)
+}
 
 export async function exportAnnualExcel(
   budget: AnnualBudget,
   expenses: Expense[],
   capexProjects: CapexProject[],
-  propertyName: string,
+  _propertyName: string,
 ) {
-  const XLSX = await import('xlsx')
-  const wb = XLSX.utils.book_new()
+  const year = budget.year
 
-  // Sheet 1 — Annual matrix (categorias × meses, realizado + orçado)
+  // ─── 1. Matriz anual (categorias × meses) ─────────────────────────
   const categories = budget.months[0]?.categories.map(c => c.category) || []
-  const matrixRows: (string | number)[][] = []
-  matrixRows.push(['Categoria', ...MONTHS.flatMap(m => [`${m} realizado`, `${m} orçado`]), 'Total realizado', 'Total orçado'])
+  const matrixRows: Array<Array<string | number>> = []
+  matrixRows.push([
+    'Categoria',
+    ...MONTHS.flatMap(m => [`${m} realizado`, `${m} orçado`]),
+    'Total realizado',
+    'Total orçado',
+  ])
   for (const cat of categories) {
-    const row: (string | number)[] = [cat]
+    const row: Array<string | number> = [cat]
     let totalSpent = 0
     let totalBudgeted = 0
     for (const m of budget.months) {
@@ -28,11 +67,10 @@ export async function exportAnnualExcel(
     row.push(totalSpent, totalBudgeted)
     matrixRows.push(row)
   }
-  const ws1 = XLSX.utils.aoa_to_sheet(matrixRows)
-  XLSX.utils.book_append_sheet(wb, ws1, 'Matriz')
+  downloadCsv(rowsToCsv(matrixRows), `domus-anual-${year}-matriz.csv`)
 
-  // Sheet 2 — Despesas detalhadas
-  const detail = [
+  // ─── 2. Despesas detalhadas ───────────────────────────────────────
+  const detailRows: Array<Array<string | number>> = [
     ['ID', 'Data', 'Categoria', 'Descrição', 'Fornecedor', 'Valor', 'Tipo', 'Projeto CAPEX', 'Hóspede'],
     ...expenses.map(e => [
       e.id,
@@ -46,11 +84,10 @@ export async function exportAnnualExcel(
       e.isGuestRelated ? 'sim' : '',
     ]),
   ]
-  const ws2 = XLSX.utils.aoa_to_sheet(detail)
-  XLSX.utils.book_append_sheet(wb, ws2, 'Despesas')
+  downloadCsv(rowsToCsv(detailRows), `domus-anual-${year}-despesas.csv`)
 
-  // Sheet 3 — CAPEX
-  const capex = [
+  // ─── 3. CAPEX ──────────────────────────────────────────────────────
+  const capexRows: Array<Array<string | number>> = [
     ['ID', 'Nome', 'Status', 'Orçado', 'Realizado', 'Início', 'Previsão', 'Payback (meses)', 'Business case'],
     ...capexProjects.map(p => {
       const realized = expenses.filter(e => e.capexProjectId === p.id).reduce((s, e) => s + e.amount, 0)
@@ -67,8 +104,5 @@ export async function exportAnnualExcel(
       ]
     }),
   ]
-  const ws3 = XLSX.utils.aoa_to_sheet(capex)
-  XLSX.utils.book_append_sheet(wb, ws3, 'CAPEX')
-
-  XLSX.writeFile(wb, `hotel-coach-anual-${budget.year}.xlsx`)
+  downloadCsv(rowsToCsv(capexRows), `domus-anual-${year}-capex.csv`)
 }
