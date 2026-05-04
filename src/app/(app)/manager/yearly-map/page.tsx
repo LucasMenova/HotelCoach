@@ -146,15 +146,51 @@ export default function YearlyMapPage() {
     return s
   }, [rooms])
 
-  // Sparkline mensal (% ocupação por mês)
-  const monthlyOccupancy = useMemo(() => {
-    const byMonth: number[][] = Array.from({ length: 12 }, () => [])
+  // Sparkline mensal — stacked (occupied + reserved + blocked) por mês
+  type MonthBreakdown = {
+    occupied: number; reserved: number; blocked: number; available: number
+    total: number
+    occupiedPct: number; reservedPct: number; blockedPct: number
+    totalUsedPct: number  // soma das 3 (pra height da barra)
+  }
+  const monthlyBreakdown = useMemo<MonthBreakdown[]>(() => {
+    const byMonth: MonthBreakdown[] = Array.from({ length: 12 }, () => ({
+      occupied: 0, reserved: 0, blocked: 0, available: 0, total: 0,
+      occupiedPct: 0, reservedPct: 0, blockedPct: 0, totalUsedPct: 0,
+    }))
     rooms.forEach(r => r.cells.forEach(c => {
       const m = parseInt(c.d.slice(5, 7), 10) - 1
-      byMonth[m].push(c.s === 'occupied' ? 1 : 0)
+      byMonth[m][c.s]++
+      byMonth[m].total++
     }))
-    return byMonth.map(arr => arr.length === 0 ? 0 : (arr.reduce((a, b) => a + b, 0) / arr.length) * 100)
+    byMonth.forEach(b => {
+      if (b.total > 0) {
+        b.occupiedPct = (b.occupied / b.total) * 100
+        b.reservedPct = (b.reserved / b.total) * 100
+        b.blockedPct = (b.blocked / b.total) * 100
+        b.totalUsedPct = b.occupiedPct + b.reservedPct + b.blockedPct
+      }
+    })
+    return byMonth
   }, [rooms])
+
+  const annualOccupancyAvg = useMemo(() => {
+    if (stats.total === 0) return 0
+    return (stats.occupied / stats.total) * 100
+  }, [stats])
+
+  const annualUsedAvg = useMemo(() => {
+    if (stats.total === 0) return 0
+    return ((stats.occupied + stats.reserved + stats.blocked) / stats.total) * 100
+  }, [stats])
+
+  const peakMonth = useMemo(() => {
+    let max = -1, maxIdx = 0
+    monthlyBreakdown.forEach((m, i) => {
+      if (m.totalUsedPct > max) { max = m.totalUsedPct; maxIdx = i }
+    })
+    return { idx: maxIdx, pct: max }
+  }, [monthlyBreakdown])
 
   // Lista de tipos pra filtro
   const types = useMemo(() => {
@@ -307,42 +343,121 @@ export default function YearlyMapPage() {
           />
         </div>
 
-        {/* Sparkline ocupação mês a mês */}
+        {/* Sparkline ocupação mês a mês — stacked bars (occupied + reserved + blocked) */}
         {stats.total > 0 && (
-          <div className="card-luxury p-4 animate-slide-up">
-            <div className="flex items-center justify-between mb-3">
-              <div className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
-                {tt('yearly.spark.title', 'Ocupação mês a mês')} · {year}
+          <div className="card-luxury p-5 animate-slide-up">
+            <div className="flex items-end justify-between mb-4 flex-wrap gap-3">
+              <div>
+                <div className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+                  {tt('yearly.spark.title', 'Atividade mensal')} · {year}
+                </div>
+                <div className="font-display text-2xl text-ink-700 mt-1 tabular-nums">
+                  {annualOccupancyAvg.toFixed(1)}%
+                  <span className="text-[11px] text-ink-400 font-sans ml-2 normal-case tracking-normal">
+                    {tt('yearly.spark.annualAvg', 'ocupação anual média')}
+                  </span>
+                </div>
               </div>
-              <div className="text-[10px] text-ink-400">
-                {tt('yearly.spark.peak', 'pico')} {Math.max(...monthlyOccupancy).toFixed(0)}%
+              <div className="flex items-center gap-4 text-[10px] text-ink-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-sm bg-sage-700" />
+                  {tt('yearly.kpi.occupied', 'Ocupado')}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-sm bg-sage-300" />
+                  {tt('yearly.kpi.reserved', 'Reservado')}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-sm bg-clay-300" />
+                  {tt('yearly.kpi.blocked', 'Bloqueado')}
+                </span>
+                <span className="text-ink-400">
+                  {tt('yearly.spark.peak', 'pico')} <strong className="text-ink-700 tabular-nums">{peakMonth.pct.toFixed(0)}%</strong> {tt('common.in', 'em')} {MONTHS[peakMonth.idx]}
+                </span>
               </div>
             </div>
-            <div className="flex items-end gap-1 h-20">
-              {monthlyOccupancy.map((pct, i) => {
+
+            <div className="relative h-32">
+              {/* Linhas de referência 50% e 100% */}
+              <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+                <div className="border-t border-dashed border-bone-200 relative">
+                  <span className="absolute -top-2.5 -left-1 text-[9px] text-ink-300 tabular-nums bg-bone-50 px-1">100%</span>
+                </div>
+                <div className="border-t border-dashed border-bone-200 relative">
+                  <span className="absolute -top-2.5 -left-1 text-[9px] text-ink-300 tabular-nums bg-bone-50 px-1">50%</span>
+                </div>
+                <div className="border-t border-bone-300" />
+              </div>
+
+              {/* Barras (12 meses, stacked) */}
+              <div className="absolute inset-0 flex items-end gap-1 pl-8">
+                {monthlyBreakdown.map((b, i) => {
+                  const isCurrent = year === today.getFullYear() && i === today.getMonth()
+                  // height stacked, normalizado à altura da div (100% = 100% ocupação)
+                  return (
+                    <button
+                      key={i}
+                      onClick={() => { setViewMode('month'); setWindowIdx(i) }}
+                      className="flex-1 h-full flex flex-col justify-end group cursor-pointer relative"
+                      title={`${MONTHS[i]} ${year} · ${b.totalUsedPct.toFixed(1)}% usado`}
+                    >
+                      {/* Track sutil de fundo */}
+                      <div className="absolute inset-x-0 inset-y-0 rounded-t-sm bg-bone-100/40 group-hover:bg-bone-100" />
+
+                      {/* Barra real (stacked) */}
+                      <div className="relative flex flex-col-reverse rounded-t-sm overflow-hidden transition-all">
+                        {b.occupiedPct > 0 && (
+                          <div
+                            className={cn('w-full transition-colors', isCurrent ? 'bg-sage-700' : 'bg-sage-700 group-hover:bg-sage-700')}
+                            style={{ height: `${Math.max(b.occupiedPct, b.occupiedPct > 0 ? 2 : 0)}%` }}
+                            title={`Ocupado · ${b.occupied} dias-quarto`}
+                          />
+                        )}
+                        {b.reservedPct > 0 && (
+                          <div
+                            className="w-full bg-sage-300 transition-colors"
+                            style={{ height: `${Math.max(b.reservedPct, 2)}%` }}
+                            title={`Reservado · ${b.reserved} dias-quarto`}
+                          />
+                        )}
+                        {b.blockedPct > 0 && (
+                          <div
+                            className="w-full bg-clay-300 transition-colors"
+                            style={{ height: `${Math.max(b.blockedPct, 2)}%` }}
+                            title={`Bloqueado · ${b.blocked} dias-quarto`}
+                          />
+                        )}
+                      </div>
+
+                      {/* Indicador "mês atual" — borda inferior em clay */}
+                      {isCurrent && (
+                        <div className="absolute -bottom-0.5 left-0 right-0 h-0.5 bg-clay-400 rounded-full" />
+                      )}
+
+                      {/* Tooltip valor no hover */}
+                      <div className="absolute left-1/2 -translate-x-1/2 -top-7 opacity-0 group-hover:opacity-100 transition-opacity bg-ink-700 text-bone-50 text-[10px] px-2 py-0.5 rounded-md tabular-nums pointer-events-none whitespace-nowrap z-10">
+                        {b.totalUsedPct.toFixed(0)}%
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Linha de labels dos meses, alinhada */}
+            <div className="flex items-center gap-1 mt-2 pl-8">
+              {monthlyBreakdown.map((_, i) => {
                 const isCurrent = year === today.getFullYear() && i === today.getMonth()
                 return (
-                  <button
+                  <div
                     key={i}
-                    onClick={() => { setViewMode('month'); setWindowIdx(i) }}
-                    className="flex-1 flex flex-col items-center gap-1 group cursor-pointer"
+                    className={cn(
+                      'flex-1 text-center text-[10px] tabular-nums',
+                      isCurrent ? 'text-clay-700 font-semibold' : 'text-ink-400',
+                    )}
                   >
-                    <div className="flex-1 w-full flex items-end">
-                      <div
-                        className={cn(
-                          'w-full rounded-t-sm transition-all',
-                          isCurrent ? 'bg-clay-400 group-hover:bg-clay-500' : 'bg-sage-300 group-hover:bg-sage-500',
-                        )}
-                        style={{ height: `${Math.max(2, pct)}%` }}
-                      />
-                    </div>
-                    <div className={cn(
-                      'text-[9px] tabular-nums',
-                      isCurrent ? 'text-clay-700 font-medium' : 'text-ink-400 group-hover:text-ink-700',
-                    )}>
-                      {MONTHS[i]}
-                    </div>
-                  </button>
+                    {MONTHS[i]}
+                  </div>
                 )
               })}
             </div>
