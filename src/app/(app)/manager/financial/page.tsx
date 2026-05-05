@@ -85,8 +85,13 @@ const CATEGORIES = [
   'Seguros', 'Pessoal', 'Imposto', 'Outros',
 ]
 
-const APPROVAL_STATUS_LABEL: Record<string, string> = {
-  pending: 'Pendente', approved: 'Aprovada', rejected: 'Rejeitada',
+function approvalStatusLabel(s: string, tt: Tt): string {
+  switch (s) {
+    case 'pending':  return tt('fin.approval.pending', 'Pendente')
+    case 'approved': return tt('fin.approval.approved', 'Aprovada')
+    case 'rejected': return tt('fin.approval.rejected', 'Rejeitada')
+    default: return s
+  }
 }
 
 const APPROVAL_STATUS_TONE: Record<string, string> = {
@@ -95,14 +100,19 @@ const APPROVAL_STATUS_TONE: Record<string, string> = {
   rejected: 'bg-bone-100 text-ink-500 border-bone-200',
 }
 
-const CAPEX_STATUS_LABEL: Record<string, string> = {
-  planning:    'Planejamento',
-  approved:    'Aprovado',
-  in_progress: 'Em andamento',
-  completed:   'Concluído',
-  cancelled:   'Cancelado',
-  on_hold:     'Em espera',
+function capexStatusLabel(s: string, tt: Tt): string {
+  switch (s) {
+    case 'planning':    return tt('fin.capex.planning', 'Planejamento')
+    case 'approved':    return tt('fin.capex.approved', 'Aprovado')
+    case 'in_progress': return tt('fin.capex.in_progress', 'Em andamento')
+    case 'completed':   return tt('fin.capex.completed', 'Concluído')
+    case 'cancelled':   return tt('fin.capex.cancelled', 'Cancelado')
+    case 'on_hold':     return tt('fin.capex.on_hold', 'Em espera')
+    default: return s
+  }
 }
+
+type Tt = (k: string, fallback: string) => string
 
 const CAPEX_STATUS_TONE: Record<string, string> = {
   planning:    'bg-bone-100 text-ink-600 border-bone-200',
@@ -112,6 +122,7 @@ const CAPEX_STATUS_TONE: Record<string, string> = {
   cancelled:   'bg-bone-100 text-ink-400 border-bone-200',
   on_hold:     'bg-bone-100 text-ink-500 border-bone-200',
 }
+
 
 function fmtBRL(v: number): string {
   return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
@@ -309,16 +320,16 @@ export default function ManagerFinancialPage() {
         ) : (
           <>
             {tab === 'overview' && (
-              <OverviewTab summary={summary} byCategory={byCategory} budget={budget} />
+              <OverviewTab summary={summary} byCategory={byCategory} budget={budget} tt={tt} />
             )}
             {tab === 'expenses' && (
-              <ExpensesTab expenses={expenses} />
+              <ExpensesTab expenses={expenses} tt={tt} />
             )}
             {tab === 'approvals' && (
-              <ApprovalsTab approvals={approvals} onDecide={decideApproval} busy={busy} />
+              <ApprovalsTab approvals={approvals} onDecide={decideApproval} busy={busy} tt={tt} />
             )}
             {tab === 'capex' && (
-              <CapexTab projects={capex} expenses={expenses} />
+              <CapexTab projects={capex} expenses={expenses} tt={tt} />
             )}
           </>
         )}
@@ -348,20 +359,21 @@ export default function ManagerFinancialPage() {
 // ─────────────────────────────────────────────────────────────────
 
 function OverviewTab({
-  summary, byCategory, budget,
+  summary, byCategory, budget, tt,
 }: {
   summary: ReturnType<typeof useMemo<any>>
   byCategory: Array<{ category: string; total: number }>
   budget: Budget | null
+  tt: Tt
 }) {
   return (
     <div className="space-y-5 animate-slide-up">
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 stagger-in">
-        <KpiCard label="Despesas MTD" value={fmtBRLShort(summary.mtdExpenses)} sub={budget ? `${summary.budgetUsedPct.toFixed(0)}% do budget` : 'sem budget'} tone={summary.budgetUsedPct > 100 ? 'alert' : summary.budgetUsedPct > 85 ? 'attention' : 'mute'} />
-        <KpiCard label="Aprovações" value={summary.pendingApprovals.length} sub={`${fmtBRLShort(summary.pendingValue)} aguardando`} tone={summary.pendingApprovals.length > 0 ? 'attention' : 'ok'} />
-        <KpiCard label="CAPEX ativos" value={summary.activeCapex.length} sub={fmtBRLShort(summary.capexBudgetTotal)} />
-        <KpiCard label="Hóspede-relacionado" value={fmtBRLShort(summary.guestRelated)} sub="MTD · pago pelo hotel" tone="mute" />
+        <KpiCard label={tt('fin.kpi.mtdExpenses', 'Despesas MTD')} value={fmtBRLShort(summary.mtdExpenses)} sub={budget ? `${summary.budgetUsedPct.toFixed(0)}% ${tt('fin.kpi.ofBudget', 'do budget')}` : tt('fin.kpi.noBudget', 'sem budget')} tone={summary.budgetUsedPct > 100 ? 'alert' : summary.budgetUsedPct > 85 ? 'attention' : 'mute'} />
+        <KpiCard label={tt('fin.kpi.approvals', 'Aprovações')} value={summary.pendingApprovals.length} sub={`${fmtBRLShort(summary.pendingValue)} ${tt('fin.kpi.awaiting', 'aguardando')}`} tone={summary.pendingApprovals.length > 0 ? 'attention' : 'ok'} />
+        <KpiCard label={tt('fin.kpi.activeCapex', 'CAPEX ativos')} value={summary.activeCapex.length} sub={fmtBRLShort(summary.capexBudgetTotal)} />
+        <KpiCard label={tt('fin.kpi.guestRelated', 'Hóspede-relacionado')} value={fmtBRLShort(summary.guestRelated)} sub={tt('fin.kpi.guestPaidByHotel', 'MTD · pago pelo hotel')} tone="mute" />
       </div>
 
       {/* Budget bar */}
@@ -370,7 +382,7 @@ function OverviewTab({
           <div className="flex items-end justify-between mb-3 flex-wrap gap-3">
             <div>
               <p className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
-                Budget do mês {budget.month}/{budget.year}
+                {tt('fin.budget.monthBudget', 'Budget do mês')} {budget.month}/{budget.year}
               </p>
               <p className="font-display text-2xl text-ink-700 mt-1 tabular-nums">
                 {fmtBRL(summary.mtdExpenses)} <span className="text-ink-400">/ {fmtBRL(Number(budget.total_budget))}</span>
@@ -381,7 +393,7 @@ function OverviewTab({
               summary.budgetUsedPct > 100 ? 'bg-clay-50 text-clay-700' :
               summary.budgetUsedPct > 85 ? 'bg-clay-50 text-clay-600' : 'bg-sage-50 text-sage-700',
             )}>
-              {summary.budgetUsedPct.toFixed(1)}% usado
+              {summary.budgetUsedPct.toFixed(1)}% {tt('fin.budget.used', 'usado')}
             </span>
           </div>
           <div className="h-2 bg-bone-100 rounded-full overflow-hidden">
@@ -401,7 +413,7 @@ function OverviewTab({
       {byCategory.length > 0 && (
         <div className="card-luxury p-5">
           <p className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-4">
-            Despesas do mês por categoria
+            {tt('fin.byCategory', 'Despesas do mês por categoria')}
           </p>
           <div className="space-y-2">
             {byCategory.slice(0, 8).map((c, i) => {
@@ -431,13 +443,13 @@ function OverviewTab({
   )
 }
 
-function ExpensesTab({ expenses }: { expenses: Expense[] }) {
+function ExpensesTab({ expenses, tt }: { expenses: Expense[]; tt: Tt }) {
   if (expenses.length === 0) {
     return (
       <div className="card-luxury p-12 text-center">
         <Receipt size={28} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
-        <p className="text-sm text-ink-700 font-medium">Nenhuma despesa registrada.</p>
-        <p className="text-xs text-ink-500 mt-1">Clique em "Nova despesa" pra adicionar a primeira.</p>
+        <p className="text-sm text-ink-700 font-medium">{tt('fin.expenses.empty', 'Nenhuma despesa registrada.')}</p>
+        <p className="text-xs text-ink-500 mt-1">{tt('fin.expenses.emptyHint', 'Clique em "Nova despesa" pra adicionar a primeira.')}</p>
       </div>
     )
   }
@@ -458,7 +470,7 @@ function ExpensesTab({ expenses }: { expenses: Expense[] }) {
               {e.supplier_name && <><span>·</span><span>{e.supplier_name}</span></>}
               {e.is_guest_related && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700">
-                  hóspede
+                  {tt('fin.expenses.guestTag', 'hóspede')}
                 </span>
               )}
               {e.expense_type === 'capex' && (
@@ -475,11 +487,12 @@ function ExpensesTab({ expenses }: { expenses: Expense[] }) {
 }
 
 function ApprovalsTab({
-  approvals, onDecide, busy,
+  approvals, onDecide, busy, tt,
 }: {
   approvals: Approval[]
   onDecide: (a: Approval, d: 'approved' | 'rejected') => void
   busy: string | null
+  tt: Tt
 }) {
   const pending = approvals.filter(a => a.status === 'pending')
   const decided = approvals.filter(a => a.status !== 'pending').slice(0, 20)
@@ -489,7 +502,7 @@ function ApprovalsTab({
       {pending.length > 0 && (
         <div>
           <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-2">
-            Pendentes ({pending.length})
+            {tt('fin.approvals.pending', 'Pendentes')} ({pending.length})
           </h2>
           <div className="card-luxury divide-y divide-bone-100">
             {pending.map(a => (
@@ -518,7 +531,7 @@ function ApprovalsTab({
                     className="text-xs px-3 py-1.5 rounded-full border border-bone-200 hover:border-clay-300 hover:bg-clay-50 hover:text-clay-700 text-ink-500 disabled:opacity-50 transition-colors tap-press inline-flex items-center gap-1"
                   >
                     <X size={12} strokeWidth={1.5} />
-                    Rejeitar
+                    {tt('fin.approvals.reject', 'Rejeitar')}
                   </button>
                   <button
                     onClick={() => onDecide(a, 'approved')}
@@ -526,7 +539,7 @@ function ApprovalsTab({
                     className="text-xs px-3 py-1.5 rounded-full bg-sage-500 hover:bg-sage-600 text-white disabled:opacity-50 transition-colors tap-press inline-flex items-center gap-1"
                   >
                     <Check size={12} strokeWidth={1.5} />
-                    Aprovar
+                    {tt('fin.approvals.approve', 'Aprovar')}
                   </button>
                 </div>
               </div>
@@ -538,7 +551,7 @@ function ApprovalsTab({
       {decided.length > 0 && (
         <div>
           <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-2">
-            Histórico
+            {tt('fin.approvals.history', 'Histórico')}
           </h2>
           <div className="card-luxury divide-y divide-bone-100">
             {decided.map(a => (
@@ -547,7 +560,7 @@ function ApprovalsTab({
                   'text-[10px] px-2 py-0.5 rounded-full border',
                   APPROVAL_STATUS_TONE[a.status],
                 )}>
-                  {APPROVAL_STATUS_LABEL[a.status]}
+                  {approvalStatusLabel(a.status, tt)}
                 </span>
                 <span className="text-sm text-ink-700 flex-1 truncate">{a.description}</span>
                 <span className="font-mono tabular-nums text-sm text-ink-500">
@@ -562,8 +575,8 @@ function ApprovalsTab({
       {approvals.length === 0 && (
         <div className="card-luxury p-12 text-center">
           <Check size={28} strokeWidth={1.5} className="mx-auto text-sage-500 mb-3" />
-          <p className="text-sm text-ink-700 font-medium">Nenhuma aprovação pendente.</p>
-          <p className="text-xs text-ink-500 mt-1">Quando algum membro pedir compra, aparece aqui.</p>
+          <p className="text-sm text-ink-700 font-medium">{tt('fin.approvals.empty', 'Nenhuma aprovação pendente.')}</p>
+          <p className="text-xs text-ink-500 mt-1">{tt('fin.approvals.emptyHint', 'Quando algum membro pedir compra, aparece aqui.')}</p>
         </div>
       )}
     </div>
@@ -571,14 +584,14 @@ function ApprovalsTab({
 }
 
 function CapexTab({
-  projects, expenses,
-}: { projects: CapexProject[]; expenses: Expense[] }) {
+  projects, expenses, tt,
+}: { projects: CapexProject[]; expenses: Expense[]; tt: Tt }) {
   if (projects.length === 0) {
     return (
       <div className="card-luxury p-12 text-center">
         <Building2 size={28} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
-        <p className="text-sm text-ink-700 font-medium">Nenhum projeto CAPEX.</p>
-        <p className="text-xs text-ink-500 mt-1">Adicione projetos de investimento (reforma, equipamentos, etc).</p>
+        <p className="text-sm text-ink-700 font-medium">{tt('fin.capex.empty', 'Nenhum projeto CAPEX.')}</p>
+        <p className="text-xs text-ink-500 mt-1">{tt('fin.capex.emptyHint', 'Adicione projetos de investimento (reforma, equipamentos, etc).')}</p>
       </div>
     )
   }
@@ -605,7 +618,7 @@ function CapexTab({
                 'text-[10px] px-2 py-0.5 rounded-full border whitespace-nowrap',
                 CAPEX_STATUS_TONE[p.status] ?? 'bg-bone-100 text-ink-500 border-bone-200',
               )}>
-                {CAPEX_STATUS_LABEL[p.status] ?? p.status}
+                {capexStatusLabel(p.status, tt)}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs mb-1.5">
@@ -628,7 +641,7 @@ function CapexTab({
             )}
             {p.payback_months && (
               <p className="text-[11px] text-ink-400 mt-1">
-                Payback: {p.payback_months} meses
+                {tt('fin.capex.payback', 'Payback')}: {p.payback_months} {tt('fin.capex.months', 'meses')}
               </p>
             )}
           </div>
@@ -733,7 +746,7 @@ function NewExpenseModal({
             type="text"
             value={description}
             onChange={e => setDescription(e.target.value)}
-            placeholder="Ex: Detergente concentrado 5L"
+            placeholder={tt('fin.descPlaceholder', 'Ex: Detergente concentrado 5L')}
             autoFocus
             className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 outline-none"
           />
@@ -764,7 +777,7 @@ function NewExpenseModal({
             type="text"
             value={supplier}
             onChange={e => setSupplier(e.target.value)}
-            placeholder="Nome do fornecedor"
+            placeholder={tt('fin.supplierPlaceholder', 'Nome do fornecedor')}
             className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 outline-none"
           />
         </Field>
@@ -775,7 +788,7 @@ function NewExpenseModal({
             onChange={e => setIsGuestRelated(e.target.checked)}
             className="rounded"
           />
-          <span>Hóspede-relacionado (cortesia, presente, reembolso)</span>
+          <span>{tt('fin.guestRelatedLong', 'Hóspede-relacionado (cortesia, presente, reembolso)')}</span>
         </label>
       </div>
     </Modal>
@@ -840,40 +853,40 @@ function NewCapexModal({
             disabled={busy || !name.trim() || !budget}
             className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50"
           >
-            {busy ? tt('common.saving', 'Salvando…') : tt('common.add', 'Criar projeto')}
+            {busy ? tt('common.saving', 'Salvando…') : tt('fin.capexCreate', 'Criar projeto')}
           </button>
         </div>
       }
     >
       <div className="space-y-3">
-        <Field label="Nome do projeto">
+        <Field label={tt('fin.capexNameLabel', 'Nome do projeto')}>
           <input type="text" value={name} onChange={e => setName(e.target.value)}
-            placeholder="Ex: Reforma da piscina" autoFocus
+            placeholder={tt('fin.capexNamePlaceholder', 'Ex: Reforma da piscina')} autoFocus
             className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Budget total (R$)">
+          <Field label={tt('fin.capexBudgetLabel', 'Budget total (R$)')}>
             <input type="number" step="0.01" value={budget} onChange={e => setBudget(e.target.value)}
               placeholder="0,00" className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
           </Field>
-          <Field label="Payback (meses)">
+          <Field label={tt('fin.capexPaybackLabel', 'Payback (meses)')}>
             <input type="number" value={paybackMonths} onChange={e => setPaybackMonths(e.target.value)}
-              placeholder="Ex: 24" className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200" />
+              placeholder={tt('fin.capexPaybackPlaceholder', 'Ex: 24')} className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200" />
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Início">
+          <Field label={tt('fin.capexStartLabel', 'Início')}>
             <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)}
               className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
           </Field>
-          <Field label="Previsão de término">
+          <Field label={tt('fin.capexEndLabel', 'Previsão de término')}>
             <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)}
               className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
           </Field>
         </div>
-        <Field label="Business case (opcional)">
+        <Field label={tt('fin.businessCaseLabel', 'Business case (opcional)')}>
           <textarea value={businessCase} onChange={e => setBusinessCase(e.target.value)}
-            rows={3} placeholder="Por que esse investimento? Que retorno esperado?"
+            rows={3} placeholder={tt('fin.businessCasePlaceholder', 'Por que esse investimento? Que retorno esperado?')}
             className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 resize-none" />
         </Field>
       </div>
