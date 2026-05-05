@@ -1,924 +1,563 @@
 'use client'
 
-// /manager/staff/[id] — per-staff detail page.
-//
-// D2 Phase 1 deliverable. Hero (name + role + badges) + tabs:
-//   · Perfil          — name, phone, email, role, on_duty toggle
-//   · Certificações   — list with expiration alerts, add/edit/remove
-//   · Emergência      — emergency contacts with primary flag
-//   · Turnos          — upcoming + recent shifts for this staff
-//
-// Phase 2 will add a "Ponto" tab when the clock-in UI ships; for now
-// we surface recent time_clock entries under the Turnos tab.
+/**
+ * /manager/staff/[id] · detalhe de um membro da equipe.
+ *
+ * Refatorado em 2026-05-04: era 100% mock useData(). Agora real:
+ *   - profiles (perfil base)
+ *   - staff_members (on_duty + tasks)
+ *   - staff_performance (score + level + trend + history)
+ *   - staff_shifts (turnos)
+ *   - staff_certifications (certificações + alertas vencimento)
+ *   - emergency_contacts (contatos de emergência)
+ *
+ * Tabs: Perfil · Turnos · Certificações · Emergência
+ */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import Header from '@/components/layout/Header'
-import { useData } from '@/contexts/DataContext'
-import { useTheme } from '@/contexts/ThemeContext'
-import { getStaffRoleLabel } from '@/lib/utils'
 import {
-  ArrowLeft, User, Mail, Phone, Shield, Clock, FileText,
-  Plus, X, Trash2, AlertTriangle, CheckCircle2, CalendarDays,
-  Star, Pencil,
+  ArrowLeft, User, Mail, Phone, Shield, Clock, Award, AlertCircle,
+  CheckCircle2, AlertTriangle, CalendarDays, TrendingUp, TrendingDown,
+  Minus, Save,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import type {
-  StaffCertification, EmergencyContact, TimeClockEntry,
-} from '@/lib/types'
+import Header from '@/components/layout/Header'
+import { useTheme } from '@/contexts/ThemeContext'
+import { useProperty } from '@/contexts/PropertyContext'
+import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { cn } from '@/lib/utils'
 
-type Tab = 'profile' | 'certifications' | 'emergency' | 'shifts'
+type Profile = {
+  id: string
+  name: string
+  email: string | null
+  phone: string | null
+  role: string
+  staff_role: string | null
+  avatar: string | null
+  active: boolean
+  property_id: string | null
+}
+
+type StaffMember = {
+  id: string
+  on_duty: boolean
+  tasks_today: number
+  tasks_completed: number
+}
+
+type StaffPerformance = {
+  current_score: number
+  level: 'excellent' | 'good' | 'watch' | 'critical'
+  trend: number
+  monthly_history: Array<{ month: string; score: number }>
+  strengths: string[]
+  improvements: string[]
+}
+
+type Shift = {
+  id: string
+  starts_at: string
+  ends_at: string
+  role: string | null
+  status: string
+  notes: string | null
+}
+
+type Certification = {
+  id: string
+  name: string
+  issuer: string | null
+  issued_at: string | null
+  expires_at: string | null
+  notes: string | null
+}
+
+type EmergencyContact = {
+  id: string
+  name: string
+  relationship: string | null
+  phone: string
+  email: string | null
+  is_primary: boolean
+}
+
+const STAFF_ROLE_LABEL: Record<string, string> = {
+  housekeeper: 'Camareira', chef: 'Chef', receptionist: 'Recepcionista',
+  manager: 'Gerente', maintenance: 'Manutenção', pool_tech: 'Piscina',
+  gardener: 'Jardim', security: 'Segurança', driver: 'Motorista', general: 'Geral',
+}
+
+const SHIFT_STATUS_LABEL: Record<string, string> = {
+  scheduled: 'Agendado', confirmed: 'Confirmado', completed: 'Concluído',
+  no_show: 'Faltou', cancelled: 'Cancelado',
+}
+
+type Tab = 'profile' | 'shifts' | 'certifications' | 'emergency'
 
 export default function StaffDetailPage() {
   const params = useParams()
   const router = useRouter()
-  const { t } = useTheme()
-  const {
-    staff,
-    shifts,
-    timeClock,
-    certifications,
-    emergencyContacts,
-    updateStaffMember,
-    addCertification,
-    updateCertification,
-    removeCertification,
-    addEmergencyContact,
-    updateEmergencyContact,
-    removeEmergencyContact,
-  } = useData()
-
+  const { tt } = useTheme()
+  const { currentProperty } = useProperty()
+  const propertyId = currentProperty?.id
   const staffId = typeof params.id === 'string' ? params.id : ''
-  const member = staff.find((s) => s.id === staffId)
 
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<Tab>('profile')
 
-  // Guards against URL-typed ids that don't resolve. The staff list on
-  // /manager/staff is the legitimate entrypoint.
-  if (!member) {
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [member, setMember] = useState<StaffMember | null>(null)
+  const [perf, setPerf] = useState<StaffPerformance | null>(null)
+  const [shifts, setShifts] = useState<Shift[]>([])
+  const [certs, setCerts] = useState<Certification[]>([])
+  const [contacts, setContacts] = useState<EmergencyContact[]>([])
+
+  // edit form (profile tab)
+  const [editName, setEditName] = useState('')
+  const [editPhone, setEditPhone] = useState('')
+  const [editEmail, setEditEmail] = useState('')
+
+  const load = useCallback(async () => {
+    if (!staffId || !propertyId) return
+    setLoading(true)
+    try {
+      const [pRes, mRes, perfRes, sRes, cRes, eRes] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', staffId).single(),
+        supabase.from('staff_members').select('*').eq('id', staffId).maybeSingle(),
+        supabase.from('staff_performance').select('*').eq('staff_id', staffId).maybeSingle(),
+        supabase.from('staff_shifts').select('*').eq('staff_id', staffId)
+          .order('starts_at', { ascending: false }).limit(20),
+        supabase.from('staff_certifications').select('*').eq('staff_id', staffId)
+          .order('expires_at', { ascending: true, nullsFirst: false }),
+        supabase.from('emergency_contacts').select('*').eq('staff_id', staffId)
+          .order('is_primary', { ascending: false }),
+      ])
+      if (pRes.data) {
+        const p = pRes.data as Profile
+        setProfile(p)
+        setEditName(p.name ?? '')
+        setEditPhone(p.phone ?? '')
+        setEditEmail(p.email ?? '')
+      }
+      if (mRes.data) setMember(mRes.data as StaffMember)
+      if (perfRes.data) setPerf(perfRes.data as StaffPerformance)
+      if (sRes.data) setShifts(sRes.data as Shift[])
+      if (cRes.data) setCerts(cRes.data as Certification[])
+      if (eRes.data) setContacts(eRes.data as EmergencyContact[])
+    } finally {
+      setLoading(false)
+    }
+  }, [staffId, propertyId])
+
+  usePageBootstrap(load, setLoading)
+
+  async function saveProfile() {
+    if (!profile) return
+    if (!editName.trim()) { toast.error(tt('staff.nameRequired', 'Nome obrigatório')); return }
+    setBusy(true)
+    const { error } = await supabase.from('profiles').update({
+      name: editName.trim(),
+      phone: editPhone.trim() || null,
+      email: editEmail.trim() || null,
+    }).eq('id', profile.id)
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    toast.success(tt('staff.saved', 'Perfil atualizado'))
+    await load()
+  }
+
+  async function toggleDuty() {
+    if (!member) return
+    setBusy(true)
+    const { error } = await supabase.from('staff_members')
+      .update({ on_duty: !member.on_duty }).eq('id', member.id)
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    toast.success(!member.on_duty ? tt('staff.markedOnDuty', 'Em serviço') : tt('staff.markedOffDuty', 'Fora de serviço'))
+    await load()
+  }
+
+  if (loading) {
     return (
-      <div className="page-enter min-h-screen bg-cc-surface">
+      <div className="page-enter min-h-screen glass-canvas">
         <Header />
-        <div className="max-w-xl mx-auto px-6 py-16 text-center">
-          <p className="cc-kicker mb-3">Perfil não encontrado</p>
-          <h1 className="font-display italic text-ink-700 text-[26px] mb-3">
-            Esse colaborador não existe.
-          </h1>
-          <Link href="/manager/staff" className="cc-btn-primary inline-flex">
-            <ArrowLeft size={13} strokeWidth={1.5} /> Voltar para staff
+        <div className="px-6 py-12 max-w-4xl mx-auto text-center text-sm text-ink-400">
+          {tt('common.loading', 'Carregando…')}
+        </div>
+      </div>
+    )
+  }
+
+  if (!profile) {
+    return (
+      <div className="page-enter min-h-screen glass-canvas">
+        <Header />
+        <div className="px-6 py-12 max-w-4xl mx-auto text-center">
+          <User size={32} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
+          <p className="font-display text-lg text-ink-700 mb-4">
+            {tt('staff.notFound', 'Membro não encontrado.')}
+          </p>
+          <Link href="/manager/staff" className="inline-flex items-center gap-1.5 text-sm text-ink-500 hover:text-ink-700">
+            <ArrowLeft size={14} strokeWidth={1.5} />
+            {tt('staff.backToList', 'Voltar pra equipe')}
           </Link>
         </div>
       </div>
     )
   }
 
-  const memberCerts = certifications.filter((c) => c.staffId === staffId)
-  const memberContacts = emergencyContacts
-    .filter((c) => c.staffId === staffId)
-    .sort((a, b) => (a.isPrimary === b.isPrimary ? 0 : a.isPrimary ? -1 : 1))
-  const memberShifts = shifts
-    .filter((s) => s.staffId === staffId)
-    .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime())
-  const memberClockEntries = timeClock
-    .filter((e) => e.staffId === staffId)
-    .slice(0, 10)
-
-  const expiringCerts = memberCerts.filter((c) => {
-    if (!c.expiresAt) return false
-    const daysUntil = (c.expiresAt.getTime() - Date.now()) / (24 * 3600 * 1000)
-    return daysUntil < 60 && daysUntil > -1
-  })
-  const expiredCerts = memberCerts.filter((c) => {
-    if (!c.expiresAt) return false
-    return c.expiresAt.getTime() < Date.now()
-  })
+  const futureShifts = shifts.filter(s => new Date(s.starts_at) >= new Date())
+  const pastShifts = shifts.filter(s => new Date(s.starts_at) < new Date())
 
   return (
-    <div className="page-enter min-h-screen bg-cc-surface glass-canvas">
+    <div className="page-enter min-h-screen glass-canvas">
       <Header />
-
-      <div className="mx-auto max-w-[1100px] px-6 md:px-10 py-8 md:py-10">
+      <div className="mx-auto max-w-4xl px-4 md:px-8 py-6 space-y-5 animate-fade-in">
         <Link
           href="/manager/staff"
-          className="inline-flex items-center gap-1.5 text-[12px] text-cc-text-muted hover:text-ink-500 transition-colors mb-6 font-mono"
+          className="inline-flex items-center gap-2 text-sm text-ink-500 hover:text-ink-700 transition-colors"
         >
-          <ArrowLeft size={12} strokeWidth={1.5} />
-          staff
+          <ArrowLeft size={14} strokeWidth={1.5} />
+          {tt('common.back', 'Voltar')}
         </Link>
 
-        {/* Hero — liquid glass card com avatar gradient + status badges */}
-        <header className="card-glass p-6 mb-6 flex items-start gap-5 flex-wrap">
-          <div className="relative shrink-0">
-            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-sage-200 to-sage-500 flex items-center justify-center shadow-sm overflow-hidden">
-              {member.avatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={member.avatar} alt={member.name} className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-sage-50 font-display text-[26px] drop-shadow-sm">
-                  {member.name.charAt(0).toUpperCase()}
+        {/* Hero */}
+        <div className="card-luxury p-5">
+          <div className="flex items-start gap-4 flex-wrap">
+            {profile.avatar ? (
+              <img
+                src={profile.avatar}
+                alt={profile.name}
+                className="w-16 h-16 rounded-full object-cover ring-1 ring-bone-200 flex-shrink-0"
+                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-full bg-bone-100 flex items-center justify-center text-sage-700 font-display text-2xl flex-shrink-0">
+                {profile.name.charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <h1 className="font-display text-ink-700 text-[26px] tracking-[-0.015em]">
+                {profile.name}
+              </h1>
+              <p className="text-sm text-ink-500 mt-0.5">
+                {STAFF_ROLE_LABEL[profile.staff_role ?? 'general']}
+              </p>
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
+                <span className={cn(
+                  'inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full',
+                  member?.on_duty ? 'bg-sage-50 text-sage-700' : 'bg-bone-100 text-ink-400',
+                )}>
+                  <span className={cn('w-1.5 h-1.5 rounded-full', member?.on_duty ? 'bg-sage-500 animate-pulse' : 'bg-ink-300')} />
+                  {member?.on_duty ? tt('staff.onDuty', 'Em serviço') : tt('staff.offDuty', 'Fora')}
                 </span>
-              )}
+                {(member?.tasks_today ?? 0) > 0 && (
+                  <span className="text-[11px] text-ink-500 tabular-nums">
+                    {member?.tasks_completed}/{member?.tasks_today} {tt('staff.tasksToday', 'tarefas hoje')}
+                  </span>
+                )}
+              </div>
             </div>
-            {/* Dot de status no canto inferior do avatar */}
-            <span
-              className={`absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-bone-50 ${
-                member.onDuty ? 'bg-sage-500' : 'bg-ink-300'
-              }`}
-              title={member.onDuty ? 'em serviço' : 'fora de serviço'}
-            />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="cc-kicker mb-1">
-              {member.staffRole ? getStaffRoleLabel(member.staffRole) : 'Colaborador'}
-            </p>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm">
-              {member.name}<em className="text-clay-300 not-italic">.</em>
-            </h1>
-            <div className="flex items-center gap-2 mt-3 flex-wrap">
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] ${
-                  member.onDuty
-                    ? 'bg-sage-100 text-sage-800 border-sage-300'
-                    : 'bg-bone-100 text-ink-600 border-bone-300'
-                }`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${member.onDuty ? 'bg-sage-600' : 'bg-ink-300'}`} />
-                {member.onDuty ? 'em serviço' : 'fora de serviço'}
-              </span>
-              {member.active === false ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-bone-100 text-ink-600 border border-bone-300 text-[11px]">
-                  inativo
-                </span>
-              ) : null}
-              {expiredCerts.length > 0 ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-status-alert-soft text-status-alert-text border border-status-alert-border text-[11px]">
-                  <AlertTriangle size={11} strokeWidth={1.5} />
-                  {expiredCerts.length} certificação vencida
-                </span>
-              ) : null}
-              {expiringCerts.length > 0 ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-status-attention-soft text-status-attention-text border border-status-attention-border text-[11px]">
-                  <AlertTriangle size={11} strokeWidth={1.5} />
-                  {expiringCerts.length} vencendo em 60d
-                </span>
-              ) : null}
-            </div>
-          </div>
-
-          <button
-            onClick={() => updateStaffMember(staffId, { onDuty: !member.onDuty })}
-            className={`px-4 py-2 rounded-full text-[13px] transition shrink-0 ${
-              member.onDuty
-                ? 'bg-bone-100/60 text-ink-700 border border-bone-300/60 hover:bg-bone-100'
-                : 'bg-ink-700 text-bone-50 hover:bg-ink-600 shadow-sm'
-            }`}
-          >
-            {member.onDuty ? 'Marcar fora' : 'Marcar em serviço'}
-          </button>
-        </header>
-
-        {/* Tabs — pill liquid glass com active state em sage */}
-        <nav className="card-glass p-1 mb-6 inline-flex items-center gap-1 overflow-x-auto max-w-full">
-          {[
-            { id: 'profile' as const, label: 'Perfil', icon: User, count: null },
-            { id: 'certifications' as const, label: 'Certificações', icon: Shield, count: memberCerts.length },
-            { id: 'emergency' as const, label: 'Emergência', icon: Phone, count: memberContacts.length },
-            { id: 'shifts' as const, label: 'Turnos', icon: CalendarDays, count: memberShifts.length },
-          ].map((tabDef) => (
             <button
-              key={tabDef.id}
-              onClick={() => setTab(tabDef.id)}
-              className={`flex items-center gap-1.5 px-3.5 py-2 text-[13px] rounded-full transition whitespace-nowrap ${
-                tab === tabDef.id
-                  ? 'bg-ink-700 text-bone-50 shadow-sm'
-                  : 'text-ink-600 hover:bg-bone-100/60'
-              }`}
+              onClick={toggleDuty}
+              disabled={busy}
+              className="text-xs px-3 py-1.5 rounded-full border border-bone-200 hover:border-sage-300 text-ink-600 disabled:opacity-50 transition-colors tap-press"
             >
-              <tabDef.icon size={13} strokeWidth={1.5} />
-              {tabDef.label}
-              {tabDef.count !== null ? (
-                <span className={`text-[10.5px] font-mono ${tab === tabDef.id ? 'text-bone-50/80' : 'text-ink-400'}`}>
-                  {tabDef.count}
-                </span>
-              ) : null}
+              {member?.on_duty ? tt('staff.markOff', 'Marcar fora') : tt('staff.markOn', 'Marcar em serviço')}
+            </button>
+          </div>
+
+          {/* Performance summary inline */}
+          {perf && (
+            <div className="mt-4 pt-4 border-t border-bone-100 flex items-center gap-4 flex-wrap">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+                  {tt('staff.score', 'Score')}
+                </p>
+                <p className="font-display text-2xl text-ink-700 tabular-nums">{perf.current_score}</p>
+              </div>
+              <div className="h-10 w-px bg-bone-200" />
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+                  {tt('staff.level', 'Nível')}
+                </p>
+                <p className={cn('text-sm font-medium mt-0.5 inline-flex items-center gap-1.5',
+                  perf.level === 'excellent' || perf.level === 'good' ? 'text-sage-700' : 'text-clay-700',
+                )}>
+                  {perf.level === 'excellent' ? <Award size={13} strokeWidth={1.5} /> :
+                   perf.level === 'good' ? <CheckCircle2 size={13} strokeWidth={1.5} /> :
+                   perf.level === 'watch' ? <AlertTriangle size={13} strokeWidth={1.5} /> :
+                                            <AlertCircle size={13} strokeWidth={1.5} />}
+                  {perf.level === 'excellent' ? 'Excelente' :
+                   perf.level === 'good' ? 'Boa' :
+                   perf.level === 'watch' ? 'Atenção' : 'Crítico'}
+                </p>
+              </div>
+              <div className="h-10 w-px bg-bone-200" />
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+                  {tt('staff.trend', 'Tendência')}
+                </p>
+                <p className={cn('text-sm font-medium mt-0.5 inline-flex items-center gap-1 tabular-nums',
+                  perf.trend > 0 ? 'text-sage-700' : perf.trend < 0 ? 'text-clay-700' : 'text-ink-400',
+                )}>
+                  {perf.trend > 0 ? <TrendingUp size={13} strokeWidth={1.5} />
+                    : perf.trend < 0 ? <TrendingDown size={13} strokeWidth={1.5} />
+                    : <Minus size={13} strokeWidth={1.5} />}
+                  {perf.trend > 0 ? '+' : ''}{perf.trend} pts
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Tabs */}
+        <div className="flex items-center gap-1 p-1 bg-bone-100 rounded-full w-max max-w-full overflow-x-auto">
+          {([
+            { id: 'profile' as Tab, label: tt('staff.tab.profile', 'Perfil'), icon: <User size={12} strokeWidth={1.5} /> },
+            { id: 'shifts' as Tab, label: tt('staff.tab.shifts', 'Turnos'), icon: <CalendarDays size={12} strokeWidth={1.5} />, badge: futureShifts.length },
+            { id: 'certifications' as Tab, label: tt('staff.tab.certs', 'Certificações'), icon: <Shield size={12} strokeWidth={1.5} />, badge: certs.length },
+            { id: 'emergency' as Tab, label: tt('staff.tab.emergency', 'Emergência'), icon: <Phone size={12} strokeWidth={1.5} />, badge: contacts.length },
+          ]).map(t => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-full transition-all whitespace-nowrap',
+                tab === t.id ? 'bg-white shadow-sm text-ink-700 font-medium' : 'text-ink-500 hover:text-ink-700',
+              )}
+            >
+              {t.icon}
+              {t.label}
+              {t.badge !== undefined && t.badge > 0 && (
+                <span className={cn('px-1.5 py-0.5 rounded-full text-[10px] tabular-nums',
+                  tab === t.id ? 'bg-sage-100 text-sage-700' : 'bg-bone-100 text-ink-500',
+                )}>{t.badge}</span>
+              )}
             </button>
           ))}
-        </nav>
+        </div>
 
-        {/* Tab bodies */}
-        {tab === 'profile' ? (
-          <ProfileTab
-            member={member}
-            onUpdate={(u) => {
-              updateStaffMember(staffId, u)
-              toast.success('Perfil atualizado')
-            }}
-          />
-        ) : null}
+        {/* Profile tab */}
+        {tab === 'profile' && (
+          <div className="card-luxury p-5 space-y-4 animate-slide-up">
+            <h2 className="font-display text-base text-ink-700">
+              {tt('staff.profileTitle', 'Dados do perfil')}
+            </h2>
+            <Field label={tt('staff.fieldName', 'Nome')} icon={<User size={13} strokeWidth={1.5} />}>
+              <input
+                type="text"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+              />
+            </Field>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <Field label={tt('staff.fieldEmail', 'Email')} icon={<Mail size={13} strokeWidth={1.5} />}>
+                <input
+                  type="email"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+                />
+              </Field>
+              <Field label={tt('staff.fieldPhone', 'Telefone')} icon={<Phone size={13} strokeWidth={1.5} />}>
+                <input
+                  type="tel"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+                />
+              </Field>
+            </div>
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={saveProfile}
+                disabled={busy}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50 transition-all tap-press"
+              >
+                <Save size={14} strokeWidth={1.5} />
+                {busy ? tt('common.saving', 'Salvando…') : tt('common.save', 'Salvar')}
+              </button>
+            </div>
+          </div>
+        )}
 
-        {tab === 'certifications' ? (
-          <CertificationsTab
-            staffId={staffId}
-            certs={memberCerts}
-            onAdd={(c) => {
-              addCertification(c)
-              toast.success('Certificação adicionada')
-            }}
-            onUpdate={(id, u) => {
-              updateCertification(id, u)
-              toast.success('Certificação atualizada')
-            }}
-            onRemove={(id) => {
-              if (!confirm('Remover esta certificação?')) return
-              removeCertification(id)
-              toast.success('Removida')
-            }}
-          />
-        ) : null}
+        {/* Shifts tab */}
+        {tab === 'shifts' && (
+          <div className="space-y-3 animate-slide-up">
+            <SectionTitle>
+              {tt('staff.upcomingShifts', 'Próximos turnos')} ({futureShifts.length})
+            </SectionTitle>
+            {futureShifts.length === 0 ? (
+              <EmptyHint>{tt('staff.noShifts', 'Nenhum turno agendado.')}</EmptyHint>
+            ) : (
+              <div className="card-luxury divide-y divide-bone-100">
+                {futureShifts.map(s => <ShiftRow key={s.id} shift={s} />)}
+              </div>
+            )}
+            {pastShifts.length > 0 && (
+              <>
+                <SectionTitle className="mt-5">
+                  {tt('staff.pastShifts', 'Histórico')} ({pastShifts.length})
+                </SectionTitle>
+                <div className="card-luxury divide-y divide-bone-100">
+                  {pastShifts.slice(0, 10).map(s => <ShiftRow key={s.id} shift={s} past />)}
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
-        {tab === 'emergency' ? (
-          <EmergencyTab
-            staffId={staffId}
-            contacts={memberContacts}
-            onAdd={(c) => {
-              addEmergencyContact(c)
-              toast.success('Contato adicionado')
-            }}
-            onUpdate={(id, u) => {
-              updateEmergencyContact(id, u)
-              toast.success('Contato atualizado')
-            }}
-            onRemove={(id) => {
-              if (!confirm('Remover este contato?')) return
-              removeEmergencyContact(id)
-              toast.success('Removido')
-            }}
-          />
-        ) : null}
+        {/* Certifications tab */}
+        {tab === 'certifications' && (
+          <div className="space-y-2 animate-slide-up">
+            {certs.length === 0 ? (
+              <EmptyHint>{tt('staff.noCerts', 'Nenhuma certificação cadastrada.')}</EmptyHint>
+            ) : (
+              <div className="card-luxury divide-y divide-bone-100">
+                {certs.map(c => <CertRow key={c.id} cert={c} />)}
+              </div>
+            )}
+          </div>
+        )}
 
-        {tab === 'shifts' ? (
-          <ShiftsTab shifts={memberShifts} clockEntries={memberClockEntries} />
-        ) : null}
+        {/* Emergency tab */}
+        {tab === 'emergency' && (
+          <div className="space-y-2 animate-slide-up">
+            {contacts.length === 0 ? (
+              <EmptyHint>{tt('staff.noEmergency', 'Nenhum contato de emergência cadastrado.')}</EmptyHint>
+            ) : (
+              <div className="card-luxury divide-y divide-bone-100">
+                {contacts.map(c => <EmergencyRow key={c.id} contact={c} />)}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
-// ─── Profile tab ────────────────────────────────────────────────────
+function Field({ label, icon, children }: { label: string; icon?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 inline-flex items-center gap-1.5">
+        {icon}
+        {label}
+      </span>
+      {children}
+    </label>
+  )
+}
 
-function ProfileTab({
-  member,
-  onUpdate,
-}: {
-  member: ReturnType<typeof useData>['staff'][number]
-  onUpdate: (u: Partial<ReturnType<typeof useData>['staff'][number]>) => void
-}) {
-  const [editing, setEditing] = useState(false)
-  const [form, setForm] = useState({
-    name: member.name,
-    email: member.email ?? '',
-    phone: member.phone ?? '',
-  })
+function SectionTitle({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <h2 className={cn('text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium', className)}>
+      {children}
+    </h2>
+  )
+}
+
+function EmptyHint({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="card-luxury p-8 text-center text-sm text-ink-400 italic">
+      {children}
+    </div>
+  )
+}
+
+function ShiftRow({ shift, past }: { shift: Shift; past?: boolean }) {
+  const start = new Date(shift.starts_at)
+  const end = new Date(shift.ends_at)
+  const dateStr = start.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' })
+  const timeStr = `${start.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} → ${end.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
 
   return (
-    <section className="card-glass p-6 max-w-2xl">
-      <div className="flex items-center justify-between mb-5">
-        <p className="cc-kicker">Dados cadastrais</p>
-        {editing ? (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                onUpdate(form)
-                setEditing(false)
-              }}
-              className="cc-btn-primary text-[11.5px]"
-            >
-              Salvar
-            </button>
-            <button
-              onClick={() => {
-                setForm({ name: member.name, email: member.email ?? '', phone: member.phone ?? '' })
-                setEditing(false)
-              }}
-              className="cc-btn-ghost text-[11.5px]"
-            >
-              Cancelar
-            </button>
+    <div className={cn('p-4 flex items-center gap-3', past && 'opacity-70')}>
+      <Clock size={14} strokeWidth={1.5} className="text-ink-400 flex-shrink-0" />
+      <div className="flex-1 min-w-0">
+        <div className="text-sm text-ink-700 font-medium">{dateStr}</div>
+        <div className="text-[11px] text-ink-500 font-mono tabular-nums">{timeStr}</div>
+        {shift.role && <div className="text-[11px] text-ink-400">{shift.role}</div>}
+      </div>
+      <span className={cn(
+        'text-[10px] px-2 py-0.5 rounded-full',
+        shift.status === 'confirmed' || shift.status === 'completed' ? 'bg-sage-50 text-sage-700' :
+        shift.status === 'no_show' || shift.status === 'cancelled' ? 'bg-clay-50 text-clay-700' :
+        'bg-bone-100 text-ink-500',
+      )}>
+        {SHIFT_STATUS_LABEL[shift.status] ?? shift.status}
+      </span>
+    </div>
+  )
+}
+
+function CertRow({ cert }: { cert: Certification }) {
+  const expires = cert.expires_at ? new Date(cert.expires_at) : null
+  const expiresIn = expires ? Math.floor((expires.getTime() - Date.now()) / 86400000) : null
+  const isExpired = expiresIn !== null && expiresIn < 0
+  const isExpiring = expiresIn !== null && expiresIn >= 0 && expiresIn <= 30
+
+  return (
+    <div className="p-4 flex items-start gap-3">
+      <Shield size={14} strokeWidth={1.5} className={cn(
+        'flex-shrink-0 mt-0.5',
+        isExpired ? 'text-clay-700' : isExpiring ? 'text-clay-500' : 'text-sage-600',
+      )} />
+      <div className="flex-1 min-w-0">
+        <div className="text-sm text-ink-700 font-medium">{cert.name}</div>
+        {cert.issuer && <div className="text-[11px] text-ink-500">{cert.issuer}</div>}
+        {expires && (
+          <div className={cn(
+            'text-[11px] mt-0.5 inline-flex items-center gap-1',
+            isExpired ? 'text-clay-700 font-medium' : isExpiring ? 'text-clay-600' : 'text-ink-400',
+          )}>
+            {isExpired && <AlertCircle size={11} strokeWidth={1.5} />}
+            {isExpired
+              ? `Vencida há ${Math.abs(expiresIn!)} dias`
+              : isExpiring
+              ? `Vence em ${expiresIn} dias`
+              : `Vence ${expires.toLocaleDateString('pt-BR')}`}
           </div>
-        ) : (
-          <button onClick={() => setEditing(true)} className="cc-btn-ghost text-[11.5px]">
-            <Pencil size={12} strokeWidth={1.5} />
-            Editar
-          </button>
         )}
       </div>
+    </div>
+  )
+}
 
-      <dl className="space-y-4 text-[13px]">
-        <div className="flex items-start gap-4">
-          <dt className="w-24 cc-kicker pt-1.5">Nome</dt>
-          <dd className="flex-1">
-            {editing ? (
-              <input
-                type="text"
-                value={form.name}
-                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                className="cc-input"
-              />
-            ) : (
-              <span className="text-ink-600">{member.name}</span>
-            )}
-          </dd>
-        </div>
-        <div className="flex items-start gap-4">
-          <dt className="w-24 cc-kicker pt-1.5">Email</dt>
-          <dd className="flex-1">
-            {editing ? (
-              <input
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-                className="cc-input"
-              />
-            ) : (
-              <span className="text-ink-600 font-mono text-[12.5px]">{member.email || '—'}</span>
-            )}
-          </dd>
-        </div>
-        <div className="flex items-start gap-4">
-          <dt className="w-24 cc-kicker pt-1.5">Telefone</dt>
-          <dd className="flex-1">
-            {editing ? (
-              <input
-                type="tel"
-                value={form.phone}
-                onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
-                className="cc-input"
-              />
-            ) : (
-              <span className="text-ink-600 font-mono text-[12.5px]">{member.phone || '—'}</span>
-            )}
-          </dd>
-        </div>
-        <div className="flex items-start gap-4">
-          <dt className="w-24 cc-kicker pt-1.5">Função</dt>
-          <dd className="flex-1">
-            <span className="text-ink-600">
-              {member.staffRole ? getStaffRoleLabel(member.staffRole) : '—'}
+function EmergencyRow({ contact }: { contact: EmergencyContact }) {
+  return (
+    <div className="p-4 flex items-start gap-3">
+      <Phone size={14} strokeWidth={1.5} className="text-ink-400 flex-shrink-0 mt-0.5" />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-ink-700 font-medium">{contact.name}</span>
+          {contact.is_primary && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700">
+              Principal
             </span>
-          </dd>
+          )}
         </div>
-        <div className="flex items-start gap-4">
-          <dt className="w-24 cc-kicker pt-1.5">Tarefas hoje</dt>
-          <dd className="flex-1">
-            <span className="text-ink-600 font-mono">
-              {member.tasksCompleted} / {member.tasksToday}
-            </span>
-          </dd>
-        </div>
-      </dl>
-    </section>
-  )
-}
-
-// ─── Certifications tab ─────────────────────────────────────────────
-
-function CertificationsTab({
-  staffId,
-  certs,
-  onAdd,
-  onUpdate,
-  onRemove,
-}: {
-  staffId: string
-  certs: StaffCertification[]
-  onAdd: (c: StaffCertification) => void
-  onUpdate: (id: string, u: Partial<StaffCertification>) => void
-  onRemove: (id: string) => void
-}) {
-  const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({
-    name: '',
-    issuer: '',
-    category: 'first_aid',
-    issuedAt: '',
-    expiresAt: '',
-    notes: '',
-  })
-
-  function save(e: React.FormEvent) {
-    e.preventDefault()
-    if (!form.name) return
-    onAdd({
-      id: `cert-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      staffId,
-      name: form.name.trim(),
-      issuer: form.issuer.trim() || undefined,
-      category: form.category,
-      issuedAt: form.issuedAt ? new Date(form.issuedAt) : undefined,
-      expiresAt: form.expiresAt ? new Date(form.expiresAt) : undefined,
-      notes: form.notes.trim() || undefined,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    })
-    setForm({ name: '', issuer: '', category: 'first_aid', issuedAt: '', expiresAt: '', notes: '' })
-    setShowForm(false)
-  }
-
-  function expirationTone(c: StaffCertification): 'ok' | 'soon' | 'expired' {
-    if (!c.expiresAt) return 'ok'
-    const daysUntil = (c.expiresAt.getTime() - Date.now()) / (24 * 3600 * 1000)
-    if (daysUntil < 0) return 'expired'
-    if (daysUntil < 60) return 'soon'
-    return 'ok'
-  }
-
-  return (
-    <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="cc-kicker">{certs.length} certificações</p>
-        {!showForm ? (
-          <button onClick={() => setShowForm(true)} className="cc-btn-primary text-[11.5px]">
-            <Plus size={12} strokeWidth={1.5} />
-            Adicionar
-          </button>
-        ) : null}
-      </div>
-
-      {showForm ? (
-        <form onSubmit={save} className="card-glass p-5 space-y-4">
-          <div className="grid md:grid-cols-2 gap-3">
-            <div>
-              <label className="cc-label">Nome da certificação *</label>
-              <input
-                type="text"
-                required
-                value={form.name}
-                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                placeholder="ex: First Aid, Piscina, CNH categoria D"
-                className="cc-input"
-              />
-            </div>
-            <div>
-              <label className="cc-label">Emissor</label>
-              <input
-                type="text"
-                value={form.issuer}
-                onChange={(e) => setForm((p) => ({ ...p, issuer: e.target.value }))}
-                placeholder="Cruz Vermelha, SENAC…"
-                className="cc-input"
-              />
-            </div>
-          </div>
-          <div className="grid md:grid-cols-3 gap-3">
-            <div>
-              <label className="cc-label">Categoria</label>
-              <select
-                value={form.category}
-                onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
-                className="cc-input"
-              >
-                <option value="first_aid">Primeiros Socorros</option>
-                <option value="pool_safety">Segurança em Piscina</option>
-                <option value="driving">Direção</option>
-                <option value="food_safety">Manipulação de Alimentos</option>
-                <option value="cleaning">Limpeza profissional</option>
-                <option value="security">Segurança</option>
-                <option value="other">Outros</option>
-              </select>
-            </div>
-            <div>
-              <label className="cc-label">Emitida em</label>
-              <input
-                type="date"
-                value={form.issuedAt}
-                onChange={(e) => setForm((p) => ({ ...p, issuedAt: e.target.value }))}
-                className="cc-input font-mono"
-              />
-            </div>
-            <div>
-              <label className="cc-label">Expira em</label>
-              <input
-                type="date"
-                value={form.expiresAt}
-                onChange={(e) => setForm((p) => ({ ...p, expiresAt: e.target.value }))}
-                className="cc-input font-mono"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="cc-label">Observações (opcional)</label>
-            <textarea
-              value={form.notes}
-              onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
-              rows={2}
-              className="cc-input resize-none"
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <button type="submit" className="cc-btn-primary">Salvar</button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="cc-btn-ghost"
-            >
-              Cancelar
-            </button>
-          </div>
-        </form>
-      ) : null}
-
-      {certs.length === 0 ? (
-        <div className="card-glass p-8 text-center text-bone-500">
-          <FileText size={22} strokeWidth={1.5} className="mx-auto mb-3" />
-          <p className="font-display italic text-[18px] text-ink-500 mb-1">
-            Sem certificações registradas
-          </p>
-          <p className="text-[12.5px]">
-            Adicione primeiros-socorros, CNH, certificados profissionais. Alertas
-            automáticos quando o prazo de 60 dias começar.
-          </p>
-        </div>
-      ) : (
-        <ul className="space-y-2">
-          {certs.map((c) => {
-            const tone = expirationTone(c)
-            return (
-              <li
-                key={c.id}
-                className={`card-glass p-4 flex items-start gap-4 ${
-                  tone === 'expired'
-                    ? 'border-clay-300 bg-clay-50/40'
-                    : tone === 'soon'
-                    ? 'border-clay-200 bg-clay-50/20'
-                    : ''
-                }`}
-              >
-                <span
-                  className={`w-8 h-8 rounded-cc-sm flex items-center justify-center shrink-0 ${
-                    tone === 'expired'
-                      ? 'bg-clay-100 text-clay-600'
-                      : tone === 'soon'
-                      ? 'bg-clay-50 text-clay-500'
-                      : 'bg-sage-50 text-sage-600'
-                  }`}
-                >
-                  {tone === 'expired' ? (
-                    <AlertTriangle size={14} strokeWidth={1.5} />
-                  ) : (
-                    <Shield size={14} strokeWidth={1.5} />
-                  )}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium text-[14px] text-ink-600">{c.name}</p>
-                  <p className="text-[11.5px] text-cc-text-muted mt-0.5">
-                    {c.issuer ? `${c.issuer}` : '—'}
-                    {c.category ? ` · ${c.category}` : ''}
-                    {c.expiresAt
-                      ? ` · expira ${c.expiresAt.toLocaleDateString('pt-BR')}`
-                      : ' · sem expiração'}
-                  </p>
-                  {c.notes ? (
-                    <p className="text-[11.5px] text-ink-400 mt-1">{c.notes}</p>
-                  ) : null}
-                </div>
-                <button
-                  onClick={() => onRemove(c.id)}
-                  className="text-bone-400 hover:text-clay-500 shrink-0"
-                  aria-label="Remover certificação"
-                >
-                  <Trash2 size={14} strokeWidth={1.5} />
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-// ─── Emergency contacts tab ─────────────────────────────────────────
-
-function EmergencyTab({
-  staffId,
-  contacts,
-  onAdd,
-  onUpdate,
-  onRemove,
-}: {
-  staffId: string
-  contacts: EmergencyContact[]
-  onAdd: (c: EmergencyContact) => void
-  onUpdate: (id: string, u: Partial<EmergencyContact>) => void
-  onRemove: (id: string) => void
-}) {
-  const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({
-    name: '',
-    relationship: '',
-    phone: '',
-    email: '',
-    isPrimary: contacts.length === 0,
-    notes: '',
-  })
-
-  function save(e: React.FormEvent) {
-    e.preventDefault()
-    if (!form.name) return
-    onAdd({
-      id: `ec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      staffId,
-      name: form.name.trim(),
-      relationship: form.relationship.trim() || undefined,
-      phone: form.phone.trim() || undefined,
-      email: form.email.trim() || undefined,
-      isPrimary: form.isPrimary,
-      notes: form.notes.trim() || undefined,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    })
-    setForm({
-      name: '',
-      relationship: '',
-      phone: '',
-      email: '',
-      isPrimary: false,
-      notes: '',
-    })
-    setShowForm(false)
-  }
-
-  return (
-    <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="cc-kicker">{contacts.length} contatos</p>
-        {!showForm ? (
-          <button onClick={() => setShowForm(true)} className="cc-btn-primary text-[11.5px]">
-            <Plus size={12} strokeWidth={1.5} />
-            Adicionar
-          </button>
-        ) : null}
-      </div>
-
-      {showForm ? (
-        <form onSubmit={save} className="card-glass p-5 space-y-4">
-          <div className="grid md:grid-cols-2 gap-3">
-            <div>
-              <label className="cc-label">Nome *</label>
-              <input
-                type="text"
-                required
-                value={form.name}
-                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                className="cc-input"
-              />
-            </div>
-            <div>
-              <label className="cc-label">Relação</label>
-              <input
-                type="text"
-                value={form.relationship}
-                onChange={(e) => setForm((p) => ({ ...p, relationship: e.target.value }))}
-                placeholder="Mãe, cônjuge, irmão…"
-                className="cc-input"
-              />
-            </div>
-          </div>
-          <div className="grid md:grid-cols-2 gap-3">
-            <div>
-              <label className="cc-label">Telefone</label>
-              <input
-                type="tel"
-                value={form.phone}
-                onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
-                className="cc-input font-mono"
-              />
-            </div>
-            <div>
-              <label className="cc-label">Email</label>
-              <input
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-                className="cc-input"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="flex items-center gap-2 text-[12.5px] text-ink-500">
-              <input
-                type="checkbox"
-                checked={form.isPrimary}
-                onChange={(e) => setForm((p) => ({ ...p, isPrimary: e.target.checked }))}
-                className="accent-sage-500"
-              />
-              Contato primário (ligar primeiro)
-            </label>
-          </div>
-          <div>
-            <label className="cc-label">Observações</label>
-            <textarea
-              value={form.notes}
-              onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
-              rows={2}
-              className="cc-input resize-none"
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <button type="submit" className="cc-btn-primary">Salvar</button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="cc-btn-ghost"
-            >
-              Cancelar
-            </button>
-          </div>
-        </form>
-      ) : null}
-
-      {contacts.length === 0 ? (
-        <div className="card-glass p-8 text-center text-bone-500">
-          <Phone size={22} strokeWidth={1.5} className="mx-auto mb-3" />
-          <p className="font-display italic text-[18px] text-ink-500 mb-1">
-            Sem contatos de emergência
-          </p>
-          <p className="text-[12.5px]">
-            Importante ter pelo menos um por colaborador. Só o próprio staff + manager/owner
-            da propriedade veem esses dados.
-          </p>
-        </div>
-      ) : (
-        <ul className="space-y-2">
-          {contacts.map((c) => (
-            <li key={c.id} className="card-glass p-4 flex items-start gap-4">
-              <span
-                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                  c.isPrimary ? 'bg-sage-100 text-sage-600' : 'bg-bone-100 text-ink-500'
-                }`}
-              >
-                {c.isPrimary ? <Star size={14} strokeWidth={1.5} /> : <User size={14} strokeWidth={1.5} />}
-              </span>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-baseline gap-2 flex-wrap">
-                  <p className="font-medium text-[14px] text-ink-600">{c.name}</p>
-                  {c.relationship ? (
-                    <span className="text-[11.5px] text-cc-text-muted">· {c.relationship}</span>
-                  ) : null}
-                  {c.isPrimary ? (
-                    <span className="text-[10.5px] font-mono text-sage-600 uppercase tracking-wider">
-                      primário
-                    </span>
-                  ) : null}
-                </div>
-                <div className="flex items-center gap-3 mt-1 text-[11.5px] text-cc-text-muted font-mono">
-                  {c.phone ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Phone size={10} strokeWidth={1.5} /> {c.phone}
-                    </span>
-                  ) : null}
-                  {c.email ? (
-                    <span className="inline-flex items-center gap-1 truncate">
-                      <Mail size={10} strokeWidth={1.5} /> {c.email}
-                    </span>
-                  ) : null}
-                </div>
-                {c.notes ? (
-                  <p className="text-[11.5px] text-ink-400 mt-1.5">{c.notes}</p>
-                ) : null}
-              </div>
-              <div className="flex items-center gap-1">
-                {!c.isPrimary ? (
-                  <button
-                    onClick={() => onUpdate(c.id, { isPrimary: true })}
-                    className="text-bone-400 hover:text-sage-600 shrink-0 text-[11px] font-mono"
-                    title="Marcar como primário"
-                  >
-                    tornar primário
-                  </button>
-                ) : null}
-                <button
-                  onClick={() => onRemove(c.id)}
-                  className="text-bone-400 hover:text-clay-500 shrink-0 ml-2"
-                  aria-label="Remover contato"
-                >
-                  <Trash2 size={14} strokeWidth={1.5} />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-// ─── Shifts tab ─────────────────────────────────────────────────────
-
-function ShiftsTab({
-  shifts,
-  clockEntries,
-}: {
-  shifts: ReturnType<typeof useData>['shifts']
-  clockEntries: TimeClockEntry[]
-}) {
-  const upcoming = shifts.filter((s) => s.startsAt >= new Date()).slice(0, 10)
-  const recent = shifts.filter((s) => s.startsAt < new Date()).slice(0, 10)
-
-  return (
-    <div className="grid md:grid-cols-2 gap-6">
-      <section>
-        <p className="cc-kicker mb-3">Próximos turnos</p>
-        {upcoming.length === 0 ? (
-          <p className="text-[12.5px] text-cc-text-muted italic py-4">
-            Nenhum turno agendado.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {upcoming.map((s) => (
-              <li key={s.id} className="card-glass p-3 text-[12.5px]">
-                <div className="font-medium text-ink-600">
-                  {s.startsAt.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' })}
-                </div>
-                <div className="font-mono text-[11px] text-cc-text-muted mt-0.5">
-                  {s.startsAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                  {' → '}
-                  {s.endsAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                  {s.role ? ` · ${s.role}` : ''}
-                </div>
-              </li>
-            ))}
-          </ul>
+        {contact.relationship && (
+          <div className="text-[11px] text-ink-500">{contact.relationship}</div>
         )}
-      </section>
-
-      <section>
-        <p className="cc-kicker mb-3">Últimos pontos</p>
-        {clockEntries.length === 0 ? (
-          <p className="text-[12.5px] text-cc-text-muted italic py-4">
-            Nenhum registro de ponto ainda. Entra no ar na Fase 2 junto com o app
-            de staff pra bater ponto via celular.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {clockEntries.map((e) => (
-              <li key={e.id} className="card-glass p-3 text-[12.5px] flex items-center gap-3">
-                <span
-                  className={`w-8 h-8 rounded-cc-sm flex items-center justify-center shrink-0 ${
-                    e.kind === 'clock_in'
-                      ? 'bg-sage-50 text-sage-600'
-                      : 'bg-clay-50 text-clay-500'
-                  }`}
-                >
-                  {e.kind === 'clock_in' ? (
-                    <CheckCircle2 size={14} strokeWidth={1.5} />
-                  ) : (
-                    <Clock size={14} strokeWidth={1.5} />
-                  )}
-                </span>
-                <div className="flex-1">
-                  <div className="text-ink-600 font-medium text-[12px]">
-                    {e.kind === 'clock_in' ? 'entrada' : 'saída'}
-                  </div>
-                  <div className="font-mono text-[11px] text-cc-text-muted">
-                    {e.at.toLocaleString('pt-BR', {
-                      day: '2-digit',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {recent.length > 0 ? (
-        <section className="md:col-span-2">
-          <p className="cc-kicker mb-3">Histórico de turnos</p>
-          <ul className="space-y-1.5">
-            {recent.map((s) => (
-              <li key={s.id} className="flex items-center gap-3 text-[12px] py-1.5 border-b border-bone-100 last:border-0">
-                <span className="font-mono text-[11px] text-cc-text-muted w-24 shrink-0">
-                  {s.startsAt.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
-                </span>
-                <span className="font-mono text-[11px] text-bone-500 shrink-0">
-                  {s.startsAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                  {'–'}
-                  {s.endsAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                </span>
-                <span className="flex-1 text-ink-500 truncate">{s.role ?? ''}</span>
-                <span className="text-[10.5px] font-mono text-bone-500 uppercase tracking-wider">
-                  {s.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+        <div className="flex items-center gap-3 mt-1">
+          <a href={`tel:${contact.phone}`} className="text-[11px] text-sage-700 hover:underline font-mono">
+            {contact.phone}
+          </a>
+          {contact.email && (
+            <a href={`mailto:${contact.email}`} className="text-[11px] text-ink-500 hover:underline">
+              {contact.email}
+            </a>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

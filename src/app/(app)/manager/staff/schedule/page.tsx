@@ -1,522 +1,584 @@
 'use client'
 
-// /manager/staff/schedule — weekly staff scheduling.
-//
-// D2 Phase 1 deliverable. Weekly column view Mon-Sun with shifts rendered
-// per day. Click a day to add a shift, click an existing shift to edit
-// or cancel. Multi-property aware: shifts are scoped to the currently
-// active property (via DataContext, which already filters by pid).
-//
-// Deliberate simplicity: this is a LIST-per-day view, not a Gantt-style
-// drag-drop grid. Grid can come in D2 Phase 1.5 if operators ask for it
-// — list view covers the "who's working Friday 14h" lookup, which is
-// 90% of the actual use case.
+/**
+ * /manager/staff/schedule · agenda semanal de turnos.
+ *
+ * Refatorado em 2026-05-04: era 100% mock useData(). Agora real:
+ * - SELECT staff_shifts WHERE property_id = current AND starts_at BETWEEN week
+ * - INSERT pra adicionar turno
+ * - UPDATE pra mudar status (confirmed, completed, no_show, cancelled)
+ *
+ * Visão Mon-Sun, click no dia adiciona turno (modal). Click no turno
+ * abre painel de edição.
+ */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import Link from 'next/link'
-import Header from '@/components/layout/Header'
-import { useAuth } from '@/contexts/AuthContext'
-import { useData } from '@/contexts/DataContext'
-import { useTheme } from '@/contexts/ThemeContext'
-import { getStaffRoleLabel } from '@/lib/utils'
 import {
-  Plus, X, ChevronLeft, ChevronRight, Calendar, Clock, User,
-  CheckCircle2, XCircle, Circle, AlertCircle,
+  ArrowLeft, Plus, ChevronLeft, ChevronRight, Calendar, Clock,
+  User, CheckCircle2, XCircle, Circle, AlertCircle, Trash2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import type { StaffShift, ShiftStatus } from '@/lib/types'
+import Header from '@/components/layout/Header'
+import { useTheme } from '@/contexts/ThemeContext'
+import { useProperty } from '@/contexts/PropertyContext'
+import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { Modal } from '@/components/shared/Modal'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
+import { cn } from '@/lib/utils'
 
-const STATUS_LABEL: Record<ShiftStatus, string> = {
-  scheduled: 'Agendado',
-  confirmed: 'Confirmado',
-  completed: 'Concluído',
-  no_show: 'Não compareceu',
-  cancelled: 'Cancelado',
+type Shift = {
+  id: string
+  staff_id: string
+  starts_at: string
+  ends_at: string
+  role: string | null
+  status: 'scheduled' | 'confirmed' | 'completed' | 'no_show' | 'cancelled'
+  notes: string | null
+  // joined
+  staff_name?: string
+  staff_role?: string
 }
 
-const STATUS_CLASS: Record<ShiftStatus, string> = {
-  scheduled: 'bg-bone-100 text-ink-500 border-bone-200',
-  confirmed: 'bg-sage-50 text-sage-600 border-sage-200',
-  completed: 'bg-sage-100 text-sage-600 border-sage-300',
-  no_show: 'bg-clay-50 text-clay-500 border-clay-200',
-  cancelled: 'bg-bone-50 text-bone-500 border-bone-200 line-through',
+type StaffOption = {
+  id: string
+  name: string
+  staff_role: string | null
 }
+
+const STATUS_LABEL: Record<Shift['status'], string> = {
+  scheduled: 'Agendado', confirmed: 'Confirmado', completed: 'Concluído',
+  no_show: 'Faltou', cancelled: 'Cancelado',
+}
+
+const STATUS_TONE: Record<Shift['status'], string> = {
+  scheduled: 'bg-bone-100 text-ink-600 border-bone-200',
+  confirmed: 'bg-sage-50 text-sage-700 border-sage-200',
+  completed: 'bg-sage-100 text-sage-800 border-sage-300',
+  no_show:   'bg-clay-50 text-clay-700 border-clay-200',
+  cancelled: 'bg-bone-50 text-ink-400 border-bone-200',
+}
+
+const WEEKDAYS = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM']
 
 function startOfWeek(d: Date): Date {
   const copy = new Date(d)
-  const day = copy.getDay() // 0=Sun
+  copy.setHours(0, 0, 0, 0)
+  const day = copy.getDay()
   const diff = day === 0 ? -6 : 1 - day
   copy.setDate(copy.getDate() + diff)
-  copy.setHours(0, 0, 0, 0)
   return copy
 }
 
-function sameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  )
-}
-
-function formatShiftTime(startsAt: Date, endsAt: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(startsAt.getHours())}:${pad(startsAt.getMinutes())}–${pad(endsAt.getHours())}:${pad(endsAt.getMinutes())}`
-}
-
-function formatDay(d: Date): string {
-  const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
-  return `${d.getDate()} ${months[d.getMonth()]}`
-}
-
-function weekdayLabel(d: Date): string {
-  const names = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
-  return names[d.getDay()]
+function ymd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 export default function StaffSchedulePage() {
-  const { t } = useTheme()
-  const { currentUser } = useAuth()
-  const { staff, shifts, addShift, removeShift, updateShift } = useData()
+  const { tt } = useTheme()
+  const { currentProperty } = useProperty()
+  const propertyId = currentProperty?.id
+  const { confirm, ConfirmHost } = useConfirm()
 
-  const [weekStart, setWeekStart] = useState<Date>(() => startOfWeek(new Date()))
-  const [addModal, setAddModal] = useState<{ date: Date } | null>(null)
-  const [editShift, setEditShift] = useState<StaffShift | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()))
+  const [shifts, setShifts] = useState<Shift[]>([])
+  const [staffOptions, setStaffOptions] = useState<StaffOption[]>([])
+  const [busy, setBusy] = useState<string | null>(null)
+  const [showAdd, setShowAdd] = useState<{ date: string } | null>(null)
+  const [editing, setEditing] = useState<Shift | null>(null)
+
+  const weekEnd = useMemo(() => {
+    const d = new Date(weekStart)
+    d.setDate(d.getDate() + 7)
+    return d
+  }, [weekStart])
 
   const days = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => {
       const d = new Date(weekStart)
-      d.setDate(weekStart.getDate() + i)
+      d.setDate(d.getDate() + i)
       return d
     })
   }, [weekStart])
 
-  const shiftsByDay = useMemo(() => {
-    const map = new Map<string, StaffShift[]>()
-    for (const day of days) map.set(day.toDateString(), [])
-    for (const s of shifts) {
-      const key = s.startsAt.toDateString()
-      if (map.has(key)) map.get(key)!.push(s)
+  const load = useCallback(async () => {
+    if (!propertyId) return
+    setLoading(true)
+    try {
+      const [sRes, pRes] = await Promise.all([
+        supabase
+          .from('staff_shifts')
+          .select(`
+            *,
+            profiles!staff_shifts_staff_id_fkey(name, staff_role)
+          `)
+          .eq('property_id', propertyId)
+          .gte('starts_at', weekStart.toISOString())
+          .lt('starts_at', weekEnd.toISOString())
+          .order('starts_at'),
+        supabase
+          .from('profiles')
+          .select('id, name, staff_role')
+          .eq('property_id', propertyId)
+          .eq('active', true)
+          .neq('role', 'guest')
+          .order('name'),
+      ])
+      if (sRes.data) {
+        const rows: Shift[] = (sRes.data as any[]).map(r => ({
+          ...r,
+          staff_name: r.profiles?.name,
+          staff_role: r.profiles?.staff_role,
+        }))
+        setShifts(rows)
+      }
+      if (pRes.data) setStaffOptions(pRes.data as StaffOption[])
+    } finally {
+      setLoading(false)
     }
-    // Sort each day's shifts by start time
-    map.forEach((arr) => arr.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()))
-    return map
-  }, [shifts, days])
+  }, [propertyId, weekStart, weekEnd])
 
-  const staffById = useMemo(() => {
-    const m = new Map<string, (typeof staff)[number]>()
-    for (const s of staff) m.set(s.id, s)
-    return m
-  }, [staff])
+  usePageBootstrap(load, setLoading)
 
-  function prevWeek() {
+  async function setStatus(shiftId: string, status: Shift['status']) {
+    setBusy(shiftId)
+    const { error } = await supabase.from('staff_shifts').update({ status }).eq('id', shiftId)
+    setBusy(null)
+    if (error) { toast.error(error.message); return }
+    toast.success(STATUS_LABEL[status])
+    setEditing(null)
+    await load()
+  }
+
+  async function deleteShift(shiftId: string) {
+    const ok = await confirm({
+      title: tt('schedule.deleteTitle', 'Cancelar turno?'),
+      description: tt('schedule.deleteDesc', 'Marca como cancelado. O turno some da agenda mas fica no histórico.'),
+      confirmLabel: tt('schedule.deleteAction', 'Cancelar turno'),
+      variant: 'danger',
+    })
+    if (!ok) return
+    setBusy(shiftId)
+    const { error } = await supabase.from('staff_shifts').update({ status: 'cancelled' }).eq('id', shiftId)
+    setBusy(null)
+    if (error) { toast.error(error.message); return }
+    toast.success(tt('schedule.deleted', 'Turno cancelado'))
+    setEditing(null)
+    await load()
+  }
+
+  function shiftWeek(delta: number) {
     const d = new Date(weekStart)
-    d.setDate(d.getDate() - 7)
+    d.setDate(d.getDate() + delta * 7)
     setWeekStart(d)
   }
-  function nextWeek() {
-    const d = new Date(weekStart)
-    d.setDate(d.getDate() + 7)
-    setWeekStart(d)
+
+  function shiftsOfDay(date: Date): Shift[] {
+    const dateIso = ymd(date)
+    return shifts.filter(s => s.starts_at.slice(0, 10) === dateIso)
   }
-  function thisWeek() {
-    setWeekStart(startOfWeek(new Date()))
-  }
+
+  const totals = useMemo(() => {
+    const total = shifts.length
+    const confirmed = shifts.filter(s => s.status === 'confirmed' || s.status === 'completed').length
+    const noShow = shifts.filter(s => s.status === 'no_show').length
+    return { total, confirmed, noShow }
+  }, [shifts])
+
+  const weekRangeLabel = useMemo(() => {
+    const startStr = weekStart.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+    const lastDay = new Date(weekStart)
+    lastDay.setDate(lastDay.getDate() + 6)
+    const endStr = lastDay.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+    return `${startStr} — ${endStr}`
+  }, [weekStart])
+
+  const todayIso = ymd(new Date())
 
   return (
-    <div className="page-enter min-h-screen bg-cc-surface">
-      <Header />
-
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10">
-        <header className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8">
+    <div className="page-enter min-h-screen glass-canvas">
+      <Header title={tt('schedule.title', 'Escala da equipe')} />
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-5 animate-fade-in">
+        <div className="flex items-end justify-between flex-wrap gap-3">
           <div>
-            <p className="cc-kicker mb-3">Gestão de equipe · escala</p>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">
-              Escala da <em className="text-clay-300 not-italic">semana</em>.
+            <Link
+              href="/manager/staff"
+              className="inline-flex items-center gap-2 text-sm text-ink-500 hover:text-ink-700 transition-colors mb-2"
+            >
+              <ArrowLeft size={14} strokeWidth={1.5} />
+              {tt('schedule.backToTeam', 'Equipe')}
+            </Link>
+            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[28px] md:text-[36px]">
+              {tt('schedule.title', 'Escala da equipe')}
             </h1>
-            <p className="text-[13px] text-cc-text-muted mt-3 max-w-2xl leading-relaxed">
-              Turnos da propriedade ativa. Cada linha vira uma entrada em{' '}
-              <code className="font-mono text-[11.5px]">staff_shifts</code> com evento{' '}
-              <code className="font-mono text-[11.5px]">shift.scheduled</code> no audit log.
+            <p className="text-sm text-ink-500 mt-1 tabular-nums">
+              {totals.total} turnos · {totals.confirmed} confirmados
+              {totals.noShow > 0 && ` · ${totals.noShow} faltas`}
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button onClick={prevWeek} className="cc-btn-ghost" aria-label="Semana anterior">
-              <ChevronLeft size={14} strokeWidth={1.5} />
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => shiftWeek(-1)}
+              className="p-2 rounded-full hover:bg-bone-100 text-ink-500 transition-colors tap-press"
+            >
+              <ChevronLeft size={16} strokeWidth={1.5} />
             </button>
-            <button onClick={thisWeek} className="cc-btn-ghost text-[11.5px] font-mono">
-              Hoje
+            <div className="font-display text-base text-ink-700 tabular-nums min-w-[180px] text-center">
+              {weekRangeLabel}
+            </div>
+            <button
+              onClick={() => shiftWeek(1)}
+              className="p-2 rounded-full hover:bg-bone-100 text-ink-500 transition-colors tap-press"
+            >
+              <ChevronRight size={16} strokeWidth={1.5} />
             </button>
-            <button onClick={nextWeek} className="cc-btn-ghost" aria-label="Próxima semana">
-              <ChevronRight size={14} strokeWidth={1.5} />
+            <button
+              onClick={() => setWeekStart(startOfWeek(new Date()))}
+              className="ml-2 text-xs px-3 py-1.5 rounded-full border border-bone-200 hover:border-sage-300 text-ink-600 transition-colors tap-press"
+            >
+              {tt('common.thisWeek', 'Esta semana')}
             </button>
           </div>
-        </header>
+        </div>
 
-        {/* Week summary */}
-        <p className="text-[12px] text-cc-text-muted font-mono mb-4">
-          {formatDay(days[0])} – {formatDay(days[6])} · {shifts.filter(s =>
-            s.startsAt >= days[0] && s.startsAt < new Date(days[6].getTime() + 24 * 3600 * 1000)
-          ).length} turnos
-        </p>
-
-        {/* Week grid — 7 column days on desktop, stack on mobile */}
-        <div className="grid grid-cols-1 md:grid-cols-7 gap-3 mb-8">
-          {days.map((day) => {
-            const dayShifts = shiftsByDay.get(day.toDateString()) || []
-            const isToday = sameDay(day, new Date())
-            return (
-              <div
-                key={day.toISOString()}
-                className={`cc-card p-3 min-h-[180px] flex flex-col ${
-                  isToday ? 'border-sage-300 bg-sage-50/40' : ''
-                }`}
-              >
-                <div className="flex items-baseline justify-between mb-3">
-                  <div>
-                    <p className="cc-kicker">{weekdayLabel(day)}</p>
-                    <p className={`font-display text-[16px] ${isToday ? 'text-sage-600' : 'text-ink-700'}`}>
-                      {day.getDate()}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setAddModal({ date: day })}
-                    className="w-6 h-6 rounded-full bg-bone-100 hover:bg-bone-200 flex items-center justify-center transition-colors"
-                    aria-label={`Adicionar turno ${formatDay(day)}`}
-                  >
-                    <Plus size={12} strokeWidth={1.5} className="text-ink-500" />
-                  </button>
-                </div>
-
-                <ul className="space-y-1.5 flex-1">
-                  {dayShifts.length === 0 ? (
-                    <li className="text-[11px] text-bone-400 italic py-2 text-center">
-                      sem turnos
-                    </li>
-                  ) : (
-                    dayShifts.map((s) => {
-                      const member = staffById.get(s.staffId)
-                      return (
-                        <li key={s.id}>
-                          <button
-                            onClick={() => setEditShift(s)}
-                            className={`w-full text-left block rounded-cc-sm border px-2 py-1.5 text-[11.5px] hover:shadow-cc-sm transition duration-cc-fast ${STATUS_CLASS[s.status]}`}
-                          >
-                            <div className="font-medium truncate">
-                              {member?.name ?? s.staffId}
-                            </div>
-                            <div className="font-mono text-[10.5px] mt-0.5 opacity-80">
-                              {formatShiftTime(s.startsAt, s.endsAt)}
-                              {s.role ? ` · ${s.role}` : ''}
-                            </div>
-                          </button>
-                        </li>
-                      )
-                    })
+        {/* 7 day grid */}
+        {loading ? (
+          <div className="card-luxury p-12 text-center text-sm text-ink-400">
+            {tt('common.loading', 'Carregando…')}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-2 stagger-in">
+            {days.map((d, i) => {
+              const dayShifts = shiftsOfDay(d)
+              const isToday = ymd(d) === todayIso
+              return (
+                <div
+                  key={i}
+                  className={cn(
+                    'card-luxury p-3 min-h-[200px] flex flex-col',
+                    isToday && 'ring-1 ring-clay-400 border-clay-200',
                   )}
-                </ul>
-              </div>
-            )
-          })}
-        </div>
+                >
+                  <div className="flex items-baseline justify-between mb-3">
+                    <div>
+                      <div className={cn(
+                        'text-[10px] uppercase tracking-[0.14em] font-medium',
+                        isToday ? 'text-clay-700' : 'text-ink-500',
+                      )}>
+                        {WEEKDAYS[i]}
+                      </div>
+                      <div className={cn(
+                        'font-display text-2xl tabular-nums leading-none mt-1',
+                        isToday ? 'text-clay-700' : 'text-ink-700',
+                      )}>
+                        {d.getDate()}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setShowAdd({ date: ymd(d) })}
+                      className="p-1.5 rounded-full hover:bg-bone-100 text-ink-400 hover:text-ink-700 transition-colors tap-press"
+                      title={tt('schedule.addShift', 'Adicionar turno')}
+                    >
+                      <Plus size={14} strokeWidth={1.5} />
+                    </button>
+                  </div>
 
-        {/* Footer — link back */}
-        <div className="flex items-center justify-between pt-4 border-t border-bone-200">
-          <Link href="/manager/staff" className="cc-btn-ghost">
-            <ChevronLeft size={13} strokeWidth={1.5} />
-            Lista de staff
-          </Link>
-          <p className="text-[11px] text-cc-text-muted font-mono">
-            {shifts.length} turnos carregados · últimos 7d + próximos 30d
-          </p>
-        </div>
+                  {dayShifts.length === 0 ? (
+                    <div className="text-[11px] text-ink-400 italic flex-1 flex items-center">
+                      {tt('schedule.noShifts', 'Sem turnos.')}
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 flex-1">
+                      {dayShifts.map(s => (
+                        <ShiftPill
+                          key={s.id}
+                          shift={s}
+                          onClick={() => setEditing(s)}
+                          dim={busy === s.id}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        {/* Add modal */}
+        {showAdd && (
+          <AddShiftModal
+            date={showAdd.date}
+            staff={staffOptions}
+            propertyId={propertyId}
+            onClose={() => setShowAdd(null)}
+            onAdded={async () => { setShowAdd(null); await load() }}
+          />
+        )}
+
+        {/* Edit modal */}
+        {editing && (
+          <EditShiftModal
+            shift={editing}
+            onClose={() => setEditing(null)}
+            onStatus={(st) => setStatus(editing.id, st)}
+            onDelete={() => deleteShift(editing.id)}
+            busy={busy === editing.id}
+          />
+        )}
+
+        <ConfirmHost />
       </div>
-
-      {/* Add shift modal */}
-      {addModal ? (
-        <AddShiftModal
-          date={addModal.date}
-          staff={staff}
-          currentUserId={currentUser?.id}
-          onSave={(shift) => {
-            addShift(shift)
-            toast.success('Turno agendado')
-            setAddModal(null)
-          }}
-          onCancel={() => setAddModal(null)}
-        />
-      ) : null}
-
-      {/* Edit shift modal */}
-      {editShift ? (
-        <EditShiftModal
-          shift={editShift}
-          staffName={staffById.get(editShift.staffId)?.name}
-          onStatusChange={(status) => {
-            updateShift(editShift.id, { status })
-            toast.success(`Marcado como ${STATUS_LABEL[status].toLowerCase()}`)
-            setEditShift(null)
-          }}
-          onRemove={() => {
-            if (!confirm('Cancelar este turno?')) return
-            removeShift(editShift.id)
-            toast.success('Turno removido')
-            setEditShift(null)
-          }}
-          onClose={() => setEditShift(null)}
-        />
-      ) : null}
     </div>
   )
 }
 
-// ─── Add shift modal ────────────────────────────────────────────────
+function ShiftPill({
+  shift, onClick, dim,
+}: { shift: Shift; onClick: () => void; dim?: boolean }) {
+  const start = new Date(shift.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const end = new Date(shift.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  return (
+    <button
+      onClick={onClick}
+      disabled={dim}
+      className={cn(
+        'w-full text-left p-2 rounded-lg border transition-all hover-lift tap-press',
+        STATUS_TONE[shift.status],
+        dim && 'opacity-50',
+      )}
+    >
+      <div className="flex items-center gap-1 text-[10px] font-mono tabular-nums">
+        <Clock size={10} strokeWidth={1.5} />
+        {start}–{end}
+      </div>
+      <div className="text-[12px] font-medium mt-0.5 truncate">
+        {shift.staff_name ?? '—'}
+      </div>
+      {shift.role && (
+        <div className="text-[10px] truncate opacity-70">
+          {shift.role}
+        </div>
+      )}
+    </button>
+  )
+}
 
 function AddShiftModal({
-  date,
-  staff,
-  currentUserId,
-  onSave,
-  onCancel,
+  date, staff, propertyId, onClose, onAdded,
 }: {
-  date: Date
-  staff: ReturnType<typeof useData>['staff']
-  currentUserId: string | undefined
-  onSave: (s: StaffShift) => void
-  onCancel: () => void
+  date: string
+  staff: StaffOption[]
+  propertyId: string | undefined
+  onClose: () => void
+  onAdded: () => void
 }) {
-  const activeStaff = staff.filter((s) => s.active !== false)
-  const [staffId, setStaffId] = useState(activeStaff[0]?.id ?? '')
-  const [startTime, setStartTime] = useState('08:00')
-  const [endTime, setEndTime] = useState('17:00')
+  const { tt } = useTheme()
+  const [staffId, setStaffId] = useState(staff[0]?.id ?? '')
+  const [start, setStart] = useState('09:00')
+  const [end, setEnd] = useState('17:00')
   const [role, setRole] = useState('')
   const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!staffId) return
+  const dateLabel = new Date(date + 'T12:00:00').toLocaleDateString('pt-BR', {
+    weekday: 'long', day: '2-digit', month: 'long',
+  })
 
-    const [sh, sm] = startTime.split(':').map(Number)
-    const [eh, em] = endTime.split(':').map(Number)
-    const startsAt = new Date(date)
-    startsAt.setHours(sh, sm, 0, 0)
-    const endsAt = new Date(date)
-    endsAt.setHours(eh, em, 0, 0)
-    // Handle overnight shift (22h-06h) — push end to next day.
-    if (endsAt.getTime() <= startsAt.getTime()) {
-      endsAt.setDate(endsAt.getDate() + 1)
-    }
-
-    onSave({
-      id: `shift-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      propertyId: '', // filled by DataContext.addShift via pid
-      staffId,
-      startsAt,
-      endsAt,
-      role: role.trim() || undefined,
+  async function submit() {
+    if (!staffId) { toast.error(tt('schedule.pickStaff', 'Selecione um membro')); return }
+    if (!propertyId) return
+    setBusy(true)
+    const id = `shift-${Date.now()}`
+    const { error } = await supabase.from('staff_shifts').insert({
+      id,
+      property_id: propertyId,
+      staff_id: staffId,
+      starts_at: `${date}T${start}:00`,
+      ends_at: `${date}T${end}:00`,
+      role: role.trim() || null,
       status: 'scheduled',
-      notes: notes.trim() || undefined,
-      createdBy: currentUserId,
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      notes: notes.trim() || null,
     })
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    toast.success(tt('schedule.added', 'Turno adicionado'))
+    onAdded()
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink-700/30 backdrop-blur-sm flex items-center justify-center p-4" onClick={onCancel}>
-      <div
-        className="cc-card p-6 max-w-md w-full max-h-[90vh] overflow-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between mb-5">
-          <div>
-            <p className="cc-kicker mb-1">Novo turno</p>
-            <h2 className="font-display text-[22px] text-ink-700 leading-tight">
-              {formatDay(date)}<em className="text-clay-300 not-italic">.</em>
-            </h2>
-          </div>
-          <button onClick={onCancel} className="text-bone-400 hover:text-ink-500">
-            <X size={18} strokeWidth={1.5} />
+    <Modal
+      open
+      onClose={busy ? () => {} : onClose}
+      title={tt('schedule.addShift', 'Adicionar turno')}
+      size="sm"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} disabled={busy} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700 disabled:opacity-50">
+            {tt('common.cancel', 'Cancelar')}
+          </button>
+          <button
+            onClick={submit}
+            disabled={busy || !staffId}
+            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50 transition-all tap-press"
+          >
+            {busy ? tt('common.saving', 'Salvando…') : tt('common.add', 'Adicionar')}
           </button>
         </div>
+      }
+    >
+      <div className="space-y-3">
+        <div className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+          {dateLabel}
+        </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="cc-label">Colaborador</label>
-            <select
-              value={staffId}
-              onChange={(e) => setStaffId(e.target.value)}
-              className="cc-input"
-              required
-            >
-              {activeStaff.length === 0 ? (
-                <option value="">Nenhum staff cadastrado</option>
-              ) : null}
-              {activeStaff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                  {s.staffRole ? ` · ${getStaffRoleLabel(s.staffRole)}` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
+        <label className="block">
+          <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">
+            {tt('schedule.staff', 'Membro')}
+          </span>
+          <select
+            value={staffId}
+            onChange={e => setStaffId(e.target.value)}
+            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 outline-none"
+          >
+            {staff.length === 0 && <option value="">— sem membros —</option>}
+            {staff.map(s => (
+              <option key={s.id} value={s.id}>{s.name}{s.staff_role ? ` · ${s.staff_role}` : ''}</option>
+            ))}
+          </select>
+        </label>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="cc-label">Início</label>
-              <input
-                type="time"
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-                className="cc-input font-mono"
-                required
-              />
-            </div>
-            <div>
-              <label className="cc-label">Fim</label>
-              <input
-                type="time"
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
-                className="cc-input font-mono"
-                required
-              />
-            </div>
-          </div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">
+              {tt('schedule.start', 'Início')}
+            </span>
+            <input type="time" value={start} onChange={e => setStart(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
+          </label>
+          <label className="block">
+            <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">
+              {tt('schedule.end', 'Fim')}
+            </span>
+            <input type="time" value={end} onChange={e => setEnd(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
+          </label>
+        </div>
 
-          <div>
-            <label className="cc-label">Função no turno (opcional)</label>
-            <input
-              type="text"
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              placeholder="ex: cozinha · jardim · plantão"
-              className="cc-input"
-            />
-          </div>
+        <label className="block">
+          <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">
+            {tt('schedule.roleOverride', 'Função (opcional)')}
+          </span>
+          <input
+            type="text"
+            value={role}
+            onChange={e => setRole(e.target.value)}
+            placeholder={tt('schedule.rolePlaceholder', 'Ex: Recepção noturna')}
+            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200"
+          />
+        </label>
 
-          <div>
-            <label className="cc-label">Observações (opcional)</label>
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={2}
-              className="cc-input resize-none"
-              placeholder="Instruções especiais para esse turno…"
-            />
-          </div>
-
-          <div className="flex items-center gap-3 pt-2">
-            <button type="submit" className="cc-btn-primary" disabled={!staffId}>
-              Agendar
-            </button>
-            <button type="button" onClick={onCancel} className="cc-btn-ghost">
-              Cancelar
-            </button>
-          </div>
-        </form>
+        <label className="block">
+          <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">
+            {tt('schedule.notes', 'Notas (opcional)')}
+          </span>
+          <textarea
+            value={notes}
+            onChange={e => setNotes(e.target.value)}
+            rows={2}
+            placeholder={tt('schedule.notesPlaceholder', 'Ex: cobertura do João que tirou folga')}
+            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 resize-none"
+          />
+        </label>
       </div>
-    </div>
+    </Modal>
   )
 }
 
-// ─── Edit shift modal ───────────────────────────────────────────────
-
 function EditShiftModal({
-  shift,
-  staffName,
-  onStatusChange,
-  onRemove,
-  onClose,
+  shift, onClose, onStatus, onDelete, busy,
 }: {
-  shift: StaffShift
-  staffName?: string
-  onStatusChange: (status: ShiftStatus) => void
-  onRemove: () => void
+  shift: Shift
   onClose: () => void
+  onStatus: (status: Shift['status']) => void
+  onDelete: () => void
+  busy: boolean
 }) {
-  const statusIcons: Record<ShiftStatus, React.ReactNode> = {
-    scheduled: <Circle size={13} strokeWidth={1.5} />,
-    confirmed: <CheckCircle2 size={13} strokeWidth={1.5} />,
-    completed: <CheckCircle2 size={13} strokeWidth={1.5} />,
-    no_show: <AlertCircle size={13} strokeWidth={1.5} />,
-    cancelled: <XCircle size={13} strokeWidth={1.5} />,
-  }
+  const { tt } = useTheme()
+  const start = new Date(shift.starts_at)
+  const end = new Date(shift.ends_at)
+  const dateLabel = start.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })
+  const timeLabel = `${start.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} → ${end.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink-700/30 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div
-        className="cc-card p-6 max-w-md w-full"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between mb-5">
-          <div>
-            <p className="cc-kicker mb-1">Turno</p>
-            <h2 className="font-display text-[20px] text-ink-700 leading-tight">
-              {staffName ?? shift.staffId}
-            </h2>
-          </div>
-          <button onClick={onClose} className="text-bone-400 hover:text-ink-500">
-            <X size={18} strokeWidth={1.5} />
+    <Modal
+      open
+      onClose={busy ? () => {} : onClose}
+      title={shift.staff_name ?? 'Turno'}
+      size="sm"
+      footer={
+        <div className="flex items-center justify-between w-full gap-2 flex-wrap">
+          <button
+            onClick={onDelete}
+            disabled={busy || shift.status === 'cancelled'}
+            className="text-xs text-ink-400 hover:text-clay-700 disabled:opacity-30 transition-colors inline-flex items-center gap-1"
+          >
+            <Trash2 size={12} strokeWidth={1.5} />
+            {tt('schedule.cancelShift', 'Cancelar turno')}
+          </button>
+          <button
+            onClick={onClose}
+            disabled={busy}
+            className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700 disabled:opacity-50"
+          >
+            {tt('common.close', 'Fechar')}
           </button>
         </div>
-
-        <dl className="space-y-2 text-[13px] mb-6">
-          <div className="flex items-center gap-3">
-            <dt className="w-16 cc-kicker">Quando</dt>
-            <dd className="text-ink-600 font-mono">
-              {formatDay(shift.startsAt)} · {formatShiftTime(shift.startsAt, shift.endsAt)}
-            </dd>
+      }
+    >
+      <div className="space-y-3">
+        <div>
+          <div className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+            {dateLabel}
           </div>
-          {shift.role ? (
-            <div className="flex items-center gap-3">
-              <dt className="w-16 cc-kicker">Função</dt>
-              <dd className="text-ink-600">{shift.role}</dd>
-            </div>
-          ) : null}
-          <div className="flex items-center gap-3">
-            <dt className="w-16 cc-kicker">Status</dt>
-            <dd>
-              <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] ${STATUS_CLASS[shift.status]}`}>
-                {statusIcons[shift.status]}
-                {STATUS_LABEL[shift.status]}
-              </span>
-            </dd>
-          </div>
-          {shift.notes ? (
-            <div className="flex items-start gap-3">
-              <dt className="w-16 cc-kicker pt-0.5">Notas</dt>
-              <dd className="text-ink-500 text-[12.5px]">{shift.notes}</dd>
-            </div>
-          ) : null}
-        </dl>
-
-        <p className="cc-kicker mb-3">Atualizar status</p>
-        <div className="flex flex-wrap gap-2 mb-5">
-          {(['confirmed', 'completed', 'no_show'] as ShiftStatus[]).map((st) => (
-            <button
-              key={st}
-              onClick={() => onStatusChange(st)}
-              disabled={shift.status === st}
-              className={`px-3 py-1.5 rounded-cc-sm border text-[12px] ${
-                shift.status === st
-                  ? 'bg-sage-100 border-sage-300 text-sage-600 cursor-default'
-                  : 'bg-white border-bone-300 text-ink-500 hover:border-ink-500'
-              }`}
-            >
-              {STATUS_LABEL[st]}
-            </button>
-          ))}
+          <div className="font-mono text-base text-ink-700 tabular-nums mt-1">{timeLabel}</div>
+          {shift.role && <div className="text-[12px] text-ink-500 mt-1">{shift.role}</div>}
+          {shift.notes && <div className="text-[12px] text-ink-400 mt-1 italic">{shift.notes}</div>}
         </div>
 
-        <button
-          onClick={onRemove}
-          className="cc-btn-ghost text-clay-500 hover:text-clay-600 w-full justify-center"
-        >
-          Cancelar turno
-        </button>
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-2">
+            {tt('schedule.status', 'Status')}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {([
+              { id: 'scheduled' as const, label: 'Agendado', icon: <Circle size={12} strokeWidth={1.5} /> },
+              { id: 'confirmed' as const, label: 'Confirmado', icon: <CheckCircle2 size={12} strokeWidth={1.5} /> },
+              { id: 'completed' as const, label: 'Concluído', icon: <CheckCircle2 size={12} strokeWidth={1.5} /> },
+              { id: 'no_show' as const, label: 'Faltou', icon: <AlertCircle size={12} strokeWidth={1.5} /> },
+            ]).map(opt => (
+              <button
+                key={opt.id}
+                onClick={() => onStatus(opt.id)}
+                disabled={busy || shift.status === opt.id}
+                className={cn(
+                  'inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs rounded-full border transition-all tap-press',
+                  shift.status === opt.id
+                    ? 'bg-ink-700 text-bone-50 border-ink-700'
+                    : 'bg-bone-50 text-ink-600 border-bone-200 hover:border-sage-300',
+                  busy && 'opacity-50',
+                )}
+              >
+                {opt.icon}
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
-    </div>
+    </Modal>
   )
 }
