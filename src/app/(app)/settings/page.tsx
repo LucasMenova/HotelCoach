@@ -1,11 +1,11 @@
 'use client'
 
 import Header from '@/components/layout/Header'
+import Link from 'next/link'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext'
 import { useRouter } from 'next/navigation'
 import { LogOut, User, Bell, Shield, Moon, Sun, Globe, ChevronRight, Check } from 'lucide-react'
-import toast from 'react-hot-toast'
 
 export default function SettingsPage() {
   const { currentUser, logout } = useAuth()
@@ -17,10 +17,10 @@ export default function SettingsPage() {
     router.push('/')
   }
 
-  const languages: { id: Language; label: string; flag: string }[] = [
-    { id: 'pt-BR', label: 'Português (Brasil)', flag: '🇧🇷' },
-    { id: 'en', label: 'English', flag: '🇺🇸' },
-    { id: 'es', label: 'Español', flag: '🇪🇸' },
+  const languages: { id: Language; label: string; short: string }[] = [
+    { id: 'pt-BR', label: 'Português (Brasil)', short: 'PT' },
+    { id: 'en', label: 'English',               short: 'EN' },
+    { id: 'es', label: 'Español',               short: 'ES' },
   ]
 
   return (
@@ -55,21 +55,21 @@ export default function SettingsPage() {
           <div>
             <h2 className="text-xs font-medium text-ink-400 uppercase tracking-wide mb-2 px-1">{t('settings.account')}</h2>
             <div className="card-luxury divide-y divide-bone-100">
-              <button onClick={() => toast.success(t('settings.profile'))} className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-bone-50 transition-colors text-left">
+              <Link href="/settings/profile" className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-bone-50 transition-colors text-left tap-press">
                 <span className="text-ink-400"><User size={16} strokeWidth={1.5} /></span>
                 <div className="flex-1"><p className="text-sm font-medium text-ink-600">{t('settings.profile')}</p><p className="text-xs text-ink-400">{currentUser?.name}</p></div>
                 <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300" />
-              </button>
-              <button onClick={() => toast.success(t('settings.notifications'))} className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-bone-50 transition-colors text-left">
+              </Link>
+              <Link href="/settings/notifications" className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-bone-50 transition-colors text-left tap-press">
                 <span className="text-ink-400"><Bell size={16} strokeWidth={1.5} /></span>
                 <div className="flex-1"><p className="text-sm font-medium text-ink-600">{t('settings.notifications')}</p><p className="text-xs text-ink-400">{t('settings.notificationsDesc')}</p></div>
                 <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300" />
-              </button>
-              <button onClick={() => toast.success(t('settings.security'))} className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-bone-50 transition-colors text-left">
+              </Link>
+              <Link href="/settings/security" className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-bone-50 transition-colors text-left tap-press">
                 <span className="text-ink-400"><Shield size={16} strokeWidth={1.5} /></span>
                 <div className="flex-1"><p className="text-sm font-medium text-ink-600">{t('settings.security')}</p><p className="text-xs text-ink-400">{t('settings.securityDesc')}</p></div>
                 <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300" />
-              </button>
+              </Link>
             </div>
           </div>
 
@@ -102,15 +102,15 @@ export default function SettingsPage() {
                   {languages.map(lang => (
                     <button
                       key={lang.id}
-                      onClick={() => { setLanguage(lang.id); toast.success(`${lang.label}`) }}
-                      className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-medium transition-all border ${
+                      onClick={() => setLanguage(lang.id)}
+                      className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-medium transition-all border tap-press ${
                         language === lang.id
                           ? 'bg-sage-500 text-white border-sage-500'
                           : 'bg-white text-ink-500 border-bone-200 hover:border-sage-300'
                       }`}
                     >
-                      <span className="text-base">{lang.flag}</span>
-                      {lang.label.split(' ')[0]}
+                      <span className="font-mono text-[11px] tracking-wider">{lang.short}</span>
+                      <span>{lang.label.split(' ')[0]}</span>
                       {language === lang.id && <Check size={12} strokeWidth={1.5} />}
                     </button>
                   ))}
