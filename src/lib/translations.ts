@@ -154,6 +154,41 @@ const pt: Record<string, string> = {
   'hk.inspection': 'Vistoria',
   'hk.maintenance': 'Manutenção',
 
+  // ─── Common helpers (PT-BR) cont. ───
+  'common.notAuthenticated': 'Sem usuário autenticado',
+
+  // priority.* already declared below in PT-BR (~line 1068)
+
+  // ─── Ticket status labels (PT-BR) ───
+  'ticket.open': 'Aberto',
+  'ticket.in_progress': 'Em andamento',
+  'ticket.completed': 'Concluído',
+  'ticket.resolved': 'Resolvido',
+  'ticket.cancelled': 'Cancelado',
+
+  // ─── Maintenance page (PT-BR) ───
+  'maint.titleRequired': 'Informe o título',
+  'maint.ticketCreated': 'Ticket criado',
+  'maint.openTicketOne': 'ticket aberto',
+  'maint.openTicketMany': 'tickets abertos',
+  'maint.urgentOne': 'urgente',
+  'maint.urgentMany': 'urgentes',
+  'maint.newTicket': 'Novo ticket',
+  'maint.filterOpen': 'Abertos',
+  'maint.filterUrgent': 'Urgentes',
+  'maint.filterAll': 'Todos',
+  'maint.titlePlaceholder': 'Título · ex: Ar-condicionado quarto 302 com ruído',
+  'maint.descPlaceholder': 'Descrição do problema',
+  'maint.areaPlaceholder': 'Área · ex: rm-302, lobby, cozinha',
+  'maint.priorityLow': 'Prioridade baixa',
+  'maint.priorityMedium': 'Prioridade média',
+  'maint.priorityHigh': 'Prioridade alta',
+  'maint.creating': 'Criando…',
+  'maint.createTicket': 'Criar ticket',
+  'maint.emptyUrgent': 'Nenhum ticket urgente · tudo sob controle',
+  'maint.emptyOpen': 'Nenhum ticket aberto',
+  'maint.emptyAll': 'Nenhum ticket cadastrado',
+
   // ─── Financial page (PT-BR) ───
   'fin.kpi.mtdExpenses': 'Despesas MTD',
   'fin.kpi.ofBudget': 'do budget',
@@ -1463,6 +1498,41 @@ const en: Record<string, string> = {
   'hk.inspection': 'Inspection',
   'hk.maintenance': 'Maintenance',
 
+  // ─── Common helpers (EN) cont. ───
+  'common.notAuthenticated': 'User not authenticated',
+
+  // priority.* already declared elsewhere in EN
+
+  // ─── Ticket status labels (EN) ───
+  'ticket.open': 'Open',
+  'ticket.in_progress': 'In progress',
+  'ticket.completed': 'Completed',
+  'ticket.resolved': 'Resolved',
+  'ticket.cancelled': 'Cancelled',
+
+  // ─── Maintenance page (EN) ───
+  'maint.titleRequired': 'Enter a title',
+  'maint.ticketCreated': 'Ticket created',
+  'maint.openTicketOne': 'open ticket',
+  'maint.openTicketMany': 'open tickets',
+  'maint.urgentOne': 'urgent',
+  'maint.urgentMany': 'urgent',
+  'maint.newTicket': 'New ticket',
+  'maint.filterOpen': 'Open',
+  'maint.filterUrgent': 'Urgent',
+  'maint.filterAll': 'All',
+  'maint.titlePlaceholder': 'Title · e.g. Room 302 AC making noise',
+  'maint.descPlaceholder': 'Problem description',
+  'maint.areaPlaceholder': 'Area · e.g. rm-302, lobby, kitchen',
+  'maint.priorityLow': 'Low priority',
+  'maint.priorityMedium': 'Medium priority',
+  'maint.priorityHigh': 'High priority',
+  'maint.creating': 'Creating…',
+  'maint.createTicket': 'Create ticket',
+  'maint.emptyUrgent': 'No urgent tickets · all under control',
+  'maint.emptyOpen': 'No open tickets',
+  'maint.emptyAll': 'No tickets registered',
+
   // ─── Financial page (EN) ───
   'fin.kpi.mtdExpenses': 'MTD expenses',
   'fin.kpi.ofBudget': 'of budget',
@@ -2649,6 +2719,41 @@ const es: Record<string, string> = {
   'hk.deepClean': 'Limpieza profunda',
   'hk.inspection': 'Inspección',
   'hk.maintenance': 'Mantenimiento',
+
+  // ─── Common helpers (ES) cont. ───
+  'common.notAuthenticated': 'Usuario no autenticado',
+
+  // priority.* already declared elsewhere in ES
+
+  // ─── Ticket status labels (ES) ───
+  'ticket.open': 'Abierto',
+  'ticket.in_progress': 'En curso',
+  'ticket.completed': 'Completado',
+  'ticket.resolved': 'Resuelto',
+  'ticket.cancelled': 'Cancelado',
+
+  // ─── Maintenance page (ES) ───
+  'maint.titleRequired': 'Ingresa el título',
+  'maint.ticketCreated': 'Ticket creado',
+  'maint.openTicketOne': 'ticket abierto',
+  'maint.openTicketMany': 'tickets abiertos',
+  'maint.urgentOne': 'urgente',
+  'maint.urgentMany': 'urgentes',
+  'maint.newTicket': 'Nuevo ticket',
+  'maint.filterOpen': 'Abiertos',
+  'maint.filterUrgent': 'Urgentes',
+  'maint.filterAll': 'Todos',
+  'maint.titlePlaceholder': 'Título · ej: Aire acondicionado cuarto 302 hace ruido',
+  'maint.descPlaceholder': 'Descripción del problema',
+  'maint.areaPlaceholder': 'Área · ej: rm-302, lobby, cocina',
+  'maint.priorityLow': 'Prioridad baja',
+  'maint.priorityMedium': 'Prioridad media',
+  'maint.priorityHigh': 'Prioridad alta',
+  'maint.creating': 'Creando…',
+  'maint.createTicket': 'Crear ticket',
+  'maint.emptyUrgent': 'Ningún ticket urgente · todo bajo control',
+  'maint.emptyOpen': 'Ningún ticket abierto',
+  'maint.emptyAll': 'Ningún ticket registrado',
 
   // ─── Financial page (ES) ───
   'fin.kpi.mtdExpenses': 'Gastos del mes',
