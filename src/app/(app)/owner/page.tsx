@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
@@ -62,6 +63,7 @@ function fmtBRLshort(v: number): string {
 export default function OwnerDashboard() {
   const { currentUser } = useAuth()
   const { currentProperty } = useProperty()
+  const { tt } = useTheme()
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -89,7 +91,12 @@ export default function OwnerDashboard() {
   usePageBootstrap(load, setLoading)
 
   const month = new Date().toLocaleDateString(getBcpLocaleNow(), { month: 'long' })
-  const greeting = greetingByHour()
+  const h = new Date().getHours()
+  const greeting = h < 12
+    ? tt('greeting.morning', 'Bom dia')
+    : h < 18
+    ? tt('greeting.afternoon', 'Boa tarde')
+    : tt('greeting.evening', 'Boa noite')
   const firstName = currentUser?.name?.split(' ')[0] || ''
 
   return (
@@ -106,26 +113,26 @@ export default function OwnerDashboard() {
           </h1>
           {data && (
             <p className="text-sm text-ink-500 mt-3">
-              Seu hotel hoje: {data.today.in_house}/{data.today.total_rooms} quartos · {data.today.arrivals} chegadas
-              {data.alerts.length > 0 && ` · ${data.alerts.length} alerta${data.alerts.length === 1 ? '' : 's'} pra revisar`}
+              {tt('ownerDash.todayOverview', 'Seu hotel hoje')}: {data.today.in_house}/{data.today.total_rooms} {tt('ownerDash.rooms', 'quartos')} · {data.today.arrivals} {tt('ownerDash.arrivals', 'chegadas')}
+              {data.alerts.length > 0 && ` · ${data.alerts.length} ${data.alerts.length === 1 ? tt('ownerDash.alertOne', 'alerta pra revisar') : tt('ownerDash.alertMany', 'alertas pra revisar')}`}
             </p>
           )}
         </header>
 
         {loading || !data ? (
           <div className="py-16 text-center text-sm text-ink-400">
-            {loading ? 'Carregando…' : 'Sem dados disponíveis.'}
+            {loading ? tt('common.loading', 'Carregando…') : tt('ownerDash.noData', 'Sem dados disponíveis.')}
           </div>
         ) : (
           <>
             {/* PERFORMANCE FINANCEIRA */}
             <section>
               <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3">
-                Performance · {month}
+                {tt('ownerDash.performance', 'Performance')} · {month}
               </h2>
               <div className="card-luxury p-6 grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
                 <div className="md:col-span-2">
-                  <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">Receita do mês</div>
+                  <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">{tt('ownerDash.monthRevenue', 'Receita do mês')}</div>
                   {Number(data.revenue.mtd) > 0 ? (
                     <>
                       <div className="font-display text-[40px] md:text-[48px] text-ink-700 leading-none">
@@ -140,7 +147,7 @@ export default function OwnerDashboard() {
                            data.revenue.vs_last_pct < 0 ? <TrendingDown size={12} strokeWidth={1.5} /> : null}
                           <span>
                             {data.revenue.vs_last_pct > 0 ? '+' : ''}
-                            {data.revenue.vs_last_pct.toFixed(0)}% vs mesmo período mês anterior
+                            {data.revenue.vs_last_pct.toFixed(0)}% {tt('dashboard.vsLastMonth', 'vs mesmo período mês anterior')}
                           </span>
                           <span className="text-ink-400 ml-1">· {fmtBRLshort(Number(data.revenue.last_mtd_same_period))}</span>
                         </div>
@@ -150,7 +157,7 @@ export default function OwnerDashboard() {
                     <>
                       <div className="font-display text-[40px] md:text-[48px] text-ink-300 leading-none">R$ 0</div>
                       <div className="text-xs text-ink-500 mt-2 italic">
-                        Aguardando primeiros pagamentos do mês.
+                        {tt('dashboard.awaitingPayments', 'Aguardando primeiros pagamentos do mês.')}
                       </div>
                     </>
                   )}
@@ -158,12 +165,12 @@ export default function OwnerDashboard() {
                 {dre && (
                   <Link href="/manager/reports/dre"
                     className="block md:border-l md:border-bone-200 md:pl-6 hover:opacity-80 transition-opacity">
-                    <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">Margem bruta</div>
+                    <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">{tt('ownerDash.grossMargin', 'Margem bruta')}</div>
                     <div className="font-display text-3xl text-ink-700 leading-none">
                       {dre.margin_pct?.toFixed(1) ?? 0}%
                     </div>
                     <div className="text-[11px] text-ink-400 mt-1.5 italic">
-                      lucro bruto {fmtBRLshort(Number(dre.gross_profit ?? 0))}
+                      {tt('ownerDash.grossProfit', 'lucro bruto')} {fmtBRLshort(Number(dre.gross_profit ?? 0))}
                     </div>
                   </Link>
                 )}
@@ -173,16 +180,16 @@ export default function OwnerDashboard() {
             {/* OCUPAÇÃO */}
             <section>
               <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3">
-                Ocupação
+                {tt('ownerDash.occupancy', 'Ocupação')}
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <Stat label="Hoje" value={`${data.occupancy.today_pct.toFixed(1)}%`}
-                  hint={`${data.today.in_house}/${data.today.total_rooms} quartos`}
+                <Stat label={tt('common.today', 'Hoje')} value={`${data.occupancy.today_pct.toFixed(1)}%`}
+                  hint={`${data.today.in_house}/${data.today.total_rooms} ${tt('ownerDash.rooms', 'quartos')}`}
                   tone={data.occupancy.today_pct >= 70 ? 'good' : 'neutral'} />
-                <Stat label="Amanhã" value={`${data.occupancy.tomorrow_pct.toFixed(0)}%`}
-                  hint={data.today.arrivals > 0 ? `${data.today.arrivals} chegadas hoje` : 'sem novas chegadas'} />
-                <Stat label="Média 7 dias" value={`${data.occupancy.week_avg_pct.toFixed(0)}%`}
-                  hint="janela móvel" />
+                <Stat label={tt('common.tomorrow', 'Amanhã')} value={`${data.occupancy.tomorrow_pct.toFixed(0)}%`}
+                  hint={data.today.arrivals > 0 ? `${data.today.arrivals} ${tt('ownerDash.arrivalsToday', 'chegadas hoje')}` : tt('ownerDash.noNewArrivals', 'sem novas chegadas')} />
+                <Stat label={tt('ownerDash.weekAvg', 'Média 7 dias')} value={`${data.occupancy.week_avg_pct.toFixed(0)}%`}
+                  hint={tt('ownerDash.rollingWindow', 'janela móvel')} />
               </div>
             </section>
 
@@ -190,15 +197,15 @@ export default function OwnerDashboard() {
             {dre && Number(dre.revenue?.total ?? 0) > 0 && (
               <section>
                 <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3">
-                  Onde a receita vem · {month}
+                  {tt('ownerDash.revenueBreakdown', 'Onde a receita vem')} · {month}
                 </h2>
                 <div className="card-luxury p-5 space-y-2">
                   {[
-                    { label: 'Quartos', value: dre.revenue.rooms },
-                    { label: 'F&B (restaurante + bar)', value: dre.revenue.fb },
-                    { label: 'Spa', value: dre.revenue.spa },
-                    { label: 'Eventos', value: dre.revenue.events },
-                    { label: 'Outros', value: dre.revenue.other },
+                    { label: tt('ownerDash.revRooms', 'Quartos'), value: dre.revenue.rooms },
+                    { label: tt('ownerDash.revFb', 'F&B (restaurante + bar)'), value: dre.revenue.fb },
+                    { label: tt('ownerDash.revSpa', 'Spa'), value: dre.revenue.spa },
+                    { label: tt('ownerDash.revEvents', 'Eventos'), value: dre.revenue.events },
+                    { label: tt('ownerDash.revOther', 'Outros'), value: dre.revenue.other },
                   ].filter(r => Number(r.value) > 0).map(r => {
                     const pct = (Number(r.value) / Number(dre.revenue.total)) * 100
                     return (
@@ -213,7 +220,7 @@ export default function OwnerDashboard() {
                     )
                   })}
                   <div className="pt-3 border-t border-bone-200 flex items-center justify-between">
-                    <span className="text-sm text-ink-500">Total</span>
+                    <span className="text-sm text-ink-500">{tt('common.total', 'Total')}</span>
                     <span className="font-display text-2xl text-ink-700">{fmtBRL(Number(dre.revenue.total))}</span>
                   </div>
                 </div>
@@ -224,23 +231,23 @@ export default function OwnerDashboard() {
             {reviews && reviews.count_30d > 0 && (
               <section>
                 <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3">
-                  Reputação · 30 dias
+                  {tt('ownerDash.reputation', 'Reputação')} · {tt('ownerDash.thirtyDays', '30 dias')}
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <Stat label="Avaliação média" value={
+                  <Stat label={tt('ownerDash.avgRating', 'Avaliação média')} value={
                     <span className="inline-flex items-baseline gap-1">
                       {reviews.avg_stars.toFixed(2)}
                       <Star size={16} strokeWidth={1.5} fill="#CC8B62" className="text-clay-400" />
                     </span>
-                  } hint={`${reviews.count_30d} ${reviews.count_30d === 1 ? 'review' : 'reviews'}`} />
-                  <Stat label="NPS" value={reviews.nps.toString()} hint="net promoter score" tone={reviews.nps >= 50 ? 'good' : reviews.nps >= 0 ? 'neutral' : 'bad'} />
+                  } hint={`${reviews.count_30d} ${reviews.count_30d === 1 ? tt('ownerDash.reviewOne', 'review') : tt('ownerDash.reviewMany', 'reviews')}`} />
+                  <Stat label="NPS" value={reviews.nps.toString()} hint={tt('ownerDash.npsHint', 'net promoter score')} tone={reviews.nps >= 50 ? 'good' : reviews.nps >= 0 ? 'neutral' : 'bad'} />
                   <Link href="/manager/reviews" className="card-luxury p-4 hover:border-sage-300 transition-colors block group">
-                    <div className="text-[11px] uppercase tracking-wider text-ink-400">Ver detalhes</div>
+                    <div className="text-[11px] uppercase tracking-wider text-ink-400">{tt('ownerDash.viewDetails', 'Ver detalhes')}</div>
                     <div className="font-display text-base text-ink-700 mt-1 inline-flex items-center gap-1">
-                      Página de reviews
+                      {tt('ownerDash.reviewsPage', 'Página de reviews')}
                       <ChevronRight size={14} strokeWidth={1.5} className="text-ink-400 group-hover:translate-x-0.5 transition-transform" />
                     </div>
-                    <div className="text-[11px] text-ink-400 mt-1.5">comentários + sentiment</div>
+                    <div className="text-[11px] text-ink-400 mt-1.5">{tt('ownerDash.commentsAndSentiment', 'comentários + sentiment')}</div>
                   </Link>
                 </div>
               </section>
@@ -251,7 +258,7 @@ export default function OwnerDashboard() {
               <section>
                 <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3 inline-flex items-center gap-2">
                   <AlertTriangle size={12} strokeWidth={1.5} />
-                  Requer sua atenção
+                  {tt('dashboard.alertsTitle', 'Requer sua atenção')}
                 </h2>
                 <div className="space-y-2">
                   {data.alerts.slice(0, 5).map((a, i) => (
@@ -273,10 +280,10 @@ export default function OwnerDashboard() {
             {/* LINKS PRA APROFUNDAR */}
             <section>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <DrillLink href="/manager/forecast" label="Forecast & Budget" sub="próximos 90/180d" />
-                <DrillLink href="/manager/reports/analytics" label="Analíticos" sub="por canal/segmento/RM" />
-                <DrillLink href="/manager/network" label="Rede de hotéis" sub="comparativo multi-property" />
-                <DrillLink href="/manager/reports/dre" label="DRE / P&L" sub="completo · mês corrente" />
+                <DrillLink href="/manager/forecast" label={tt('nav.forecast', 'Forecast & Budget')} sub={tt('ownerDash.forecastSub', 'próximos 90/180d')} tt={tt} />
+                <DrillLink href="/manager/reports/analytics" label={tt('nav.analytics', 'Analíticos')} sub={tt('ownerDash.analyticsSub', 'por canal/segmento/RM')} tt={tt} />
+                <DrillLink href="/manager/network" label={tt('nav.network', 'Rede de hotéis')} sub={tt('ownerDash.networkSub', 'comparativo multi-property')} tt={tt} />
+                <DrillLink href="/manager/reports/dre" label={tt('ownerDash.dreLabel', 'DRE / P&L')} sub={tt('ownerDash.dreSub', 'completo · mês corrente')} tt={tt} />
               </div>
             </section>
           </>
@@ -300,10 +307,10 @@ function Stat({ label, value, hint, tone }: {
   )
 }
 
-function DrillLink({ href, label, sub }: { href: string; label: string; sub: string }) {
+function DrillLink({ href, label, sub, tt }: { href: string; label: string; sub: string; tt: (k: string, fallback: string) => string }) {
   return (
     <Link href={href} className="card-luxury p-4 hover:border-sage-300 transition-colors group">
-      <div className="text-[11px] uppercase tracking-wider text-ink-400">Detalhar</div>
+      <div className="text-[11px] uppercase tracking-wider text-ink-400">{tt('ownerDash.detail', 'Detalhar')}</div>
       <div className="font-display text-base text-ink-700 mt-0.5 inline-flex items-center gap-1">
         {label}
         <ChevronRight size={12} strokeWidth={1.5} className="text-ink-400 group-hover:translate-x-0.5 transition-transform" />
@@ -311,11 +318,6 @@ function DrillLink({ href, label, sub }: { href: string; label: string; sub: str
       <div className="text-[10px] text-ink-400 italic mt-1">{sub}</div>
     </Link>
   )
-}
-
-function greetingByHour(): string {
-  const h = new Date().getHours()
-  return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'
 }
 function firstDayOfMonth(): string {
   const d = new Date(); d.setDate(1)
