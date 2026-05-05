@@ -1,387 +1,516 @@
 'use client'
 
-import { useState, useRef } from 'react'
-import Header from '@/components/layout/Header'
-import { useTheme } from '@/contexts/ThemeContext'
-import { householdDocuments as initialDocs, documentCategories } from '@/lib/documents-data'
-import { cn } from '@/lib/utils'
-import { useLocalizedFormatters } from '@/lib/useLocalizedFormatters'
-import type { HouseholdDocument, DocumentCategory, DocumentAccess } from '@/lib/types'
+/**
+ * /manager/documents · cofre de documentos do hotel.
+ *
+ * Refatorado em 2026-05-04: era 100% mock (state local + householdDocuments
+ * mock). Agora real:
+ *   - SELECT documents WHERE property_id = current
+ *   - INSERT pra adicionar (URL externa por enquanto, upload chega depois)
+ *   - UPDATE pra star/unstar
+ *   - DELETE com ConfirmDialog
+ *
+ * Acesso (owner_only / manager / all_staff / specific) é registrado
+ * mas filtrar por role do user é responsabilidade da RLS no banco.
+ */
+
+import { useCallback, useMemo, useState } from 'react'
 import {
-  Search, X, FileText, File, Image, Table, Star, StarOff, Upload,
-  Plus, ArrowLeft, Clock, User, Tag, Shield, Link2, AlertTriangle,
-  Download, Eye, Trash2, FolderOpen, Lock, Users, ChevronRight,
-  FileSpreadsheet
+  FileText, File, Image as ImageIcon, FileSpreadsheet, Search, Plus, Star,
+  Download, Eye, Trash2, FolderOpen, Lock, Users, Shield, AlertCircle, Tag, Calendar,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import Header from '@/components/layout/Header'
+import { useTheme } from '@/contexts/ThemeContext'
+import { useProperty } from '@/contexts/PropertyContext'
+import { useAuth } from '@/contexts/AuthContext'
+import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { Modal } from '@/components/shared/Modal'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
+import { cn } from '@/lib/utils'
 
-const fileTypeIcons: Record<string, React.ReactNode> = {
-  pdf: <FileText size={18} strokeWidth={1.5} className="text-status-alert-dot" />,
-  image: <Image size={18} strokeWidth={1.5} className="text-status-progress-dot" />,
-  doc: <File size={18} strokeWidth={1.5} className="text-status-progress" />,
-  spreadsheet: <FileSpreadsheet size={18} strokeWidth={1.5} className="text-status-ready" />,
-  other: <File size={18} strokeWidth={1.5} className="text-ink-400" />,
+type Document = {
+  id: string
+  title: string
+  category: string
+  description: string | null
+  file_name: string
+  file_type: string
+  file_size: string | null
+  uploaded_at: string
+  uploaded_by: string
+  expires_at: string | null
+  access: 'owner_only' | 'manager' | 'all_staff' | 'specific'
+  tags: string[] | null
+  starred: boolean
+  version: number
 }
 
-const accessColors: Record<DocumentAccess, string> = {
-  owner_only: 'text-status-alert bg-status-alert-soft border-status-alert-border',
-  manager: 'text-status-attention-text bg-status-attention-soft border-status-attention-border',
-  all_staff: 'text-sage-700 bg-sage-50 border-sage-200',
-  specific: 'text-ink-500 bg-bone-50 border-bone-200',
+const CATEGORIES: Array<{ id: string; label: string }> = [
+  { id: 'contracts', label: 'Contratos' },
+  { id: 'insurance', label: 'Seguros' },
+  { id: 'tax', label: 'Fiscal' },
+  { id: 'property', label: 'Propriedade' },
+  { id: 'staff_hr', label: 'RH / Equipe' },
+  { id: 'warranties', label: 'Garantias' },
+  { id: 'vehicles', label: 'Veículos' },
+  { id: 'medical', label: 'Médico' },
+  { id: 'nda', label: 'NDA / Confidencialidade' },
+  { id: 'receipts', label: 'Recibos' },
+  { id: 'other', label: 'Outros' },
+]
+
+const ACCESS_LABEL: Record<Document['access'], string> = {
+  owner_only: 'Só dono', manager: 'Gerente+', all_staff: 'Toda equipe', specific: 'Específico',
 }
 
-const accessTranslationKeys: Record<DocumentAccess, string> = {
-  owner_only: 'documents.ownerOnly',
-  manager: 'documents.managerAccess',
-  all_staff: 'documents.allStaff',
-  specific: 'documents.specific',
+const ACCESS_TONE: Record<Document['access'], string> = {
+  owner_only: 'bg-clay-100 text-clay-800 border-clay-300',
+  manager:    'bg-clay-50 text-clay-700 border-clay-200',
+  all_staff:  'bg-sage-50 text-sage-700 border-sage-200',
+  specific:   'bg-bone-100 text-ink-500 border-bone-200',
 }
 
-const categoryTranslationKeys: Record<string, string> = {
-  contracts: 'documents.contracts',
-  insurance: 'documents.insurance',
-  tax: 'documents.tax',
-  property: 'documents.property',
-  staff_hr: 'documents.staffHr',
-  warranties: 'documents.warranties',
-  vehicles: 'documents.vehicles',
-  medical: 'documents.medical',
-  nda: 'documents.nda',
-  receipts: 'documents.receipts',
-  other: 'documents.other',
+const ACCESS_ICON: Record<Document['access'], React.ReactNode> = {
+  owner_only: <Lock size={11} strokeWidth={1.5} />,
+  manager:    <Shield size={11} strokeWidth={1.5} />,
+  all_staff:  <Users size={11} strokeWidth={1.5} />,
+  specific:   <Lock size={11} strokeWidth={1.5} />,
+}
+
+function FileIcon({ type }: { type: string }) {
+  const cls = 'flex-shrink-0'
+  if (type === 'pdf') return <FileText size={20} strokeWidth={1.5} className={cn(cls, 'text-clay-600')} />
+  if (type === 'image' || type === 'jpg' || type === 'png') return <ImageIcon size={20} strokeWidth={1.5} className={cn(cls, 'text-sage-600')} />
+  if (type === 'spreadsheet' || type === 'xlsx') return <FileSpreadsheet size={20} strokeWidth={1.5} className={cn(cls, 'text-sage-700')} />
+  return <File size={20} strokeWidth={1.5} className={cn(cls, 'text-ink-400')} />
 }
 
 export default function DocumentsPage() {
-  const { t } = useTheme()
-  const { formatDate } = useLocalizedFormatters()
-  const [docs, setDocs] = useState<HouseholdDocument[]>(initialDocs)
-  const [search, setSearch] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState<DocumentCategory | 'all' | 'starred' | 'expiring'>('all')
-  const [selectedDoc, setSelectedDoc] = useState<HouseholdDocument | null>(null)
-  const [showUpload, setShowUpload] = useState(false)
-  const [uploadForm, setUploadForm] = useState({ title: '', category: 'other' as DocumentCategory, description: '', access: 'manager' as DocumentAccess, tags: '', fileName: '' })
-  const fileRef = useRef<HTMLInputElement>(null)
+  const { tt } = useTheme()
+  const { currentProperty } = useProperty()
+  const { currentUser } = useAuth()
+  const propertyId = currentProperty?.id
+  const { confirm, ConfirmHost } = useConfirm()
 
-  const filtered = docs
-    .filter(d => {
-      if (categoryFilter === 'starred') return d.starred
-      if (categoryFilter === 'expiring') return d.expiresAt && new Date(d.expiresAt).getTime() - Date.now() < 90 * 24 * 60 * 60 * 1000
-      if (categoryFilter !== 'all') return d.category === categoryFilter
+  const [docs, setDocs] = useState<Document[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<string>('all')
+  const [showAdd, setShowAdd] = useState(false)
+
+  const load = useCallback(async () => {
+    if (!propertyId) return
+    setLoading(true)
+    try {
+      const { data } = await supabase
+        .from('documents')
+        .select('*')
+        .eq('property_id', propertyId)
+        .order('starred', { ascending: false })
+        .order('uploaded_at', { ascending: false })
+      setDocs((data ?? []) as Document[])
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId])
+
+  usePageBootstrap(load, setLoading)
+
+  async function toggleStar(d: Document) {
+    setBusyId(d.id)
+    const { error } = await supabase
+      .from('documents')
+      .update({ starred: !d.starred })
+      .eq('id', d.id)
+    setBusyId(null)
+    if (error) { toast.error(error.message); return }
+    await load()
+  }
+
+  async function deleteDoc(d: Document) {
+    const ok = await confirm({
+      title: tt('docs.deleteTitle', `Excluir "${d.title}"?`),
+      description: tt('docs.deleteDesc', 'O documento é removido do cofre. Não pode ser desfeito.'),
+      confirmLabel: tt('docs.deleteAction', 'Excluir'),
+      variant: 'danger',
+    })
+    if (!ok) return
+    setBusyId(d.id)
+    const { error } = await supabase.from('documents').delete().eq('id', d.id)
+    setBusyId(null)
+    if (error) { toast.error(error.message); return }
+    toast.success(tt('docs.deleted', 'Documento excluído'))
+    await load()
+  }
+
+  const filtered = useMemo(() => {
+    return docs.filter(d => {
+      if (filter === 'starred' && !d.starred) return false
+      if (filter === 'expiring') {
+        if (!d.expires_at) return false
+        const days = Math.floor((new Date(d.expires_at).getTime() - Date.now()) / 86400000)
+        if (days < 0 || days > 30) return false
+      }
+      if (filter !== 'all' && filter !== 'starred' && filter !== 'expiring' && d.category !== filter) return false
+      if (search) {
+        const q = search.toLowerCase()
+        return d.title.toLowerCase().includes(q) ||
+               (d.description ?? '').toLowerCase().includes(q) ||
+               (d.tags ?? []).some(t => t.toLowerCase().includes(q))
+      }
       return true
     })
-    .filter(d => {
-      if (!search) return true
-      const q = search.toLowerCase()
-      return d.title.toLowerCase().includes(q) || d.description?.toLowerCase().includes(q) ||
-        d.fileName.toLowerCase().includes(q) || d.tags.some(t => t.toLowerCase().includes(q)) ||
-        d.linkedTo?.some(l => l.name.toLowerCase().includes(q))
-    })
-    .sort((a, b) => b.uploadedAt.getTime() - a.uploadedAt.getTime())
+  }, [docs, filter, search])
 
-  const starredCount = docs.filter(d => d.starred).length
-  const expiringCount = docs.filter(d => d.expiresAt && new Date(d.expiresAt).getTime() - Date.now() < 90 * 24 * 60 * 60 * 1000).length
-
-  const groupedByCategory = filtered.reduce<Record<string, HouseholdDocument[]>>((acc, d) => {
-    if (!acc[d.category]) acc[d.category] = []
-    acc[d.category].push(d)
-    return acc
-  }, {})
-
-  const toggleStar = (id: string) => {
-    setDocs(prev => prev.map(d => d.id === id ? { ...d, starred: !d.starred } : d))
-    if (selectedDoc?.id === id) setSelectedDoc(prev => prev ? { ...prev, starred: !prev.starred } : null)
-  }
-
-  const handleUpload = () => {
-    if (!uploadForm.title.trim()) { toast.error(t('documents.fillTitle')); return }
-    const newDoc: HouseholdDocument = {
-      id: `doc-new-${Date.now()}`, title: uploadForm.title.trim(), category: uploadForm.category,
-      description: uploadForm.description || undefined,
-      fileName: uploadForm.fileName || `${uploadForm.title.toLowerCase().replace(/\s/g, '_')}.pdf`,
-      fileType: 'pdf', uploadedAt: new Date(), uploadedBy: 'Fernanda Oliveira',
-      access: uploadForm.access, tags: uploadForm.tags ? uploadForm.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
-      starred: false, version: 1,
+  const counts = useMemo(() => {
+    const today = Date.now()
+    return {
+      total: docs.length,
+      starred: docs.filter(d => d.starred).length,
+      expiring: docs.filter(d => {
+        if (!d.expires_at) return false
+        const days = Math.floor((new Date(d.expires_at).getTime() - today) / 86400000)
+        return days >= 0 && days <= 30
+      }).length,
     }
-    setDocs(prev => [newDoc, ...prev])
-    toast.success(`"${newDoc.title}" ${t('documents.saved')}`)
-    setUploadForm({ title: '', category: 'other', description: '', access: 'manager', tags: '', fileName: '' })
-    setShowUpload(false)
-  }
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) setUploadForm(p => ({ ...p, fileName: file.name, title: p.title || file.name.replace(/\.[^.]+$/, '').replace(/[_-]/g, ' ') }))
-  }
-
-  const categories = Object.keys(documentCategories) as DocumentCategory[]
+  }, [docs])
 
   return (
-    <div className="page-enter">
-      <Header title={t('nav.documents')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
-        <input ref={fileRef} type="file" className="hidden" onChange={handleFileSelect} accept=".pdf,.doc,.docx,.xlsx,.xls,.jpg,.jpeg,.png" />
-
-        {/* ═══ DETAIL VIEW ═══ */}
-        {selectedDoc ? (
+    <div className="page-enter min-h-screen glass-canvas">
+      <Header title={tt('docs.title', 'Documentos')} />
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-5 animate-fade-in">
+        <div className="flex items-end justify-between flex-wrap gap-3">
           <div>
-            <button onClick={() => setSelectedDoc(null)} className="flex items-center gap-1.5 text-sm text-ink-400 hover:text-ink-500 mb-4">
-              <ArrowLeft size={16} strokeWidth={1.5} /> {t('back')}
-            </button>
+            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[28px] md:text-[36px]">
+              {tt('docs.title', 'Documentos')}
+            </h1>
+            <p className="text-sm text-ink-500 mt-1 tabular-nums">
+              {counts.total} no cofre · {counts.starred} favoritos
+              {counts.expiring > 0 && ` · ${counts.expiring} vencendo em 30d`}
+            </p>
+          </div>
+          <button
+            onClick={() => setShowAdd(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full tap-press"
+          >
+            <Plus size={14} strokeWidth={1.5} />
+            {tt('docs.add', 'Adicionar documento')}
+          </button>
+        </div>
 
-            <div className="card-luxury p-5 mb-5">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-xl bg-bone-50 flex items-center justify-center flex-shrink-0">
-                  {fileTypeIcons[selectedDoc.fileType]}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <h1 className="font-display text-xl text-ink-700">{selectedDoc.title}</h1>
-                    <button onClick={() => toggleStar(selectedDoc.id)} className="flex-shrink-0 p-1">
-                      {selectedDoc.starred ? <Star size={18} strokeWidth={1.5} className="text-amber-400 fill-amber-400" /> : <StarOff size={16} strokeWidth={1.5} className="text-ink-300" />}
-                    </button>
-                  </div>
-                  {selectedDoc.description && <p className="text-sm text-ink-500 mt-1">{selectedDoc.description}</p>}
-                </div>
-              </div>
-            </div>
+        {/* Toolbar */}
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="relative flex-1 min-w-[200px] max-w-md">
+            <Search size={14} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder={tt('docs.searchPlaceholder', 'Buscar por título, descrição, tag…')}
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-full bg-bone-50 border border-bone-200 outline-none focus:border-sage-300 focus:bg-white"
+            />
+          </div>
+          <select
+            value={filter}
+            onChange={e => setFilter(e.target.value)}
+            className="text-xs bg-bone-50 border border-bone-200 rounded-full px-3 py-2 text-ink-600 hover:border-bone-300"
+          >
+            <option value="all">Todos ({counts.total})</option>
+            <option value="starred">Favoritos ({counts.starred})</option>
+            <option value="expiring">Vencendo 30d ({counts.expiring})</option>
+            <optgroup label="Por categoria">
+              {CATEGORIES.map(c => (
+                <option key={c.id} value={c.id}>{c.label}</option>
+              ))}
+            </optgroup>
+          </select>
+        </div>
 
-            {/* Metadata */}
-            <div className="card-luxury divide-y divide-bone-100 mb-5">
-              <div className="p-3 flex justify-between items-center">
-                <span className="text-xs text-ink-400">{t('documents.category')}</span>
-                <span className="text-sm text-ink-600">{t(categoryTranslationKeys[selectedDoc.category] || 'documents.other')}</span>
-              </div>
-              <div className="p-3 flex justify-between items-center">
-                <span className="text-xs text-ink-400">{t('documents.file')}</span>
-                <span className="text-sm text-ink-500 font-mono">{selectedDoc.fileName}</span>
-              </div>
-              {selectedDoc.fileSize && (
-                <div className="p-3 flex justify-between items-center">
-                  <span className="text-xs text-ink-400">{t('documents.fileSize')}</span>
-                  <span className="text-sm text-ink-500">{selectedDoc.fileSize}</span>
-                </div>
-              )}
-              <div className="p-3 flex justify-between items-center">
-                <span className="text-xs text-ink-400 flex items-center gap-1"><Clock size={11} strokeWidth={1.5} /> {t('documents.uploadDate')}</span>
-                <span className="text-sm text-ink-500">{formatDate(selectedDoc.uploadedAt)} {t('documents.by')} {selectedDoc.uploadedBy}</span>
-              </div>
-              {selectedDoc.expiresAt && (
-                <div className="p-3 flex justify-between items-center">
-                  <span className="text-xs text-ink-400 flex items-center gap-1"><AlertTriangle size={11} strokeWidth={1.5} /> {t('documents.validity')}</span>
-                  <span className={cn('text-sm font-medium', new Date(selectedDoc.expiresAt).getTime() - Date.now() < 90 * 24 * 60 * 60 * 1000 ? 'text-status-attention' : 'text-ink-500')}>
-                    {formatDate(selectedDoc.expiresAt)}
-                  </span>
-                </div>
-              )}
-              <div className="p-3 flex justify-between items-center">
-                <span className="text-xs text-ink-400 flex items-center gap-1"><Lock size={11} strokeWidth={1.5} /> {t('documents.access')}</span>
-                <span className={cn('text-[10px] font-medium px-2 py-0.5 rounded-full border', accessColors[selectedDoc.access])}>
-                  {t(accessTranslationKeys[selectedDoc.access])}
-                </span>
-              </div>
-              <div className="p-3 flex justify-between items-center">
-                <span className="text-xs text-ink-400">{t('documents.version')}</span>
-                <span className="text-sm text-ink-500">v{selectedDoc.version}</span>
-              </div>
-            </div>
-
-            {/* Linked & Tags */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
-              {selectedDoc.linkedTo && selectedDoc.linkedTo.length > 0 && (
-                <div className="card-luxury p-4">
-                  <p className="text-xs font-medium text-ink-400 mb-2 flex items-center gap-1"><Link2 size={12} strokeWidth={1.5} /> {t('documents.linkedTo')}</p>
-                  <div className="space-y-1.5">
-                    {selectedDoc.linkedTo.map((link, i) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <span className="text-[10px] text-ink-400 bg-bone-50 border border-bone-200 px-1.5 py-0.5 rounded">
-                          {link.type === 'staff' ? t('documents.staff') : link.type === 'supplier' ? t('documents.supplierLink') : link.type === 'resident' ? t('documents.resident') : t('documents.property')}
-                        </span>
-                        <span className="text-xs text-sage-700 font-medium">{link.name}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {selectedDoc.tags.length > 0 && (
-                <div className="card-luxury p-4">
-                  <p className="text-xs font-medium text-ink-400 mb-2 flex items-center gap-1"><Tag size={12} strokeWidth={1.5} /> {t('protocols.tags')}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {selectedDoc.tags.map(tag => (
-                      <button key={tag} onClick={() => { setSelectedDoc(null); setSearch(tag) }} className="text-xs bg-bone-100 text-ink-500 px-2 py-0.5 rounded-full hover:bg-bone-200">{tag}</button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Actions */}
-            <div className="flex gap-2">
-              <button onClick={() => toast.success(t('documents.opened'))} className="flex-1 py-2.5 rounded-xl border border-sage-200 text-sage-700 text-sm font-medium hover:bg-sage-50 transition-colors flex items-center justify-center gap-1.5">
-                <Eye size={14} strokeWidth={1.5} /> {t('documents.view')}
+        {loading ? (
+          <div className="card-luxury p-12 text-center text-sm text-ink-400">Carregando…</div>
+        ) : filtered.length === 0 ? (
+          <div className="card-luxury p-12 text-center">
+            <FolderOpen size={28} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
+            <p className="text-sm text-ink-700 font-medium">
+              {docs.length === 0 ? 'Nenhum documento no cofre.' : 'Nenhum documento bate com o filtro.'}
+            </p>
+            {docs.length === 0 && (
+              <button
+                onClick={() => setShowAdd(true)}
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full"
+              >
+                <Plus size={14} strokeWidth={1.5} />
+                Adicionar primeiro
               </button>
-              <button onClick={() => toast.success(t('documents.downloadStarted'))} className="flex-1 py-2.5 rounded-xl border border-bone-200 text-ink-500 text-sm font-medium hover:bg-bone-50 transition-colors flex items-center justify-center gap-1.5">
-                <Download size={14} strokeWidth={1.5} /> {t('documents.download')}
-              </button>
-            </div>
+            )}
           </div>
         ) : (
-          /* ═══ LIST VIEW ═══ */
-          <>
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <div className="flex items-center gap-3 mb-1">
-                  <FolderOpen size={22} strokeWidth={1.5} className="text-sage-700" />
-                  <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">{t('documents.title')}</h1>
-                </div>
-                <p className="text-sm text-ink-400">{docs.length} {t('documents.documents')} · {starredCount} {t('documents.favorites')}{expiringCount > 0 ? ` · ${expiringCount} ${t('documents.expiring')}` : ''}</p>
-              </div>
-              <button onClick={() => setShowUpload(true)} className="cc-btn-primary">
-                <Upload size={16} strokeWidth={1.5} /><span className="hidden sm:inline">{t('documents.upload')}</span>
-              </button>
-            </div>
-
-            {/* Upload Form */}
-            {showUpload && (
-              <div className="card-luxury p-5 mb-5">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-display text-base text-ink-600">{t('documents.newDocument')}</h3>
-                  <button onClick={() => setShowUpload(false)} className="p-1 hover:bg-bone-50 rounded-lg"><X size={16} strokeWidth={1.5} className="text-ink-400" /></button>
-                </div>
-                <div className="space-y-3">
-                  <button onClick={() => fileRef.current?.click()} className="w-full py-4 border border-dashed border-sage-300 rounded-xl text-xs text-sage-600 hover:bg-sage-50 hover:border-sage-400 transition-colors flex flex-col items-center gap-1.5">
-                    <Upload size={20} strokeWidth={1.5} />
-                    {uploadForm.fileName ? <span className="font-medium">{uploadForm.fileName}</span> : <span>{t('documents.selectFile')}</span>}
-                  </button>
-                  <input type="text" placeholder={t('documents.docTitle')} value={uploadForm.title} onChange={e => setUploadForm(p => ({ ...p, title: e.target.value }))}
-                    className="input" />
-                  <div className="grid grid-cols-2 gap-2">
-                    <select value={uploadForm.category} onChange={e => setUploadForm(p => ({ ...p, category: e.target.value as DocumentCategory }))}
-                      className="input">
-                      {categories.map(cat => <option key={cat} value={cat}>{t(categoryTranslationKeys[cat] || 'documents.other')}</option>)}
-                    </select>
-                    <select value={uploadForm.access} onChange={e => setUploadForm(p => ({ ...p, access: e.target.value as DocumentAccess }))}
-                      className="input">
-                      <option value="owner_only">{t('documents.ownerOnly')}</option>
-                      <option value="manager">{t('documents.managerAccess')}</option>
-                      <option value="all_staff">{t('documents.allStaff')}</option>
-                    </select>
-                  </div>
-                  <input type="text" placeholder={t('documents.docDesc')} value={uploadForm.description} onChange={e => setUploadForm(p => ({ ...p, description: e.target.value }))}
-                    className="input" />
-                  <input type="text" placeholder={t('documents.tagsSeparated')} value={uploadForm.tags} onChange={e => setUploadForm(p => ({ ...p, tags: e.target.value }))}
-                    className="input" />
-                  <button onClick={handleUpload} disabled={!uploadForm.title.trim()} className="cc-btn-primary w-full justify-center disabled:opacity-40">
-                    <Upload size={14} strokeWidth={1.5} /> {t('documents.saveDocument')}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Search */}
-            <div className="relative mb-4">
-              <Search size={15} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
-              <input type="text" placeholder={t('documents.searchPlaceholder')} value={search} onChange={e => setSearch(e.target.value)}
-                className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-bone-200 text-sm bg-white focus:outline-none focus:border-sage-400" />
-              {search && <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2"><X size={14} strokeWidth={1.5} className="text-ink-300" /></button>}
-            </div>
-
-            {/* Category chips */}
-            <div className="flex gap-1.5 flex-wrap mb-5 overflow-x-auto pb-1">
-              <button onClick={() => setCategoryFilter('all')} className={cn('flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-all', categoryFilter === 'all' ? 'bg-ink-600 text-white' : 'bg-bone-100 text-ink-500 hover:bg-bone-200')}>
-                {t('all')} ({docs.length})
-              </button>
-              <button onClick={() => setCategoryFilter('starred')} className={cn('flex-shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-all', categoryFilter === 'starred' ? 'bg-ink-600 text-white' : 'bg-bone-100 text-ink-500 hover:bg-bone-200')}>
-                <Star size={11} strokeWidth={1.5} /> {t('documents.favorites')} ({starredCount})
-              </button>
-              {expiringCount > 0 && (
-                <button onClick={() => setCategoryFilter('expiring')} className={cn('flex-shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-all', categoryFilter === 'expiring' ? 'bg-ink-600 text-white' : 'bg-status-attention-soft text-status-attention hover:bg-status-attention-soft')}>
-                  <AlertTriangle size={11} strokeWidth={1.5} /> {t('documents.expiring')} ({expiringCount})
-                </button>
-              )}
-              {categories.filter(c => docs.some(d => d.category === c)).map(cat => (
-                <button key={cat} onClick={() => setCategoryFilter(cat)} className={cn('flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap', categoryFilter === cat ? 'bg-ink-600 text-white' : 'bg-bone-100 text-ink-500 hover:bg-bone-200')}>
-                  {t(categoryTranslationKeys[cat] || 'documents.other')}
-                </button>
-              ))}
-            </div>
-
-            {/* Documents grouped */}
-            {filtered.length === 0 ? (
-              <div className="card-luxury p-8 text-center">
-                <FolderOpen size={28} strokeWidth={1.5} className="mx-auto text-ink-200 mb-3" />
-                <p className="text-sm text-ink-400">{t('documents.noDocuments')}</p>
-              </div>
-            ) : (
-              <div className="space-y-6">
-                {(categoryFilter === 'all' || categoryFilter === 'starred' || categoryFilter === 'expiring') ? (
-                  Object.entries(groupedByCategory).map(([cat, catDocs]) => (
-                    <section key={cat}>
-                      <div className="flex items-center gap-2 mb-3">
-                        <h2 className="font-medium text-ink-600 text-sm">{t(categoryTranslationKeys[cat] || 'documents.other')}</h2>
-                        <div className="flex-1 h-px bg-bone-200" />
-                        <span className="text-xs text-ink-400">{catDocs.length}</span>
-                      </div>
-                      <div className="space-y-2">
-                        {catDocs.map(doc => (
-                          <DocumentRow key={doc.id} doc={doc} onSelect={setSelectedDoc} onToggleStar={toggleStar} />
-                        ))}
-                      </div>
-                    </section>
-                  ))
-                ) : (
-                  <div className="space-y-2">
-                    {filtered.map(doc => (
-                      <DocumentRow key={doc.id} doc={doc} onSelect={setSelectedDoc} onToggleStar={toggleStar} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 stagger-in">
+            {filtered.map(d => (
+              <DocCard
+                key={d.id}
+                doc={d}
+                busy={busyId === d.id}
+                onToggleStar={() => toggleStar(d)}
+                onDelete={() => deleteDoc(d)}
+              />
+            ))}
+          </div>
         )}
+
+        <NewDocModal
+          open={showAdd}
+          onClose={() => setShowAdd(false)}
+          onAdded={async () => { setShowAdd(false); await load() }}
+          propertyId={propertyId}
+          uploadedBy={currentUser?.id ?? ''}
+        />
+
+        <ConfirmHost />
       </div>
     </div>
   )
 }
 
-function DocumentRow({ doc, onSelect, onToggleStar }: { doc: HouseholdDocument; onSelect: (d: HouseholdDocument) => void; onToggleStar: (id: string) => void }) {
-  const { formatDate } = useLocalizedFormatters()
-  const isExpiring = doc.expiresAt && new Date(doc.expiresAt).getTime() - Date.now() < 90 * 24 * 60 * 60 * 1000
+function DocCard({
+  doc, busy, onToggleStar, onDelete,
+}: {
+  doc: Document
+  busy: boolean
+  onToggleStar: () => void
+  onDelete: () => void
+}) {
+  const { tt } = useTheme()
+  const expires = doc.expires_at ? new Date(doc.expires_at) : null
+  const expiresIn = expires ? Math.floor((expires.getTime() - Date.now()) / 86400000) : null
+  const isExpiring = expiresIn !== null && expiresIn >= 0 && expiresIn <= 30
+  const isExpired = expiresIn !== null && expiresIn < 0
+  const category = CATEGORIES.find(c => c.id === doc.category)?.label ?? doc.category
 
-  // Use div + role=button instead of nested button (HTML invalid: button-in-button)
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onSelect(doc)}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(doc) } }}
-      className={cn('card-luxury p-3.5 w-full text-left hover:shadow-luxury-md transition-all flex items-center gap-3 cursor-pointer', isExpiring && 'border-status-attention-border')}
-    >
-      <div className="w-10 h-10 rounded-xl bg-bone-50 flex items-center justify-center flex-shrink-0">
-        {fileTypeIcons[doc.fileType]}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-medium text-ink-600 truncate">{doc.title}</p>
-          {doc.starred && <Star size={11} strokeWidth={1.5} className="text-amber-400 fill-amber-400 flex-shrink-0" />}
-          {isExpiring && <AlertTriangle size={11} strokeWidth={1.5} className="text-clay-300 flex-shrink-0" />}
+    <div className={cn('card-luxury p-4 hover-lift', busy && 'opacity-50')}>
+      <div className="flex items-start gap-3">
+        <FileIcon type={doc.file_type} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm text-ink-700 font-medium truncate">{doc.title}</p>
+            <button
+              onClick={onToggleStar}
+              disabled={busy}
+              className="text-ink-300 hover:text-clay-400 disabled:opacity-50 transition-colors flex-shrink-0"
+              title={doc.starred ? 'Desfavoritar' : 'Favoritar'}
+            >
+              <Star
+                size={14}
+                strokeWidth={1.5}
+                className={cn(doc.starred && 'text-clay-400')}
+                fill={doc.starred ? 'currentColor' : 'none'}
+              />
+            </button>
+          </div>
+          <p className="text-[11px] text-ink-500 mt-0.5">{category}</p>
         </div>
-        <div className="flex items-center gap-2 mt-0.5 text-[10px] text-ink-400">
-          <span>{formatDate(doc.uploadedAt)}</span>
-          {doc.fileSize && <span>· {doc.fileSize}</span>}
-          {doc.linkedTo && doc.linkedTo.length > 0 && (
-            <span className="text-sage-700">· {doc.linkedTo.map(l => l.name).join(', ')}</span>
-          )}
-        </div>
       </div>
-      <div className="flex items-center gap-2 flex-shrink-0">
-        <span className={cn('text-[10px] font-medium px-1.5 py-0.5 rounded-full border', accessColors[doc.access])}>
-          {doc.access === 'owner_only' ? <Lock size={9} strokeWidth={1.5} /> : doc.access === 'all_staff' ? <Users size={9} strokeWidth={1.5} /> : <Shield size={9} strokeWidth={1.5} />}
+
+      {doc.description && (
+        <p className="text-[11px] text-ink-500 mt-2 line-clamp-2">{doc.description}</p>
+      )}
+
+      <div className="flex items-center gap-2 mt-3 flex-wrap">
+        <span className={cn(
+          'inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border',
+          ACCESS_TONE[doc.access],
+        )}>
+          {ACCESS_ICON[doc.access]}
+          {ACCESS_LABEL[doc.access]}
         </span>
-        <button onClick={e => { e.stopPropagation(); onToggleStar(doc.id) }} className="p-1 text-ink-200 hover:text-amber-400">
-          {doc.starred ? <Star size={14} strokeWidth={1.5} className="text-amber-400 fill-amber-400" /> : <Star size={14} strokeWidth={1.5} />}
-        </button>
+        {isExpired && (
+          <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-clay-100 text-clay-700">
+            <AlertCircle size={10} strokeWidth={1.5} />
+            Vencido
+          </span>
+        )}
+        {isExpiring && !isExpired && (
+          <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700">
+            Vence em {expiresIn}d
+          </span>
+        )}
+        {(doc.tags ?? []).slice(0, 2).map(t => (
+          <span key={t} className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-bone-100 text-ink-500">
+            <Tag size={9} strokeWidth={1.5} />{t}
+          </span>
+        ))}
+      </div>
+
+      <div className="flex items-center justify-between mt-3 pt-3 border-t border-bone-100">
+        <span className="text-[10px] text-ink-400 font-mono tabular-nums">
+          v{doc.version} · {new Date(doc.uploaded_at).toLocaleDateString('pt-BR')}
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => toast(tt('docs.openTodo', 'Abertura de arquivo · em breve com Storage'))}
+            className="p-1.5 rounded text-ink-400 hover:text-ink-700 hover:bg-bone-50 transition-colors"
+            title="Abrir"
+          >
+            <Eye size={13} strokeWidth={1.5} />
+          </button>
+          <button
+            onClick={onDelete}
+            disabled={busy}
+            className="p-1.5 rounded text-ink-400 hover:text-clay-700 hover:bg-clay-50 disabled:opacity-50 transition-colors"
+            title="Excluir"
+          >
+            <Trash2 size={13} strokeWidth={1.5} />
+          </button>
+        </div>
       </div>
     </div>
+  )
+}
+
+function NewDocModal({
+  open, onClose, onAdded, propertyId, uploadedBy,
+}: {
+  open: boolean
+  onClose: () => void
+  onAdded: () => void
+  propertyId: string | undefined
+  uploadedBy: string
+}) {
+  const { tt } = useTheme()
+  const [title, setTitle] = useState('')
+  const [category, setCategory] = useState('contracts')
+  const [description, setDescription] = useState('')
+  const [fileName, setFileName] = useState('')
+  const [fileType, setFileType] = useState('pdf')
+  const [access, setAccess] = useState<Document['access']>('manager')
+  const [expiresAt, setExpiresAt] = useState('')
+  const [tags, setTags] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit() {
+    if (!title.trim() || !fileName.trim()) {
+      toast.error(tt('docs.fillRequired', 'Preencha título e nome do arquivo'))
+      return
+    }
+    if (!propertyId) return
+    setBusy(true)
+    const id = `doc-${Date.now()}`
+    const { error } = await supabase.from('documents').insert({
+      id,
+      property_id: propertyId,
+      title: title.trim(),
+      category,
+      description: description.trim() || null,
+      file_name: fileName.trim(),
+      file_type: fileType,
+      access,
+      expires_at: expiresAt || null,
+      tags: tags.split(',').map(t => t.trim()).filter(Boolean),
+      uploaded_by: uploadedBy,
+      starred: false,
+      version: 1,
+    })
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    toast.success(tt('docs.added', 'Documento adicionado'))
+    setTitle(''); setDescription(''); setFileName(''); setExpiresAt(''); setTags('')
+    onAdded()
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={busy ? () => {} : onClose}
+      title={tt('docs.newTitle', 'Adicionar documento')}
+      size="md"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} disabled={busy} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+            {tt('common.cancel', 'Cancelar')}
+          </button>
+          <button
+            onClick={submit}
+            disabled={busy || !title.trim() || !fileName.trim()}
+            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50"
+          >
+            {busy ? tt('common.saving', 'Salvando…') : tt('common.add', 'Adicionar')}
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        <Field label="Título">
+          <input type="text" value={title} onChange={e => setTitle(e.target.value)}
+            placeholder="Ex: Contrato locação imóvel"
+            autoFocus className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Categoria">
+            <select value={category} onChange={e => setCategory(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200">
+              {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Acesso">
+            <select value={access} onChange={e => setAccess(e.target.value as Document['access'])}
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200">
+              <option value="owner_only">Só dono</option>
+              <option value="manager">Gerente+</option>
+              <option value="all_staff">Toda equipe</option>
+              <option value="specific">Específico</option>
+            </select>
+          </Field>
+        </div>
+        <Field label="Descrição (opcional)">
+          <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2}
+            placeholder="Conteúdo, partes envolvidas, contexto"
+            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 resize-none" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Nome do arquivo">
+            <input type="text" value={fileName} onChange={e => setFileName(e.target.value)}
+              placeholder="contrato_locacao.pdf"
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono text-[12px]" />
+          </Field>
+          <Field label="Tipo">
+            <select value={fileType} onChange={e => setFileType(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200">
+              <option value="pdf">PDF</option>
+              <option value="image">Imagem (jpg/png)</option>
+              <option value="spreadsheet">Planilha (xlsx)</option>
+              <option value="doc">Word (doc/docx)</option>
+              <option value="other">Outro</option>
+            </select>
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Vencimento (opcional)">
+            <input type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
+          </Field>
+          <Field label="Tags (separadas por vírgula)">
+            <input type="text" value={tags} onChange={e => setTags(e.target.value)}
+              placeholder="urgente, anual, 2026"
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200" />
+          </Field>
+        </div>
+        <p className="text-[11px] text-ink-400 pt-1">
+          {tt('docs.uploadHint', 'Upload de arquivo via Supabase Storage chega na próxima versão. Por enquanto, registramos o nome e os metadados.')}
+        </p>
+      </div>
+    </Modal>
+  )
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">{label}</span>
+      {children}
+    </label>
   )
 }

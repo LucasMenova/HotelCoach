@@ -1,348 +1,353 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+/**
+ * /manager/checklists · execução de checklists.
+ *
+ * Refatorado em 2026-05-04: era mock useData(). Agora real:
+ *   - SELECT checklist_executions (lista de instâncias) + JOIN templates
+ *   - INSERT pra criar nova execução (template + assignTo + dueDate)
+ *
+ * Filtros: pendente / hoje / atrasados / concluídos.
+ */
+
+import { useCallback, useMemo, useState } from 'react'
 import Link from 'next/link'
-import Header from '@/components/layout/Header'
-import { StatusBadge, SemaphoreDot } from '@/components/shared/StatusBadge'
-import { EmptyState } from '@/components/shared/EmptyState'
-import { useData } from '@/contexts/DataContext'
-import { useTheme } from '@/contexts/ThemeContext'
-import { formatTime, getStaffRoleLabel, cn } from '@/lib/utils'
-import { useLocalizedFormatters } from '@/lib/useLocalizedFormatters'
 import {
-  Plus, ClipboardList, X, Search, Users, Clock, CheckCircle2,
-  AlertCircle, TrendingUp, BarChart2, Calendar, Repeat, Link2, User
+  CheckCircle2, Clock, AlertTriangle, Plus, ClipboardList, ChevronRight, User, MapPin,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import Header from '@/components/layout/Header'
+import { useTheme } from '@/contexts/ThemeContext'
+import { useProperty } from '@/contexts/PropertyContext'
+import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { Modal } from '@/components/shared/Modal'
+import { cn } from '@/lib/utils'
 
-type FilterStatus = 'all' | 'pending' | 'in_progress' | 'completed' | 'overdue'
-type ViewMode = 'active' | 'history' | 'stats'
+type Execution = {
+  id: string
+  template_id: string
+  template_name?: string
+  area: string | null
+  assigned_to: string | null
+  assigned_to_name: string | null
+  status: 'pending' | 'in_progress' | 'completed' | 'overdue' | 'cancelled'
+  due_date: string
+  completed_at: string | null
+  completion_percentage: number
+  created_at: string
+}
+
+type Template = { id: string; name: string; area: string | null; estimated_duration_minutes: number | null }
+type StaffOption = { id: string; name: string; staff_role: string | null }
+
+const STATUS_TONE: Record<Execution['status'], string> = {
+  pending:     'bg-bone-100 text-ink-600 border-bone-200',
+  in_progress: 'bg-clay-50 text-clay-700 border-clay-200',
+  completed:   'bg-sage-50 text-sage-700 border-sage-200',
+  overdue:     'bg-clay-100 text-clay-800 border-clay-300',
+  cancelled:   'bg-bone-100 text-ink-400 border-bone-200',
+}
+
+const STATUS_LABEL: Record<Execution['status'], string> = {
+  pending: 'Pendente', in_progress: 'Em andamento', completed: 'Concluído',
+  overdue: 'Atrasado', cancelled: 'Cancelado',
+}
+
+type Filter = 'all' | 'today' | 'pending' | 'overdue' | 'completed'
 
 export default function ChecklistsPage() {
-  const { checklists, addChecklist, checklistTemplateList: checklistTemplates, staff: staffMembers, supplierList: suppliers } = useData()
-  const { t } = useTheme()
-  const { formatRelative } = useLocalizedFormatters()
-  const [filter, setFilter] = useState<FilterStatus>('all')
-  const [showForm, setShowForm] = useState(false)
-  const [search, setSearch] = useState('')
-  const [viewMode, setViewMode] = useState<ViewMode>('active')
-  const [form, setForm] = useState({
-    templateId: '', assignedTo: [] as string[], notes: '', linkedSupplier: '', linkedProtocol: '',
-  })
+  const { tt } = useTheme()
+  const { currentProperty } = useProperty()
+  const propertyId = currentProperty?.id
 
-  // ─── Stats ───
-  const stats = useMemo(() => {
-    const total = checklists.length
-    const completed = checklists.filter(c => c.status === 'completed').length
-    const overdue = checklists.filter(c => c.status === 'overdue').length
-    const inProgress = checklists.filter(c => c.status === 'in_progress').length
-    const avgCompletion = total > 0 ? Math.round(checklists.reduce((s, c) => s + c.completionPercentage, 0) / total) : 0
-    const byArea = checklists.reduce<Record<string, { total: number; completed: number }>>((acc, c) => {
-      if (!acc[c.area]) acc[c.area] = { total: 0, completed: 0 }
-      acc[c.area].total++
-      if (c.status === 'completed') acc[c.area].completed++
-      return acc
-    }, {})
-    const byStaff = checklists.reduce<Record<string, { name: string; total: number; completed: number }>>((acc, c) => {
-      if (!acc[c.assignedTo]) acc[c.assignedTo] = { name: c.assignedToName, total: 0, completed: 0 }
-      acc[c.assignedTo].total++
-      if (c.status === 'completed') acc[c.assignedTo].completed++
-      return acc
-    }, {})
-    return { total, completed, overdue, inProgress, avgCompletion, byArea, byStaff }
-  }, [checklists])
+  const [executions, setExecutions] = useState<Execution[]>([])
+  const [templates, setTemplates] = useState<Template[]>([])
+  const [staff, setStaff] = useState<StaffOption[]>([])
+  const [loading, setLoading] = useState(true)
+  const [filter, setFilter] = useState<Filter>('today')
+  const [showAdd, setShowAdd] = useState(false)
 
-  // ─── Search & Filter ───
-  const filtered = checklists
-    .filter(c => filter === 'all' || c.status === filter)
-    .filter(c => {
-      if (!search) return true
-      const q = search.toLowerCase()
-      return c.templateName.toLowerCase().includes(q) || c.assignedToName.toLowerCase().includes(q) || c.area.toLowerCase().includes(q)
+  const load = useCallback(async () => {
+    if (!propertyId) return
+    setLoading(true)
+    try {
+      const [eRes, tRes, sRes] = await Promise.all([
+        supabase
+          .from('checklist_executions')
+          .select(`
+            *,
+            checklist_templates(name)
+          `)
+          .eq('property_id', propertyId)
+          .order('due_date', { ascending: false })
+          .limit(100),
+        supabase
+          .from('checklist_templates')
+          .select('id, name, area, estimated_duration_minutes')
+          .eq('property_id', propertyId)
+          .order('name'),
+        supabase
+          .from('profiles')
+          .select('id, name, staff_role')
+          .eq('property_id', propertyId)
+          .eq('active', true)
+          .neq('role', 'guest')
+          .order('name'),
+      ])
+      if (eRes.data) {
+        const rows: Execution[] = (eRes.data as any[]).map(r => ({
+          ...r,
+          template_name: r.checklist_templates?.name ?? r.template_id,
+        }))
+        setExecutions(rows)
+      }
+      if (tRes.data) setTemplates(tRes.data as Template[])
+      if (sRes.data) setStaff(sRes.data as StaffOption[])
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId])
+
+  usePageBootstrap(load, setLoading)
+
+  const today = new Date().toISOString().slice(0, 10)
+  const filtered = useMemo(() => {
+    return executions.filter(e => {
+      if (filter === 'today') return e.due_date.slice(0, 10) === today
+      if (filter === 'pending') return e.status === 'pending' || e.status === 'in_progress'
+      if (filter === 'overdue') return e.status === 'overdue'
+      if (filter === 'completed') return e.status === 'completed'
+      return true
     })
+  }, [executions, filter, today])
 
   const counts = {
-    all: checklists.length, pending: checklists.filter(c => c.status === 'pending').length,
-    in_progress: checklists.filter(c => c.status === 'in_progress').length,
-    completed: checklists.filter(c => c.status === 'completed').length,
-    overdue: checklists.filter(c => c.status === 'overdue').length,
-  }
-
-  const tabs: { id: FilterStatus; label: string }[] = [
-    { id: 'all', label: t('all') }, { id: 'pending', label: t('checklists.pending') },
-    { id: 'in_progress', label: t('checklists.inProgress') }, { id: 'completed', label: t('checklists.completed') }, { id: 'overdue', label: t('checklists.overdue') },
-  ]
-
-  const statusToDot: Record<string, 'green' | 'yellow' | 'red'> = { completed: 'green', in_progress: 'yellow', pending: 'yellow', overdue: 'red' }
-
-  const recurrenceLabel: Record<string, string> = { daily: t('checklists.daily'), weekly: t('checklists.weekly'), monthly: t('checklists.monthly'), event: t('checklists.byEvent'), manual: t('checklists.manual') }
-
-  // ─── Multi-assign toggle ───
-  const toggleAssignee = (id: string) => {
-    setForm(p => ({
-      ...p,
-      assignedTo: p.assignedTo.includes(id) ? p.assignedTo.filter(a => a !== id) : [...p.assignedTo, id],
-    }))
-  }
-
-  const handleCreate = () => {
-    const template = checklistTemplates.find(t => t.id === form.templateId)
-    if (!template || form.assignedTo.length === 0) { toast.error(t('checklists.selectModelAssignee')); return }
-    const due = new Date(); due.setHours(due.getHours() + 2)
-    // Create one checklist per assignee
-    form.assignedTo.forEach(staffId => {
-      const staff = staffMembers.find(s => s.id === staffId)
-      if (!staff) return
-      addChecklist({
-        id: `exec-new-${Date.now()}-${staffId}`, templateId: template.id, templateName: template.name,
-        assignedTo: staff.id, assignedToName: staff.name, status: 'pending', dueDate: due,
-        area: template.area, completionPercentage: 0,
-        items: template.items.map(i => ({ itemId: i.id, completed: false })),
-      })
-    })
-    const names = form.assignedTo.map(id => staffMembers.find(s => s.id === id)?.name.split(' ')[0]).filter(Boolean).join(', ')
-    toast.success(`"${template.name}" ${t('checklists.assignedTo')} ${names}`)
-    setForm({ templateId: '', assignedTo: [], notes: '', linkedSupplier: '', linkedProtocol: '' }); setShowForm(false)
+    today: executions.filter(e => e.due_date.slice(0, 10) === today).length,
+    pending: executions.filter(e => e.status === 'pending' || e.status === 'in_progress').length,
+    overdue: executions.filter(e => e.status === 'overdue').length,
+    completed: executions.filter(e => e.status === 'completed').length,
+    all: executions.length,
   }
 
   return (
-    <div className="page-enter">
-      <Header title={t('checklists.title')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
-        <div className="flex items-center justify-between mb-5">
+    <div className="page-enter min-h-screen glass-canvas">
+      <Header title={tt('checklists.title', 'Checklists')} />
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-5 animate-fade-in">
+        <div className="flex items-end justify-between flex-wrap gap-3">
           <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">{t('checklists.title')}</h1>
-            <p className="text-sm text-ink-400">{checklists.length} checklists · {stats.completed} {t('checklists.completedCount').toLowerCase()} · {stats.overdue > 0 ? `${stats.overdue} ${t('checklists.overdue').toLowerCase()}${stats.overdue > 1 ? 's' : ''}` : t('checklists.noneOverdue')}</p>
+            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[28px] md:text-[36px]">
+              {tt('checklists.title', 'Checklists')}
+            </h1>
+            <p className="text-sm text-ink-500 mt-1 tabular-nums">
+              {counts.today} hoje · {counts.completed} concluídos{counts.overdue > 0 && ` · ${counts.overdue} atrasados`}
+            </p>
           </div>
-          <button onClick={() => setShowForm(true)} className="cc-btn-primary">
-            <Plus size={16} strokeWidth={1.5} /><span className="hidden sm:inline">{t('checklists.new')}</span>
+          <button
+            onClick={() => setShowAdd(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full tap-press"
+          >
+            <Plus size={14} strokeWidth={1.5} />
+            {tt('checklists.assign', 'Atribuir checklist')}
           </button>
         </div>
 
-        {/* ═══ View Mode Tabs ═══ */}
-        <div className="flex gap-1 bg-bone-100 rounded-xl p-1 mb-5">
+        <div className="flex items-center gap-1 p-1 bg-bone-100 rounded-full w-max overflow-x-auto">
           {([
-            { id: 'active' as ViewMode, label: t('checklists.active'), icon: <ClipboardList size={13} strokeWidth={1.5} /> },
-            { id: 'history' as ViewMode, label: t('checklists.history'), icon: <Clock size={13} strokeWidth={1.5} /> },
-            { id: 'stats' as ViewMode, label: t('checklists.stats'), icon: <BarChart2 size={13} strokeWidth={1.5} /> },
-          ]).map(tab => (
-            <button key={tab.id} onClick={() => setViewMode(tab.id)}
-              className={cn('flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-medium transition-all',
-                viewMode === tab.id ? 'bg-white text-ink-600 shadow-luxury' : 'text-ink-400 hover:text-ink-500'
-              )}>
-              {tab.icon} {tab.label}
+            { id: 'today' as Filter,     label: 'Hoje',       count: counts.today },
+            { id: 'pending' as Filter,   label: 'Pendentes',  count: counts.pending },
+            { id: 'overdue' as Filter,   label: 'Atrasados',  count: counts.overdue, alert: true },
+            { id: 'completed' as Filter, label: 'Concluídos', count: counts.completed },
+            { id: 'all' as Filter,       label: 'Todos',      count: counts.all },
+          ]).map(f => (
+            <button
+              key={f.id}
+              onClick={() => setFilter(f.id)}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-full transition-all whitespace-nowrap',
+                filter === f.id ? 'bg-white shadow-sm text-ink-700 font-medium' : 'text-ink-500 hover:text-ink-700',
+              )}
+            >
+              {f.label}
+              {f.count > 0 && (
+                <span className={cn(
+                  'px-1.5 py-0.5 rounded-full text-[10px] tabular-nums',
+                  f.alert ? 'bg-clay-100 text-clay-700' :
+                  filter === f.id ? 'bg-sage-100 text-sage-700' : 'bg-bone-100 text-ink-500',
+                )}>{f.count}</span>
+              )}
             </button>
           ))}
         </div>
 
-        {/* ═══ CREATION FORM ═══ */}
-        {showForm && (
-          <div className="card-luxury p-5 mb-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-display text-base text-ink-600">{t('checklists.new')}</h3>
-              <button onClick={() => setShowForm(false)} className="p-1 hover:bg-bone-50 rounded-lg"><X size={16} strokeWidth={1.5} className="text-ink-400" /></button>
-            </div>
-            <div className="space-y-3">
-              <select value={form.templateId} onChange={e => setForm(p => ({ ...p, templateId: e.target.value }))} className="input">
-                <option value="">{t('checklists.selectTemplate')}</option>
-                {checklistTemplates.map(t => (
-                  <option key={t.id} value={t.id}>{t.name} — {t.area} ({t.items.length} itens, ~{t.estimatedMinutes}min)</option>
-                ))}
-              </select>
-
-              {/* Multi-assignee selector */}
-              <div>
-                <p className="text-xs text-ink-400 mb-2 flex items-center gap-1"><Users size={12} strokeWidth={1.5} /> {t('checklists.assignMultiple')}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {staffMembers.filter(s => s.onDuty).map(s => (
-                    <button key={s.id} onClick={() => toggleAssignee(s.id)}
-                      className={cn('text-xs px-2.5 py-1.5 rounded-lg border transition-all flex items-center gap-1',
-                        form.assignedTo.includes(s.id)
-                          ? 'bg-sage-500 text-white border-sage-500'
-                          : 'bg-white text-ink-500 border-bone-200 hover:border-sage-300'
-                      )}>
-                      <User size={11} strokeWidth={1.5} />
-                      {s.name.split(' ')[0]}
-                      <span className="text-[10px] opacity-70">{getStaffRoleLabel(s.staffRole || 'general')}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Optional linking */}
-              <div className="grid grid-cols-2 gap-2">
-                <select value={form.linkedSupplier} onChange={e => setForm(p => ({ ...p, linkedSupplier: e.target.value }))} className="input text-xs">
-                  <option value="">{t('checklists.linkSupplier')}</option>
-                  {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <input type="text" placeholder={t('checklists.notesLink')} value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))}
-                  className="input text-xs" />
-              </div>
-
-              <button onClick={handleCreate} disabled={!form.templateId || form.assignedTo.length === 0}
-                className="cc-btn-primary w-full justify-center disabled:opacity-40">
-                <Plus size={14} strokeWidth={1.5} /> {t('checklists.createAssign')} {form.assignedTo.length > 1 ? `(${form.assignedTo.length} ${t('checklists.persons')})` : ''}
-              </button>
-            </div>
+        {loading ? (
+          <div className="card-luxury p-12 text-center text-sm text-ink-400">Carregando…</div>
+        ) : filtered.length === 0 ? (
+          <div className="card-luxury p-12 text-center">
+            <ClipboardList size={28} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
+            <p className="text-sm text-ink-700 font-medium">Nenhum checklist nesse filtro.</p>
           </div>
-        )}
-
-        {/* ═══ STATS VIEW ═══ */}
-        {viewMode === 'stats' && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="card-luxury p-4 text-center">
-                <p className="text-[10px] text-ink-400 uppercase">{t('checklists.total')}</p>
-                <p className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">{stats.total}</p>
-              </div>
-              <div className="card-luxury p-4 text-center">
-                <p className="text-[10px] text-ink-400 uppercase">{t('checklists.completedCount')}</p>
-                <p className="font-display text-2xl text-status-ready-text">{stats.completed}</p>
-              </div>
-              <div className="card-luxury p-4 text-center">
-                <p className="text-[10px] text-ink-400 uppercase">{t('checklists.overdueCount')}</p>
-                <p className="font-display text-2xl text-status-alert-text">{stats.overdue}</p>
-              </div>
-              <div className="card-luxury p-4 text-center">
-                <p className="text-[10px] text-ink-400 uppercase">{t('checklists.avgCompletion')}</p>
-                <p className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">{stats.avgCompletion}%</p>
-              </div>
-            </div>
-
-            {/* By Area */}
-            <div className="card-luxury p-5">
-              <h3 className="text-sm font-medium text-ink-500 mb-3">{t('checklists.byArea')}</h3>
-              <div className="space-y-2">
-                {Object.entries(stats.byArea).map(([area, data]) => (
-                  <div key={area} className="flex items-center gap-3">
-                    <span className="text-xs text-ink-500 w-32 truncate">{area}</span>
-                    <div className="flex-1 h-2 bg-bone-100 rounded-full overflow-hidden">
-                      <div className="h-full bg-sage-400 rounded-full" style={{ width: `${data.total > 0 ? (data.completed / data.total) * 100 : 0}%` }} />
-                    </div>
-                    <span className="text-xs text-ink-400 w-12 text-right">{data.completed}/{data.total}</span>
+        ) : (
+          <div className="card-luxury divide-y divide-bone-100 stagger-in">
+            {filtered.map(e => (
+              <Link
+                key={e.id}
+                href={`/manager/checklists/${e.id}`}
+                className="p-4 flex items-start gap-3 hover:bg-bone-50/40 transition-colors group"
+              >
+                <ClipboardList size={14} strokeWidth={1.5} className="text-ink-400 flex-shrink-0 mt-1" />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-start justify-between gap-2 flex-wrap">
+                    <p className="text-sm text-ink-700 font-medium">{e.template_name}</p>
+                    <span className={cn(
+                      'text-[10px] px-2 py-0.5 rounded-full border whitespace-nowrap',
+                      STATUS_TONE[e.status],
+                    )}>
+                      {STATUS_LABEL[e.status]}
+                    </span>
                   </div>
-                ))}
-              </div>
-            </div>
-
-            {/* By Staff */}
-            <div className="card-luxury p-5">
-              <h3 className="text-sm font-medium text-ink-500 mb-3">{t('checklists.byStaff')}</h3>
-              <div className="space-y-2">
-                {Object.entries(stats.byStaff).sort((a, b) => b[1].completed - a[1].completed).map(([id, data]) => (
-                  <div key={id} className="flex items-center gap-3">
-                    <div className="w-7 h-7 rounded-full bg-sage-100 flex items-center justify-center text-sage-700 text-xs font-medium flex-shrink-0">{data.name.charAt(0)}</div>
-                    <span className="text-xs text-ink-500 w-28 truncate font-medium">{data.name}</span>
-                    <div className="flex-1 h-2 bg-bone-100 rounded-full overflow-hidden">
-                      <div className="h-full bg-sage-400 rounded-full" style={{ width: `${data.total > 0 ? (data.completed / data.total) * 100 : 0}%` }} />
-                    </div>
-                    <span className="text-xs text-ink-400 w-12 text-right">{data.completed}/{data.total}</span>
+                  <div className="flex items-center gap-3 text-[11px] text-ink-500 mt-1 flex-wrap">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock size={11} strokeWidth={1.5} />
+                      {new Date(e.due_date).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                    {e.area && (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin size={11} strokeWidth={1.5} />
+                        {e.area}
+                      </span>
+                    )}
+                    {e.assigned_to_name && (
+                      <span className="inline-flex items-center gap-1">
+                        <User size={11} strokeWidth={1.5} />
+                        {e.assigned_to_name.split(' ')[0]}
+                      </span>
+                    )}
                   </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ═══ ACTIVE / HISTORY VIEW ═══ */}
-        {(viewMode === 'active' || viewMode === 'history') && (
-          <>
-            {/* Search */}
-            <div className="relative mb-4">
-              <Search size={15} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
-              <input type="text" placeholder={t('checklists.searchPlaceholder')} value={search} onChange={e => setSearch(e.target.value)}
-                className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-bone-200 text-sm bg-white focus:outline-none focus:border-sage-400" />
-              {search && <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2"><X size={14} strokeWidth={1.5} className="text-ink-300" /></button>}
-            </div>
-
-            {/* Filter pills */}
-            <div className="flex gap-1.5 flex-wrap mb-5">
-              {tabs.map(tab => (
-                <button key={tab.id} onClick={() => setFilter(tab.id)} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${filter === tab.id ? 'bg-ink-600 text-white' : 'bg-bone-100 text-ink-500 hover:bg-bone-200'}`}>
-                  {tab.label}
-                  {counts[tab.id] > 0 && <span className={`px-1.5 py-0.5 rounded-full text-xs ${filter === tab.id ? 'bg-white/20 text-white' : 'bg-ink-100 text-ink-500'}`}>{counts[tab.id]}</span>}
-                </button>
-              ))}
-            </div>
-
-            {/* Checklist Cards */}
-            {filtered.length === 0 ? (
-              <EmptyState icon={<ClipboardList size={24} strokeWidth={1.5} className="text-ink-300" />} title={t('checklists.noChecklists')} description={t('checklists.noChecklistsDesc')} />
-            ) : (
-              <div className="space-y-3">
-                {filtered.map(exec => {
-                  const tpl = checklistTemplates.find(t => t.id === exec.templateId)
-                  return (
-                    <Link key={exec.id} href={`/manager/checklists/${exec.id}`} className="card-luxury p-4 hover:shadow-luxury-md transition-shadow block">
-                      <div className="flex items-start gap-3">
-                        <SemaphoreDot status={statusToDot[exec.status]} size="md" />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1 flex-wrap">
-                            <h3 className="font-medium text-ink-600 text-sm">{exec.templateName}</h3>
-                            <StatusBadge status={exec.status} size="sm" />
-                            {tpl && (
-                              <span className="text-[10px] text-ink-300 bg-bone-50 border border-bone-200 px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
-                                <Repeat size={8} strokeWidth={1.5} /> {recurrenceLabel[tpl.recurrence] || tpl.recurrence}
-                              </span>
-                            )}
-                          </div>
-                          {/* Linked info — @mentions style */}
-                          <div className="flex items-center gap-2 flex-wrap text-xs text-ink-400">
-                            <span className="flex items-center gap-1"><User size={11} strokeWidth={1.5} /> {exec.assignedToName}</span>
-                            <span>·</span>
-                            <span>{exec.area}</span>
-                            {tpl && <span className="text-ink-300">· {tpl.items.length} itens · ~{tpl.estimatedMinutes}min</span>}
-                          </div>
-                          {/* Progress bar */}
-                          <div className="flex items-center gap-3 mt-2">
-                            <div className="flex-1 h-1.5 bg-bone-100 rounded-full overflow-hidden">
-                              <div className={`h-full rounded-full ${exec.completionPercentage === 100 ? 'bg-sage-400' : exec.status === 'overdue' ? 'bg-status-red' : 'bg-clay-300'}`} style={{ width: `${exec.completionPercentage}%` }} />
-                            </div>
-                            <span className="text-xs text-ink-500 flex-shrink-0">{exec.completionPercentage}%</span>
-                          </div>
-                        </div>
-                        <div className="text-right flex-shrink-0">
-                          <p className="text-xs text-ink-400">{formatTime(exec.dueDate)}</p>
-                          <p className="text-xs text-ink-300 mt-0.5">{t('checklists.deadline')}</p>
-                          {exec.completedAt && <p className="text-[10px] text-sage-700 mt-1">{formatRelative(exec.completedAt)}</p>}
-                        </div>
+                  {e.status === 'in_progress' && e.completion_percentage > 0 && (
+                    <div className="flex items-center gap-2 mt-2">
+                      <div className="flex-1 h-1 bg-bone-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-clay-400 transition-all" style={{ width: `${e.completion_percentage}%` }} />
                       </div>
-                    </Link>
-                  )
-                })}
-              </div>
-            )}
-          </>
-        )}
-
-        {/* ═══ TEMPLATES ═══ */}
-        {viewMode === 'active' && (
-          <div className="mt-8">
-            <div className="flex items-center gap-3 mb-4"><h2 className="font-display text-lg text-ink-600">{t('checklists.templates')}</h2><div className="flex-1 h-px bg-bone-200" /></div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {checklistTemplates.map(template => (
-                <div key={template.id} className="card-luxury p-4">
-                  <div className="flex items-start justify-between mb-2">
-                    <div>
-                      <h3 className="text-sm font-medium text-ink-600">{template.name}</h3>
-                      <p className="text-xs text-ink-400 mt-0.5">{template.area}</p>
+                      <span className="text-[10px] text-clay-600 tabular-nums">{e.completion_percentage}%</span>
                     </div>
-                    <span className="text-xs bg-bone-100 text-ink-500 px-2 py-0.5 rounded-full">{template.items.length} itens</span>
-                  </div>
-                  {template.description && <p className="text-xs text-ink-400 line-clamp-2 mb-2">{template.description}</p>}
-                  <div className="flex items-center justify-between mt-2">
-                    <div className="flex items-center gap-2 text-[10px] text-ink-300">
-                      <span className="flex items-center gap-0.5"><Clock size={9} strokeWidth={1.5} /> ~{template.estimatedMinutes}min</span>
-                      <span className="flex items-center gap-0.5"><Repeat size={9} strokeWidth={1.5} /> {recurrenceLabel[template.recurrence]}</span>
-                    </div>
-                    <button onClick={() => { setForm({ ...form, templateId: template.id, assignedTo: [] }); setShowForm(true) }} className="text-xs text-sage-600 hover:text-sage-700 font-medium">+ {t('create')}</button>
-                  </div>
+                  )}
                 </div>
-              ))}
-            </div>
+                <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-500 flex-shrink-0 mt-1" />
+              </Link>
+            ))}
           </div>
         )}
+
+        <NewChecklistModal
+          open={showAdd}
+          onClose={() => setShowAdd(false)}
+          onAdded={async () => { setShowAdd(false); await load() }}
+          templates={templates}
+          staff={staff}
+          propertyId={propertyId}
+        />
       </div>
     </div>
+  )
+}
+
+function NewChecklistModal({
+  open, onClose, onAdded, templates, staff, propertyId,
+}: {
+  open: boolean
+  onClose: () => void
+  onAdded: () => void
+  templates: Template[]
+  staff: StaffOption[]
+  propertyId: string | undefined
+}) {
+  const { tt } = useTheme()
+  const [templateId, setTemplateId] = useState('')
+  const [assignTo, setAssignTo] = useState('')
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 16))
+  const [busy, setBusy] = useState(false)
+
+  async function submit() {
+    if (!templateId || !assignTo || !propertyId) {
+      toast.error(tt('checklists.fillRequired', 'Selecione template e responsável'))
+      return
+    }
+    const tpl = templates.find(t => t.id === templateId)
+    const member = staff.find(s => s.id === assignTo)
+    if (!tpl || !member) return
+    setBusy(true)
+    const id = `cle-${Date.now()}`
+    const { error } = await supabase.from('checklist_executions').insert({
+      id,
+      template_id: templateId,
+      property_id: propertyId,
+      assigned_to: member.id,
+      assigned_to_name: member.name,
+      status: 'pending',
+      due_date: new Date(date).toISOString(),
+      area: tpl.area,
+      completion_percentage: 0,
+    })
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    toast.success(tt('checklists.assigned', `Atribuído a ${member.name.split(' ')[0]}`))
+    setTemplateId(''); setAssignTo('')
+    onAdded()
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={busy ? () => {} : onClose}
+      title={tt('checklists.assign', 'Atribuir checklist')}
+      size="sm"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} disabled={busy} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+            {tt('common.cancel', 'Cancelar')}
+          </button>
+          <button
+            onClick={submit}
+            disabled={busy || !templateId || !assignTo}
+            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50"
+          >
+            {busy ? tt('common.saving', 'Salvando…') : tt('common.assign', 'Atribuir')}
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        <Field label="Template">
+          <select value={templateId} onChange={e => setTemplateId(e.target.value)}
+            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200">
+            <option value="">— escolher —</option>
+            {templates.map(t => (
+              <option key={t.id} value={t.id}>{t.name}{t.area ? ` · ${t.area}` : ''}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Responsável">
+          <select value={assignTo} onChange={e => setAssignTo(e.target.value)}
+            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200">
+            <option value="">— escolher —</option>
+            {staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Prazo">
+          <input type="datetime-local" value={date} onChange={e => setDate(e.target.value)}
+            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
+        </Field>
+      </div>
+    </Modal>
+  )
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">{label}</span>
+      {children}
+    </label>
   )
 }

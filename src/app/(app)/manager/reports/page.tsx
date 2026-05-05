@@ -26,7 +26,6 @@ import {
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, PieChart, Pie, Cell, Legend } from 'recharts'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
-import { useData } from '@/contexts/DataContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -94,7 +93,11 @@ const TAB_DEFS: { id: ReportTab; label: string; icon: typeof BarChart3 }[] = [
 
 export default function ReportsPage() {
   const { t } = useTheme()
-  const { tickets, checklists: checklistExecutions, monthlyBudgetData, monthlyTrendData } = useData()
+  // Dados reais (substituem useData() mock — refatoração 2026-05-04)
+  const [tickets, setTickets] = useState<Array<{ id: string; status: string; priority: string }>>([])
+  const [checklistExecutions, setChecklistExecutions] = useState<Array<{ id: string; status: string; completion_percentage: number }>>([])
+  const [monthlyBudgetData, setMonthlyBudgetData] = useState<{ categories: Array<{ category: string; budgeted: number; spent: number }> } | null>(null)
+  const [monthlyTrendData, setMonthlyTrendData] = useState<Array<{ month: string; value: number }>>([])
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -211,8 +214,65 @@ export default function ReportsPage() {
     }).sort((a, b) => b.spent - a.spent)
     setExpensesByCategory(merged)
 
+    // Tickets reais
+    const ticketsRes = await supabase
+      .from('maintenance_tickets')
+      .select('id, status, priority')
+      .eq('property_id', propertyId)
+      .gte('created_at', range.from)
+      .lte('created_at', range.to)
+    setTickets((ticketsRes.data ?? []) as any)
+
+    // Checklists reais
+    const clRes = await supabase
+      .from('checklist_executions')
+      .select('id, status, completion_percentage')
+      .eq('property_id', propertyId)
+      .gte('created_at', range.from)
+      .lte('created_at', range.to)
+    setChecklistExecutions((clRes.data ?? []) as any)
+
+    // Monthly budget (mês corrente)
+    const now = new Date()
+    const budgetRes = await supabase
+      .from('monthly_budgets')
+      .select('*')
+      .eq('property_id', propertyId)
+      .eq('year', now.getFullYear())
+      .eq('month', now.getMonth() + 1)
+      .maybeSingle()
+    if (budgetRes.data) {
+      // monthly_budgets é apenas total; categories vêm do agregado por
+      // categoria de expenses (já calculado em `merged` acima). Pra
+      // manter compat com componentes que esperam .categories,
+      // expomos o array `merged` aqui.
+      setMonthlyBudgetData({ categories: merged })
+    } else {
+      setMonthlyBudgetData(null)
+    }
+
+    // Monthly trend (12 meses · ocupação) via analytics_revpar_adr por mês
+    const trend: { month: string; value: number }[] = []
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date()
+      d.setMonth(d.getMonth() - i)
+      const monthStart = new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10)
+      const monthEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10)
+      const res = await supabase.rpc('analytics_revpar_adr', {
+        p_property_id: propertyId,
+        p_start_date: monthStart,
+        p_end_date: monthEnd,
+      })
+      const row = res.data as { occupancy_pct?: number; ok?: boolean } | null
+      trend.push({
+        month: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''),
+        value: Number(row?.occupancy_pct ?? 0),
+      })
+    }
+    setMonthlyTrendData(trend)
+
     setLoading(false)
-  }, [propertyId, range.from, range.to, monthlyBudgetData])
+  }, [propertyId, range.from, range.to])
 
   usePageBootstrap(load, setLoading)
 

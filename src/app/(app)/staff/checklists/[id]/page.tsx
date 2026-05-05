@@ -1,256 +1,278 @@
 'use client'
 
-import { useState } from 'react'
-import { useParams, useRouter } from 'next/navigation'
-import Header from '@/components/layout/Header'
-import { useData } from '@/contexts/DataContext'
-import { formatTime } from '@/lib/utils'
-import { useTheme } from '@/contexts/ThemeContext'
-import { ArrowLeft, Check, Camera, ChevronRight } from 'lucide-react'
+/**
+ * /staff/checklists/[id] · staff executa um checklist atribuído.
+ *
+ * Refatorado em 2026-05-04: era 100% mock useData(). Agora real:
+ * Reusa a lógica de manager/checklists/[id] mas restrita ao próprio
+ * usuário (RLS já filtra; UI esconde controles de gerência).
+ */
+
+import { useCallback, useMemo, useState } from 'react'
+import { useParams } from 'next/navigation'
+import Link from 'next/link'
+import {
+  ArrowLeft, CheckCircle2, Circle, Clock, MapPin, ClipboardList, AlertCircle,
+} from 'lucide-react'
 import toast from 'react-hot-toast'
+import Header from '@/components/layout/Header'
+import { useTheme } from '@/contexts/ThemeContext'
+import { useProperty } from '@/contexts/PropertyContext'
+import { useAuth } from '@/contexts/AuthContext'
+import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { cn } from '@/lib/utils'
+
+type Execution = {
+  id: string
+  template_id: string
+  property_id: string
+  area: string | null
+  assigned_to: string | null
+  status: 'pending' | 'in_progress' | 'completed' | 'overdue'
+  due_date: string
+  completed_at: string | null
+  completion_percentage: number
+}
+
+type Template = { id: string; name: string }
+type Item = { id: string; description: string; required: boolean; order_index: number }
+type ItemExec = {
+  id: string
+  execution_id: string
+  item_id: string
+  completed: boolean
+  completed_at: string | null
+  notes: string | null
+}
 
 export default function StaffChecklistPage() {
-  const params = useParams()
-  const id = params.id as string
-  const router = useRouter()
-  const { t } = useTheme()
-  const { checklists: checklistExecutions, checklistTemplateList: checklistTemplates } = useData()
+  const { id } = useParams() as { id: string }
+  const { tt } = useTheme()
+  const { currentProperty } = useProperty()
+  const { currentUser } = useAuth()
+  const propertyId = currentProperty?.id
 
-  const execution = checklistExecutions.find(c => c.id === id)
-  const template = execution ? checklistTemplates.find(t => t.id === execution.templateId) : null
+  const [exec, setExec] = useState<Execution | null>(null)
+  const [template, setTemplate] = useState<Template | null>(null)
+  const [items, setItems] = useState<Item[]>([])
+  const [itemExecs, setItemExecs] = useState<ItemExec[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busyItem, setBusyItem] = useState<string | null>(null)
 
-  const [completedItems, setCompletedItems] = useState<Set<string>>(
-    new Set(execution?.items.filter(i => i.completed).map(i => i.itemId) || [])
-  )
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const [showPhoto, setShowPhoto] = useState(false)
+  const load = useCallback(async () => {
+    if (!id || !propertyId) return
+    setLoading(true)
+    try {
+      const eRes = await supabase
+        .from('checklist_executions')
+        .select(`*, checklist_templates(name)`)
+        .eq('id', id)
+        .eq('property_id', propertyId)
+        .single()
+      if (eRes.error || !eRes.data) { setLoading(false); return }
+      const e: any = eRes.data
+      setExec(e as Execution)
+      setTemplate(e.checklist_templates as Template)
 
-  if (!execution || !template) {
+      const [iRes, ieRes] = await Promise.all([
+        supabase.from('checklist_items').select('*').eq('template_id', e.template_id).order('order_index'),
+        supabase.from('checklist_item_executions').select('*').eq('execution_id', id),
+      ])
+      if (iRes.data) setItems(iRes.data as Item[])
+      if (ieRes.data) setItemExecs(ieRes.data as ItemExec[])
+    } finally {
+      setLoading(false)
+    }
+  }, [id, propertyId])
+
+  usePageBootstrap(load, setLoading)
+
+  const itemExecMap = useMemo(() => {
+    const m = new Map<string, ItemExec>()
+    itemExecs.forEach(ie => m.set(ie.item_id, ie))
+    return m
+  }, [itemExecs])
+
+  async function toggleItem(item: Item) {
+    if (!exec) return
+    setBusyItem(item.id)
+    const existing = itemExecMap.get(item.id)
+    const newCompleted = !(existing?.completed ?? false)
+    if (existing) {
+      const { error } = await supabase.from('checklist_item_executions').update({
+        completed: newCompleted,
+        completed_at: newCompleted ? new Date().toISOString() : null,
+      }).eq('id', existing.id)
+      if (error) { setBusyItem(null); toast.error(error.message); return }
+    } else {
+      const { error } = await supabase.from('checklist_item_executions').insert({
+        execution_id: exec.id,
+        item_id: item.id,
+        completed: newCompleted,
+        completed_at: newCompleted ? new Date().toISOString() : null,
+      })
+      if (error) { setBusyItem(null); toast.error(error.message); return }
+    }
+
+    // Recalc + update execution
+    const total = items.length
+    let done = 0
+    items.forEach(it => {
+      if (it.id === item.id) { if (newCompleted) done++ }
+      else if (itemExecMap.get(it.id)?.completed) done++
+    })
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0
+    const newStatus: Execution['status'] = pct === 100 ? 'completed' : pct > 0 ? 'in_progress' : exec.status
+    const updates: Record<string, unknown> = { completion_percentage: pct, status: newStatus }
+    if (pct === 100 && !exec.completed_at) updates.completed_at = new Date().toISOString()
+    await supabase.from('checklist_executions').update(updates).eq('id', exec.id)
+
+    if (pct === 100) toast.success(tt('staffChecklist.allDone', 'Checklist concluído'))
+    setBusyItem(null)
+    await load()
+  }
+
+  if (loading) {
     return (
-      <div className="page-enter">
+      <div className="page-enter min-h-screen glass-canvas">
         <Header />
-        <div className="flex items-center justify-center h-64">
-          <p className="text-ink-400">{t('checklists.notFound')}</p>
+        <div className="px-6 py-12 max-w-2xl mx-auto text-center text-sm text-ink-400">Carregando…</div>
+      </div>
+    )
+  }
+
+  if (!exec) {
+    return (
+      <div className="page-enter min-h-screen glass-canvas">
+        <Header />
+        <div className="px-6 py-12 max-w-2xl mx-auto text-center">
+          <ClipboardList size={32} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
+          <p className="font-display text-lg text-ink-700 mb-4">Checklist não encontrado.</p>
+          <Link href="/staff/tasks" className="inline-flex items-center gap-1.5 text-sm text-ink-500 hover:text-ink-700">
+            <ArrowLeft size={14} strokeWidth={1.5} />
+            Voltar
+          </Link>
         </div>
       </div>
     )
   }
 
-  const totalItems = template.items.length
-  const completedCount = completedItems.size
-  const completionPct = Math.round((completedCount / totalItems) * 100)
-  const currentItem = template.items[currentIndex]
-  const isCurrentCompleted = completedItems.has(currentItem?.id || '')
-
-  const handleComplete = (itemId: string) => {
-    const newSet = new Set(completedItems)
-    if (newSet.has(itemId)) {
-      newSet.delete(itemId)
-    } else {
-      newSet.add(itemId)
-      toast.success(t('staffChecklist.itemCompleted'), { duration: 1500 })
-      if (currentIndex < totalItems - 1) {
-        setTimeout(() => setCurrentIndex(i => i + 1), 500)
-      }
-    }
-    setCompletedItems(newSet)
-  }
-
-  const handleTakePhoto = () => {
-    toast.success(t('staffChecklist.cameraExecutionPhoto'))
-  }
-
-  const handleFinish = () => {
-    if (completedCount < template.items.filter(i => i.required).length) {
-      toast.error(t('staffChecklist.requiredIncomplete'))
-      return
-    }
-    toast.success(t('staffChecklist.submittedSuccess'))
-    router.push('/staff')
-  }
+  const isOverdue = new Date(exec.due_date) < new Date() && exec.status !== 'completed'
+  const isReadOnly = exec.assigned_to !== currentUser?.id && currentUser?.role === 'staff'
+  const pct = exec.completion_percentage
 
   return (
-    <div className="page-enter min-h-screen bg-cc-surface">
+    <div className="page-enter min-h-screen glass-canvas">
       <Header />
-      <div className="px-4 py-6 max-w-2xl mx-auto">
-
-        {/* Back link */}
-        <button
-          onClick={() => router.back()}
-          className="flex items-center gap-1.5 text-[12px] font-mono text-bone-500 hover:text-ink-500 transition duration-cc-fast mb-5"
+      <div className="mx-auto max-w-2xl px-4 py-6 space-y-4 animate-fade-in">
+        <Link
+          href="/staff/tasks"
+          className="inline-flex items-center gap-2 text-sm text-ink-500 hover:text-ink-700 transition-colors"
         >
-          <ArrowLeft size={12} strokeWidth={1.5} />
-          {t('back')}
-        </button>
+          <ArrowLeft size={14} strokeWidth={1.5} />
+          {tt('common.back', 'Voltar')}
+        </Link>
 
-        {/* Progress Header — editorial */}
-        <div className="cc-card p-6 mb-5">
-          <p className="cc-kicker mb-2">em andamento</p>
-          <h1 className="font-display text-[26px] text-ink-700 leading-tight mb-4">
-            {execution.templateName}
+        <div className="card-luxury p-5">
+          <h1 className="font-display text-ink-700 text-[24px] tracking-[-0.015em]">
+            {template?.name ?? exec.template_id}
           </h1>
-          <div className="flex items-baseline gap-3 mb-3">
-            <p className="font-display text-[40px] leading-none text-ink-700 tabular-nums">
-              {completedCount}
-              <span className="text-[22px] text-bone-400">/{totalItems}</span>
-            </p>
-            <span className="font-mono text-[11.5px] text-bone-500 tabular-nums">
-              {completionPct}% completo
+          <div className="flex items-center gap-3 mt-2 text-[11px] text-ink-500 flex-wrap">
+            <span className="inline-flex items-center gap-1">
+              <Clock size={11} strokeWidth={1.5} />
+              {new Date(exec.due_date).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
             </span>
-          </div>
-          <div className="h-1.5 bg-bone-100 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-[width] duration-500 ${
-                completionPct === 100 ? 'bg-sage-500' : 'bg-clay-300'
-              }`}
-              style={{ width: `${completionPct}%` }}
-            />
-          </div>
-          <p className="text-[11.5px] font-mono text-bone-500 mt-3">
-            Prazo: {formatTime(execution.dueDate)}
-          </p>
-        </div>
-
-        {/* Item Navigation — 44px tap targets per brand book mobile rule */}
-        <div className="flex gap-2 mb-5 overflow-x-auto pb-1">
-          {template.items.map((item, idx) => (
-            <button
-              key={item.id}
-              onClick={() => setCurrentIndex(idx)}
-              className={`w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center text-[13px] font-medium transition duration-cc-fast ${
-                completedItems.has(item.id)
-                  ? 'bg-sage-500 text-white'
-                  : idx === currentIndex
-                  ? 'bg-ink-600 text-white'
-                  : 'bg-bone-100 text-ink-400 hover:bg-bone-200'
-              }`}
-              aria-label={`Item ${idx + 1}`}
-            >
-              {completedItems.has(item.id) ? <Check size={14} strokeWidth={1.5} /> : idx + 1}
-            </button>
-          ))}
-        </div>
-
-        {/* Current Item Card */}
-        {currentItem && (
-          <div className="card-luxury overflow-hidden mb-4">
-            {/* Reference Photo */}
-            {currentItem.referencePhotoUrl && (
-              <div className="relative">
-                <img
-                  src={currentItem.referencePhotoUrl}
-                  alt={t('staffChecklist.referencePhoto')}
-                  className="w-full h-48 object-cover"
-                />
-                <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-ink-700/60 to-transparent p-3">
-                  <p className="text-white text-xs font-medium inline-flex items-center gap-1.5">
-                    <Camera size={12} strokeWidth={1.5} />
-                    {t('staffChecklist.referencePhoto')}
-                  </p>
-                </div>
-              </div>
+            {exec.area && (
+              <span className="inline-flex items-center gap-1">
+                <MapPin size={11} strokeWidth={1.5} />
+                {exec.area}
+              </span>
             )}
+            {isOverdue && (
+              <span className="inline-flex items-center gap-1 text-clay-700 font-medium">
+                <AlertCircle size={11} strokeWidth={1.5} />
+                Atrasado
+              </span>
+            )}
+          </div>
 
-            <div className="p-4">
-              <div className="flex items-start gap-3 mb-4">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-sm font-bold ${
-                  isCurrentCompleted ? 'bg-sage-500 text-white' : 'bg-bone-100 text-ink-500'
-                }`}>
-                  {isCurrentCompleted ? <Check size={14} strokeWidth={1.5} /> : currentIndex + 1}
-                </div>
-                <div>
-                  <h2 className="font-medium text-ink-700">{currentItem.description}</h2>
-                  {currentItem.required && (
-                    <span className="text-xs text-status-attention bg-status-attention-soft border border-status-attention-border px-2 py-0.5 rounded-full mt-1 inline-block">
-                      {t('common.required')}
-                    </span>
-                  )}
-                  {currentItem.notes && (
-                    <p className="text-sm text-ink-500 mt-2 leading-relaxed">{currentItem.notes}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="flex gap-3">
-                <button
-                  onClick={handleTakePhoto}
-                  className="flex-1 flex items-center justify-center gap-2 py-3.5 border-2 border-dashed border-ink-200 text-ink-500 rounded-xl text-sm font-medium hover:border-sage-400 hover:text-sage-600 transition-colors"
-                >
-                  <Camera size={16} strokeWidth={1.5} />
-                  {t('staffChecklist.takePhoto')}
-                </button>
-                <button
-                  onClick={() => handleComplete(currentItem.id)}
-                  className={`flex-1 flex items-center justify-center gap-2 py-3.5 rounded-xl text-sm font-medium transition-all ${
-                    isCurrentCompleted
-                      ? 'bg-sage-500 text-white'
-                      : 'bg-ink-600 text-white hover:bg-ink-700'
-                  }`}
-                >
-                  <Check size={16} strokeWidth={1.5} />
-                  {isCurrentCompleted ? t('staffChecklist.completedMark') : t('staffChecklist.markDone')}
-                </button>
-              </div>
+          <div className="mt-4 pt-4 border-t border-bone-100">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+                Progresso
+              </span>
+              <span className="font-mono tabular-nums text-sm text-ink-700">
+                {items.filter(i => itemExecMap.get(i.id)?.completed).length}/{items.length}
+                <span className="text-ink-400 ml-1">· {pct}%</span>
+              </span>
             </div>
+            <div className="h-2 bg-bone-100 rounded-full overflow-hidden">
+              <div
+                className={cn(
+                  'h-full transition-all duration-500',
+                  pct === 100 ? 'bg-sage-500' : pct > 0 ? 'bg-sage-300' : 'bg-bone-200',
+                )}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {items.length === 0 ? (
+          <div className="card-luxury p-12 text-center text-sm text-ink-500">
+            Esse checklist não tem itens.
+          </div>
+        ) : (
+          <div className="card-luxury divide-y divide-bone-100 stagger-in">
+            {items.map(item => {
+              const ie = itemExecMap.get(item.id)
+              const checked = ie?.completed ?? false
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => toggleItem(item)}
+                  disabled={busyItem === item.id || isReadOnly || exec.status === 'completed'}
+                  className={cn(
+                    'w-full p-4 flex items-start gap-3 text-left hover:bg-bone-50/40 transition-colors',
+                    busyItem === item.id && 'opacity-50',
+                    checked && 'bg-sage-50/40',
+                    isReadOnly && 'cursor-not-allowed',
+                  )}
+                >
+                  {checked ? (
+                    <CheckCircle2 size={20} strokeWidth={1.5} className="text-sage-600 flex-shrink-0 mt-0.5" />
+                  ) : (
+                    <Circle size={20} strokeWidth={1.5} className="text-ink-300 flex-shrink-0 mt-0.5" />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className={cn(
+                      'text-sm',
+                      checked ? 'text-ink-400 line-through' : 'text-ink-700',
+                    )}>
+                      {item.description}
+                      {item.required && !checked && <span className="text-clay-700 ml-1">*</span>}
+                    </p>
+                    {ie?.completed_at && (
+                      <p className="text-[10px] text-ink-400 font-mono mt-0.5">
+                        {new Date(ie.completed_at).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                    )}
+                  </div>
+                </button>
+              )
+            })}
           </div>
         )}
 
-        {/* Navigation */}
-        <div className="flex gap-3 mb-4">
-          <button
-            onClick={() => setCurrentIndex(i => Math.max(0, i - 1))}
-            disabled={currentIndex === 0}
-            className="flex-1 py-3 border border-bone-200 text-ink-500 rounded-xl text-sm font-medium disabled:opacity-30 hover:bg-bone-50 transition-colors"
-          >
-            {t('staffChecklist.previous')}
-          </button>
-          <button
-            onClick={() => setCurrentIndex(i => Math.min(totalItems - 1, i + 1))}
-            disabled={currentIndex === totalItems - 1}
-            className="flex-1 py-3 border border-bone-200 text-ink-500 rounded-xl text-sm font-medium disabled:opacity-30 hover:bg-bone-50 transition-colors"
-          >
-            {t('staffChecklist.next')}
-          </button>
-        </div>
-
-        {/* All Items List */}
-        <div className="space-y-2 mb-6">
-          {template.items.map((item, idx) => (
-            <div
-              key={item.id}
-              className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all active:scale-[0.98] ${
-                completedItems.has(item.id)
-                  ? 'bg-sage-50 border-sage-200'
-                  : idx === currentIndex
-                  ? 'bg-bone-50 border-bone-300'
-                  : 'bg-white border-bone-200'
-              }`}
-              onClick={() => { setCurrentIndex(idx); handleComplete(item.id) }}
-            >
-              <div className={`w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 ${
-                completedItems.has(item.id) ? 'bg-sage-500' : 'border-2 border-ink-200'
-              }`}>
-                {completedItems.has(item.id) && <Check size={12} strokeWidth={1.5} className="text-white" />}
-              </div>
-              <span className={`text-sm flex-1 ${completedItems.has(item.id) ? 'line-through text-ink-400' : 'text-ink-600'}`}>
-                {item.description}
-              </span>
-              {item.required && !completedItems.has(item.id) && (
-                <span className="text-xs text-clay-300 flex-shrink-0">*</span>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {/* Submit Button */}
-        {completionPct === 100 && (
-          <button
-            onClick={handleFinish}
-            className="cc-btn-primary w-full justify-center !py-4 !text-base"
-          >
-            {t('staffChecklist.submit')}
-          </button>
+        {pct === 100 && exec.completed_at && (
+          <div className="card-luxury p-5 bg-sage-50 border-sage-200 text-center">
+            <CheckCircle2 size={28} strokeWidth={1.5} className="mx-auto text-sage-600 mb-2" />
+            <p className="font-medium text-sage-700">Checklist concluído</p>
+            <p className="text-[11px] text-sage-700/80 mt-1 font-mono">
+              {new Date(exec.completed_at).toLocaleString('pt-BR')}
+            </p>
+          </div>
         )}
       </div>
     </div>

@@ -1,348 +1,891 @@
 'use client'
 
-import { useState } from 'react'
+/**
+ * /manager/financial · centro financeiro do hotel.
+ *
+ * Refatorado em 2026-05-04: era mock useData() e dependia de
+ * `expenseList, approvals, capexProjects, monthlyBudgetData,
+ * monthlyTrendData` (tudo do template residencial Casa Coach).
+ *
+ * Agora 100% real:
+ *   - expenses (lista + add inline)
+ *   - purchase_approvals (aprovar/rejeitar)
+ *   - capex_projects (lista + detalhe + add)
+ *   - monthly_budgets (overview)
+ *
+ * Cross-data: cards de Overview cruzam expenses MTD vs budget MTD,
+ * approvals pendentes, total CAPEX em andamento.
+ */
+
+import { useCallback, useMemo, useState } from 'react'
+import {
+  Receipt, TrendingUp, TrendingDown, Plus, Check, X, Building2,
+  AlertCircle, Calendar, Clock, ChevronRight, FileText,
+} from 'lucide-react'
+import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
-import { useChartColors } from '@/lib/useChartColors'
-import { useData } from '@/contexts/DataContext'
 import { useProperty } from '@/contexts/PropertyContext'
-import { formatCurrency, expenseCategoryKey, expenseCategoryOptions } from '@/lib/utils'
-import { useLocalizedFormatters } from '@/lib/useLocalizedFormatters'
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import { Plus, Receipt, TrendingDown, Check, X } from 'lucide-react'
-import toast from 'react-hot-toast'
-import NotaFiscalScanner from '@/components/financial/NotaFiscalScanner'
-import { CapexProjectCard } from '@/components/financial/CapexProjectCard'
-import { CapexProjectDetail } from '@/components/financial/CapexProjectDetail'
-import { NewCapexProjectForm } from '@/components/financial/NewCapexProjectForm'
-import { IntelligenceTab } from '@/components/financial/IntelligenceTab'
-import { AnnualTab } from '@/components/financial/AnnualTab'
+import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { Modal } from '@/components/shared/Modal'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
+import { cn } from '@/lib/utils'
+
+type Expense = {
+  id: string
+  description: string
+  amount: number
+  category: string
+  date: string
+  supplier_name: string | null
+  expense_type: string
+  is_guest_related: boolean | null
+  capex_project_id: string | null
+  registered_by: string | null
+  status: string
+}
+
+type Approval = {
+  id: string
+  description: string
+  amount: number
+  category: string
+  requested_by_name: string | null
+  status: string
+  created_at: string
+  notes: string | null
+  approved_by: string | null
+  approved_at: string | null
+}
+
+type CapexProject = {
+  id: string
+  name: string
+  status: string
+  total_budget: number
+  start_date: string
+  expected_end_date: string
+  business_case: string | null
+  payback_months: number | null
+}
+
+type Budget = {
+  id: string
+  year: number
+  month: number
+  total_budget: number
+  total_spent: number
+  status: string
+}
+
+const CATEGORIES = [
+  'Alimentação', 'Limpeza', 'Manutenção', 'Lavanderia', 'Marketing',
+  'Tecnologia', 'Recepção', 'Lavanderia', 'Energia', 'Água', 'Internet',
+  'Seguros', 'Pessoal', 'Imposto', 'Outros',
+]
+
+const APPROVAL_STATUS_LABEL: Record<string, string> = {
+  pending: 'Pendente', approved: 'Aprovada', rejected: 'Rejeitada',
+}
+
+const APPROVAL_STATUS_TONE: Record<string, string> = {
+  pending:  'bg-clay-50 text-clay-700 border-clay-200',
+  approved: 'bg-sage-50 text-sage-700 border-sage-200',
+  rejected: 'bg-bone-100 text-ink-500 border-bone-200',
+}
+
+const CAPEX_STATUS_LABEL: Record<string, string> = {
+  planning:    'Planejamento',
+  approved:    'Aprovado',
+  in_progress: 'Em andamento',
+  completed:   'Concluído',
+  cancelled:   'Cancelado',
+  on_hold:     'Em espera',
+}
+
+const CAPEX_STATUS_TONE: Record<string, string> = {
+  planning:    'bg-bone-100 text-ink-600 border-bone-200',
+  approved:    'bg-sage-50 text-sage-700 border-sage-200',
+  in_progress: 'bg-clay-50 text-clay-700 border-clay-200',
+  completed:   'bg-sage-100 text-sage-800 border-sage-300',
+  cancelled:   'bg-bone-100 text-ink-400 border-bone-200',
+  on_hold:     'bg-bone-100 text-ink-500 border-bone-200',
+}
+
+function fmtBRL(v: number): string {
+  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}
+
+function fmtBRLShort(v: number): string {
+  if (Math.abs(v) >= 1_000_000) return `R$ ${(v / 1_000_000).toFixed(1)}M`
+  if (Math.abs(v) >= 1_000)     return `R$ ${(v / 1_000).toFixed(1)}k`
+  return fmtBRL(v)
+}
+
+type Tab = 'overview' | 'expenses' | 'approvals' | 'capex'
 
 export default function ManagerFinancialPage() {
-  const { t } = useTheme()
-  const chartColors = useChartColors()
-  const { formatDate, formatRelative } = useLocalizedFormatters()
-  const { expenseList, addExpense, approvals: purchaseApprovals, updateApproval, capexProjects, occupancy, monthlyBudgetData, monthlyTrendData } = useData()
-  const monthlyBudget = monthlyBudgetData
-  const monthlyTrend = monthlyTrendData
+  const { tt } = useTheme()
   const { currentProperty } = useProperty()
-  const [activeTab, setActiveTab] = useState<'overview' | 'expenses' | 'investments' | 'intelligence' | 'annual' | 'approvals' | 'scanner'>('overview')
-  const [showExpenseForm, setShowExpenseForm] = useState(false)
-  const [expForm, setExpForm] = useState({ description: '', amount: '', category: 'Alimentação', supplier: '', isGuestRelated: false })
+  const propertyId = currentProperty?.id
+  const { confirm, ConfirmHost } = useConfirm()
+
+  const [tab, setTab] = useState<Tab>('overview')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [expenses, setExpenses] = useState<Expense[]>([])
+  const [approvals, setApprovals] = useState<Approval[]>([])
+  const [capex, setCapex] = useState<CapexProject[]>([])
+  const [budget, setBudget] = useState<Budget | null>(null)
+
+  const [showExpense, setShowExpense] = useState(false)
+  const [showCapex, setShowCapex] = useState(false)
+
   const today = new Date()
-  const hasOccupancyToday = occupancy.some(o => {
-    const od = new Date(o.date)
-    return od.getFullYear() === today.getFullYear() &&
-      od.getMonth() === today.getMonth() &&
-      od.getDate() === today.getDate() &&
-      o.status === 'occupied'
-  })
-  const [selectedCapexId, setSelectedCapexId] = useState<string | null>(null)
-  const [showNewCapex, setShowNewCapex] = useState(false)
-  const selectedProject = capexProjects.find(p => p.id === selectedCapexId) || null
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1).toISOString()
+  const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 1).toISOString()
 
-  const handleAddExpense = () => {
-    if (!expForm.description.trim() || !expForm.amount) { toast.error(t('financial.fillDescValue')); return }
-    addExpense({
-      id: `exp-new-${Date.now()}`, date: new Date(), amount: parseFloat(expForm.amount) || 0,
-      category: expForm.category, description: expForm.description.trim(),
-      supplierName: expForm.supplier || undefined, registeredBy: 'fernanda', status: 'registered',
-      expenseType: 'opex',
-      isGuestRelated: expForm.isGuestRelated || undefined,
-    })
-    toast.success(`"${expForm.description}" ${t('financial.registered')}`)
-    setExpForm({ description: '', amount: '', category: 'Alimentação', supplier: '', isGuestRelated: false })
-    setShowExpenseForm(false)
+  const load = useCallback(async () => {
+    if (!propertyId) return
+    setLoading(true)
+    try {
+      const [eRes, aRes, cRes, bRes] = await Promise.all([
+        supabase.from('expenses')
+          .select('*').eq('property_id', propertyId)
+          .order('date', { ascending: false }).limit(100),
+        supabase.from('purchase_approvals')
+          .select('*').eq('property_id', propertyId)
+          .order('created_at', { ascending: false }).limit(50),
+        supabase.from('capex_projects')
+          .select('*').eq('property_id', propertyId)
+          .order('start_date', { ascending: false }),
+        supabase.from('monthly_budgets')
+          .select('*').eq('property_id', propertyId)
+          .eq('year', today.getFullYear())
+          .eq('month', today.getMonth() + 1)
+          .maybeSingle(),
+      ])
+      if (eRes.data) setExpenses(eRes.data as Expense[])
+      if (aRes.data) setApprovals(aRes.data as Approval[])
+      if (cRes.data) setCapex(cRes.data as CapexProject[])
+      if (bRes.data) setBudget(bRes.data as Budget)
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId, today])
+
+  usePageBootstrap(load, setLoading)
+
+  // ─── Cross-data summary ───
+  const summary = useMemo(() => {
+    const mtdExpenses = expenses
+      .filter(e => e.date >= monthStart && e.date < monthEnd)
+      .reduce((s, e) => s + Number(e.amount), 0)
+    const pendingApprovals = approvals.filter(a => a.status === 'pending')
+    const pendingValue = pendingApprovals.reduce((s, a) => s + Number(a.amount), 0)
+    const activeCapex = capex.filter(p => p.status === 'in_progress' || p.status === 'approved')
+    const capexBudgetTotal = activeCapex.reduce((s, p) => s + Number(p.total_budget), 0)
+    const capexSpentTotal = expenses
+      .filter(e => e.expense_type === 'capex' && e.capex_project_id !== null)
+      .reduce((s, e) => s + Number(e.amount), 0)
+    const guestRelated = expenses
+      .filter(e => e.date >= monthStart && e.date < monthEnd && e.is_guest_related)
+      .reduce((s, e) => s + Number(e.amount), 0)
+    const budgetTotal = budget ? Number(budget.total_budget) : 0
+    const budgetUsedPct = budgetTotal > 0 ? (mtdExpenses / budgetTotal) * 100 : 0
+    return {
+      mtdExpenses, pendingApprovals, pendingValue, activeCapex,
+      capexBudgetTotal, capexSpentTotal, guestRelated, budgetTotal,
+      budgetUsedPct,
+    }
+  }, [expenses, approvals, capex, budget, monthStart, monthEnd])
+
+  // ─── Categoria breakdown (mês corrente) ───
+  const byCategory = useMemo(() => {
+    const map = new Map<string, number>()
+    expenses
+      .filter(e => e.date >= monthStart && e.date < monthEnd)
+      .forEach(e => {
+        map.set(e.category, (map.get(e.category) ?? 0) + Number(e.amount))
+      })
+    return Array.from(map.entries())
+      .map(([category, total]) => ({ category, total }))
+      .sort((a, b) => b.total - a.total)
+  }, [expenses, monthStart, monthEnd])
+
+  async function decideApproval(a: Approval, decision: 'approved' | 'rejected') {
+    if (decision === 'rejected') {
+      const ok = await confirm({
+        title: tt('fin.rejectTitle', `Rejeitar "${a.description}"?`),
+        description: tt('fin.rejectDesc', 'A solicitação fica registrada como rejeitada. Use pra negar pedidos fora de política.'),
+        confirmLabel: tt('fin.rejectAction', 'Rejeitar'),
+        variant: 'danger',
+      })
+      if (!ok) return
+    }
+    setBusy(a.id)
+    const { error } = await supabase
+      .from('purchase_approvals')
+      .update({
+        status: decision,
+        approved_at: new Date().toISOString(),
+      })
+      .eq('id', a.id)
+    setBusy(null)
+    if (error) { toast.error(error.message); return }
+    toast.success(decision === 'approved' ? tt('fin.approved', 'Aprovado') : tt('fin.rejected', 'Rejeitado'))
+    await load()
   }
-
-  const handleApprove = (id: string) => {
-    updateApproval(id, { status: 'approved', approvedBy: 'thiago' })
-    toast.success(t('approvals.approvedMsg'))
-  }
-
-  const handleReject = (id: string) => {
-    updateApproval(id, { status: 'rejected' })
-    toast(t('approvals.rejectedMsg'), { icon: '✕' })
-  }
-
-  const opexSpent = expenseList.filter(e => e.expenseType === 'opex').reduce((s, e) => s + e.amount, 0)
-  const capexSpent = expenseList.filter(e => e.expenseType === 'capex').reduce((s, e) => s + e.amount, 0)
-  const totalSpent = opexSpent + capexSpent
-  const budget = monthlyBudget?.total || 0
-  const lastMonth = monthlyTrend.length >= 2 ? monthlyTrend[monthlyTrend.length - 2].value : totalSpent
-  const diff = lastMonth > 0 ? ((totalSpent - lastMonth) / lastMonth * 100) : 0
 
   return (
-    <div className="page-enter">
-      <Header title={t('financial.title')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
-
-        <div className="flex items-center justify-between mb-6">
+    <div className="page-enter min-h-screen glass-canvas">
+      <Header title={tt('fin.title', 'Financeiro')} />
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-5 animate-fade-in">
+        <div className="flex items-end justify-between flex-wrap gap-3">
           <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">{t('financial.title')}</h1>
-            <p className="text-sm text-ink-400">{t('financial.subtitle')}</p>
+            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[28px] md:text-[36px]">
+              {tt('fin.title', 'Financeiro')}
+            </h1>
+            <p className="text-sm text-ink-500 mt-1">
+              {tt('fin.subtitle', 'Despesas, aprovações e investimentos do hotel.')}
+            </p>
           </div>
-          <button
-            onClick={() => setShowExpenseForm(true)}
-            className="cc-btn-primary"
-          >
-            <Plus size={16} strokeWidth={1.5} />
-            <span className="hidden sm:inline">{t('financial.newExpense')}</span>
-          </button>
+          {tab === 'expenses' && (
+            <button
+              onClick={() => setShowExpense(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full tap-press"
+            >
+              <Plus size={14} strokeWidth={1.5} />
+              {tt('fin.newExpense', 'Nova despesa')}
+            </button>
+          )}
+          {tab === 'capex' && (
+            <button
+              onClick={() => setShowCapex(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full tap-press"
+            >
+              <Plus size={14} strokeWidth={1.5} />
+              {tt('fin.newCapex', 'Novo projeto CAPEX')}
+            </button>
+          )}
         </div>
 
-        {showExpenseForm && (
-          <div className="card-luxury p-5 mb-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-display text-base text-ink-600">{t('financial.newExpense')}</h3>
-              <button onClick={() => setShowExpenseForm(false)} className="p-1 hover:bg-bone-50 rounded-lg"><X size={16} strokeWidth={1.5} className="text-ink-400" /></button>
-            </div>
-            <div className="space-y-3">
-              <input type="text" placeholder={t('description')} value={expForm.description} onChange={e => setExpForm(p => ({ ...p, description: e.target.value }))} className="input" autoFocus />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input type="number" inputMode="decimal" placeholder={t('financial.valuePlaceholder')} value={expForm.amount} onChange={e => setExpForm(p => ({ ...p, amount: e.target.value }))} className="input" />
-                <select value={expForm.category} onChange={e => setExpForm(p => ({ ...p, category: e.target.value }))} className="input">
-                  {expenseCategoryOptions.map(opt => <option key={opt.pt} value={opt.pt}>{t(opt.key)}</option>)}
-                </select>
-              </div>
-              <input type="text" placeholder={t('financial.supplierOptional')} value={expForm.supplier} onChange={e => setExpForm(p => ({ ...p, supplier: e.target.value }))} className="input" />
-              {hasOccupancyToday && (
-                <label className="flex items-center gap-2 text-xs text-ink-500 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={expForm.isGuestRelated}
-                    onChange={e => setExpForm(p => ({ ...p, isGuestRelated: e.target.checked }))}
-                    className="rounded border-bone-300 text-sage-500 focus:ring-sage-400"
-                  />
-                  {t('expense.guestRelated')}
-                </label>
-              )}
-              <button onClick={handleAddExpense} disabled={!expForm.description.trim() || !expForm.amount} className="cc-btn-primary w-full justify-center disabled:opacity-40">
-                <Plus size={14} strokeWidth={1.5} /> {`${t('add')} ${t('financial.expenses')}`}
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Tabs */}
-        <div className="flex gap-1 bg-bone-100 rounded-xl p-1 mb-6 overflow-x-auto">
-          {[
-            { id: 'overview', label: t('financial.overview') },
-            { id: 'expenses', label: t('financial.expenses') },
-            { id: 'investments', label: `${t('financial.investments.tabShort')}${capexProjects.length > 0 ? ` (${capexProjects.length})` : ''}` },
-            { id: 'intelligence', label: t('intel.tabShort') },
-            { id: 'annual', label: t('annual.tabShort') },
-            { id: 'approvals', label: `${t('financial.approvals')} (${purchaseApprovals.filter(a => a.status === 'pending').length})` },
-            { id: 'scanner', label: t('financial.scanner') },
-          ].map(tab => (
+        <div className="flex items-center gap-1 p-1 bg-bone-100 rounded-full w-max max-w-full overflow-x-auto">
+          {([
+            { id: 'overview' as Tab,  label: tt('fin.tab.overview', 'Visão geral') },
+            { id: 'expenses' as Tab,  label: tt('fin.tab.expenses', 'Despesas'), badge: expenses.length },
+            { id: 'approvals' as Tab, label: tt('fin.tab.approvals', 'Aprovações'), badge: summary.pendingApprovals.length, badgeTone: 'alert' as const },
+            { id: 'capex' as Tab,     label: tt('fin.tab.capex', 'CAPEX'), badge: capex.length },
+          ]).map(t => (
             <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as typeof activeTab)}
-              className={`flex-shrink-0 flex-1 min-w-fit py-2 px-3 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
-                activeTab === tab.id ? 'bg-white text-ink-600 shadow-luxury' : 'text-ink-400 hover:text-ink-500'
-              }`}
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-full transition-all whitespace-nowrap',
+                tab === t.id ? 'bg-white shadow-sm text-ink-700 font-medium' : 'text-ink-500 hover:text-ink-700',
+              )}
             >
-              {tab.label}
+              {t.label}
+              {t.badge !== undefined && t.badge > 0 && (
+                <span className={cn(
+                  'px-1.5 py-0.5 rounded-full text-[10px] tabular-nums',
+                  t.badgeTone === 'alert'
+                    ? 'bg-clay-100 text-clay-700'
+                    : tab === t.id ? 'bg-sage-100 text-sage-700' : 'bg-bone-100 text-ink-500',
+                )}>
+                  {t.badge}
+                </span>
+              )}
             </button>
           ))}
         </div>
 
-        {activeTab === 'overview' && (
-          <div className="space-y-5">
-            {/* Summary */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="card-luxury p-5">
-                <p className="text-xs text-ink-400 uppercase tracking-wide mb-2">{t('financial.totalSpent')}</p>
-                <p className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">{formatCurrency(totalSpent)}</p>
-                <div className="mt-2 pt-2 border-t border-bone-100 space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-ink-500">{t('financial.opex')}</span>
-                    <span className="text-ink-600 font-medium">{formatCurrency(opexSpent)}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-ink-500">{t('financial.capex')}</span>
-                    <span className="text-ink-600 font-medium">{formatCurrency(capexSpent)}</span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 mt-3">
-                  <TrendingDown size={13} strokeWidth={1.5} className="text-status-ready" />
-                  <span className="text-xs text-status-ready">{Math.abs(diff).toFixed(0)}% {t('financial.belowLastMonth')}</span>
-                </div>
-              </div>
-              <div className="card-luxury p-5">
-                <p className="text-xs text-ink-400 uppercase tracking-wide mb-2">{t('financial.budget')}</p>
-                <p className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">{formatCurrency(budget)}</p>
-                <p className="text-xs text-ink-400 mt-2">{budget > 0 ? ((totalSpent / budget) * 100).toFixed(0) : 0}% {t('financial.used')}</p>
-              </div>
-              <div className="card-luxury p-5">
-                <p className="text-xs text-ink-400 uppercase tracking-wide mb-2">{t('financial.balance')}</p>
-                <p className="font-display text-3xl text-sage-600">{formatCurrency(budget - totalSpent)}</p>
-                <p className="text-xs text-ink-400 mt-2">{t('financial.available')}</p>
-              </div>
-            </div>
-
-            {/* Budget by Category */}
-            <div className="card-luxury p-6">
-              <h2 className="font-display text-lg text-ink-600 mb-5">{t('financial.budgetByCategory')}</h2>
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={monthlyBudget?.categories || []} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} vertical={false} />
-                    <XAxis dataKey="category" tick={{ fontSize: 10, fill: chartColors.axisTick }} axisLine={false} tickLine={false} tickFormatter={v => t(expenseCategoryKey(v))} />
-                    <YAxis tick={{ fontSize: 10, fill: chartColors.axisTick }} axisLine={false} tickLine={false} tickFormatter={v => `${(v/1000).toFixed(0)}k`} />
-                    <Tooltip formatter={(v: number) => formatCurrency(v)} contentStyle={{ borderRadius: 8, border: '1px solid ' + chartColors.tooltipBorder, backgroundColor: chartColors.tooltipBg, color: chartColors.tooltipText, fontSize: 12 }} />
-                    <Bar dataKey="budgeted" fill={chartColors.sageLight} radius={[4, 4, 0, 0]} name={t('financial.budgeted')} />
-                    <Bar dataKey="spent" fill={chartColors.sage} radius={[4, 4, 0, 0]} name={t('financial.spent')} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
+        {loading ? (
+          <div className="card-luxury p-12 text-center text-sm text-ink-400">
+            {tt('common.loading', 'Carregando…')}
           </div>
-        )}
-
-        {activeTab === 'expenses' && (
-          <div className="space-y-2">
-            {expenseList.map(exp => (
-              <div key={exp.id} className="card-luxury p-4 flex items-start gap-4">
-                <div className="flex-shrink-0 w-10 h-10 bg-bone-100 rounded-xl flex items-center justify-center">
-                  <Receipt size={16} strokeWidth={1.5} className="text-ink-400" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-medium text-ink-600">{exp.description}</p>
-                      <p className="text-xs text-ink-400 mt-0.5">
-                        {t(expenseCategoryKey(exp.category))}{exp.supplierName ? ` · ${exp.supplierName}` : ''}
-                      </p>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                      <p className="font-medium text-ink-700">{formatCurrency(exp.amount)}</p>
-                      <p className="text-xs text-ink-400 mt-0.5">{formatDate(exp.date)}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {activeTab === 'investments' && (
-          <div>
-            {selectedProject ? (
-              <CapexProjectDetail
-                project={selectedProject}
-                expenses={expenseList}
-                onBack={() => setSelectedCapexId(null)}
-              />
-            ) : (
-              <>
-                <div className="flex items-center justify-between mb-4">
-                  <p className="text-sm text-ink-500">
-                    {capexProjects.length} {capexProjects.length === 1 ? t('capex.title').toLowerCase().slice(0, -1) : t('capex.title').toLowerCase()}
-                  </p>
-                  {!showNewCapex && (
-                    <button
-                      onClick={() => setShowNewCapex(true)}
-                      className="cc-btn-primary !px-3 !py-2 !text-xs"
-                    >
-                      <Plus size={14} strokeWidth={1.5} /> {t('capex.newProject')}
-                    </button>
-                  )}
-                </div>
-                {showNewCapex && (
-                  <NewCapexProjectForm
-                    propertyId={currentProperty.id.replace('sp-', '').replace('rj-', '')}
-                    onClose={() => setShowNewCapex(false)}
-                  />
-                )}
-                {capexProjects.length > 0 ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {capexProjects.map(project => (
-                      <CapexProjectCard
-                        key={project.id}
-                        project={project}
-                        expenses={expenseList}
-                        onClick={() => setSelectedCapexId(project.id)}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="card-luxury p-8 text-center">
-                    <p className="font-display text-base text-ink-600 mb-1">{t('capex.noneYet')}</p>
-                    <p className="text-xs text-ink-400">{t('capex.noneYetDesc')}</p>
-                  </div>
-                )}
-              </>
+        ) : (
+          <>
+            {tab === 'overview' && (
+              <OverviewTab summary={summary} byCategory={byCategory} budget={budget} />
             )}
-          </div>
+            {tab === 'expenses' && (
+              <ExpensesTab expenses={expenses} />
+            )}
+            {tab === 'approvals' && (
+              <ApprovalsTab approvals={approvals} onDecide={decideApproval} busy={busy} />
+            )}
+            {tab === 'capex' && (
+              <CapexTab projects={capex} expenses={expenses} />
+            )}
+          </>
         )}
 
-        {activeTab === 'intelligence' && monthlyBudget && (
-          <IntelligenceTab expenses={expenseList} occupancy={occupancy} budget={monthlyBudget} />
-        )}
+        <NewExpenseModal
+          open={showExpense}
+          onClose={() => setShowExpense(false)}
+          onAdded={async () => { setShowExpense(false); await load() }}
+          propertyId={propertyId}
+        />
 
-        {activeTab === 'annual' && (
-          <AnnualTab />
-        )}
+        <NewCapexModal
+          open={showCapex}
+          onClose={() => setShowCapex(false)}
+          onAdded={async () => { setShowCapex(false); await load() }}
+          propertyId={propertyId}
+        />
 
-        {activeTab === 'scanner' && (
-          <NotaFiscalScanner />
-        )}
-
-        {activeTab === 'approvals' && (
-          <div className="space-y-3">
-            {purchaseApprovals.map(approval => (
-              <div key={approval.id} className="card-luxury overflow-hidden">
-                <div className="p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-medium text-clay-400 bg-status-attention-soft border border-status-attention-border px-2 py-0.5 rounded-full">
-                          {t(expenseCategoryKey(approval.category))}
-                        </span>
-                      </div>
-                      <p className="font-medium text-ink-600">{approval.item}</p>
-                      <p className="text-xs text-ink-400 mt-0.5">
-                        {approval.supplierName && `${approval.supplierName} · `}
-                        {t('financial.requestedAgo')} {formatRelative(approval.requestedAt)}
-                      </p>
-                      <p className="text-sm text-ink-500 mt-2">{approval.justification}</p>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                      <p className="font-display text-xl text-ink-700">{formatCurrency(approval.amount)}</p>
-                      <span className={`text-xs px-2 py-0.5 rounded-full border mt-1 inline-block ${
-                        approval.status === 'pending' ? 'bg-status-attention-soft border-status-attention-border text-status-attention-text' :
-                        approval.status === 'approved' ? 'bg-status-ready-soft border-status-ready-border text-status-ready-text' :
-                        'bg-status-alert-soft border-status-alert-border text-status-alert-text'
-                      }`}>
-                        {approval.status === 'pending' ? t('financial.awaiting') : approval.status === 'approved' ? t('financial.approvedLabel') : t('financial.rejectedLabel')}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                {approval.status === 'pending' && (
-                  <div className="px-5 pb-4 flex gap-2">
-                    <button
-                      onClick={() => handleReject(approval.id)}
-                      className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border border-status-alert-border text-status-alert text-sm font-medium hover:bg-status-alert-soft transition-colors"
-                    >
-                      <X size={14} strokeWidth={1.5} />
-                      {t('approvals.reject')}
-                    </button>
-                    <button
-                      onClick={() => handleApprove(approval.id)}
-                      className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-sage-500 text-white text-sm font-medium hover:bg-sage-600 transition-colors"
-                    >
-                      <Check size={14} strokeWidth={1.5} />
-                      {t('approvals.approve')}
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+        <ConfirmHost />
       </div>
     </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Tabs
+// ─────────────────────────────────────────────────────────────────
+
+function OverviewTab({
+  summary, byCategory, budget,
+}: {
+  summary: ReturnType<typeof useMemo<any>>
+  byCategory: Array<{ category: string; total: number }>
+  budget: Budget | null
+}) {
+  return (
+    <div className="space-y-5 animate-slide-up">
+      {/* KPIs */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 stagger-in">
+        <KpiCard label="Despesas MTD" value={fmtBRLShort(summary.mtdExpenses)} sub={budget ? `${summary.budgetUsedPct.toFixed(0)}% do budget` : 'sem budget'} tone={summary.budgetUsedPct > 100 ? 'alert' : summary.budgetUsedPct > 85 ? 'attention' : 'mute'} />
+        <KpiCard label="Aprovações" value={summary.pendingApprovals.length} sub={`${fmtBRLShort(summary.pendingValue)} aguardando`} tone={summary.pendingApprovals.length > 0 ? 'attention' : 'ok'} />
+        <KpiCard label="CAPEX ativos" value={summary.activeCapex.length} sub={fmtBRLShort(summary.capexBudgetTotal)} />
+        <KpiCard label="Hóspede-relacionado" value={fmtBRLShort(summary.guestRelated)} sub="MTD · pago pelo hotel" tone="mute" />
+      </div>
+
+      {/* Budget bar */}
+      {budget && (
+        <div className="card-luxury p-5">
+          <div className="flex items-end justify-between mb-3 flex-wrap gap-3">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+                Budget do mês {budget.month}/{budget.year}
+              </p>
+              <p className="font-display text-2xl text-ink-700 mt-1 tabular-nums">
+                {fmtBRL(summary.mtdExpenses)} <span className="text-ink-400">/ {fmtBRL(Number(budget.total_budget))}</span>
+              </p>
+            </div>
+            <span className={cn(
+              'text-xs px-3 py-1 rounded-full tabular-nums',
+              summary.budgetUsedPct > 100 ? 'bg-clay-50 text-clay-700' :
+              summary.budgetUsedPct > 85 ? 'bg-clay-50 text-clay-600' : 'bg-sage-50 text-sage-700',
+            )}>
+              {summary.budgetUsedPct.toFixed(1)}% usado
+            </span>
+          </div>
+          <div className="h-2 bg-bone-100 rounded-full overflow-hidden">
+            <div
+              className={cn(
+                'h-full transition-all duration-700',
+                summary.budgetUsedPct > 100 ? 'bg-clay-500' :
+                summary.budgetUsedPct > 85 ? 'bg-clay-400' : 'bg-sage-500',
+              )}
+              style={{ width: `${Math.min(100, summary.budgetUsedPct)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Por categoria */}
+      {byCategory.length > 0 && (
+        <div className="card-luxury p-5">
+          <p className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-4">
+            Despesas do mês por categoria
+          </p>
+          <div className="space-y-2">
+            {byCategory.slice(0, 8).map((c, i) => {
+              const pct = (c.total / summary.mtdExpenses) * 100
+              return (
+                <div key={c.category} className="flex items-center gap-3">
+                  <span className="text-sm text-ink-700 w-32 truncate">{c.category}</span>
+                  <div className="flex-1 h-2 bg-bone-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-sage-500 transition-all duration-500"
+                      style={{ width: `${pct}%`, animationDelay: `${i * 50}ms` }}
+                    />
+                  </div>
+                  <span className="text-xs text-ink-700 tabular-nums w-24 text-right">
+                    {fmtBRL(c.total)}
+                  </span>
+                  <span className="text-[10px] text-ink-400 tabular-nums w-12 text-right">
+                    {pct.toFixed(0)}%
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ExpensesTab({ expenses }: { expenses: Expense[] }) {
+  if (expenses.length === 0) {
+    return (
+      <div className="card-luxury p-12 text-center">
+        <Receipt size={28} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
+        <p className="text-sm text-ink-700 font-medium">Nenhuma despesa registrada.</p>
+        <p className="text-xs text-ink-500 mt-1">Clique em "Nova despesa" pra adicionar a primeira.</p>
+      </div>
+    )
+  }
+  return (
+    <div className="card-luxury divide-y divide-bone-100 animate-slide-up">
+      {expenses.slice(0, 50).map(e => (
+        <div key={e.id} className="p-4 flex items-start gap-3">
+          <Receipt size={14} strokeWidth={1.5} className="text-ink-400 flex-shrink-0 mt-1" />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <p className="text-sm text-ink-700 font-medium truncate">{e.description}</p>
+              <p className="font-mono tabular-nums text-sm text-ink-700">{fmtBRL(Number(e.amount))}</p>
+            </div>
+            <div className="flex items-center gap-2 mt-1 text-[11px] text-ink-500 flex-wrap">
+              <span>{e.category}</span>
+              <span>·</span>
+              <span className="font-mono tabular-nums">{new Date(e.date).toLocaleDateString('pt-BR')}</span>
+              {e.supplier_name && <><span>·</span><span>{e.supplier_name}</span></>}
+              {e.is_guest_related && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700">
+                  hóspede
+                </span>
+              )}
+              {e.expense_type === 'capex' && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sage-50 text-sage-700">
+                  CAPEX
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ApprovalsTab({
+  approvals, onDecide, busy,
+}: {
+  approvals: Approval[]
+  onDecide: (a: Approval, d: 'approved' | 'rejected') => void
+  busy: string | null
+}) {
+  const pending = approvals.filter(a => a.status === 'pending')
+  const decided = approvals.filter(a => a.status !== 'pending').slice(0, 20)
+
+  return (
+    <div className="space-y-5 animate-slide-up">
+      {pending.length > 0 && (
+        <div>
+          <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-2">
+            Pendentes ({pending.length})
+          </h2>
+          <div className="card-luxury divide-y divide-bone-100">
+            {pending.map(a => (
+              <div key={a.id} className={cn('p-4', busy === a.id && 'opacity-50')}>
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-ink-700 font-medium">{a.description}</p>
+                    <div className="text-[11px] text-ink-500 mt-1 flex items-center gap-2 flex-wrap">
+                      <span>{a.category}</span>
+                      <span>·</span>
+                      <span className="font-mono">{new Date(a.created_at).toLocaleDateString('pt-BR')}</span>
+                      {a.requested_by_name && <><span>·</span><span>{a.requested_by_name}</span></>}
+                    </div>
+                    {a.notes && (
+                      <p className="text-[11px] text-ink-400 italic mt-1">{a.notes}</p>
+                    )}
+                  </div>
+                  <p className="font-display text-xl text-ink-700 tabular-nums">
+                    {fmtBRL(Number(a.amount))}
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2 mt-3">
+                  <button
+                    onClick={() => onDecide(a, 'rejected')}
+                    disabled={busy !== null}
+                    className="text-xs px-3 py-1.5 rounded-full border border-bone-200 hover:border-clay-300 hover:bg-clay-50 hover:text-clay-700 text-ink-500 disabled:opacity-50 transition-colors tap-press inline-flex items-center gap-1"
+                  >
+                    <X size={12} strokeWidth={1.5} />
+                    Rejeitar
+                  </button>
+                  <button
+                    onClick={() => onDecide(a, 'approved')}
+                    disabled={busy !== null}
+                    className="text-xs px-3 py-1.5 rounded-full bg-sage-500 hover:bg-sage-600 text-white disabled:opacity-50 transition-colors tap-press inline-flex items-center gap-1"
+                  >
+                    <Check size={12} strokeWidth={1.5} />
+                    Aprovar
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {decided.length > 0 && (
+        <div>
+          <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-2">
+            Histórico
+          </h2>
+          <div className="card-luxury divide-y divide-bone-100">
+            {decided.map(a => (
+              <div key={a.id} className="p-4 flex items-center gap-3 opacity-80">
+                <span className={cn(
+                  'text-[10px] px-2 py-0.5 rounded-full border',
+                  APPROVAL_STATUS_TONE[a.status],
+                )}>
+                  {APPROVAL_STATUS_LABEL[a.status]}
+                </span>
+                <span className="text-sm text-ink-700 flex-1 truncate">{a.description}</span>
+                <span className="font-mono tabular-nums text-sm text-ink-500">
+                  {fmtBRL(Number(a.amount))}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {approvals.length === 0 && (
+        <div className="card-luxury p-12 text-center">
+          <Check size={28} strokeWidth={1.5} className="mx-auto text-sage-500 mb-3" />
+          <p className="text-sm text-ink-700 font-medium">Nenhuma aprovação pendente.</p>
+          <p className="text-xs text-ink-500 mt-1">Quando algum membro pedir compra, aparece aqui.</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CapexTab({
+  projects, expenses,
+}: { projects: CapexProject[]; expenses: Expense[] }) {
+  if (projects.length === 0) {
+    return (
+      <div className="card-luxury p-12 text-center">
+        <Building2 size={28} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
+        <p className="text-sm text-ink-700 font-medium">Nenhum projeto CAPEX.</p>
+        <p className="text-xs text-ink-500 mt-1">Adicione projetos de investimento (reforma, equipamentos, etc).</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 stagger-in">
+      {projects.map(p => {
+        const realized = expenses
+          .filter(e => e.capex_project_id === p.id)
+          .reduce((s, e) => s + Number(e.amount), 0)
+        const pct = Number(p.total_budget) > 0 ? (realized / Number(p.total_budget)) * 100 : 0
+        return (
+          <div key={p.id} className="card-luxury p-4 hover-lift">
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <div className="flex-1 min-w-0">
+                <p className="font-display text-base text-ink-700 truncate">{p.name}</p>
+                <p className="text-[11px] text-ink-500 mt-0.5">
+                  {new Date(p.start_date).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}
+                  {' → '}
+                  {new Date(p.expected_end_date).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}
+                </p>
+              </div>
+              <span className={cn(
+                'text-[10px] px-2 py-0.5 rounded-full border whitespace-nowrap',
+                CAPEX_STATUS_TONE[p.status] ?? 'bg-bone-100 text-ink-500 border-bone-200',
+              )}>
+                {CAPEX_STATUS_LABEL[p.status] ?? p.status}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-xs mb-1.5">
+              <span className="text-ink-700 font-medium tabular-nums">
+                {fmtBRLShort(realized)} <span className="text-ink-400">/ {fmtBRLShort(Number(p.total_budget))}</span>
+              </span>
+              <span className="text-[11px] text-ink-500 tabular-nums">{pct.toFixed(0)}%</span>
+            </div>
+            <div className="h-1.5 bg-bone-100 rounded-full overflow-hidden">
+              <div
+                className={cn(
+                  'h-full transition-all duration-500',
+                  pct > 100 ? 'bg-clay-400' : pct >= 100 ? 'bg-sage-500' : 'bg-sage-300',
+                )}
+                style={{ width: `${Math.min(100, pct)}%` }}
+              />
+            </div>
+            {p.business_case && (
+              <p className="text-[11px] text-ink-500 mt-3 line-clamp-2">{p.business_case}</p>
+            )}
+            {p.payback_months && (
+              <p className="text-[11px] text-ink-400 mt-1">
+                Payback: {p.payback_months} meses
+              </p>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────
+// KPI Card
+// ─────────────────────────────────────────────────────────────────
+
+function KpiCard({
+  label, value, sub, tone = 'default',
+}: {
+  label: string
+  value: string | number
+  sub?: string
+  tone?: 'default' | 'ok' | 'attention' | 'alert' | 'mute'
+}) {
+  const cls = tone === 'alert' ? 'text-clay-700'
+    : tone === 'attention' ? 'text-clay-500'
+    : tone === 'ok' ? 'text-sage-700'
+    : tone === 'mute' ? 'text-ink-400'
+    : 'text-ink-700'
+  return (
+    <div className="card-luxury p-4 hover-lift">
+      <p className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">{label}</p>
+      <p className={cn('font-display text-2xl mt-1 tabular-nums', cls)}>{value}</p>
+      {sub && <p className="text-[11px] text-ink-400 mt-0.5">{sub}</p>}
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Modals
+// ─────────────────────────────────────────────────────────────────
+
+function NewExpenseModal({
+  open, onClose, onAdded, propertyId,
+}: { open: boolean; onClose: () => void; onAdded: () => void; propertyId: string | undefined }) {
+  const { tt } = useTheme()
+  const [description, setDescription] = useState('')
+  const [amount, setAmount] = useState('')
+  const [category, setCategory] = useState(CATEGORIES[0])
+  const [supplier, setSupplier] = useState('')
+  const [isGuestRelated, setIsGuestRelated] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  async function submit() {
+    if (!description.trim() || !amount) {
+      toast.error(tt('fin.fillRequired', 'Preencha descrição e valor'))
+      return
+    }
+    if (!propertyId) return
+    setBusy(true)
+    const id = `exp-${Date.now()}`
+    const { error } = await supabase.from('expenses').insert({
+      id,
+      property_id: propertyId,
+      description: description.trim(),
+      amount: parseFloat(amount) || 0,
+      category,
+      supplier_name: supplier.trim() || null,
+      is_guest_related: isGuestRelated,
+      expense_type: 'opex',
+      status: 'registered',
+      date: new Date().toISOString(),
+    })
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    toast.success(tt('fin.expenseAdded', 'Despesa registrada'))
+    setDescription(''); setAmount(''); setSupplier(''); setIsGuestRelated(false)
+    onAdded()
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={busy ? () => {} : onClose}
+      title={tt('fin.newExpense', 'Nova despesa')}
+      size="md"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} disabled={busy} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700 disabled:opacity-50">
+            {tt('common.cancel', 'Cancelar')}
+          </button>
+          <button
+            onClick={submit}
+            disabled={busy || !description.trim() || !amount}
+            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50 transition-all"
+          >
+            {busy ? tt('common.saving', 'Salvando…') : tt('common.add', 'Adicionar')}
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        <Field label={tt('fin.description', 'Descrição')}>
+          <input
+            type="text"
+            value={description}
+            onChange={e => setDescription(e.target.value)}
+            placeholder="Ex: Detergente concentrado 5L"
+            autoFocus
+            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 outline-none"
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={tt('fin.amount', 'Valor (R$)')}>
+            <input
+              type="number"
+              step="0.01"
+              value={amount}
+              onChange={e => setAmount(e.target.value)}
+              placeholder="0,00"
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 outline-none font-mono tabular-nums"
+            />
+          </Field>
+          <Field label={tt('fin.category', 'Categoria')}>
+            <select
+              value={category}
+              onChange={e => setCategory(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 outline-none"
+            >
+              {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </Field>
+        </div>
+        <Field label={tt('fin.supplier', 'Fornecedor (opcional)')}>
+          <input
+            type="text"
+            value={supplier}
+            onChange={e => setSupplier(e.target.value)}
+            placeholder="Nome do fornecedor"
+            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 outline-none"
+          />
+        </Field>
+        <label className="inline-flex items-center gap-2 text-sm text-ink-600">
+          <input
+            type="checkbox"
+            checked={isGuestRelated}
+            onChange={e => setIsGuestRelated(e.target.checked)}
+            className="rounded"
+          />
+          <span>Hóspede-relacionado (cortesia, presente, reembolso)</span>
+        </label>
+      </div>
+    </Modal>
+  )
+}
+
+function NewCapexModal({
+  open, onClose, onAdded, propertyId,
+}: { open: boolean; onClose: () => void; onAdded: () => void; propertyId: string | undefined }) {
+  const { tt } = useTheme()
+  const [name, setName] = useState('')
+  const [budget, setBudget] = useState('')
+  const [businessCase, setBusinessCase] = useState('')
+  const [paybackMonths, setPaybackMonths] = useState('')
+  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10))
+  const [endDate, setEndDate] = useState(() => {
+    const d = new Date()
+    d.setMonth(d.getMonth() + 6)
+    return d.toISOString().slice(0, 10)
+  })
+  const [busy, setBusy] = useState(false)
+
+  async function submit() {
+    if (!name.trim() || !budget) {
+      toast.error(tt('fin.fillRequiredCapex', 'Preencha nome e budget'))
+      return
+    }
+    if (!propertyId) return
+    setBusy(true)
+    const id = `capex-${Date.now()}`
+    const { error } = await supabase.from('capex_projects').insert({
+      id,
+      property_id: propertyId,
+      name: name.trim(),
+      total_budget: parseFloat(budget) || 0,
+      start_date: startDate,
+      expected_end_date: endDate,
+      business_case: businessCase.trim() || null,
+      payback_months: paybackMonths ? parseInt(paybackMonths) : null,
+      status: 'planning',
+    })
+    setBusy(false)
+    if (error) { toast.error(error.message); return }
+    toast.success(tt('fin.capexAdded', 'Projeto criado'))
+    setName(''); setBudget(''); setBusinessCase(''); setPaybackMonths('')
+    onAdded()
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={busy ? () => {} : onClose}
+      title={tt('fin.newCapex', 'Novo projeto CAPEX')}
+      size="md"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} disabled={busy} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700 disabled:opacity-50">
+            {tt('common.cancel', 'Cancelar')}
+          </button>
+          <button
+            onClick={submit}
+            disabled={busy || !name.trim() || !budget}
+            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50"
+          >
+            {busy ? tt('common.saving', 'Salvando…') : tt('common.add', 'Criar projeto')}
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        <Field label="Nome do projeto">
+          <input type="text" value={name} onChange={e => setName(e.target.value)}
+            placeholder="Ex: Reforma da piscina" autoFocus
+            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Budget total (R$)">
+            <input type="number" step="0.01" value={budget} onChange={e => setBudget(e.target.value)}
+              placeholder="0,00" className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
+          </Field>
+          <Field label="Payback (meses)">
+            <input type="number" value={paybackMonths} onChange={e => setPaybackMonths(e.target.value)}
+              placeholder="Ex: 24" className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200" />
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Início">
+            <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
+          </Field>
+          <Field label="Previsão de término">
+            <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
+          </Field>
+        </div>
+        <Field label="Business case (opcional)">
+          <textarea value={businessCase} onChange={e => setBusinessCase(e.target.value)}
+            rows={3} placeholder="Por que esse investimento? Que retorno esperado?"
+            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 resize-none" />
+        </Field>
+      </div>
+    </Modal>
+  )
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">{label}</span>
+      {children}
+    </label>
   )
 }
