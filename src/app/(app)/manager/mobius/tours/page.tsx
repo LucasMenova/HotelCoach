@@ -11,6 +11,7 @@ import { ArrowLeft, Plus, X, Sparkles, Clock, Users, MapPin, Trash2 } from 'luci
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import MobiusLogo from '@/components/brand/MobiusLogo'
@@ -43,6 +44,7 @@ function categoryLabel(c: string) {
 
 export default function MobiusToursPage() {
   const { currentUser, loading: authLoading } = useAuth()
+  const { tt } = useTheme()
   const [loading, setLoading] = useState(true)
   const [packages, setPackages] = useState<TourPackage[]>([])
   const [showForm, setShowForm] = useState(false)
@@ -60,7 +62,7 @@ export default function MobiusToursPage() {
 
   return (
     <div className="mob-canvas">
-      <Header title="Passeios" />
+      <Header title={tt('mobius.tours', 'Passeios')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <Link href="/manager/mobius"
           className="inline-flex items-center gap-1.5 text-xs text-mob-marfim-muted hover:text-mob-marfim">

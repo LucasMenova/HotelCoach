@@ -86,7 +86,7 @@ type CashierSession = {
 type Tab = 'invoices' | 'payments' | 'ledger' | 'cashiers'
 
 export default function BillingPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -168,7 +168,7 @@ export default function BillingPage() {
   if (loading) {
     return (
       <div className="page-enter">
-        <Header title="Cobrança & Faturamento" />
+        <Header title={tt('nav.billing', 'Cobrança & Faturamento')} />
         <div className="p-8 text-center text-sm text-ink-500">{t('common.loading')}</div>
       </div>
     )
@@ -176,7 +176,7 @@ export default function BillingPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Cobrança & Faturamento" />
+      <Header title={tt('nav.billing', 'Cobrança & Faturamento')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 py-6 space-y-5">
         <div>
           <h1 className="font-display text-3xl text-ink-700">Cobrança & Faturamento</h1>

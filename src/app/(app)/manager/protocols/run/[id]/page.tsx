@@ -70,7 +70,7 @@ function durationLive(startedAt: string, completedAt: string | null): string {
 export default function ProtocolRunnerPage() {
   const params = useParams()
   const router = useRouter()
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -162,7 +162,7 @@ export default function ProtocolRunnerPage() {
   if (loading) {
     return (
       <div className="page-enter min-h-screen glass-canvas">
-        <Header title="Execução" />
+        <Header title={tt('protocols.run', 'Execução')} />
         <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">Carregando…</div>
       </div>
     )
@@ -171,7 +171,7 @@ export default function ProtocolRunnerPage() {
   if (!exec) {
     return (
       <div className="page-enter min-h-screen glass-canvas">
-        <Header title="Execução" />
+        <Header title={tt('protocols.run', 'Execução')} />
         <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">
           Execução não encontrada.
         </div>
@@ -187,7 +187,7 @@ export default function ProtocolRunnerPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Execução" />
+      <Header title={tt('protocols.run', 'Execução')} />
       <div className="mx-auto max-w-3xl px-6 md:px-10 py-8 space-y-6">
         <button onClick={() => router.push(`/manager/protocols/${exec.protocol_id}`)}
           className="inline-flex items-center gap-1.5 text-sm text-ink-500 hover:text-ink-700">

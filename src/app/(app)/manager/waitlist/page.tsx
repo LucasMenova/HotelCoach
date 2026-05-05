@@ -58,7 +58,7 @@ function tomorrowYmd(): string {
 }
 
 export default function WaitlistPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -156,7 +156,7 @@ export default function WaitlistPage() {
   if (loading) {
     return (
       <div className="page-enter">
-        <Header title="Lista de espera" />
+        <Header title={tt('nav.waitlist', 'Lista de espera')} />
         <div className="p-8 text-center text-sm text-ink-500">{t('common.loading')}</div>
       </div>
     )
@@ -164,7 +164,7 @@ export default function WaitlistPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Lista de espera" />
+      <Header title={tt('nav.waitlist', 'Lista de espera')} />
       <div className="mx-auto max-w-[1200px] px-6 md:px-10 py-6 space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>

@@ -16,6 +16,7 @@ import {
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
@@ -108,6 +109,7 @@ export default function EventDetailPage() {
   const params = useParams<{ id: string }>()
   const eventId = params?.id
   const { currentUser, loading: authLoading } = useAuth()
+  const { tt } = useTheme()
 
   const [tab, setTab] = useState<Tab>('overview')
   const [loading, setLoading] = useState(true)
@@ -134,7 +136,7 @@ export default function EventDetailPage() {
   if (loading || !evt) {
     return (
       <div className="page-enter min-h-screen glass-canvas">
-        <Header title="Evento" />
+        <Header title={tt('nav.events', 'Evento')} />
         <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10">
           <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
         </div>

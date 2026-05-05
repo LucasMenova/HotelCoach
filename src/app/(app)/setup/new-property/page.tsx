@@ -1,5 +1,6 @@
 'use client'
 
+import { useTheme } from '@/contexts/ThemeContext'
 /**
  * Setup wizard — criar nova propriedade pelo app.
  *
@@ -32,6 +33,7 @@ const STEPS = [
 
 export default function SetupWizardPage() {
   const router = useRouter()
+  const { tt } = useTheme()
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
   const [busy, setBusy] = useState(false)
 
@@ -107,7 +109,7 @@ export default function SetupWizardPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Configurar nova propriedade" />
+      <Header title={tt('setup.newProperty', 'Configurar nova propriedade')} />
       <div className="px-6 md:px-10 lg:px-16 py-8 md:py-10 max-w-3xl mx-auto space-y-8">
         {/* Header editorial */}
         <header>

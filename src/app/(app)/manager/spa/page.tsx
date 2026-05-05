@@ -14,6 +14,7 @@ import {
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
@@ -83,6 +84,7 @@ function statusCls(s: string): string {
 
 export default function SpaHubPage() {
   const { currentUser, loading: authLoading } = useAuth()
+  const { tt } = useTheme()
 
   const [date, setDate] = useState<Date>(new Date())
   const [loading, setLoading] = useState(true)
@@ -119,7 +121,7 @@ export default function SpaHubPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Spa" />
+      <Header title={tt('nav.spa', 'Spa')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <div className="flex items-end justify-between flex-wrap gap-3">
           <div>

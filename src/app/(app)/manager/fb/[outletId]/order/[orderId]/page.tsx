@@ -17,6 +17,7 @@ import {
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
@@ -114,6 +115,7 @@ export default function OrderDetailPage() {
   const outletId = params?.outletId
   const orderId = params?.orderId
   const { currentUser, loading: authLoading } = useAuth()
+  const { tt } = useTheme()
 
   const [loading, setLoading] = useState(true)
   const [order, setOrder] = useState<Order | null>(null)
@@ -211,7 +213,7 @@ export default function OrderDetailPage() {
   if (loading || !order) {
     return (
       <div className="page-enter min-h-screen glass-canvas">
-        <Header title="Comanda" />
+        <Header title={tt('fb.order', 'Comanda')} />
         <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10">
           <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
         </div>

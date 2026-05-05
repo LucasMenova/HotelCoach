@@ -90,7 +90,7 @@ const emptyForm: FormState = {
 }
 
 export default function GroupsPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -210,7 +210,7 @@ export default function GroupsPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Grupos" />
+      <Header title={tt('nav.groups', 'Grupos')} />
       <div className="mx-auto max-w-6xl px-6 md:px-10 py-6 space-y-5">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>

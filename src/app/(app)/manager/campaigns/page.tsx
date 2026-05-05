@@ -112,7 +112,7 @@ function relativeFromNow(d: string | null): string {
 }
 
 export default function CampaignsPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -142,7 +142,7 @@ export default function CampaignsPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Campanhas" />
+      <Header title={tt('nav.campaigns', 'Campanhas')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <div className="flex items-start justify-between gap-3">
           <div>

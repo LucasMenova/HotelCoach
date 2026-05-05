@@ -14,6 +14,7 @@ import {
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
@@ -91,6 +92,7 @@ function statusPill(status: string) {
 
 export default function EventsHubPage() {
   const { currentUser, loading: authLoading } = useAuth()
+  const { tt } = useTheme()
   const [loading, setLoading] = useState(true)
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
   const [events, setEvents] = useState<EventRow[]>([])
@@ -121,7 +123,7 @@ export default function EventsHubPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Eventos" />
+      <Header title={tt('nav.events', 'Eventos')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <div className="flex items-end justify-between flex-wrap gap-3">
           <div>

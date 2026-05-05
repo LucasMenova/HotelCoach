@@ -9,6 +9,7 @@ import { Plus, Package, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useProperty } from '@/contexts/PropertyContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
@@ -29,6 +30,7 @@ const CAT_LABELS: Record<string, string> = {
 
 export default function InventoryPage() {
   const { currentProperty } = useProperty()
+  const { tt } = useTheme()
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -94,7 +96,7 @@ export default function InventoryPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Inventário" />
+      <Header title={tt('nav.inventory', 'Inventário')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <div className="flex items-end justify-between flex-wrap gap-3">
           <div>

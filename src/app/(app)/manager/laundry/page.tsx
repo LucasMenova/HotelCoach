@@ -69,7 +69,7 @@ const emptyForm: FormState = {
 }
 
 export default function LaundryPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -142,7 +142,7 @@ export default function LaundryPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Lavanderia" />
+      <Header title={tt('nav.laundry', 'Lavanderia')} />
       <div className="mx-auto max-w-[1600px] px-6 md:px-10 py-6 space-y-5">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>

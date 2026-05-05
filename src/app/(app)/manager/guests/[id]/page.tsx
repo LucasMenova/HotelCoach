@@ -121,7 +121,7 @@ function formatDateBR(d: string | null): string {
 export default function GuestDetailPage() {
   const params = useParams()
   const router = useRouter()
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -180,7 +180,7 @@ export default function GuestDetailPage() {
   if (loading) {
     return (
       <div className="page-enter min-h-screen glass-canvas">
-        <Header title="Hóspede" />
+        <Header title={tt('nav.guest', 'Hóspede')} />
         <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">Carregando…</div>
       </div>
     )
@@ -189,7 +189,7 @@ export default function GuestDetailPage() {
   if (!data) {
     return (
       <div className="page-enter min-h-screen glass-canvas">
-        <Header title="Hóspede" />
+        <Header title={tt('nav.guest', 'Hóspede')} />
         <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">
           Não foi possível carregar este hóspede.
         </div>
@@ -207,7 +207,7 @@ export default function GuestDetailPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Hóspede" />
+      <Header title={tt('nav.guest', 'Hóspede')} />
       <div className="mx-auto max-w-4xl px-6 md:px-10 py-8 space-y-6">
         <button onClick={() => router.push('/manager/guests')}
           className="inline-flex items-center gap-1.5 text-sm text-ink-500 hover:text-ink-700">

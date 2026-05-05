@@ -75,7 +75,7 @@ function formatBRL(v: number): string {
 }
 
 export default function PoliciesPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -133,7 +133,7 @@ export default function PoliciesPage() {
   if (loading) {
     return (
       <div className="page-enter min-h-screen glass-canvas">
-        <Header title="Políticas do hotel" />
+        <Header title={tt('nav.preferences', 'Políticas do hotel')} />
         <div className="mx-auto max-w-3xl px-6 md:px-10 py-10 text-center text-sm text-ink-400">
           Carregando…
         </div>
@@ -143,7 +143,7 @@ export default function PoliciesPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Políticas do hotel" />
+      <Header title={tt('nav.preferences', 'Políticas do hotel')} />
       <div className="mx-auto max-w-3xl px-6 md:px-10 py-8 md:py-10 space-y-6">
         <div>
           <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">

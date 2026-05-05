@@ -157,6 +157,15 @@ const pt: Record<string, string> = {
   // ─── Common helpers (PT-BR) cont. ───
   'common.notAuthenticated': 'Sem usuário autenticado',
 
+  // ─── Header titles complementares (PT-BR) ───
+  'nav.guest': 'Hóspede',
+  'protocols.run': 'Execução',
+  'mobius.tours': 'Passeios',
+  'mobius.pricing': 'Tarifário',
+  'setup.newProperty': 'Configurar nova propriedade',
+  'fb.order': 'Comanda',
+  'events.calendar': 'Disponibilidade salões',
+
   // priority.* already declared below in PT-BR (~line 1068)
 
   // ─── Ticket status labels (PT-BR) ───
@@ -1501,6 +1510,15 @@ const en: Record<string, string> = {
   // ─── Common helpers (EN) cont. ───
   'common.notAuthenticated': 'User not authenticated',
 
+  // ─── Header titles complementares (EN) ───
+  'nav.guest': 'Guest',
+  'protocols.run': 'Execution',
+  'mobius.tours': 'Tours',
+  'mobius.pricing': 'Pricing',
+  'setup.newProperty': 'Configure new property',
+  'fb.order': 'Order',
+  'events.calendar': 'Venue availability',
+
   // priority.* already declared elsewhere in EN
 
   // ─── Ticket status labels (EN) ───
@@ -2722,6 +2740,15 @@ const es: Record<string, string> = {
 
   // ─── Common helpers (ES) cont. ───
   'common.notAuthenticated': 'Usuario no autenticado',
+
+  // ─── Header titles complementares (ES) ───
+  'nav.guest': 'Huésped',
+  'protocols.run': 'Ejecución',
+  'mobius.tours': 'Paseos',
+  'mobius.pricing': 'Tarifario',
+  'setup.newProperty': 'Configurar nueva propiedad',
+  'fb.order': 'Comanda',
+  'events.calendar': 'Disponibilidad de salones',
 
   // priority.* already declared elsewhere in ES
 

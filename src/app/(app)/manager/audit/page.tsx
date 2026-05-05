@@ -242,7 +242,7 @@ function formatPayload(payload: Record<string, unknown>): { key: string; value: 
 }
 
 export default function AuditPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -364,7 +364,7 @@ export default function AuditPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Auditoria" />
+      <Header title={tt('nav.audit', 'Auditoria')} />
       <div className="mx-auto max-w-[1200px] px-6 md:px-10 py-6 space-y-5">
 
         {/* Header */}

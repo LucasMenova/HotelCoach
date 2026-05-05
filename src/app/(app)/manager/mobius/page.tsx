@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import MobiusLogo from '@/components/brand/MobiusLogo'
@@ -79,6 +80,7 @@ function rideStatusLabel(s: string) {
 
 export default function MobiusHubPage() {
   const { currentUser, loading: authLoading } = useAuth()
+  const { tt } = useTheme()
   const [loading, setLoading] = useState(true)
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
   const [requests, setRequests] = useState<Request[]>([])
@@ -116,7 +118,7 @@ export default function MobiusHubPage() {
 
   return (
     <div className="mob-canvas">
-      <Header title="Möbius" />
+      <Header title={tt('nav.mobius', 'Möbius')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
         {/* Header editorial Möbius */}
         <div className="flex items-end justify-between flex-wrap gap-4 pb-6 border-b border-mob-soot">

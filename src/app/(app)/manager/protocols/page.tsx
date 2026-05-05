@@ -63,7 +63,7 @@ function relative(d: string | null): string {
 }
 
 export default function ProtocolsPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -91,7 +91,7 @@ export default function ProtocolsPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Protocolos" />
+      <Header title={tt('nav.protocols', 'Protocolos')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <div>
           <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">

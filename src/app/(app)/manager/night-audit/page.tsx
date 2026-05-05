@@ -71,7 +71,7 @@ type AuditHistory = {
 }
 
 export default function NightAuditPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -127,7 +127,7 @@ export default function NightAuditPage() {
   if (loading) {
     return (
       <div className="page-enter">
-        <Header title="Night Audit" />
+        <Header title={tt('nav.nightAudit', 'Night Audit')} />
         <div className="p-8 text-center text-sm text-ink-500">{t('common.loading')}</div>
       </div>
     )
@@ -135,7 +135,7 @@ export default function NightAuditPage() {
 
   return (
     <div className="page-enter">
-      <Header title="Night Audit" />
+      <Header title={tt('nav.nightAudit', 'Night Audit')} />
       <div className="mx-auto max-w-4xl px-6 md:px-10 py-6 space-y-6">
         <div>
           <h1 className="font-display text-3xl text-ink-700">Night Audit</h1>

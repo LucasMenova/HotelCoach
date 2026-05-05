@@ -99,7 +99,7 @@ function dayOfWeekShort(date: Date): string {
 const HOURS = Array.from({ length: 17 }, (_, i) => i + 5) // 5h às 21h
 
 export default function TimelinePage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -165,7 +165,7 @@ export default function TimelinePage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Cronograma" />
+      <Header title={tt('nav.timeline', 'Cronograma')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>

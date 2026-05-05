@@ -98,7 +98,7 @@ function formatDateTimeBR(d: string | null): string {
 export default function CampaignDetailPage() {
   const params = useParams()
   const router = useRouter()
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -146,7 +146,7 @@ export default function CampaignDetailPage() {
   if (loading) {
     return (
       <div className="page-enter min-h-screen glass-canvas">
-        <Header title="Campanha" />
+        <Header title={tt('nav.campaigns', 'Campanha')} />
         <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">Carregando…</div>
       </div>
     )
@@ -155,7 +155,7 @@ export default function CampaignDetailPage() {
   if (!campaign) {
     return (
       <div className="page-enter min-h-screen glass-canvas">
-        <Header title="Campanha" />
+        <Header title={tt('nav.campaigns', 'Campanha')} />
         <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">
           Não foi possível carregar essa campanha.
         </div>
@@ -168,7 +168,7 @@ export default function CampaignDetailPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Campanha" />
+      <Header title={tt('nav.campaigns', 'Campanha')} />
       <div className="mx-auto max-w-4xl px-6 md:px-10 py-8 space-y-6">
         <button onClick={() => router.push('/manager/campaigns')}
           className="inline-flex items-center gap-1.5 text-sm text-ink-500 hover:text-ink-700">

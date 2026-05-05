@@ -77,7 +77,7 @@ const STATUS_LABEL: Record<CorporateInvoice['status'], string> = {
 }
 
 export default function CorporatePage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -260,7 +260,7 @@ export default function CorporatePage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Corporate" />
+      <Header title={tt('nav.corporate', 'Corporate')} />
       <div className="mx-auto max-w-6xl px-6 md:px-10 py-6 space-y-5">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>

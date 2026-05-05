@@ -110,7 +110,7 @@ function relativeFromNow(d: string | null): string {
 }
 
 export default function HotelGuestsPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -191,7 +191,7 @@ export default function HotelGuestsPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Hóspedes" />
+      <Header title={tt('nav.guests', 'Hóspedes')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <div className="flex items-start justify-between gap-3">
           <div>

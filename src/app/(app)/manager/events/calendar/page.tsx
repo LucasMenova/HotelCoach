@@ -10,6 +10,7 @@ import Link from 'next/link'
 import { ArrowLeft, Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
@@ -39,6 +40,7 @@ function statusBg(eventStatus: string): string {
 
 export default function VenueCalendarPage() {
   const { currentUser, loading: authLoading } = useAuth()
+  const { tt } = useTheme()
   const [anchor, setAnchor] = useState<Date>(() => {
     const d = new Date()
     d.setDate(1) // dia 1 do mês
@@ -75,7 +77,7 @@ export default function VenueCalendarPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Disponibilidade salões" />
+      <Header title={tt('events.calendar', 'Disponibilidade salões')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <Link href="/manager/events"
           className="inline-flex items-center gap-1.5 text-xs text-ink-400 hover:text-ink-700">

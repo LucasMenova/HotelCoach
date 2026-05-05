@@ -85,7 +85,7 @@ function relative(d: string | null): string {
 }
 
 export default function ChannelsPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const propertyId = currentProperty?.id
@@ -157,7 +157,7 @@ export default function ChannelsPage() {
 
   return (
     <div className="page-enter min-h-screen glass-canvas">
-      <Header title="Canais OTA" />
+      <Header title={tt('nav.channels', 'Canais OTA')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <div className="flex items-start justify-between gap-3">
           <div>
