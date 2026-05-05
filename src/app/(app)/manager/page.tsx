@@ -86,6 +86,97 @@ function formatBRLshort(v: number): string {
   return formatBRL(v)
 }
 
+/**
+ * Builds alert messages on the FRONTEND using the structured counts in
+ * `data` — bypasses the PT-only `message` field returned by the RPC so
+ * the dashboard fully respects the active language.
+ *
+ * The RPC still produces `kind` + `severity` + `link`; we just rewrite
+ * the human-readable text using i18n keys.
+ */
+function buildAlerts(
+  data: Dashboard,
+  tt: (k: string, fallback: string) => string,
+): Array<{ severity: Dashboard['alerts'][number]['severity']; kind: string; message: string; link: string }> {
+  const out: ReturnType<typeof buildAlerts> = []
+
+  if (data.today.arrivals_late > 0) {
+    const n = data.today.arrivals_late
+    out.push({
+      severity: 'high', kind: 'late_arrivals', link: '/manager/today',
+      message: n === 1
+        ? `${n} ${tt('alert.lateArrivalOne', 'chegada atrasada')}`
+        : `${n} ${tt('alert.lateArrivalMany', 'chegadas atrasadas')}`,
+    })
+  }
+  if (data.today.departures_unpaid > 0) {
+    const n = data.today.departures_unpaid
+    const v = formatBRL(data.today.departures_unpaid_value)
+    out.push({
+      severity: 'medium', kind: 'unpaid_departures', link: '/manager/today',
+      message: n === 1
+        ? `${n} ${tt('alert.unpaidDepartureOne', 'saída com saldo aberto')} · ${v}`
+        : `${n} ${tt('alert.unpaidDepartureMany', 'saídas com saldo aberto')} · ${v}`,
+    })
+  }
+  if (data.finance.overdue_invoices_count > 0) {
+    const n = data.finance.overdue_invoices_count
+    const v = formatBRL(data.finance.overdue_invoices_value)
+    out.push({
+      severity: 'high', kind: 'overdue_invoices', link: '/manager/corporate',
+      message: n === 1
+        ? `${n} ${tt('alert.overdueInvoiceOne', 'fatura vencida')} · ${v}`
+        : `${n} ${tt('alert.overdueInvoiceMany', 'faturas vencidas')} · ${v}`,
+    })
+  }
+  if (data.finance.pending_approvals_count > 0) {
+    const n = data.finance.pending_approvals_count
+    out.push({
+      severity: 'medium', kind: 'pending_approvals', link: '/manager/financial',
+      message: n === 1
+        ? `${n} ${tt('alert.pendingApprovalOne', 'aprovação pendente')}`
+        : `${n} ${tt('alert.pendingApprovalMany', 'aprovações pendentes')}`,
+    })
+  }
+  if (data.operations.maintenance_urgent > 0) {
+    const n = data.operations.maintenance_urgent
+    out.push({
+      severity: 'high', kind: 'urgent_maintenance', link: '/manager/maintenance',
+      message: n === 1
+        ? `${n} ${tt('alert.urgentMaintenanceOne', 'chamado urgente de manutenção')}`
+        : `${n} ${tt('alert.urgentMaintenanceMany', 'chamados urgentes de manutenção')}`,
+    })
+  }
+  if (data.operations.lost_found_pending > 0) {
+    const n = data.operations.lost_found_pending
+    out.push({
+      severity: 'low', kind: 'lost_found_pending', link: '/manager/lost-found',
+      message: n === 1
+        ? `${n} ${tt('alert.lostFoundOne', 'item achado há mais de 7 dias')}`
+        : `${n} ${tt('alert.lostFoundMany', 'itens achados há mais de 7 dias')}`,
+    })
+  }
+  if (data.operations.low_stock > 0) {
+    const n = data.operations.low_stock
+    out.push({
+      severity: 'medium', kind: 'low_stock', link: '/manager/inventory',
+      message: n === 1
+        ? `${n} ${tt('alert.lowStockOne', 'item com estoque baixo')}`
+        : `${n} ${tt('alert.lowStockMany', 'itens com estoque baixo')}`,
+    })
+  }
+  if (data.crm.birthday_month > 0) {
+    const n = data.crm.birthday_month
+    out.push({
+      severity: 'info', kind: 'birthday_opportunity', link: '/manager/guests',
+      message: n === 1
+        ? `${n} ${tt('alert.birthdayOne', 'hóspede faz aniversário neste mês — boa oportunidade de campanha')}`
+        : `${n} ${tt('alert.birthdayMany', 'hóspedes fazem aniversário neste mês — boa oportunidade de campanha')}`,
+    })
+  }
+  return out
+}
+
 export default function ManagerDashboard() {
   const { currentUser } = useAuth()
   const { currentProperty } = useProperty()
@@ -143,10 +234,12 @@ export default function ManagerDashboard() {
           <div className="py-16 text-center text-sm text-ink-400">{tt('dashboard.loadError', 'Não foi possível carregar o dashboard.')}</div>
         ) : (
           <>
-            {/* Alertas — banner compacto se houver */}
-            {data.alerts.length > 0 && (
-              <Alerts alerts={data.alerts} />
-            )}
+            {/* Alertas — gerados no frontend a partir das contagens, pra
+                respeitar o idioma ativo (a RPC só retorna texto em PT-BR). */}
+            {(() => {
+              const builtAlerts = buildAlerts(data, tt)
+              return builtAlerts.length > 0 ? <Alerts alerts={builtAlerts} tt={tt} /> : null
+            })()}
 
             {/* OPERAÇÃO DO DIA — 4 stats numa linha (chegadas/em-casa/saídas/ocupação) */}
             <Block title={tt('dashboard.opsToday', 'Operação do dia')}>
@@ -184,7 +277,7 @@ export default function ManagerDashboard() {
             </Block>
 
             {/* SAÚDE FINANCEIRA — bloco editorial unificado */}
-            <FinancialHealth data={data} />
+            <FinancialHealth data={data} tt={tt} localeForDate={localeForDate} />
 
             {/* OPERAÇÕES — 4 stats compactos */}
             <Block title={tt('dashboard.operations', 'Operações')} subtitle={tt('dashboard.opsSubtitle', 'o que precisa de atenção agora')}>
@@ -320,9 +413,15 @@ function Stat({
 }
 
 /** Alertas — banner compacto de pendências. */
-function Alerts({ alerts }: { alerts: Dashboard['alerts'] }) {
+function Alerts({
+  alerts,
+  tt,
+}: {
+  alerts: Array<{ severity: Dashboard['alerts'][number]['severity']; kind: string; message: string; link: string }>
+  tt: (k: string, fallback: string) => string
+}) {
   return (
-    <Block title={`Requer sua atenção · ${alerts.length}`}>
+    <Block title={`${tt('dashboard.alertsTitle', 'Requer sua atenção')} · ${alerts.length}`}>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
         {alerts.map((a, i) => {
           const tone = ALERT_TONE[a.severity]
@@ -356,8 +455,14 @@ function Alerts({ alerts }: { alerts: Dashboard['alerts'] }) {
 //   Accent só onde realmente importa (count > 0)
 // ─────────────────────────────────────────────────────────────────
 
-function FinancialHealth({ data }: { data: Dashboard }) {
-  const month = new Date().toLocaleDateString('pt-BR', { month: 'long' })
+function FinancialHealth({
+  data, tt, localeForDate,
+}: {
+  data: Dashboard
+  tt: (k: string, fallback: string) => string
+  localeForDate: string
+}) {
+  const month = new Date().toLocaleDateString(localeForDate, { month: 'long' })
   const mtd = Number(data.revenue.mtd ?? 0)
   const lastMtd = Number(data.revenue.last_mtd_same_period ?? 0)
   const hasComparison = lastMtd > 0 // só mostra comparativo se mês anterior tinha dado real
@@ -366,9 +471,11 @@ function FinancialHealth({ data }: { data: Dashboard }) {
     <section>
       <div className="mb-3">
         <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
-          Saúde financeira · {month}
+          {tt('dashboard.financialHealth', 'Saúde financeira')} · {month}
         </h2>
-        <p className="text-[11px] text-ink-400 mt-0.5 italic">receita, fluxo e pendências</p>
+        <p className="text-[11px] text-ink-400 mt-0.5 italic">
+          {tt('dashboard.financialSubtitle', 'receita, fluxo e pendências')}
+        </p>
       </div>
 
       <div className="card-luxury divide-y divide-bone-200">
@@ -376,7 +483,7 @@ function FinancialHealth({ data }: { data: Dashboard }) {
         <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
           <div className="md:col-span-2">
             <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">
-              Receita do mês até hoje
+              {tt('dashboard.revenueMtd', 'Receita do mês até hoje')}
             </div>
             {mtd > 0 ? (
               <>
@@ -390,13 +497,13 @@ function FinancialHealth({ data }: { data: Dashboard }) {
                     data.revenue.vs_last_pct < 0 ? 'text-clay-600' : 'text-ink-400'
                   )}>
                     {data.revenue.vs_last_pct > 0 ? '+' : ''}
-                    {data.revenue.vs_last_pct.toFixed(0)}% vs mesmo período mês anterior
+                    {data.revenue.vs_last_pct.toFixed(0)}% {tt('dashboard.vsLastMonth', 'vs mesmo período mês anterior')}
                     <span className="text-ink-400 ml-2">· {formatBRLshort(lastMtd)}</span>
                   </div>
                 )}
                 {!hasComparison && (
                   <div className="text-xs text-ink-400 mt-2 italic">
-                    Sem dado comparável no mês anterior.
+                    {tt('dashboard.noComparison', 'Sem dado comparável no mês anterior.')}
                   </div>
                 )}
               </>
@@ -406,7 +513,7 @@ function FinancialHealth({ data }: { data: Dashboard }) {
                   R$ 0
                 </div>
                 <div className="text-xs text-ink-500 mt-2 italic">
-                  Aguardando primeiros pagamentos do mês.
+                  {tt('dashboard.awaitingPayments', 'Aguardando primeiros pagamentos do mês.')}
                 </div>
               </>
             )}
@@ -415,15 +522,15 @@ function FinancialHealth({ data }: { data: Dashboard }) {
           <Link href="/manager/yield"
             className="block md:border-l md:border-bone-200 md:pl-6 hover:opacity-80 transition-opacity">
             <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1 flex items-center gap-1.5">
-              <Zap size={11} strokeWidth={1.5} />Yield aplicado · 7 dias
+              <Zap size={11} strokeWidth={1.5} />{tt('dashboard.yieldApplied', 'Yield aplicado · 7 dias')}
             </div>
             <div className="font-display text-3xl text-ink-700 leading-none">
               {data.yield.recent_applied_7d}
             </div>
             <div className="text-[11px] text-ink-400 mt-1.5 italic">
               {data.yield.recent_applied_7d > 0
-                ? 'sugestões aceitas pela gerência'
-                : 'nenhuma sugestão aceita ainda'}
+                ? tt('dashboard.yieldAccepted', 'sugestões aceitas pela gerência')
+                : tt('dashboard.yieldNone', 'nenhuma sugestão aceita ainda')}
             </div>
           </Link>
         </div>
@@ -431,43 +538,50 @@ function FinancialHealth({ data }: { data: Dashboard }) {
         {/* Lista compacta */}
         <div className="divide-y divide-bone-100">
           <FinancialRow
-            label="Caixa em sessões abertas"
-            primary={data.finance.cash_balance > 0 ? formatBRL(data.finance.cash_balance) : 'Nenhuma sessão aberta'}
-            secondary={data.finance.cash_balance > 0 ? 'soma das sessões em curso' : undefined}
+            label={tt('dashboard.cashOpen', 'Caixa em sessões abertas')}
+            primary={data.finance.cash_balance > 0
+              ? formatBRL(data.finance.cash_balance)
+              : tt('dashboard.noOpenSession', 'Nenhuma sessão aberta')}
+            secondary={data.finance.cash_balance > 0
+              ? tt('dashboard.cashOpenSecondary', 'soma das sessões em curso')
+              : undefined}
             href="/manager/cash-close"
             tone={data.finance.cash_balance > 0 ? 'positive' : 'neutral'}
+            tt={tt}
           />
           <FinancialRow
-            label="Aprovações pendentes"
+            label={tt('dashboard.pendingApprovals', 'Aprovações pendentes')}
             count={data.finance.pending_approvals_count}
             primary={
               data.finance.pending_approvals_count > 0
                 ? formatBRL(data.finance.pending_approvals_value)
-                : 'Tudo aprovado'
+                : tt('dashboard.allApproved', 'Tudo aprovado')
             }
             secondary={
               data.finance.pending_approvals_count > 0
-                ? 'aguardam sua revisão'
+                ? tt('dashboard.awaitsReview', 'aguardam sua revisão')
                 : undefined
             }
             href="/manager/financial"
             tone={data.finance.pending_approvals_count > 0 ? 'attention' : 'neutral'}
+            tt={tt}
           />
           <FinancialRow
-            label="Faturas vencidas"
+            label={tt('dashboard.overdueInvoices', 'Faturas vencidas')}
             count={data.finance.overdue_invoices_count}
             primary={
               data.finance.overdue_invoices_count > 0
                 ? formatBRL(data.finance.overdue_invoices_value)
-                : 'Tudo em dia'
+                : tt('dashboard.allOnTime', 'Tudo em dia')
             }
             secondary={
               data.finance.overdue_invoices_count > 0
-                ? 'clientes em atraso · cobrar'
+                ? tt('dashboard.clientsOverdue', 'clientes em atraso · cobrar')
                 : undefined
             }
             href="/manager/corporate"
             tone={data.finance.overdue_invoices_count > 0 ? 'alert' : 'ok'}
+            tt={tt}
           />
         </div>
       </div>
@@ -476,7 +590,7 @@ function FinancialHealth({ data }: { data: Dashboard }) {
 }
 
 function FinancialRow({
-  label, count, primary, secondary, href, tone,
+  label, count, primary, secondary, href, tone, tt,
 }: {
   label: string
   count?: number
@@ -484,6 +598,7 @@ function FinancialRow({
   secondary?: string
   href: string
   tone: 'alert' | 'attention' | 'positive' | 'ok' | 'neutral'
+  tt: (k: string, fallback: string) => string
 }) {
   const valueCls =
     tone === 'alert'     ? 'text-clay-700' :
@@ -517,7 +632,7 @@ function FinancialRow({
           </span>
           {typeof count === 'number' && count > 0 && (
             <span className="text-[10px] text-ink-400 font-mono uppercase tracking-wider">
-              {count} {count === 1 ? 'caso' : 'casos'}
+              {count} {count === 1 ? tt('common.caseOne', 'caso') : tt('common.caseMany', 'casos')}
             </span>
           )}
         </div>
