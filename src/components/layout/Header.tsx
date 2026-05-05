@@ -41,7 +41,7 @@ export default function Header({ title }: { title?: string }) {
   } = useData()
   const unreadCount = notifications.filter((n) => !n.read).length
   const { currentUser, logout } = useAuth()
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { formatRelative } = useLocalizedFormatters()
   const [showNotifications, setShowNotifications] = useState(false)
@@ -63,36 +63,36 @@ export default function Header({ title }: { title?: string }) {
   ]
 
   const managerNav = [
-    { label: t('nav.dashboard'), href: '/manager', icon: <Home size={18} strokeWidth={1.5} /> },
-    { label: t('nav.today'), href: '/manager/today', icon: <Clock size={18} strokeWidth={1.5} /> },
-    { label: t('nav.reservations'), href: '/manager/reservations', icon: <CalendarCheck size={18} strokeWidth={1.5} /> },
-    { label: 'Lista de espera', href: '/manager/waitlist', icon: <Clock size={18} strokeWidth={1.5} /> },
-    { label: 'Rooming list', href: '/manager/rooming-list', icon: <BedDouble size={18} strokeWidth={1.5} /> },
-    { label: t('nav.rooms'), href: '/manager/rooms', icon: <BedDouble size={18} strokeWidth={1.5} /> },
-    { label: t('nav.rates'), href: '/manager/rates', icon: <Tag size={18} strokeWidth={1.5} /> },
-    { label: 'Tarifas dinâmicas', href: '/manager/yield', icon: <TrendingUp size={18} strokeWidth={1.5} /> },
-    { label: t('nav.channels'), href: '/manager/channels', icon: <Globe size={18} strokeWidth={1.5} /> },
-    { label: t('nav.guests'), href: '/manager/guests', icon: <UserCircle size={18} strokeWidth={1.5} /> },
-    { label: t('nav.checklists'), href: '/manager/checklists', icon: <ClipboardList size={18} strokeWidth={1.5} /> },
-    { label: t('nav.tasks'), href: '/manager/tasks', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
-    { label: t('nav.timeline'), href: '/manager/timeline', icon: <CalendarClock size={18} strokeWidth={1.5} /> },
-    { label: t('nav.maintenance'), href: '/manager/maintenance', icon: <Wrench size={18} strokeWidth={1.5} /> },
-    { label: t('nav.inventory'), href: '/manager/inventory', icon: <Package size={18} strokeWidth={1.5} /> },
-    { label: t('nav.shopping'), href: '/manager/shopping', icon: <ShoppingCart size={18} strokeWidth={1.5} /> },
-    { label: t('nav.deliveries'), href: '/manager/deliveries', icon: <Package size={18} strokeWidth={1.5} /> },
-    { label: t('nav.suppliers'), href: '/manager/suppliers', icon: <Truck size={18} strokeWidth={1.5} /> },
-    { label: t('nav.staff'), href: '/manager/staff', icon: <Users size={18} strokeWidth={1.5} /> },
-    { label: t('nav.housekeeping'), href: '/manager/housekeeping', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
-    { label: 'Night Audit', href: '/manager/night-audit', icon: <ClipboardCheck size={18} strokeWidth={1.5} /> },
-    { label: t('nav.cashClose'), href: '/manager/cash-close', icon: <DollarSign size={18} strokeWidth={1.5} /> },
-    { label: 'Cobrança', href: '/manager/billing', icon: <Receipt size={18} strokeWidth={1.5} /> },
-    { label: t('nav.financial'), href: '/manager/financial', icon: <DollarSign size={18} strokeWidth={1.5} /> },
-    { label: t('nav.reports'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
-    { label: 'Auditoria', href: '/manager/audit', icon: <Clock size={18} strokeWidth={1.5} /> },
-    { label: 'Reviews / NPS', href: '/manager/reviews', icon: <StarIcon size={18} strokeWidth={1.5} /> },
-    { label: 'Campanhas', href: '/manager/campaigns', icon: <Megaphone size={18} strokeWidth={1.5} /> },
-    { label: 'Políticas do hotel', href: '/manager/preferences', icon: <Shield size={18} strokeWidth={1.5} /> },
-    { label: t('nav.documents'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.dashboard', 'Painel'), href: '/manager', icon: <Home size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.today', 'Hoje'), href: '/manager/today', icon: <Clock size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.reservations', 'Reservas'), href: '/manager/reservations', icon: <CalendarCheck size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.waitlist', 'Lista de espera'), href: '/manager/waitlist', icon: <Clock size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.roomingList', 'Rooming list'), href: '/manager/rooming-list', icon: <BedDouble size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.rooms', 'Quartos'), href: '/manager/rooms', icon: <BedDouble size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.rates', 'Tarifas'), href: '/manager/rates', icon: <Tag size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.yield', 'Tarifas dinâmicas'), href: '/manager/yield', icon: <TrendingUp size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.channels', 'Canais'), href: '/manager/channels', icon: <Globe size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.guests', 'Hóspedes'), href: '/manager/guests', icon: <UserCircle size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.checklists', 'Checklists'), href: '/manager/checklists', icon: <ClipboardList size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.tasks', 'Tarefas'), href: '/manager/tasks', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.timeline', 'Cronograma'), href: '/manager/timeline', icon: <CalendarClock size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.maintenance', 'Manutenção'), href: '/manager/maintenance', icon: <Wrench size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.inventory', 'Estoque'), href: '/manager/inventory', icon: <Package size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.shopping', 'Compras'), href: '/manager/shopping', icon: <ShoppingCart size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.deliveries', 'Encomendas'), href: '/manager/deliveries', icon: <Package size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.suppliers', 'Fornecedores'), href: '/manager/suppliers', icon: <Truck size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.staff', 'Equipe'), href: '/manager/staff', icon: <Users size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.housekeeping', 'Governança'), href: '/manager/housekeeping', icon: <CheckSquare size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.nightAudit', 'Auditoria noturna'), href: '/manager/night-audit', icon: <ClipboardCheck size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.cashClose', 'Fechamento de caixa'), href: '/manager/cash-close', icon: <DollarSign size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.billing', 'Cobrança'), href: '/manager/billing', icon: <Receipt size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.financial', 'Financeiro'), href: '/manager/financial', icon: <DollarSign size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.reports', 'Relatórios'), href: '/manager/reports', icon: <BarChart2 size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.audit', 'Auditoria'), href: '/manager/audit', icon: <Clock size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.reviews', 'Reviews / NPS'), href: '/manager/reviews', icon: <StarIcon size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.campaigns', 'Campanhas'), href: '/manager/campaigns', icon: <Megaphone size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.preferences', 'Políticas do hotel'), href: '/manager/preferences', icon: <Shield size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.documents', 'Documentos'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
   ]
 
   const staffNav = [
