@@ -20,7 +20,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 const PLACEHOLDERS: { key: string; desc: string }[] = [
   { key: 'guest_first_name', desc: 'Primeiro nome do hóspede' },
@@ -294,7 +294,7 @@ export default function TemplatesPage() {
                       </span>
                     )}
                     <span className="ml-auto text-[10px] text-ink-400">
-                      {new Date(tpl.updated_at).toLocaleDateString('pt-BR')}
+                      {new Date(tpl.updated_at).toLocaleDateString(getBcpLocaleNow())}
                     </span>
                   </div>
 

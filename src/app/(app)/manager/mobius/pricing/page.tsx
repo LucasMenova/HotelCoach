@@ -14,7 +14,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import MobiusLogo from '@/components/brand/MobiusLogo'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Config = {
   base_standard: number; base_executive: number; base_suv: number;
@@ -41,7 +41,7 @@ const CATEGORIES = [
 ] as const
 
 function fmtBRL(v: number): string {
-  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 
 export default function MobiusPricingPage() {

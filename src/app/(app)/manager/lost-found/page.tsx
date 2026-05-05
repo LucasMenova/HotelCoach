@@ -24,7 +24,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { lostItemMapper, roomMapper } from '@/lib/db-mappers'
 import type { LostItem, LostItemCategory, LostItemStatus, Room } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 const CATEGORY_LABELS: Record<LostItemCategory, string> = {
   document: 'Documento',
@@ -412,7 +412,7 @@ export default function LostFoundPage() {
                           {room ? `Quarto #${room.number}` : item.foundLocation || 'local não informado'}
                         </span>
                         <span>·</span>
-                        <span>achado em {item.foundAt.toLocaleDateString('pt-BR')}</span>
+                        <span>achado em {item.foundAt.toLocaleDateString(getBcpLocaleNow())}</span>
                         {item.claimedAt && (
                           <>
                             <span>·</span>

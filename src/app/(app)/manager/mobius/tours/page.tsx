@@ -14,7 +14,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import MobiusLogo from '@/components/brand/MobiusLogo'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type ItineraryStop = { stop: string; duration_min: number; description: string }
 
@@ -35,7 +35,7 @@ const CATEGORIES = [
 ]
 
 function fmtBRL(v: number): string {
-  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 function categoryLabel(c: string) {
   return CATEGORIES.find(x => x.id === c)?.label || c

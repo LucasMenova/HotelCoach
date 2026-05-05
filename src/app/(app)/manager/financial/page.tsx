@@ -30,7 +30,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { Modal } from '@/components/shared/Modal'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Expense = {
   id: string
@@ -114,7 +114,7 @@ const CAPEX_STATUS_TONE: Record<string, string> = {
 }
 
 function fmtBRL(v: number): string {
-  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 
 function fmtBRLShort(v: number): string {
@@ -454,7 +454,7 @@ function ExpensesTab({ expenses }: { expenses: Expense[] }) {
             <div className="flex items-center gap-2 mt-1 text-[11px] text-ink-500 flex-wrap">
               <span>{e.category}</span>
               <span>·</span>
-              <span className="font-mono tabular-nums">{new Date(e.date).toLocaleDateString('pt-BR')}</span>
+              <span className="font-mono tabular-nums">{new Date(e.date).toLocaleDateString(getBcpLocaleNow())}</span>
               {e.supplier_name && <><span>·</span><span>{e.supplier_name}</span></>}
               {e.is_guest_related && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700">
@@ -500,7 +500,7 @@ function ApprovalsTab({
                     <div className="text-[11px] text-ink-500 mt-1 flex items-center gap-2 flex-wrap">
                       <span>{a.category}</span>
                       <span>·</span>
-                      <span className="font-mono">{new Date(a.created_at).toLocaleDateString('pt-BR')}</span>
+                      <span className="font-mono">{new Date(a.created_at).toLocaleDateString(getBcpLocaleNow())}</span>
                       {a.requested_by_name && <><span>·</span><span>{a.requested_by_name}</span></>}
                     </div>
                     {a.notes && (
@@ -596,9 +596,9 @@ function CapexTab({
               <div className="flex-1 min-w-0">
                 <p className="font-display text-base text-ink-700 truncate">{p.name}</p>
                 <p className="text-[11px] text-ink-500 mt-0.5">
-                  {new Date(p.start_date).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}
+                  {new Date(p.start_date).toLocaleDateString(getBcpLocaleNow(), { month: 'short', year: 'numeric' })}
                   {' → '}
-                  {new Date(p.expected_end_date).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}
+                  {new Date(p.expected_end_date).toLocaleDateString(getBcpLocaleNow(), { month: 'short', year: 'numeric' })}
                 </p>
               </div>
               <span className={cn(

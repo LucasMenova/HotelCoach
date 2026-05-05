@@ -23,7 +23,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { Modal } from '@/components/shared/Modal'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Task = {
   id: string
@@ -265,7 +265,7 @@ function TaskRow({
             <div className="flex items-center gap-3 text-[11px] text-ink-500 mt-1 flex-wrap">
               <span className="inline-flex items-center gap-1">
                 <Calendar size={11} strokeWidth={1.5} />
-                {new Date(task.scheduled_for + 'T12:00:00').toLocaleDateString('pt-BR', {
+                {new Date(task.scheduled_for + 'T12:00:00').toLocaleDateString(getBcpLocaleNow(), {
                   weekday: 'short', day: '2-digit', month: 'short',
                 })}
               </span>

@@ -35,7 +35,7 @@ import type {
   Room, RoomType, HousekeepingStatus,
   Reservation, ReservationItem, HotelGuest,
 } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type HkTask = {
   id: string
@@ -518,7 +518,7 @@ export default function HousekeepingPage() {
                     <div className="text-ink-700">{d.guest_name ?? '—'}</div>
                     <div className="text-[11px] text-ink-500 font-mono">
                       {d.confirmation_code}
-                      {d.check_out_time && ` · saiu ${new Date(d.check_out_time).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
+                      {d.check_out_time && ` · saiu ${new Date(d.check_out_time).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}`}
                     </div>
                   </div>
                   <span className={cn(

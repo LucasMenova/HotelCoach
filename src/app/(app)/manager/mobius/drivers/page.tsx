@@ -17,7 +17,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import MobiusLogo from '@/components/brand/MobiusLogo'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Driver = {
   id: string; full_name: string; doc_cpf: string;
@@ -436,7 +436,7 @@ function DriverModal({
             <Info label="CPF" value={d.doc_cpf} mono />
             <Info label="CNH" value={`${d.cnh_category} · ${d.cnh_number}`} mono />
           </div>
-          <Info label="Vence" value={new Date(d.cnh_expires).toLocaleDateString('pt-BR')} mono />
+          <Info label="Vence" value={new Date(d.cnh_expires).toLocaleDateString(getBcpLocaleNow())} mono />
           <div className="grid grid-cols-2 gap-3">
             <Info label="Telefone" value={d.phone} icon={<Phone size={11} strokeWidth={1.5} />} />
             <Info label="Email" value={d.email || '—'} icon={<Mail size={11} strokeWidth={1.5} />} />

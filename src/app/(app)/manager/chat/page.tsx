@@ -29,7 +29,7 @@ import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 import PushPermissionBubble from '@/components/chat/PushPermissionBubble'
 
 // Setores: agrupam staff_roles + roles administrativas em "departamentos"
@@ -97,10 +97,10 @@ const formatTime = (iso: string) => {
   const d = new Date(iso)
   const now = new Date()
   const sameDay = d.toDateString() === now.toDateString()
-  if (sameDay) return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  if (sameDay) return d.toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })
   const diffDays = Math.floor((now.getTime() - d.getTime()) / 86400000)
-  if (diffDays < 7) return d.toLocaleDateString('pt-BR', { weekday: 'short' })
-  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+  if (diffDays < 7) return d.toLocaleDateString(getBcpLocaleNow(), { weekday: 'short' })
+  return d.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })
 }
 
 const Avatar = ({ name, src, size = 36 }: { name: string; src: string | null; size?: number }) => {

@@ -35,10 +35,11 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { exportCsv, exportPdf } from '@/lib/export'
 
+import { getBcpLocaleNow } from '@/lib/utils'
 const CHART_COLORS = ['#3E5435', '#CC8B62', '#A66B47', '#6B6B5F', '#C9D0BD', '#1C1C17']
 
 const fmtBRL = (n: number) =>
-  n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
+  n.toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 const fmtPct = (n: number) => `${n.toFixed(1)}%`
 const ymd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

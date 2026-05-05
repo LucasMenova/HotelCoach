@@ -23,10 +23,10 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 function formatBRL(n: number): string {
-  return Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 })
+  return Number(n).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 })
 }
 
 type FiscalInvoice = {
@@ -613,7 +613,7 @@ function PaymentsTab({ payments }: { payments: Payment[] }) {
                     {p.paid_at && (
                       <>
                         <span>·</span>
-                        <span>pago em {new Date(p.paid_at).toLocaleDateString('pt-BR')}</span>
+                        <span>pago em {new Date(p.paid_at).toLocaleDateString(getBcpLocaleNow())}</span>
                       </>
                     )}
                   </div>
@@ -806,7 +806,7 @@ function CashiersTab({
                       {profilesById.get(s.opened_by) ?? s.opened_by}
                     </div>
                     <div className="text-[11px] text-ink-500">
-                      aberto em {new Date(s.opened_at).toLocaleString('pt-BR')}
+                      aberto em {new Date(s.opened_at).toLocaleString(getBcpLocaleNow())}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
@@ -848,11 +848,11 @@ function CashiersTab({
                         {profilesById.get(s.opened_by) ?? s.opened_by}
                       </div>
                       <div className="text-[11px] text-ink-500 inline-flex flex-wrap items-center gap-x-1.5">
-                        <span>{new Date(s.opened_at).toLocaleString('pt-BR')}</span>
+                        <span>{new Date(s.opened_at).toLocaleString(getBcpLocaleNow())}</span>
                         {s.closed_at && (
                           <>
                             <span>→</span>
-                            <span>{new Date(s.closed_at).toLocaleString('pt-BR')}</span>
+                            <span>{new Date(s.closed_at).toLocaleString(getBcpLocaleNow())}</span>
                           </>
                         )}
                         <span>·</span>

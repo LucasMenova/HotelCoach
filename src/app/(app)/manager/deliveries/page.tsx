@@ -10,7 +10,7 @@ import Header from '@/components/layout/Header'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Delivery = {
   id: string; tracking_code: string | null; description: string;
@@ -174,7 +174,7 @@ export default function DeliveriesPage() {
                   </div>
                   {d.estimated_arrival && (
                     <div className="text-[11px] text-ink-400 mt-0.5">
-                      Previsão: {new Date(d.estimated_arrival).toLocaleDateString('pt-BR')}
+                      Previsão: {new Date(d.estimated_arrival).toLocaleDateString(getBcpLocaleNow())}
                     </div>
                   )}
                 </div>

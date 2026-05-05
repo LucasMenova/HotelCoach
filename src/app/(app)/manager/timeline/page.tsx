@@ -22,7 +22,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Entry = {
   id: string
@@ -93,7 +93,7 @@ function ymd(d: Date): string {
 }
 
 function dayOfWeekShort(date: Date): string {
-  return date.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').slice(0, 3)
+  return date.toLocaleDateString(getBcpLocaleNow(), { weekday: 'short' }).replace('.', '').slice(0, 3)
 }
 
 const HOURS = Array.from({ length: 17 }, (_, i) => i + 5) // 5h às 21h
@@ -198,7 +198,7 @@ export default function TimelinePage() {
           </button>
           <div className="text-center">
             <div className="text-sm font-medium text-ink-700">
-              {selectedDate.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}
+              {selectedDate.toLocaleDateString(getBcpLocaleNow(), { weekday: 'long', day: '2-digit', month: 'long' })}
             </div>
             {ymd(selectedDate) === ymd(new Date()) && (
               <div className="text-[10px] uppercase tracking-wider text-sage-600 mt-0.5">Hoje</div>
@@ -327,8 +327,8 @@ function WeekView({
     if (weekSummary.length === 0) return ''
     const start = new Date(weekSummary[0].date + 'T12:00:00')
     const end = new Date(weekSummary[weekSummary.length - 1].date + 'T12:00:00')
-    const startStr = start.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
-    const endStr = end.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+    const startStr = start.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })
+    const endStr = end.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })
     return `${startStr} — ${endStr}`
   })()
 
@@ -411,7 +411,7 @@ function WeekView({
               )}>
                 {date.getDate()}
                 <span className="text-[12px] text-ink-400 font-sans ml-1.5 align-middle">
-                  {date.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}
+                  {date.toLocaleDateString(getBcpLocaleNow(), { month: 'short' }).replace('.', '')}
                 </span>
               </div>
 
@@ -538,7 +538,7 @@ function HourTrack({
 
 function EntryCard({ entry }: { entry: Entry }) {
   const cfg = TYPE_CONFIG[entry.type]
-  const time = new Date(entry.time).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const time = new Date(entry.time).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })
   const overdue = isOverdue(entry.status, entry.time)
 
   return (

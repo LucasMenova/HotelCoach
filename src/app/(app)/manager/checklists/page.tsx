@@ -22,7 +22,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { Modal } from '@/components/shared/Modal'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Execution = {
   id: string
@@ -209,7 +209,7 @@ export default function ChecklistsPage() {
                   <div className="flex items-center gap-3 text-[11px] text-ink-500 mt-1 flex-wrap">
                     <span className="inline-flex items-center gap-1">
                       <Clock size={11} strokeWidth={1.5} />
-                      {new Date(e.due_date).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      {new Date(e.due_date).toLocaleString(getBcpLocaleNow(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                     </span>
                     {e.area && (
                       <span className="inline-flex items-center gap-1">

@@ -29,7 +29,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { emitClientEvent } from '@/lib/client-events'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Segments = {
   ok: boolean
@@ -90,7 +90,7 @@ const SEGMENT_LABEL: Record<GuestRow['segment'], { label: string; cls: string }>
 }
 
 function formatBRL(v: number): string {
-  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return v.toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 
 function formatDateBR(d: string | null): string {

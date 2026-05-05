@@ -29,7 +29,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type EventRow = {
   id: string
@@ -223,13 +223,13 @@ function formatPayload(payload: Record<string, unknown>): { key: string; value: 
       if (v === null || v === undefined) displayValue = '—'
       else if (typeof v === 'number') {
         if (k.includes('amount') || k.includes('total') || k.includes('discount') || k.includes('value') || k === 'multa' || k === 'fee' || k === 'restored') {
-          displayValue = `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+          displayValue = `R$ ${v.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}`
         } else if (k.includes('pct')) {
           displayValue = `${v}%`
         } else if (k.includes('minutes')) {
           displayValue = `${v} min`
         } else {
-          displayValue = v.toLocaleString('pt-BR')
+          displayValue = v.toLocaleString(getBcpLocaleNow())
         }
       }
       else if (typeof v === 'string') {
@@ -572,11 +572,11 @@ export default function AuditPage() {
                   <div className="flex items-center gap-3 mb-3 sticky top-0 z-10 bg-bone-50/85 backdrop-blur-xl py-2 -mx-2 px-2 rounded">
                     <div className="inline-flex items-center gap-2 bg-ink-700 text-bone-50 px-3 py-1 rounded-full text-xs font-medium">
                       <CalendarDays size={11} strokeWidth={1.5} />
-                      {dayDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
+                      {dayDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })}
                       {isToday && <span className="text-bone-50/70">· hoje</span>}
                     </div>
                     <span className="text-[10px] uppercase tracking-wide text-ink-500 font-medium">
-                      {dayDate.toLocaleDateString('pt-BR', { weekday: 'long' })}
+                      {dayDate.toLocaleDateString(getBcpLocaleNow(), { weekday: 'long' })}
                     </span>
                     <div className="flex-1 h-px bg-bone-300/40" />
                     <span className="text-[11px] text-ink-500 tabular-nums">
@@ -617,7 +617,7 @@ export default function AuditPage() {
                               <div className="p-3 flex items-center gap-3 flex-wrap">
                                 {/* Time */}
                                 <span className="text-[10px] font-mono text-ink-500 w-12 shrink-0">
-                                  {new Date(e.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                                  {new Date(e.created_at).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}
                                 </span>
 
                                 {/* Icon */}

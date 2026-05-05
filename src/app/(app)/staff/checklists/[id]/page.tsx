@@ -21,7 +21,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Execution = {
   id: string
@@ -181,7 +181,7 @@ export default function StaffChecklistPage() {
           <div className="flex items-center gap-3 mt-2 text-[11px] text-ink-500 flex-wrap">
             <span className="inline-flex items-center gap-1">
               <Clock size={11} strokeWidth={1.5} />
-              {new Date(exec.due_date).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+              {new Date(exec.due_date).toLocaleString(getBcpLocaleNow(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
             </span>
             {exec.area && (
               <span className="inline-flex items-center gap-1">
@@ -255,7 +255,7 @@ export default function StaffChecklistPage() {
                     </p>
                     {ie?.completed_at && (
                       <p className="text-[10px] text-ink-400 font-mono mt-0.5">
-                        {new Date(ie.completed_at).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                        {new Date(ie.completed_at).toLocaleString(getBcpLocaleNow(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                       </p>
                     )}
                   </div>
@@ -270,7 +270,7 @@ export default function StaffChecklistPage() {
             <CheckCircle2 size={28} strokeWidth={1.5} className="mx-auto text-sage-600 mb-2" />
             <p className="font-medium text-sage-700">Checklist concluído</p>
             <p className="text-[11px] text-sage-700/80 mt-1 font-mono">
-              {new Date(exec.completed_at).toLocaleString('pt-BR')}
+              {new Date(exec.completed_at).toLocaleString(getBcpLocaleNow())}
             </p>
           </div>
         )}

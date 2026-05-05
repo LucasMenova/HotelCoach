@@ -27,7 +27,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Guest = {
   id: string
@@ -109,7 +109,7 @@ const STATUS_LABEL: Record<string, { label: string; cls: string; icon?: React.Re
 }
 
 function formatBRL(v: number): string {
-  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return v.toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 
 function formatDateBR(d: string | null): string {

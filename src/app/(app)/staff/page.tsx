@@ -16,7 +16,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type HKTask = {
   id: string; room_id: string; kind: string; status: string;
@@ -104,7 +104,7 @@ export default function StaffDashboard() {
       <div className="px-6 md:px-10 lg:px-16 py-8 md:py-10 max-w-[1280px] mx-auto space-y-8">
         <header>
           <p className="text-[11px] uppercase tracking-wider text-ink-400 font-mono">
-            {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
+            {new Date().toLocaleDateString(getBcpLocaleNow(), { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
           <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.02em] text-[36px] md:text-[44px] mt-1">
             {greeting}{firstName ? `, ${firstName}` : ''}.
@@ -128,9 +128,9 @@ export default function StaffDashboard() {
                   <Calendar size={18} strokeWidth={1.5} className="text-ink-500 shrink-0" />
                   <div className="flex-1">
                     <div className="font-medium text-ink-700">
-                      {new Date(shifts[0].start_time).toLocaleString('pt-BR', { weekday: 'long', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      {new Date(shifts[0].start_time).toLocaleString(getBcpLocaleNow(), { weekday: 'long', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                       {' → '}
-                      {new Date(shifts[0].end_time).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                      {new Date(shifts[0].end_time).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}
                     </div>
                     {shifts[0].role && <div className="text-xs text-ink-500">{shifts[0].role}</div>}
                   </div>

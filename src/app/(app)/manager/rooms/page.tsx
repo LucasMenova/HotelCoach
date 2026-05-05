@@ -22,7 +22,7 @@ import type {
   Room, RoomType, RoomStatus, HousekeepingStatus,
   Reservation, ReservationItem, HotelGuest,
 } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 import { RoomCalendar } from '@/components/rooms/RoomCalendar'
 
 type TypeForm = {
@@ -725,9 +725,9 @@ export default function RoomsPage() {
                       <div className="text-[11px] text-ink-500 mt-0.5">
                         <span className="font-mono">{resInfo.current.res.confirmationCode}</span>
                         {' · '}
-                        {resInfo.current.item.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                        {resInfo.current.item.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}
                         {' → '}
-                        {resInfo.current.item.checkOutDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                        {resInfo.current.item.checkOutDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}
                       </div>
                     </div>
                     <ChevronRight size={14} strokeWidth={1.5} className="text-ink-400" />
@@ -754,9 +754,9 @@ export default function RoomsPage() {
                         {' · '}
                         <Calendar size={10} strokeWidth={1.5} className="inline mb-0.5" />
                         {' '}
-                        {resInfo.next.item.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                        {resInfo.next.item.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}
                         {' → '}
-                        {resInfo.next.item.checkOutDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                        {resInfo.next.item.checkOutDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}
                       </div>
                     </div>
                     <ChevronRight size={14} strokeWidth={1.5} className="text-ink-400" />
@@ -781,7 +781,7 @@ export default function RoomsPage() {
                             <div className="text-status-alert-text font-medium">{b.kind}</div>
                             <div className="text-ink-600">{b.reason}</div>
                             <div className="text-[10px] text-ink-500 font-mono">
-                              {new Date(b.start_date).toLocaleDateString('pt-BR')} → {new Date(b.end_date).toLocaleDateString('pt-BR')}
+                              {new Date(b.start_date).toLocaleDateString(getBcpLocaleNow())} → {new Date(b.end_date).toLocaleDateString(getBcpLocaleNow())}
                             </div>
                           </div>
                           <button

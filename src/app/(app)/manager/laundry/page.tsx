@@ -27,7 +27,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { laundryOrderMapper, roomMapper } from '@/lib/db-mappers'
 import type { LaundryOrder, LaundryStatus, LaundryKind, Room } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 const KIND_LABEL: Record<LaundryKind, { label: string; icon: typeof User }> = {
   guest: { label: 'Hóspede', icon: User },
@@ -324,7 +324,7 @@ export default function LaundryPage() {
                               </div>
                             )}
                             <div className="text-[10px] text-ink-400 mb-2">
-                              {new Date(o.requestedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                              {new Date(o.requestedAt).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                             </div>
                             {nextStatus && (
                               <div className="flex items-center gap-1 pt-2 border-t border-bone-300/40">

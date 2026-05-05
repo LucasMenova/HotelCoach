@@ -26,7 +26,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Stats = {
   ok: boolean
@@ -97,7 +97,7 @@ const STATUS_LABEL: Record<Campaign['status'], { label: string; cls: string; ico
 
 function formatDateBR(d: string | null): string {
   if (!d) return '—'
-  return new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  return new Date(d).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
 function relativeFromNow(d: string | null): string {
@@ -295,7 +295,7 @@ function CampaignCard({ campaign }: { campaign: Campaign }) {
       ) : campaign.status === 'scheduled' ? (
         <div className="pt-3 border-t border-bone-100 text-[11px] text-ink-500">
           <Clock size={11} strokeWidth={1.5} className="inline mr-1" />
-          Envio agendado: {formatDateBR(campaign.scheduled_for)} {campaign.scheduled_for ? `· ${new Date(campaign.scheduled_for).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}
+          Envio agendado: {formatDateBR(campaign.scheduled_for)} {campaign.scheduled_for ? `· ${new Date(campaign.scheduled_for).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}` : ''}
         </div>
       ) : campaign.status === 'draft' ? (
         <div className="pt-3 border-t border-bone-100 text-[11px] text-ink-400">

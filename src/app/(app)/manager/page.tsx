@@ -31,7 +31,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 
 type Dashboard = {
@@ -77,7 +77,7 @@ const ALERT_TONE: Record<Dashboard['alerts'][number]['severity'], { cls: string;
 }
 
 function formatBRL(v: number): string {
-  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return v.toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 
 function formatBRLshort(v: number): string {

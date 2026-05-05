@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import clsx from 'clsx'
 
+import { getBcpLocaleNow } from '@/lib/utils'
 interface EventRow {
   id: string
   event_type: string
@@ -374,7 +375,7 @@ export default function OwnerAuditPage() {
                         <div className="flex items-center gap-3 mt-1 text-[11px] text-bone-500 font-mono">
                           <span className="inline-flex items-center gap-1">
                             <Clock size={10} strokeWidth={1.5} />
-                            {new Date(r.created_at).toLocaleString('pt-BR', {
+                            {new Date(r.created_at).toLocaleString(getBcpLocaleNow(), {
                               dateStyle: 'short',
                               timeStyle: 'short',
                             })}
@@ -406,7 +407,7 @@ export default function OwnerAuditPage() {
                           <Field label="id" value={r.id} />
                           <Field
                             label="created_at"
-                            value={new Date(r.created_at).toLocaleString('pt-BR', {
+                            value={new Date(r.created_at).toLocaleString(getBcpLocaleNow(), {
                               dateStyle: 'full',
                               timeStyle: 'medium',
                             })}

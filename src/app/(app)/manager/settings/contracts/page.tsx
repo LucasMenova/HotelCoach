@@ -24,7 +24,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { contractMapper, corporateAccountMapper, ratePlanMapper, roomTypeMapper, cancellationPolicyMapper } from '@/lib/db-mappers'
 import type { Contract, CorporateAccount, RatePlan, RoomType, CancellationPolicy, ContractRateType } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type FormState = {
   code: string
@@ -407,7 +407,7 @@ export default function ContractsPage() {
                         </div>
                       )}
                       <div className="text-xs text-ink-500 mt-1">
-                        {c.validFrom.toLocaleDateString('pt-BR')} → {c.validTo.toLocaleDateString('pt-BR')}
+                        {c.validFrom.toLocaleDateString(getBcpLocaleNow())} → {c.validTo.toLocaleDateString(getBcpLocaleNow())}
                         {c.minNights && c.minNights > 1 && (
                           <span className="ml-3">Min {c.minNights} noites</span>
                         )}

@@ -23,7 +23,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Dashboard = {
   ok: boolean
@@ -51,7 +51,7 @@ type ReviewsAgg = {
 }
 
 function fmtBRL(v: number): string {
-  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 function fmtBRLshort(v: number): string {
   if (Math.abs(v) >= 1_000_000) return `R$ ${(v / 1_000_000).toFixed(1)}M`
@@ -88,7 +88,7 @@ export default function OwnerDashboard() {
 
   usePageBootstrap(load, setLoading)
 
-  const month = new Date().toLocaleDateString('pt-BR', { month: 'long' })
+  const month = new Date().toLocaleDateString(getBcpLocaleNow(), { month: 'long' })
   const greeting = greetingByHour()
   const firstName = currentUser?.name?.split(' ')[0] || ''
 
@@ -99,7 +99,7 @@ export default function OwnerDashboard() {
         {/* Greeting */}
         <header>
           <p className="text-[11px] uppercase tracking-wider text-ink-400 font-mono">
-            {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
+            {new Date().toLocaleDateString(getBcpLocaleNow(), { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
           <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.02em] text-[36px] md:text-[44px] mt-1">
             {greeting}{firstName ? `, ${firstName}` : ''}.

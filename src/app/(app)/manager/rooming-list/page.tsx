@@ -21,7 +21,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 import Link from 'next/link'
 import { whatsappUrl, displayPhone } from '@/lib/whatsapp'
 
@@ -107,7 +107,7 @@ export default function RoomingListPage() {
           <div>
             <h1 className="font-display text-3xl text-ink-700">Rooming list</h1>
             <p className="text-sm text-ink-500 mt-1">
-              {isToday ? 'Hoje' : new Date(date + 'T00:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}
+              {isToday ? 'Hoje' : new Date(date + 'T00:00:00').toLocaleDateString(getBcpLocaleNow(), { weekday: 'long', day: '2-digit', month: 'long' })}
               {' · '}
               {arrivals.length} chegada{arrivals.length !== 1 && 's'}
               {' · '}
@@ -268,9 +268,9 @@ function InHouseRow({ h }: { h: InHouse }) {
             )}
           </div>
           <div className="text-xs text-ink-500 mt-0.5">
-            {new Date(h.check_in_date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
+            {new Date(h.check_in_date).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })}
             {' → '}
-            {new Date(h.check_out_date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
+            {new Date(h.check_out_date).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })}
             {' · '}{h.room_type ?? '—'}
           </div>
         </div>
@@ -296,7 +296,7 @@ function DepartureRow({ d }: { d: Departure }) {
         {d.has_balance ? (
           <span className="text-[11px] inline-flex items-center gap-1 px-2 py-1 rounded-full bg-clay-50 text-clay-700 border border-clay-200 flex-shrink-0 tabular-nums">
             <AlertCircle size={11} strokeWidth={1.5} />
-            R$ {Number(d.balance).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            R$ {Number(d.balance).toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
           </span>
         ) : (
           <span className="text-[11px] text-sage-700 inline-flex items-center gap-1">

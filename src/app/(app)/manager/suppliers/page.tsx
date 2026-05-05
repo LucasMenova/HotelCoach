@@ -11,6 +11,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 
+import { getBcpLocaleNow } from '@/lib/utils'
 type Supplier = {
   id: string; name: string; service_type: string | null;
   phone: string | null; email: string | null; rating: number;
@@ -18,7 +19,7 @@ type Supplier = {
 }
 
 function fmtBRL(v: number) {
-  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 
 export default function SuppliersPage() {

@@ -25,7 +25,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { roomTypeMapper, corporateAccountMapper } from '@/lib/db-mappers'
 import type { RoomType, CorporateAccount, GroupBlockKind, GroupBlockBillingMode, GroupBlockStatus } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type GroupBlockStat = {
   id: string
@@ -448,7 +448,7 @@ export default function GroupsPage() {
                       <div className="flex items-center gap-3 text-xs text-ink-500 mb-3">
                         <span className="inline-flex items-center gap-1">
                           <Calendar size={11} strokeWidth={1.5} />
-                          {new Date(b.block_start_date).toLocaleDateString('pt-BR')} → {new Date(b.block_end_date).toLocaleDateString('pt-BR')}
+                          {new Date(b.block_start_date).toLocaleDateString(getBcpLocaleNow())} → {new Date(b.block_end_date).toLocaleDateString(getBcpLocaleNow())}
                           <span className="text-ink-400">· {b.total_nights} noites</span>
                         </span>
                       </div>
@@ -457,7 +457,7 @@ export default function GroupsPage() {
                         <Stat label="Pickup" value={`${b.rooms_picked_up}/${b.total_rooms}`}
                           tone={b.pickup_pct >= 80 ? 'sage' : b.pickup_pct >= 50 ? 'attention' : 'alert'} />
                         <Stat label="Reservas" value={`${b.reservations_count}`} />
-                        <Stat label="Receita" value={`R$ ${b.total_revenue.toLocaleString('pt-BR', { minimumFractionDigits: 0 })}`} />
+                        <Stat label="Receita" value={`R$ ${b.total_revenue.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 0 })}`} />
                       </div>
                     </div>
                     <div className="flex flex-col gap-1">

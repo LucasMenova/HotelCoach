@@ -20,7 +20,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Campaign = {
   id: string
@@ -92,7 +92,7 @@ const REC_STATUS: Record<Recipient['status'], { label: string; cls: string; icon
 function formatDateTimeBR(d: string | null): string {
   if (!d) return '—'
   const dt = new Date(d)
-  return `${dt.toLocaleDateString('pt-BR')} ${dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+  return `${dt.toLocaleDateString(getBcpLocaleNow())} ${dt.toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}`
 }
 
 export default function CampaignDetailPage() {

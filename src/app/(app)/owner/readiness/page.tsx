@@ -6,7 +6,7 @@ import {
   Home, ChefHat, Waves, Car, Bed, Sparkles, ChevronDown, ChevronUp,
   CircleCheck, Clock, AlertCircle, X, ArrowLeft, CheckCircle2, Circle
 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 import { useData } from '@/contexts/DataContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import type { SemaphoreArea, InventoryItem, ChecklistExecution } from '@/lib/types'
@@ -48,7 +48,7 @@ function getAreaTasks(areaId: string, inventoryItems: InventoryItem[], checklist
             name: c.templateName,
             status: c.status,
             assignee: c.assignedToName,
-            dueTime: c.dueDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+            dueTime: c.dueDate.toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' }),
             completion: c.completionPercentage,
           })),
         {

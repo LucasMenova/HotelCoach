@@ -29,7 +29,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 import { EmptyState } from '@/components/shared/EmptyState'
 
 type SuggestionRow = {
@@ -69,13 +69,13 @@ const REASON_LABEL: Record<string, { label: string; tone: 'up' | 'down' | 'keep'
 }
 
 function formatBRL(v: number): string {
-  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return v.toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 
 function formatDateBR(ymd: string): string {
   const [y, m, d] = ymd.split('-').map(Number)
   const dt = new Date(y, m - 1, d)
-  const wk = dt.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')
+  const wk = dt.toLocaleDateString(getBcpLocaleNow(), { weekday: 'short' }).replace('.', '')
   return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')} ${wk}`
 }
 

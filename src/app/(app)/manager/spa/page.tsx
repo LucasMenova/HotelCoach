@@ -16,7 +16,7 @@ import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Treatment = {
   id: string; name: string; description: string | null; category: string;
@@ -49,14 +49,14 @@ type Dashboard = {
 type ResLite = { id: string; confirmation_code: string; guest_name: string | null; folio_id: string | null; check_in: string; check_out: string; room_numbers: string[] | null }
 
 function fmtBRL(v: number): string {
-  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 function fmtBRLshort(v: number): string {
   if (Math.abs(v) >= 1000) return `R$ ${(v / 1000).toFixed(1)}k`
   return fmtBRL(v)
 }
 function fmtTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  return new Date(iso).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })
 }
 function ymd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -173,7 +173,7 @@ export default function SpaHubPage() {
                   Hoje
                 </button>
                 <span className="font-display text-base text-ink-700">
-                  {date.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
+                  {date.toLocaleDateString(getBcpLocaleNow(), { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
                 </span>
               </div>
               <button onClick={() => shiftDate(1)}
@@ -654,7 +654,7 @@ function AppointmentModal({
           <div className="flex items-center gap-2">
             <Clock size={14} strokeWidth={1.5} className="text-ink-400" />
             <span className="text-ink-700">
-              {new Date(appointment.scheduled_at).toLocaleString('pt-BR', { dateStyle: 'long', timeStyle: 'short' })}
+              {new Date(appointment.scheduled_at).toLocaleString(getBcpLocaleNow(), { dateStyle: 'long', timeStyle: 'short' })}
               {' · '}{appointment.duration_minutes}min
             </span>
           </div>

@@ -27,7 +27,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { corporateAccountMapper, corporateInvoiceMapper } from '@/lib/db-mappers'
 import type { CorporateAccount, CorporateInvoice } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type AccountWithStats = CorporateAccount & {
   openInvoicesCount: number
@@ -286,14 +286,14 @@ export default function CorporatePage() {
             <div className="card-glass p-4">
               <div className="text-[10px] uppercase tracking-wide text-ink-500 mb-1">A receber</div>
               <div className="font-display text-2xl text-ink-700 tabular-nums">
-                R$ {totalOpenAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                R$ {totalOpenAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
               </div>
               <div className="text-xs text-ink-400 mt-1">soma de faturas em aberto</div>
             </div>
             <div className="card-glass p-4">
               <div className="text-[10px] uppercase tracking-wide text-ink-500 mb-1">Receita YTD</div>
               <div className="font-display text-2xl text-sage-700 tabular-nums">
-                R$ {accounts.reduce((s, a) => s + a.revenueYtd, 0).toLocaleString('pt-BR', { minimumFractionDigits: 0 })}
+                R$ {accounts.reduce((s, a) => s + a.revenueYtd, 0).toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 0 })}
               </div>
               <div className="text-xs text-ink-400 mt-1">
                 {accounts.reduce((s, a) => s + a.reservationsYtd, 0)} reservas no ano
@@ -469,19 +469,19 @@ export default function CorporatePage() {
                       )}
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mt-3">
                         <Stat label="A receber"
-                          value={`R$ ${a.openInvoicesAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                          value={`R$ ${a.openInvoicesAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}`}
                           tone={a.openInvoicesAmount > 0 ? 'attention' : 'sage'} />
                         <Stat label="Em atraso"
                           value={String(a.overdueCount)}
                           tone={a.overdueCount > 0 ? 'alert' : undefined} />
                         <Stat label="Reservas YTD" value={String(a.reservationsYtd)} />
                         <Stat label="Receita YTD"
-                          value={`R$ ${a.revenueYtd.toLocaleString('pt-BR', { minimumFractionDigits: 0 })}`} />
+                          value={`R$ ${a.revenueYtd.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 0 })}`} />
                       </div>
                       {a.creditLimit && a.openInvoicesAmount > a.creditLimit && (
                         <div className="mt-2 inline-flex items-center gap-1 text-[11px] text-status-alert">
                           <AlertCircle size={11} strokeWidth={1.5} />
-                          Acima do limite de crédito (R$ {a.creditLimit.toLocaleString('pt-BR', { minimumFractionDigits: 0 })})
+                          Acima do limite de crédito (R$ {a.creditLimit.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 0 })})
                         </div>
                       )}
                     </div>
@@ -516,7 +516,7 @@ export default function CorporatePage() {
                             <div className="flex items-center gap-2 flex-1 min-w-0">
                               <span className="font-mono text-ink-700">{inv.invoiceNumber}</span>
                               <span className="text-ink-500">
-                                {inv.periodStart.toLocaleDateString('pt-BR')} → {inv.periodEnd.toLocaleDateString('pt-BR')}
+                                {inv.periodStart.toLocaleDateString(getBcpLocaleNow())} → {inv.periodEnd.toLocaleDateString(getBcpLocaleNow())}
                               </span>
                               <span className={cn(
                                 'text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded',
@@ -530,7 +530,7 @@ export default function CorporatePage() {
                             </div>
                             <div className="flex items-center gap-2">
                               <span className="font-mono text-ink-700 tabular-nums">
-                                R$ {inv.totalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                R$ {inv.totalAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                               </span>
                               {inv.status === 'open' || inv.status === 'partial' || inv.status === 'overdue' ? (
                                 <button

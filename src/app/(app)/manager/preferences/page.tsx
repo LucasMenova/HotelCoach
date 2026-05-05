@@ -28,7 +28,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Policies = {
   checkInTime?: string
@@ -71,7 +71,7 @@ const SMOKING_LABELS: Record<NonNullable<Policies['smokingPolicy']>, string> = {
 }
 
 function formatBRL(v: number): string {
-  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return v.toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 
 export default function PoliciesPage() {

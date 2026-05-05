@@ -23,7 +23,7 @@ import { translateRpcError } from '@/lib/rpc-errors'
 import { whatsappUrl, displayPhone } from '@/lib/whatsapp'
 import type { RoomType } from '@/lib/types'
 import { roomTypeMapper } from '@/lib/db-mappers'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type WaitlistEntry = {
   id: string
@@ -233,9 +233,9 @@ export default function WaitlistPage() {
                       </div>
                       <div className="text-xs text-ink-500 mt-1 flex items-center gap-3 flex-wrap">
                         <span>
-                          {new Date(e.check_in_date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
+                          {new Date(e.check_in_date).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })}
                           {' → '}
-                          {new Date(e.check_out_date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
+                          {new Date(e.check_out_date).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })}
                         </span>
                         <span>{e.adults} adulto{e.adults !== 1 && 's'}{e.children > 0 && ` · ${e.children} criança${e.children !== 1 ? 's' : ''}`}</span>
                         {rt && <span>{rt.name}</span>}
@@ -308,8 +308,8 @@ export default function WaitlistPage() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-ink-700">{e.contact_name}</p>
                     <p className="text-[11px] text-ink-500">
-                      {new Date(e.check_in_date).toLocaleDateString('pt-BR')} → {new Date(e.check_out_date).toLocaleDateString('pt-BR')}
-                      {' · '}{new Date(e.created_at).toLocaleDateString('pt-BR')}
+                      {new Date(e.check_in_date).toLocaleDateString(getBcpLocaleNow())} → {new Date(e.check_out_date).toLocaleDateString(getBcpLocaleNow())}
+                      {' · '}{new Date(e.created_at).toLocaleDateString(getBcpLocaleNow())}
                     </p>
                   </div>
                 </div>

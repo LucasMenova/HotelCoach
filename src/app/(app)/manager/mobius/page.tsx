@@ -18,7 +18,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import MobiusLogo from '@/components/brand/MobiusLogo'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Dashboard = {
   ok: boolean
@@ -54,7 +54,7 @@ type Ride = {
 }
 
 function fmtBRL(v: number): string {
-  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 function fmtBRLshort(v: number): string {
   if (Math.abs(v) >= 1_000_000) return `R$ ${(v / 1_000_000).toFixed(1)}M`
@@ -322,7 +322,7 @@ function RequestCard({ request: r }: { request: Request }) {
         <div className="text-[10px] text-mob-marfim-soft mt-1 mob-mono uppercase tracking-wider">
           {categoryLabel(r.vehicle_category)} · {r.pax} pax
           {r.duration_hours && <> · {r.duration_hours}h à disposição</>}
-          {r.scheduled_at && <> · {new Date(r.scheduled_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</>}
+          {r.scheduled_at && <> · {new Date(r.scheduled_at).toLocaleString(getBcpLocaleNow(), { dateStyle: 'short', timeStyle: 'short' })}</>}
         </div>
         {r.special_requests && (
           <div className="text-[11px] text-mob-marfim-soft italic mt-1">"{r.special_requests}"</div>

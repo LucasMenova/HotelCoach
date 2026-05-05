@@ -26,7 +26,7 @@ import type {
   Reservation, ReservationItem, RoomType, Room, RatePlan, Rate,
   HotelGuest, ReservationChannel, NightlyBreakdown, GuestDocumentType,
 } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type View = 'list' | 'timeline'
 
@@ -687,9 +687,9 @@ export default function ReservationsPage() {
                         <div className="text-xs text-ink-500 mt-1.5 flex items-center gap-x-4 gap-y-1 flex-wrap">
                           <span className="inline-flex items-center gap-1">
                             <Calendar size={12} strokeWidth={1.5} className="text-ink-400" />
-                            {r.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
+                            {r.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })}
                             <span className="text-ink-400">→</span>
-                            {r.checkOutDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
+                            {r.checkOutDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })}
                             <span className="text-ink-400">·</span>
                             {r.nights} {r.nights === 1 ? 'noite' : 'noites'}
                           </span>
@@ -726,7 +726,7 @@ export default function ReservationsPage() {
                                   : 'pre_arrival',
                                 g.fullName.split(' ')[0],
                                 r.confirmationCode,
-                                r.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }),
+                                r.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'long', year: 'numeric' }),
                                 currentProperty?.name ?? 'hotel',
                               )}
                             />
@@ -744,7 +744,7 @@ export default function ReservationsPage() {
                           </div>
                         ) : (
                           <div className="text-sm font-medium text-ink-700 tabular-nums">
-                            R$ {r.totalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            R$ {r.totalAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                           </div>
                         )}
                         <div className="text-[10px] text-ink-400">
@@ -769,7 +769,7 @@ export default function ReservationsPage() {
                   </th>
                   {days.map(d => (
                     <th key={toYmd(d)} className="p-2 font-medium text-ink-500 whitespace-nowrap min-w-[44px]">
-                      <div className="text-[10px] text-ink-400">{d.toLocaleDateString('pt-BR', { weekday: 'narrow' })}</div>
+                      <div className="text-[10px] text-ink-400">{d.toLocaleDateString(getBcpLocaleNow(), { weekday: 'narrow' })}</div>
                       <div>{d.getDate()}</div>
                     </th>
                   ))}

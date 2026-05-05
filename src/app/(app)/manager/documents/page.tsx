@@ -28,7 +28,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { Modal } from '@/components/shared/Modal'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Document = {
   id: string
@@ -347,7 +347,7 @@ function DocCard({
 
       <div className="flex items-center justify-between mt-3 pt-3 border-t border-bone-100">
         <span className="text-[10px] text-ink-400 font-mono tabular-nums">
-          v{doc.version} · {new Date(doc.uploaded_at).toLocaleDateString('pt-BR')}
+          v{doc.version} · {new Date(doc.uploaded_at).toLocaleDateString(getBcpLocaleNow())}
         </span>
         <div className="flex items-center gap-1">
           <button

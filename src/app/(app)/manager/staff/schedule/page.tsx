@@ -26,7 +26,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { Modal } from '@/components/shared/Modal'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Shift = {
   id: string
@@ -188,10 +188,10 @@ export default function StaffSchedulePage() {
   }, [shifts])
 
   const weekRangeLabel = useMemo(() => {
-    const startStr = weekStart.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+    const startStr = weekStart.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })
     const lastDay = new Date(weekStart)
     lastDay.setDate(lastDay.getDate() + 6)
-    const endStr = lastDay.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+    const endStr = lastDay.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })
     return `${startStr} — ${endStr}`
   }, [weekStart])
 
@@ -339,8 +339,8 @@ export default function StaffSchedulePage() {
 function ShiftPill({
   shift, onClick, dim,
 }: { shift: Shift; onClick: () => void; dim?: boolean }) {
-  const start = new Date(shift.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-  const end = new Date(shift.ends_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const start = new Date(shift.starts_at).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })
+  const end = new Date(shift.ends_at).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })
   return (
     <button
       onClick={onClick}
@@ -384,7 +384,7 @@ function AddShiftModal({
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const dateLabel = new Date(date + 'T12:00:00').toLocaleDateString('pt-BR', {
+  const dateLabel = new Date(date + 'T12:00:00').toLocaleDateString(getBcpLocaleNow(), {
     weekday: 'long', day: '2-digit', month: 'long',
   })
 
@@ -510,8 +510,8 @@ function EditShiftModal({
   const { tt } = useTheme()
   const start = new Date(shift.starts_at)
   const end = new Date(shift.ends_at)
-  const dateLabel = start.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })
-  const timeLabel = `${start.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} → ${end.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+  const dateLabel = start.toLocaleDateString(getBcpLocaleNow(), { weekday: 'long', day: '2-digit', month: 'long' })
+  const timeLabel = `${start.toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })} → ${end.toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}`
 
   return (
     <Modal

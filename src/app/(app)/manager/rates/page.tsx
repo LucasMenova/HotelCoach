@@ -13,7 +13,7 @@ import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { ratePlanMapper, rateMapper, roomTypeMapper, cancellationPolicyMapper } from '@/lib/db-mappers'
 import { emitClientEvent } from '@/lib/client-events'
 import type { RatePlan, Rate, RoomType, MealPlan, CancellationPolicy } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type PlanForm = {
   code: string
@@ -359,8 +359,8 @@ export default function RatesPage() {
                       </th>
                       {days.map(d => (
                         <th key={toYmd(d)} className="p-2 font-medium text-ink-500 whitespace-nowrap">
-                          <div className="text-[10px] text-ink-400">{d.toLocaleDateString('pt-BR', { weekday: 'short' })}</div>
-                          <div>{d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</div>
+                          <div className="text-[10px] text-ink-400">{d.toLocaleDateString(getBcpLocaleNow(), { weekday: 'short' })}</div>
+                          <div>{d.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}</div>
                         </th>
                       ))}
                     </tr>

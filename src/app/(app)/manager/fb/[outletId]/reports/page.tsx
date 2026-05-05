@@ -20,7 +20,7 @@ import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Sales = {
   ok: boolean; from: string; to: string;
@@ -50,7 +50,7 @@ type Payments = {
 const PIE_COLORS = ['#3E5435', '#CC8B62', '#A39481', '#7A8866', '#C17C74', '#D4B896']
 
 function fmtBRL(v: number): string {
-  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 function fmtBRLshort(v: number): string {
   if (Math.abs(v) >= 1_000_000) return `R$ ${(v / 1_000_000).toFixed(1)}M`
@@ -58,7 +58,7 @@ function fmtBRLshort(v: number): string {
   return fmtBRL(v)
 }
 function fmtDate(s: string): string {
-  return new Date(s + 'T00:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+  return new Date(s + 'T00:00:00').toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })
 }
 function methodLabel(m: string): string {
   return m === 'charge_to_room' ? 'Quarto' :

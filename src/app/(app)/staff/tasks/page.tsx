@@ -17,7 +17,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Execution = {
   id: string
@@ -147,7 +147,7 @@ function TaskRow({ task }: { task: Execution }) {
         <div className="flex items-center gap-3 mt-1 text-[11px] text-ink-500 flex-wrap">
           <span className="inline-flex items-center gap-1">
             <Clock size={11} strokeWidth={1.5} />
-            {due.toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+            {due.toLocaleString(getBcpLocaleNow(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
           </span>
           {task.area && (
             <span className="inline-flex items-center gap-1">

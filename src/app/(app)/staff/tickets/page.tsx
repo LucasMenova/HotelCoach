@@ -26,7 +26,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { Modal } from '@/components/shared/Modal'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Ticket = {
   id: string
@@ -201,7 +201,7 @@ function TicketRow({ ticket }: { ticket: Ticket }) {
             </span>
           )}
           <span className="font-mono tabular-nums text-ink-400">
-            {new Date(ticket.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
+            {new Date(ticket.created_at).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })}
           </span>
         </div>
       </div>

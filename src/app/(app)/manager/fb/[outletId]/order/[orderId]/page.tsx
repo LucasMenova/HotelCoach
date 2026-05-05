@@ -19,7 +19,7 @@ import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type OrderItem = {
   id: string
@@ -97,7 +97,7 @@ const METHODS = [
 ] as const
 
 function fmtBRL(v: number): string {
-  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 function methodLabel(m: string): string {
   return METHODS.find(x => x.id === m)?.label || m
@@ -478,7 +478,7 @@ export default function OrderDetailPage() {
               {isClosed && (
                 <div className="mt-4 pt-4 border-t border-bone-200 text-[11px] text-sage-700 inline-flex items-center gap-1.5">
                   <Lock size={11} strokeWidth={1.5} />
-                  Comanda fechada · {order.closed_at ? new Date(order.closed_at).toLocaleString('pt-BR') : ''}
+                  Comanda fechada · {order.closed_at ? new Date(order.closed_at).toLocaleString(getBcpLocaleNow()) : ''}
                 </div>
               )}
             </div>
@@ -668,7 +668,7 @@ function CloseOrderModal({
                   </div>
                   <div className="text-ink-500 truncate">{r.guest_name || '—'}</div>
                   <div className="text-[10px] text-ink-400">
-                    check-out {new Date(r.check_out).toLocaleDateString('pt-BR')}
+                    check-out {new Date(r.check_out).toLocaleDateString(getBcpLocaleNow())}
                   </div>
                 </button>
               ))}

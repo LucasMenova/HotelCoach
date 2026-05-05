@@ -27,7 +27,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { promoCodeMapper, ratePlanMapper } from '@/lib/db-mappers'
 import type { PromoCode, RatePlan } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type FormState = {
   code: string
@@ -469,7 +469,7 @@ export default function PromoCodesPage() {
                         <Stat icon={Hash} label="Usos" value={c.maxUses ? `${c.currentUses}/${c.maxUses}` : `${c.currentUses}`} />
                         <Stat icon={TrendingDown} label="Desconto total" value={`R$ ${c.totalRevenueImpact.toFixed(2)}`} />
                         {c.validTo && (
-                          <Stat icon={Calendar} label="Até" value={c.validTo.toLocaleDateString('pt-BR')} />
+                          <Stat icon={Calendar} label="Até" value={c.validTo.toLocaleDateString(getBcpLocaleNow())} />
                         )}
                         {c.minNights && (
                           <Stat icon={Tag} label="Min noites" value={String(c.minNights)} />

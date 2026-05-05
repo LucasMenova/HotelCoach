@@ -31,7 +31,7 @@ import type {
   Reservation, ReservationItem, HotelGuest, Room, RoomType,
   Folio, FolioItem, FolioItemKind, FolioPaymentMethod,
 } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 // Wrapper local pra manter assinatura existente — delega pro helper
 // compartilhado em lib/rpc-errors que já trata todos os RAISE EXCEPTION
@@ -993,7 +993,7 @@ export default function ReservationDetailPage() {
     // Gera PDF localmente (usuário recebe download). Wa.me não permite anexo
     // automático — abre conversa com mensagem pronta orientando.
     printExtrato('proforma')
-    const msg = `Olá ${guest.fullName.split(' ')[0]}, segue a pré-fatura da sua estadia (${res.confirmationCode}). Saldo atual: R$ ${folio.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. Qualquer divergência me avise antes do checkout.`
+    const msg = `Olá ${guest.fullName.split(' ')[0]}, segue a pré-fatura da sua estadia (${res.confirmationCode}). Saldo atual: R$ ${folio.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}. Qualquer divergência me avise antes do checkout.`
     setBusy(true)
     await supabase.rpc('mark_folio_proforma_sent', {
       p_folio_id: folio.id,
@@ -1083,7 +1083,7 @@ export default function ReservationDetailPage() {
 
   const sendCheckinViaWhatsApp = () => {
     if (!checkinUrl || !guest?.phone || !res) return
-    const msg = `Olá ${guest.fullName.split(' ')[0]}, aqui é da recepção do ${currentProperty?.name ?? 'hotel'}. Pra agilizar sua chegada (${res.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })}), preencha o pré-check-in: ${checkinUrl}\n\nLeva 2 minutos. Qualquer coisa, é só responder por aqui.`
+    const msg = `Olá ${guest.fullName.split(' ')[0]}, aqui é da recepção do ${currentProperty?.name ?? 'hotel'}. Pra agilizar sua chegada (${res.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'long' })}), preencha o pré-check-in: ${checkinUrl}\n\nLeva 2 minutos. Qualquer coisa, é só responder por aqui.`
     window.open(whatsappUrl(guest.phone, msg), '_blank', 'noopener,noreferrer')
     void supabase.rpc('record_communication', {
       p_reservation_id: res.id,
@@ -1272,9 +1272,9 @@ export default function ReservationDetailPage() {
               {guest?.fullName ?? t('res.noGuest')}
             </h1>
             <div className="text-sm text-ink-500 mt-1">
-              {res.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}
+              {res.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'long', year: 'numeric' })}
               {' → '}
-              {res.checkOutDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}
+              {res.checkOutDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'long', year: 'numeric' })}
               {' · '}{res.nights} {res.nights === 1 ? 'noite' : 'noites'}
             </div>
           </div>
@@ -1383,7 +1383,7 @@ export default function ReservationDetailPage() {
                           : 'pre_arrival',
                         guest.fullName.split(' ')[0],
                         res.confirmationCode,
-                        res.checkInDate.toLocaleDateString('pt-BR', {
+                        res.checkInDate.toLocaleDateString(getBcpLocaleNow(), {
                           day: '2-digit', month: 'long', year: 'numeric',
                         }),
                         currentProperty?.name ?? 'hotel',
@@ -1430,7 +1430,7 @@ export default function ReservationDetailPage() {
 
           <InfoCard title={t('res.total')} icon={DollarSign}>
             <div className="font-medium text-ink-700 text-lg tabular-nums">
-              R$ {res.totalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              R$ {res.totalAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
             </div>
             <div className="text-xs text-ink-500 mt-0.5">
               {res.paymentStatus === 'unpaid' ? 'Não pago'
@@ -1441,7 +1441,7 @@ export default function ReservationDetailPage() {
             </div>
             {folio && (
               <div className="text-[10px] text-ink-400 mt-0.5">
-                {t('res.balance')}: R$ {folio.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                {t('res.balance')}: R$ {folio.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
               </div>
             )}
           </InfoCard>
@@ -1487,7 +1487,7 @@ export default function ReservationDetailPage() {
                   </div>
                   <div className="text-xs text-ink-500 mb-2">{appliedPromo.name}</div>
                   <div className="text-xs text-sage-700 tabular-nums">
-                    -R$ {appliedPromo.discount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    -R$ {appliedPromo.discount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                   </div>
                   {['tentative', 'confirmed'].includes(res.status) && (
                     <button
@@ -1541,7 +1541,7 @@ export default function ReservationDetailPage() {
                     cancelFeePreview.feeKind === 'no_show' ? 'text-status-alert' : 'text-clay-700',
                   )}>
                     {cancelFeePreview.feeKind === 'free' ? 'Grátis'
-                      : `R$ ${cancelFeePreview.feeAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                      : `R$ ${cancelFeePreview.feeAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}`}
                   </div>
                   <div className="text-xs text-ink-500 mt-1">
                     {cancelFeePreview.feeKind === 'free' && cancelFeePreview.hoursBeforeCheckin != null && (
@@ -1670,7 +1670,7 @@ export default function ReservationDetailPage() {
                         </div>
                         <div className="text-[10px] text-ink-400 uppercase mt-0.5">
                           {fi.kind}{fi.paymentMethod && ` · ${fi.paymentMethod}`}
-                          {' · '}{fi.postedAt.toLocaleDateString('pt-BR')}
+                          {' · '}{fi.postedAt.toLocaleDateString(getBcpLocaleNow())}
                           {isVoided && ' · estornado'}
                         </div>
                       </div>
@@ -1701,7 +1701,7 @@ export default function ReservationDetailPage() {
                         'tabular-nums font-medium flex-shrink-0',
                         fi.amount < 0 ? 'text-sage-700' : 'text-ink-700',
                       )}>
-                        R$ {fi.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        R$ {fi.amount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                       </div>
                     </div>
                   )
@@ -1709,7 +1709,7 @@ export default function ReservationDetailPage() {
                 <div className="p-3 bg-sand-50 flex items-center justify-between text-sm font-medium">
                   <span>{t('res.balance')}</span>
                   <span className="tabular-nums">
-                    R$ {folio.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    R$ {folio.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                   </span>
                 </div>
               </div>
@@ -1742,7 +1742,7 @@ export default function ReservationDetailPage() {
                     </div>
                   </div>
                   <div className="tabular-nums font-medium text-ink-700">
-                    R$ {f.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    R$ {f.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                   </div>
                 </div>
               ))}
@@ -1822,7 +1822,7 @@ export default function ReservationDetailPage() {
                       <p className="text-[11px] text-ink-500 mt-0.5 italic">{att.description}</p>
                     )}
                     <p className="text-[10px] text-ink-400 mt-0.5">
-                      {new Date(att.uploaded_at).toLocaleString('pt-BR')}
+                      {new Date(att.uploaded_at).toLocaleString(getBcpLocaleNow())}
                       {att.size_bytes && ` · ${(att.size_bytes / 1024).toFixed(1)} KB`}
                     </p>
                   </button>
@@ -1882,7 +1882,7 @@ export default function ReservationDetailPage() {
                         {c.status}
                       </span>
                       <span className="ml-auto text-[10px] text-ink-400">
-                        {new Date(c.created_at).toLocaleString('pt-BR')}
+                        {new Date(c.created_at).toLocaleString(getBcpLocaleNow())}
                       </span>
                     </div>
                     {c.subject && <div className="text-[11px] text-ink-700 mt-1 font-medium">{c.subject}</div>}
@@ -1931,7 +1931,7 @@ export default function ReservationDetailPage() {
                     >
                       <div className="flex items-center gap-3 flex-wrap">
                         <span className="text-[10px] font-mono text-ink-400 w-24 flex-shrink-0">
-                          {new Date(ev.created_at).toLocaleString('pt-BR', {
+                          {new Date(ev.created_at).toLocaleString(getBcpLocaleNow(), {
                             day: '2-digit', month: '2-digit',
                             hour: '2-digit', minute: '2-digit',
                           })}
@@ -1968,11 +1968,11 @@ export default function ReservationDetailPage() {
         </section>
 
         <div className="text-[10px] text-ink-400 space-y-0.5">
-          <div>{t('res.createdAt')}: {res.createdAt.toLocaleString('pt-BR')}</div>
-          {res.confirmedAt && <div>{t('res.confirmedAt')}: {res.confirmedAt.toLocaleString('pt-BR')}</div>}
-          {res.checkedInAt && <div>{t('res.checkedInAt')}: {res.checkedInAt.toLocaleString('pt-BR')}</div>}
-          {res.checkedOutAt && <div>{t('res.checkedOutAt')}: {res.checkedOutAt.toLocaleString('pt-BR')}</div>}
-          {res.cancelledAt && <div>{t('res.cancelledAt')}: {res.cancelledAt.toLocaleString('pt-BR')}{res.cancelledReason && ` — ${res.cancelledReason}`}</div>}
+          <div>{t('res.createdAt')}: {res.createdAt.toLocaleString(getBcpLocaleNow())}</div>
+          {res.confirmedAt && <div>{t('res.confirmedAt')}: {res.confirmedAt.toLocaleString(getBcpLocaleNow())}</div>}
+          {res.checkedInAt && <div>{t('res.checkedInAt')}: {res.checkedInAt.toLocaleString(getBcpLocaleNow())}</div>}
+          {res.checkedOutAt && <div>{t('res.checkedOutAt')}: {res.checkedOutAt.toLocaleString(getBcpLocaleNow())}</div>}
+          {res.cancelledAt && <div>{t('res.cancelledAt')}: {res.cancelledAt.toLocaleString(getBcpLocaleNow())}{res.cancelledReason && ` — ${res.cancelledReason}`}</div>}
         </div>
       </div>
 
@@ -2040,7 +2040,7 @@ export default function ReservationDetailPage() {
               </button>
             </div>
             <p className="text-sm text-ink-600 mb-3">
-              <span className="font-medium">{voidTarget.description}</span> · R$ {voidTarget.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              <span className="font-medium">{voidTarget.description}</span> · R$ {voidTarget.amount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
             </p>
             <p className="text-xs text-ink-500 mb-4">
               O lançamento original fica visível no histórico, marcado como estornado, e um contra-lançamento neutraliza o saldo. Não há perda de auditoria.
@@ -2091,7 +2091,7 @@ export default function ReservationDetailPage() {
               </button>
             </div>
             <p className="text-sm text-ink-600 mb-3">
-              <span className="font-medium">{transferTarget.description}</span> · R$ {transferTarget.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              <span className="font-medium">{transferTarget.description}</span> · R$ {transferTarget.amount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
             </p>
             <p className="text-xs text-ink-500 mb-4">
               Move este lançamento pra outro folio da mesma reserva. Os totais dos dois folios são recalculados automaticamente.
@@ -2108,7 +2108,7 @@ export default function ReservationDetailPage() {
               <option value="">— escolha —</option>
               {folios.filter(f => f.id !== transferTarget.folioId && f.status === 'open').map(f => (
                 <option key={f.id} value={f.id}>
-                  {f.id} {f.primaryGuestId ? '· hóspede' : '· empresa/grupo'} · saldo R$ {f.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  {f.id} {f.primaryGuestId ? '· hóspede' : '· empresa/grupo'} · saldo R$ {f.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                 </option>
               ))}
             </select>
@@ -2165,7 +2165,7 @@ export default function ReservationDetailPage() {
               </button>
             </div>
             <p className="text-xs text-ink-500 mb-3">
-              Total atual: R$ {res.totalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              Total atual: R$ {res.totalAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
             </p>
             <input
               autoFocus
@@ -2298,7 +2298,7 @@ export default function ReservationDetailPage() {
               </button>
             </div>
             <p className="text-sm text-ink-600 mb-3">
-              {guest.fullName} · saldo R$ {folio.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              {guest.fullName} · saldo R$ {folio.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
             </p>
             <p className="text-xs text-ink-500 mb-5">
               Gera o PDF da pré-fatura pra hóspede conferir antes do checkout. Escolha como entregar:
@@ -2338,7 +2338,7 @@ export default function ReservationDetailPage() {
             </div>
             {folio.proformaSentAt && (
               <p className="text-[10px] text-ink-500 mt-4 text-center">
-                Última pré-fatura enviada em {new Date(folio.proformaSentAt).toLocaleString('pt-BR')}
+                Última pré-fatura enviada em {new Date(folio.proformaSentAt).toLocaleString(getBcpLocaleNow())}
                 {folio.proformaMethod ? ` · ${folio.proformaMethod}` : ''}
               </p>
             )}
@@ -2713,14 +2713,14 @@ export default function ReservationDetailPage() {
                       <div className="text-ink-700 truncate">{fi.description}</div>
                       <div className="text-[10px] text-ink-400 uppercase mt-0.5">
                         {fi.kind}{fi.paymentMethod && ` · ${fi.paymentMethod}`}
-                        {' · '}{fi.postedAt.toLocaleDateString('pt-BR')}
+                        {' · '}{fi.postedAt.toLocaleDateString(getBcpLocaleNow())}
                       </div>
                     </div>
                     <div className={cn(
                       'tabular-nums text-sm flex-shrink-0',
                       fi.amount < 0 ? 'text-sage-700' : 'text-ink-700',
                     )}>
-                      R$ {fi.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      R$ {fi.amount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                     </div>
                   </label>
                 )
@@ -2736,7 +2736,7 @@ export default function ReservationDetailPage() {
                   R$ {folioItems
                     .filter(fi => splitSelectedItems.has(fi.id))
                     .reduce((s, fi) => s + fi.amount, 0)
-                    .toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    .toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                 </span>
               </div>
             )}

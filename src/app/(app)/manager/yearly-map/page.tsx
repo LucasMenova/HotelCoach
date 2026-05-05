@@ -23,7 +23,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type CellStatus = 'available' | 'reserved' | 'occupied' | 'blocked'
 type Cell = { d: string; s: CellStatus }
@@ -42,11 +42,11 @@ function daysInMonth(year: number, month: number): number {
 }
 
 function fmtBR(date: Date): string {
-  return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
+  return date.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
 function fmtBRWeekday(date: Date): string {
-  return date.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })
+  return date.toLocaleDateString(getBcpLocaleNow(), { weekday: 'long', day: '2-digit', month: 'long' })
 }
 
 const STATUS_LABEL: Record<CellStatus, string> = {
@@ -720,7 +720,7 @@ function KpiCard({
         </span>
       </div>
       <div className="font-display text-2xl text-ink-700 tabular-nums">
-        {value.toLocaleString('pt-BR')}
+        {value.toLocaleString(getBcpLocaleNow())}
       </div>
     </div>
   )

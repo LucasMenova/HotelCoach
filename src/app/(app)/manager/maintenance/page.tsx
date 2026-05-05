@@ -16,7 +16,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Ticket = {
   id: string; property_id: string;
@@ -227,7 +227,7 @@ export default function MaintenancePage() {
                     )}
                     <span className="inline-flex items-center gap-1">
                       <Clock size={11} strokeWidth={1.5} />
-                      {new Date(t.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      {new Date(t.created_at).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                     </span>
                     {t.reported_by_name && <span>· {t.reported_by_name}</span>}
                   </div>

@@ -12,7 +12,7 @@ import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Booking = {
   date: string; event_id: string; status: string;
@@ -85,7 +85,7 @@ export default function VenueCalendarPage() {
         <div className="flex items-end justify-between flex-wrap gap-3">
           <div>
             <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
-              {anchor.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
+              {anchor.toLocaleDateString(getBcpLocaleNow(), { month: 'long', year: 'numeric' })}
             </h1>
             <p className="text-sm text-ink-400">{venues.length} salão(ões) · grid mensal</p>
           </div>
@@ -117,7 +117,7 @@ export default function VenueCalendarPage() {
                         [0, 6].includes(d.getDay()) && 'bg-bone-100')}>
                       <div className="text-ink-400 font-mono">{d.getDate()}</div>
                       <div className="text-[9px] text-ink-400 uppercase">
-                        {d.toLocaleDateString('pt-BR', { weekday: 'short' }).slice(0, 3)}
+                        {d.toLocaleDateString(getBcpLocaleNow(), { weekday: 'short' }).slice(0, 3)}
                       </div>
                     </th>
                   ))}

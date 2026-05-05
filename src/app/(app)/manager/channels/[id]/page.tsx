@@ -20,7 +20,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Connection = {
   id: string
@@ -86,7 +86,7 @@ const STATUS_LABEL: Record<Connection['status'], { label: string; cls: string }>
 function formatDateTimeBR(d: string | null): string {
   if (!d) return '—'
   const dt = new Date(d)
-  return `${dt.toLocaleDateString('pt-BR')} ${dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+  return `${dt.toLocaleDateString(getBcpLocaleNow())} ${dt.toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
 }
 
 function relativeFromNow(d: string | null): string {

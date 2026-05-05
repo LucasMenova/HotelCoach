@@ -26,7 +26,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { Modal } from '@/components/shared/Modal'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Ticket = {
   id: string
@@ -84,7 +84,7 @@ const PRIORITY_TONE: Record<string, string> = {
 
 function fmtDateTime(iso: string | null): string {
   if (!iso) return '—'
-  return new Date(iso).toLocaleString('pt-BR', {
+  return new Date(iso).toLocaleString(getBcpLocaleNow(), {
     day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   })
 }

@@ -26,12 +26,13 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 
+import { getBcpLocaleNow } from '@/lib/utils'
 function toYmd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function formatBRL(n: number): string {
-  return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 })
+  return n.toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 })
 }
 
 type Preview = {
@@ -139,7 +140,7 @@ export default function NightAuditPage() {
         <div>
           <h1 className="font-display text-3xl text-ink-700">Night Audit</h1>
           <p className="text-sm text-ink-500 mt-1">
-            Fechamento operacional do dia · {new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}
+            Fechamento operacional do dia · {new Date().toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'long', year: 'numeric' })}
           </p>
         </div>
 
@@ -265,7 +266,7 @@ export default function NightAuditPage() {
           ) : (
             <div className="card-luxury divide-y divide-cc-border">
               {history.map(h => {
-                const dateStr = new Date(h.audit_date + 'T00:00:00').toLocaleDateString('pt-BR', {
+                const dateStr = new Date(h.audit_date + 'T00:00:00').toLocaleDateString(getBcpLocaleNow(), {
                   day: '2-digit', month: 'short', year: 'numeric',
                 })
                 const isToday = h.audit_date === today

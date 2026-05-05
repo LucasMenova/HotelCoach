@@ -28,7 +28,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Profile = {
   id: string
@@ -475,8 +475,8 @@ function EmptyHint({ children }: { children: React.ReactNode }) {
 function ShiftRow({ shift, past }: { shift: Shift; past?: boolean }) {
   const start = new Date(shift.starts_at)
   const end = new Date(shift.ends_at)
-  const dateStr = start.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' })
-  const timeStr = `${start.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} → ${end.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+  const dateStr = start.toLocaleDateString(getBcpLocaleNow(), { weekday: 'short', day: '2-digit', month: 'short' })
+  const timeStr = `${start.toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })} → ${end.toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}`
 
   return (
     <div className={cn('p-4 flex items-center gap-3', past && 'opacity-70')}>
@@ -523,7 +523,7 @@ function CertRow({ cert }: { cert: Certification }) {
               ? `Vencida há ${Math.abs(expiresIn!)} dias`
               : isExpiring
               ? `Vence em ${expiresIn} dias`
-              : `Vence ${expires.toLocaleDateString('pt-BR')}`}
+              : `Vence ${expires.toLocaleDateString(getBcpLocaleNow())}`}
           </div>
         )}
       </div>

@@ -22,7 +22,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { packageDealMapper, ratePlanMapper } from '@/lib/db-mappers'
 import type { PackageDeal, RatePlan } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type FormState = {
   code: string
@@ -445,8 +445,8 @@ export default function PackagesPage() {
                       </span>
                       {p.validFrom && (
                         <span className="ml-3">
-                          {p.validFrom.toLocaleDateString('pt-BR')}
-                          {p.validTo && ` → ${p.validTo.toLocaleDateString('pt-BR')}`}
+                          {p.validFrom.toLocaleDateString(getBcpLocaleNow())}
+                          {p.validTo && ` → ${p.validTo.toLocaleDateString(getBcpLocaleNow())}`}
                         </span>
                       )}
                     </div>

@@ -27,12 +27,13 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { emitClientEvent } from '@/lib/client-events'
 
+import { getBcpLocaleNow } from '@/lib/utils'
 function toYmd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function formatBRL(n: number): string {
-  return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 })
+  return n.toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 })
 }
 
 type MethodBreakdown = Record<string, { amount: number; count: number }>
@@ -252,7 +253,7 @@ export default function CashClosePage() {
             {mySession && (
               <span className="text-[11px] text-clay-600 inline-flex items-center gap-1">
                 <Unlock size={11} strokeWidth={1.5} />
-                aberto desde {new Date(mySession.opened_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                aberto desde {new Date(mySession.opened_at).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}
               </span>
             )}
           </div>
@@ -321,7 +322,7 @@ export default function CashClosePage() {
           <div className="p-4 border-b border-cc-border flex items-center justify-between">
             <div>
               <h2 className="font-display text-lg text-ink-700">
-                {t('cash.today')} · {new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })}
+                {t('cash.today')} · {new Date().toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'long' })}
               </h2>
               {preview?.alreadyClosed ? (
                 <div className="text-[11px] text-sage-600 inline-flex items-center gap-1 mt-0.5">
@@ -408,7 +409,7 @@ export default function CashClosePage() {
           ) : (
             <div className="card-luxury divide-y divide-cc-border">
               {history.map(c => {
-                const dateStr = new Date(c.close_date + 'T00:00:00').toLocaleDateString('pt-BR', {
+                const dateStr = new Date(c.close_date + 'T00:00:00').toLocaleDateString(getBcpLocaleNow(), {
                   day: '2-digit', month: 'short', year: 'numeric',
                 })
                 const isToday = c.close_date === today
@@ -424,7 +425,7 @@ export default function CashClosePage() {
                         </div>
                         <div className="text-[11px] text-ink-400">
                           {c.item_count} {t('cash.transactions')} · {t('cash.closedAt')}{' '}
-                          {new Date(c.closed_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                          {new Date(c.closed_at).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}
                         </div>
                       </div>
                       <div className="text-right">

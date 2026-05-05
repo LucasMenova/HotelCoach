@@ -10,7 +10,7 @@ import Header from '@/components/layout/Header'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Item = {
   id: string; name: string; quantity: number; unit: string | null;
@@ -19,7 +19,7 @@ type Item = {
 }
 
 function fmtBRL(v: number) {
-  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 
 export default function ShoppingPage() {

@@ -30,7 +30,7 @@ import { emitClientEvent } from '@/lib/client-events'
 import type {
   Reservation, ReservationItem, Room, HotelGuest,
 } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 // Local-timezone-safe YMD
 function toYmd(d: Date): string {
@@ -260,7 +260,7 @@ export default function TodayPage() {
         <div>
           <h1 className="font-display text-3xl text-ink-700">{t('today.title')}</h1>
           <p className="text-sm text-ink-500 mt-1">
-            {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
+            {new Date().toLocaleDateString(getBcpLocaleNow(), { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
           </p>
         </div>
 
@@ -397,7 +397,7 @@ export default function TodayPage() {
                   }
                   badge={row.hasUnpaidBalance ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-status-attention-soft text-status-attention">
-                      R$ {row.balance!.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} {t('today.unpaid')}
+                      R$ {row.balance!.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })} {t('today.unpaid')}
                     </span>
                   ) : null}
                 />
@@ -502,9 +502,9 @@ function Row({
           )}
           <span className="inline-flex items-center gap-1">
             <Clock size={11} strokeWidth={1.5} />
-            {row.item.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+            {row.item.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}
             {' → '}
-            {row.item.checkOutDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+            {row.item.checkOutDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}
           </span>
         </div>
       </div>

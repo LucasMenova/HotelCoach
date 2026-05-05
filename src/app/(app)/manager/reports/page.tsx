@@ -30,7 +30,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { useChartColors } from '@/lib/useChartColors'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, getBcpLocaleNow } from '@/lib/utils'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
@@ -44,8 +44,8 @@ type SourceRow = { category: string; count: number; revenue: number; commission:
 type TopGuestRow = { guest_id: string; guest_name: string; stays: number; total_revenue: number; last_stay: string }
 
 function fmtPct(n: number): string { return `${n.toFixed(1)}%` }
-function fmtBRL0(n: number): string { return Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }) }
-function fmtBRL(n: number): string { return Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 }) }
+function fmtBRL0(n: number): string { return Number(n).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }) }
+function fmtBRL(n: number): string { return Number(n).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 }) }
 
 function periodToRange(opt: PeriodOption, custom?: { from: string; to: string }): { from: string; to: string; label: string } {
   const today = new Date()
@@ -265,7 +265,7 @@ export default function ReportsPage() {
       })
       const row = res.data as { occupancy_pct?: number; ok?: boolean } | null
       trend.push({
-        month: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''),
+        month: d.toLocaleDateString(getBcpLocaleNow(), { month: 'short' }).replace('.', ''),
         value: Number(row?.occupancy_pct ?? 0),
       })
     }
@@ -312,7 +312,7 @@ export default function ReportsPage() {
     doc.setFontSize(10)
     doc.setTextColor(110, 106, 94)
     doc.text(`Período: ${range.label} (${range.from} → ${range.to})`, 14, 25)
-    doc.text(`Gerado em: ${new Date().toLocaleString('pt-BR')}`, 14, 30)
+    doc.text(`Gerado em: ${new Date().toLocaleString(getBcpLocaleNow())}`, 14, 30)
 
     let y = 40
 
@@ -363,7 +363,7 @@ export default function ReportsPage() {
         head: [['Hóspede', 'Estadias', 'Receita acumulada', 'Última estadia']],
         body: topGuests.map(g => [
           g.guest_name, String(g.stays), fmtBRL(g.total_revenue),
-          g.last_stay ? new Date(g.last_stay).toLocaleDateString('pt-BR') : '—',
+          g.last_stay ? new Date(g.last_stay).toLocaleDateString(getBcpLocaleNow()) : '—',
         ]),
         styles: { fontSize: 9 },
         headStyles: { fillColor: [28, 28, 23], textColor: [251, 249, 245] },
@@ -395,7 +395,7 @@ export default function ReportsPage() {
           <div>
             <h1 className="font-display text-3xl text-ink-700">Relatórios</h1>
             <p className="text-sm text-ink-500 mt-1">
-              {range.label} · {new Date(range.from + 'T00:00').toLocaleDateString('pt-BR')} → {new Date(range.to + 'T00:00').toLocaleDateString('pt-BR')}
+              {range.label} · {new Date(range.from + 'T00:00').toLocaleDateString(getBcpLocaleNow())} → {new Date(range.to + 'T00:00').toLocaleDateString(getBcpLocaleNow())}
             </p>
             <div className="mt-3 flex items-center gap-2">
               <Link href="/manager/reports/dre"
@@ -598,12 +598,12 @@ function PerformanceTab({
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
                 <XAxis dataKey="date" tick={{ fontSize: 11, fill: chartColors.axisTick }} axisLine={false} tickLine={false}
-                  tickFormatter={v => new Date(v + 'T00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} />
+                  tickFormatter={v => new Date(v + 'T00:00').toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })} />
                 <YAxis tick={{ fontSize: 11, fill: chartColors.axisTick }} axisLine={false} tickLine={false}
                   tickFormatter={v => `R$${(v / 1000).toFixed(0)}k`} />
                 <Tooltip
                   formatter={(v: number) => fmtBRL(v)}
-                  labelFormatter={(v: string) => new Date(v + 'T00:00').toLocaleDateString('pt-BR')}
+                  labelFormatter={(v: string) => new Date(v + 'T00:00').toLocaleDateString(getBcpLocaleNow())}
                   contentStyle={{ borderRadius: 8, border: '1px solid ' + chartColors.tooltipBorder, backgroundColor: chartColors.tooltipBg, color: chartColors.tooltipText, fontSize: 12 }}
                 />
                 <Area type="monotone" dataKey="revenue" stroke={chartColors.sage} strokeWidth={1.5} fill="url(#revGrad)" />
@@ -652,7 +652,7 @@ function OccupancyTab({ data, chartColors }: { data: RevparAdrRow[]; chartColors
               <LineChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
                 <XAxis dataKey="date" tick={{ fontSize: 11, fill: chartColors.axisTick }} axisLine={false} tickLine={false}
-                  tickFormatter={v => new Date(v + 'T00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} />
+                  tickFormatter={v => new Date(v + 'T00:00').toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })} />
                 <YAxis yAxisId="left" tick={{ fontSize: 11, fill: chartColors.axisTick }} axisLine={false} tickLine={false}
                   tickFormatter={v => `R$${v}`} />
                 <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: chartColors.axisTick }} axisLine={false} tickLine={false}
@@ -690,7 +690,7 @@ function OccupancyTab({ data, chartColors }: { data: RevparAdrRow[]; chartColors
               <tbody className="divide-y divide-bone-300/30">
                 {data.map(r => (
                   <tr key={r.date} className="text-ink-700 hover:bg-bone-100/40">
-                    <td className="p-2 font-mono">{new Date(r.date + 'T00:00').toLocaleDateString('pt-BR')}</td>
+                    <td className="p-2 font-mono">{new Date(r.date + 'T00:00').toLocaleDateString(getBcpLocaleNow())}</td>
                     <td className="text-right p-2 tabular-nums">{r.rooms_sold}</td>
                     <td className="text-right p-2 tabular-nums text-ink-500">{r.rooms_available}</td>
                     <td className={cn('text-right p-2 tabular-nums', r.occ_pct > 70 ? 'text-sage-700' : r.occ_pct < 40 ? 'text-status-alert' : 'text-status-attention')}>
@@ -945,7 +945,7 @@ function GuestsTab({ topGuests }: { topGuests: TopGuestRow[] }) {
                   <td className="text-right p-3 tabular-nums">{g.stays}</td>
                   <td className="text-right p-3 tabular-nums font-medium">{fmtBRL(g.total_revenue)}</td>
                   <td className="text-right p-3 text-ink-500">
-                    {g.last_stay ? new Date(g.last_stay).toLocaleDateString('pt-BR') : '—'}
+                    {g.last_stay ? new Date(g.last_stay).toLocaleDateString(getBcpLocaleNow()) : '—'}
                   </td>
                 </tr>
               ))}

@@ -41,7 +41,7 @@ import { supabase } from '@/lib/supabase'
 import { reservationMapper } from '@/lib/db-mappers'
 import { emitClientEvent } from '@/lib/client-events'
 import type { Reservation } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 import { MyAllocatorPanel } from '@/components/channels/MyAllocatorPanel'
 
 type CsvRow = {
@@ -374,7 +374,7 @@ export default function ChannelsPage() {
                         {r.check_in_date} → {r.check_out_date}
                       </td>
                       <td className="p-2 text-right tabular-nums text-ink-700 dark:text-bone-50">
-                        R$ {parseFloat(r.total_amount.replace(',', '.') || '0').toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        R$ {parseFloat(r.total_amount.replace(',', '.') || '0').toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                       </td>
                     </tr>
                   ))}
@@ -494,9 +494,9 @@ export default function ChannelsPage() {
                     {r.externalRef}
                   </span>
                   <span className="text-[11px] text-ink-500 dark:text-bone-300 tabular-nums">
-                    {r.checkInDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                    {r.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}
                     {' → '}
-                    {r.checkOutDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                    {r.checkOutDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}
                   </span>
                 </div>
               ))}

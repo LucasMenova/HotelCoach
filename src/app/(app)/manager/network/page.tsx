@@ -23,7 +23,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Dashboard = {
   ok: boolean
@@ -54,7 +54,7 @@ type PropertyRow = {
 }
 
 function formatBRL(v: number): string {
-  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return v.toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 function formatBRLshort(v: number): string {
   if (Math.abs(v) >= 1000000) return `R$ ${(v / 1000000).toFixed(1)}M`

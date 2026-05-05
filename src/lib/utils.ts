@@ -48,6 +48,41 @@ export function getBcpLocale(language: Language): string {
   return bcpLocales[language]
 }
 
+/**
+ * Lê o idioma ativo do localStorage (sem precisar do React context).
+ * Útil pra funções que rodam fora de componentes React (helpers,
+ * utilitários, formatadores que não recebem `language` como prop).
+ *
+ * Convenção: o ThemeContext salva em 'hotel-coach-lang' (chave legacy
+ * do tempo do Casa Coach — não migrada pra evitar quebrar settings
+ * de usuários existentes).
+ *
+ * Resolution chain:
+ *   1. localStorage 'hotel-coach-lang' (set pelo ThemeContext)
+ *   2. fallback 'pt-BR' (idioma default Domus)
+ *
+ * Server-side (typeof window === 'undefined') sempre devolve 'pt-BR'.
+ */
+export function getBcpLocaleNow(): string {
+  if (typeof window === 'undefined') return 'pt-BR'
+  try {
+    const lang = (localStorage.getItem('hotel-coach-lang') || 'pt-BR') as Language
+    return bcpLocales[lang] ?? 'pt-BR'
+  } catch {
+    return 'pt-BR'
+  }
+}
+
+/** Versão Language-aware (usa enum interno) — pra quando localStorage não rola. */
+export function getActiveLanguage(): Language {
+  if (typeof window === 'undefined') return 'pt-BR'
+  try {
+    return (localStorage.getItem('hotel-coach-lang') || 'pt-BR') as Language
+  } catch {
+    return 'pt-BR'
+  }
+}
+
 export function formatCurrency(value: number): string {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',

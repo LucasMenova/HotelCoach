@@ -18,7 +18,7 @@ import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type ProposalItem = { kind: string; description: string; qty: number; unit_price: number; total: number }
 type Proposal = {
@@ -91,10 +91,10 @@ const ITEM_KINDS = [
 ]
 
 function fmtBRL(v: number): string {
-  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 function fmtDate(s: string): string {
-  return new Date(s + 'T00:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
+  return new Date(s + 'T00:00:00').toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short', year: 'numeric' })
 }
 function statusLabel(s: string): string {
   return s === 'inquiry' ? 'Avaliação' : s === 'proposal_sent' ? 'Proposta enviada' :
@@ -394,9 +394,9 @@ function ProposalCard({
             </span>
           </div>
           <div className="text-[11px] text-ink-400 mt-0.5">
-            criada {new Date(proposal.created_at).toLocaleDateString('pt-BR')}
-            {proposal.sent_at && <> · enviada {new Date(proposal.sent_at).toLocaleDateString('pt-BR')}</>}
-            {proposal.accepted_at && <> · aceita {new Date(proposal.accepted_at).toLocaleDateString('pt-BR')}</>}
+            criada {new Date(proposal.created_at).toLocaleDateString(getBcpLocaleNow())}
+            {proposal.sent_at && <> · enviada {new Date(proposal.sent_at).toLocaleDateString(getBcpLocaleNow())}</>}
+            {proposal.accepted_at && <> · aceita {new Date(proposal.accepted_at).toLocaleDateString(getBcpLocaleNow())}</>}
             {proposal.valid_until && <> · válida até {fmtDate(proposal.valid_until)}</>}
           </div>
         </div>
@@ -667,7 +667,7 @@ function ContractTab({
           {c.signed_by_doc && <div className="text-[11px] text-ink-400 font-mono">{c.signed_by_doc}</div>}
           {c.signed_at && (
             <div className="text-[11px] text-ink-400 mt-1">
-              {new Date(c.signed_at).toLocaleString('pt-BR')}
+              {new Date(c.signed_at).toLocaleString(getBcpLocaleNow())}
             </div>
           )}
         </div>
