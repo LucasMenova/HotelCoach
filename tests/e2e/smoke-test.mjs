@@ -240,13 +240,17 @@ try {
     hasAppError ? 'APPLICATION ERROR DETECTED' : r.errors[0])
 
   // 19. Sprint 13 + 14 routes + the rest
+  // Residual routes (/menu, /schedule, /wellness) foram removidas em 2026-05-04 —
+  // não constam mais aqui. Adicionei spa/events/fb/mobius (módulos hospitality).
   for (const route of [
-    'groups', 'corporate', 'settings/contracts',  // Sprint 13
-    'lost-found', 'laundry',                       // Sprint 14
+    'groups', 'corporate', 'settings/contracts',
+    'lost-found', 'laundry',
     'inventory', 'maintenance', 'tasks', 'suppliers', 'checklists',
-    'financial', 'menu', 'schedule', 'documents', 'deliveries',
-    'protocols', 'wellness', 'chat', 'billing', 'cash-close',
+    'financial', 'documents', 'deliveries',
+    'protocols', 'chat', 'billing', 'cash-close',
     'reports', 'preferences', 'timeline',
+    'spa', 'events', 'fb', 'mobius', 'staff',
+    'forecast', 'reviews', 'campaigns', 'yield', 'network',
   ]) {
     r = await visit(`/manager/${route}`)
     await ssh(`22-${route}`)

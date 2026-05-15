@@ -8,6 +8,7 @@ import { Toaster } from 'react-hot-toast'
 import { PWASplash } from '@/components/pwa/PWASplash'
 import { PWAUpdateGate } from '@/components/pwa/PWAUpdateGate'
 import { PWAInstallBanner } from '@/components/pwa/PWAInstallBanner'
+import { CookieBanner } from '@/components/shared/CookieBanner'
 
 export const metadata: Metadata = {
   title: 'Domus',
@@ -77,6 +78,9 @@ export default function RootLayout({
                 {children}
                 {/* Convite calmo de instalar — só fora de standalone, após 8s, dismiss 14d */}
                 <PWAInstallBanner />
+                {/* LGPD · Art. 7 I — opt-in granular pra cookies não essenciais.
+                    Some após decisão (persistida em localStorage + /profile se logado). */}
+                <CookieBanner />
               </DataProvider>
             </PropertyProvider>
           </ThemeProvider>

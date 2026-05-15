@@ -18,7 +18,15 @@
     "start:admin": "npm run start --workspace casa-coach-admin",
     "dev:all": "turbo run dev --parallel",
     "build:all": "turbo run build",
-    "lint:all": "turbo run lint"
+    "lint:all": "turbo run lint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e:smoke": "node tests/e2e/smoke-test.mjs",
+    "test:smoke:local": "BASE_URL=http://localhost:3000 node tests/e2e/smoke-test.mjs",
+    "test:stress:local": "BASE_URL=http://localhost:3000 node tests/e2e/persistence/_stress-100.mjs",
+    "test:resilience": "BASE_URL=http://localhost:3000 node tests/e2e/persistence/_resilience-fix.mjs",
+    "audit:toasts": "node scripts/audit-toast-fakes.mjs src",
+    "diag:final": "tsx scripts/diagnostics/sprint-final-check.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.89.0",
@@ -66,6 +74,7 @@
     "tailwindcss": "^3.4.1",
     "tsx": "^4.21.0",
     "turbo": "^2.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^1.6.1"
   }
 }

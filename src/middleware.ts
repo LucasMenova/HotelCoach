@@ -14,10 +14,33 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 
-const PUBLIC_PATHS = ['/login', '/forgot-password', '/reset-password', '/auth/callback', '/forbidden', '/demo']
+const PUBLIC_PATHS = ['/login', '/forgot-password', '/reset-password', '/auth/callback', '/forbidden', '/demo', '/privacy', '/terms']
 const ROLE_ROOTS = ['/owner', '/manager', '/staff', '/admin']
 
 type AppRole = 'owner' | 'manager' | 'staff' | 'guest'
+
+// Decodifica o JWT pra extrair AAL (Authenticator Assurance Level).
+// AAL1 = senha apenas. AAL2 = senha + segundo fator (TOTP, recovery, etc).
+// Roles administrativas (owner/admin) podem exigir AAL2.
+function getAalFromJwt(jwt: string | undefined): 'aal1' | 'aal2' | null {
+  if (!jwt) return null
+  try {
+    const payloadB64 = jwt.split('.')[1]
+    if (!payloadB64) return null
+    // base64url → base64
+    const b64 = payloadB64.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+    const payload = JSON.parse(atob(padded))
+    return (payload?.aal as 'aal1' | 'aal2') || null
+  } catch {
+    return null
+  }
+}
+
+// Roles que exigem MFA (AAL2). Manager e staff podem ser AAL1.
+// Owner SEMPRE AAL2 — controla finanças, aprovações, e acesso à
+// observabilidade (admin/audit).
+const MFA_REQUIRED_ROLES = new Set(['owner'])
 
 function dashboardFor(role: AppRole | null): string {
   if (role === 'owner') return '/owner'
@@ -142,6 +165,21 @@ export async function middleware(request: NextRequest) {
     url.pathname = '/forbidden'
     url.search = ''
     return NextResponse.redirect(url)
+  }
+
+  // Rule 5 — MFA gate (AAL2) pra roles administrativas.
+  // Se o role exige MFA mas o JWT está em AAL1, redireciona pra completar o
+  // challenge. O LoginPage detecta `?mfa=1` e renderiza o passo TOTP.
+  if (root && user && role && MFA_REQUIRED_ROLES.has(role)) {
+    const session = (await supabase.auth.getSession()).data.session
+    const aal = getAalFromJwt(session?.access_token)
+    if (aal === 'aal1') {
+      const url = request.nextUrl.clone()
+      url.pathname = '/login'
+      url.searchParams.set('mfa', '1')
+      url.searchParams.set('next', pathname)
+      return NextResponse.redirect(url)
+    }
   }
 
   return response

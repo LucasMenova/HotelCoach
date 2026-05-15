@@ -23,20 +23,19 @@ export function ApprovalCard({ approval, onApprove, onReject, onRequestInfo }: A
   const isCapex = approval.expenseType === 'capex'
   const hasDetail = (approval.photoUrls && approval.photoUrls.length > 0) || approval.projectedSavings !== undefined
 
+  // Latência zero — sem `setTimeout` decorativo (regra firme).
+  // O handler do parent (updateApproval) chama supabase.from().update()
+  // que é assíncrono; o loading state já reflete o tempo real do round-trip.
   const quickApprove = async (e: React.MouseEvent) => {
     e.stopPropagation()
     setLoading('approve')
-    await new Promise(r => setTimeout(r, 600))
-    onApprove?.(approval.id)
-    setLoading(null)
+    try { await onApprove?.(approval.id) } finally { setLoading(null) }
   }
 
   const quickReject = async (e: React.MouseEvent) => {
     e.stopPropagation()
     setLoading('reject')
-    await new Promise(r => setTimeout(r, 600))
-    onReject?.(approval.id)
-    setLoading(null)
+    try { await onReject?.(approval.id) } finally { setLoading(null) }
   }
 
   return (

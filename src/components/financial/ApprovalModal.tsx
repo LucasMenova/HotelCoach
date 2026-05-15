@@ -41,17 +41,23 @@ export function ApprovalModal({ open, approval, onClose, onApprove, onReject, on
     onClose()
   }
 
+  // Latência zero — sem `setTimeout` decorativo (regra firme).
+  // O handler do parent persiste via DataContext.updateApproval que faz
+  // supabase.from('purchase_approvals').update(); o tempo real já cobre
+  // a percepção de "salvando".
   const submit = async () => {
     if (!pending) return
     if (pending !== 'approve' && !comment.trim()) return
     setLoading(true)
-    await new Promise(r => setTimeout(r, 500))
-    if (pending === 'approve') onApprove?.(approval.id, comment.trim() || undefined)
-    if (pending === 'reject') onReject?.(approval.id, comment.trim())
-    if (pending === 'requestInfo') onRequestInfo?.(approval.id, comment.trim())
-    setLoading(false)
-    reset()
-    onClose()
+    try {
+      if (pending === 'approve') await onApprove?.(approval.id, comment.trim() || undefined)
+      if (pending === 'reject') await onReject?.(approval.id, comment.trim())
+      if (pending === 'requestInfo') await onRequestInfo?.(approval.id, comment.trim())
+    } finally {
+      setLoading(false)
+      reset()
+      onClose()
+    }
   }
 
   const commentRequired = pending === 'reject' || pending === 'requestInfo'
