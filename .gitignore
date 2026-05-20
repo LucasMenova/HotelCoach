@@ -45,3 +45,4 @@ coverage/
 *.webloc
 .vercel
 tests/e2e/screenshots/
+.partner-*.creds

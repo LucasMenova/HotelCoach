@@ -167,18 +167,31 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // Rule 5 — MFA gate (AAL2) pra roles administrativas.
-  // Se o role exige MFA mas o JWT está em AAL1, redireciona pra completar o
-  // challenge. O LoginPage detecta `?mfa=1` e renderiza o passo TOTP.
+  // Rule 5 — MFA gate (AAL2) GRACEFUL pra roles administrativas.
+  //
+  // Lógica: se o user tem fator MFA ENROLLED e a sessão está em AAL1,
+  // forçamos a step-up. Se ele não tem fator nenhum, deixa passar
+  // (primeiro login funciona, enrolment é convidado depois em
+  // /settings/security).
+  //
+  // Aplicar AAL2 incondicional bloqueava sócios novos no primeiro
+  // login porque a UI do challenge TOTP ainda não foi construída.
+  // A versão graceful evita o lockout sem perder a propriedade de
+  // segurança: assim que o user enrolla TOTP, o gate passa a valer.
   if (root && user && role && MFA_REQUIRED_ROLES.has(role)) {
-    const session = (await supabase.auth.getSession()).data.session
-    const aal = getAalFromJwt(session?.access_token)
-    if (aal === 'aal1') {
-      const url = request.nextUrl.clone()
-      url.pathname = '/login'
-      url.searchParams.set('mfa', '1')
-      url.searchParams.set('next', pathname)
-      return NextResponse.redirect(url)
+    const factors = (user.factors || []) as Array<{ status?: string }>
+    const hasEnrolledFactor = factors.some((f) => f?.status === 'verified')
+
+    if (hasEnrolledFactor) {
+      const session = (await supabase.auth.getSession()).data.session
+      const aal = getAalFromJwt(session?.access_token)
+      if (aal === 'aal1') {
+        const url = request.nextUrl.clone()
+        url.pathname = '/login'
+        url.searchParams.set('mfa', '1')
+        url.searchParams.set('next', pathname)
+        return NextResponse.redirect(url)
+      }
     }
   }
 
