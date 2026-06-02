@@ -46,3 +46,4 @@ coverage/
 .vercel
 tests/e2e/screenshots/
 .partner-*.creds
+smoke-reports/

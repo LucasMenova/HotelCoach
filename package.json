@@ -25,6 +25,7 @@
     "test:smoke:local": "BASE_URL=http://localhost:3000 node tests/e2e/smoke-test.mjs",
     "test:stress:local": "BASE_URL=http://localhost:3000 node tests/e2e/persistence/_stress-100.mjs",
     "test:resilience": "BASE_URL=http://localhost:3000 node tests/e2e/persistence/_resilience-fix.mjs",
+    "test:smoke:complete": "node tests/e2e/smoke-complete.mjs",
     "audit:toasts": "node scripts/audit-toast-fakes.mjs src",
     "diag:final": "tsx scripts/diagnostics/sprint-final-check.ts"
   },
