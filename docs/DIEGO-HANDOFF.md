@@ -14,6 +14,9 @@ stress 100 VUs / p99 110ms / 0 erros. Pronto pra UHNW.
 - Scripts de demo: `check-demo-data.mjs` + `seed-demo-data.mjs`
 - Página `/owner/digest` redesenhada com narrativa IA
 - Dados populados em todas as 35 tabelas críticas
+- **`npm run bootstrap:fresh`** — orchestrator único que monta cópia fiel
+  do ambiente em ~10 min num projeto Supabase novo (você OPTA por usar
+  o ambiente compartilhado OU criar o seu)
 
 ---
 
@@ -47,6 +50,29 @@ Sem GitHub você não consegue clonar nem fazer push. Lucas cuida disso
 em paralelo a você ler esse doc.
 
 ---
+
+## 2.5 Dois cenários · escolhe um
+
+### Cenário A · Ambiente compartilhado (mais rápido · padrão)
+
+Você loga no MESMO Supabase + Vercel do Lucas. Trabalham em par no
+mesmo banco. **Setup em ~30 min**. Tudo que você criar/deletar afeta
+o Lucas.
+
+Quando usar: trabalho colaborativo do dia-a-dia.
+
+### Cenário B · Cópia fiel (instância sua, isolada)
+
+Você cria seu próprio projeto Supabase + Vercel e roda
+`npm run bootstrap:fresh` — script automatiza tudo. **Setup em ~60 min**
+(10 min do script + 50 min de cliques no dashboard pra criar projeto,
+habilitar extensões, etc).
+
+Quando usar: testar coisas destrutivas sem afetar o Lucas; demo
+isolada pra cliente potencial; load test sem riscar a prod.
+
+A escolha não é definitiva — você pode começar com A e depois criar
+o seu próprio com B.
 
 ## 3. Setup local (~30 min)
 

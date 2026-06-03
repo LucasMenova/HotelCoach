@@ -231,10 +231,37 @@ npx tsx scripts/migrations/apply-migration-NNN.ts
 
 ---
 
-# Setup do zero (uma cópia limpa em outro ambiente)
+# Setup do zero (cópia fiel em outro ambiente)
 
-Mantido pro caso de precisar replicar a infraestrutura. Tempo estimado:
-**~60 minutos** (metade esperando DNS + Supabase provisionar).
+**Atalho (recomendado):** rodar `npm run bootstrap:fresh` provisiona TUDO
+em ~10 minutos. Pré-requisitos abaixo.
+
+**Manual:** se algo falhar no bootstrap, as etapas detalhadas em A-G
+seguem servindo como referência.
+
+## Bootstrap automatizado · `npm run bootstrap:fresh`
+
+Esse comando único:
+- Valida `.env.local`
+- Aplica as 104 migrations (via `supabase db push`)
+- Deploya as 5 edge functions
+- Roda 7 seeds na **ordem correta**: `seed.ts` → `seed-hotel-coach.ts`
+  → `seed-pms-mock.ts` → `seed-mock-sprint5-4c.ts`
+  → `seed-mock-sprint6-7.ts` → `seed-reports-data.ts` → `seed-full-mock.ts`
+- Provisiona 10 demo Auth users (`seed-demo-domus.ts`)
+- Provisiona Lucas (admin) + Diego (sócio) via `onboard-partner.ts`
+- Popula channel_connections, surveys NPS, lost-found, campaigns
+- Configura `app_config.admin_emails`
+- Roda `diag:final` pra validar 23/23
+
+Não automatiza (requer UI do Supabase Dashboard):
+- ⚠ Habilitar extensões `pg_cron`, `pg_net`, `pgcrypto`, `uuid-ossp`
+- ⚠ Setar Vault secrets (`INTERNAL_EVENT_KEY`, `PLATFORM_FUNCTION_URL`)
+- ⚠ Criar projeto Vercel + setar env vars + deploy
+
+**Tempo total estimado:** ~60 minutos (do zero), sendo ~10 min via
+`bootstrap:fresh` + ~50 min de setup manual (criar Supabase,
+extensões, Vault, Vercel).
 
 ## A. Pré-requisitos
 
