@@ -164,10 +164,10 @@ story.append(Spacer(1, 0.4*cm))
 story.append(hr(thickness=1.5, color=SAGE_500, sb=0, sa=22))
 
 cover_rows = [
-    ['Versão', '1.0 · 15/05/2026'],
+    ['Versão', '1.1 · 02/06/2026'],
     ['Autor', 'Lucas Lacerda · founder Menova Tecnologia Ltda.'],
-    ['Volumetria', '104 migrations · 68.605 LOC TS · ~120 páginas'],
-    ['Estado', 'Diagnóstico final 23/23 verde · stress 100 VUs · p99 110ms'],
+    ['Volumetria', '104 migrations · ~70k LOC TS · ~120 páginas'],
+    ['Estado', 'Diag 23/23 · smoke 14 camadas 75/76 · stress p99 110ms'],
     ['LGPD', 'Compliance completo · 4 docs · /privacy · /terms · export · delete'],
     ['Audiência', 'Sócio · investidor · agência de marketing · cliente potencial'],
 ]

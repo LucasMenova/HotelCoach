@@ -1,10 +1,10 @@
 # Handoff — Domus Hotel
 
-**Versão 2.0** · 15/05/2026
+**Versão 2.1** · 02/06/2026 (atualizado de v2.0 · 15/05)
 
 Oi. Você está pegando o **Domus Hotel** — hospitality OS pra boutique
-hotels (5-30 quartos), construído nos últimos 23 dias em cima do fork
-do `casa-coach-template` (residencial do Bernardo).
+hotels (5-30 quartos), construído sobre fork do `casa-coach-template`
+(residencial do Bernardo).
 
 Esse documento é o que você precisa pra **operar o repo a partir de
 hoje**. Pra contexto completo do projeto (decisões, brand book,
@@ -18,9 +18,18 @@ auditoria, LGPD, performance) leia também:
 
 ## Estado atual em uma linha
 
-**104 migrations · 68.605 LOC TypeScript · ~120 páginas · 5 edge
-functions · diagnóstico final 23/23 verde · stress 100 VUs / 32k ops /
-p99 110ms · pronto pra UHNW.**
+**104 migrations · ~70k LOC TypeScript · ~120 páginas · 5 edge
+functions · diagnóstico final 23/23 verde · smoke completo 14 camadas
+75/76 verde · stress 100 VUs / 32k ops / p99 110ms · pronto pra UHNW.**
+
+## Mudanças desde v2.0 (15/05 → 02/06)
+
+- ✅ Smoke completo de 14 camadas portado do Casa (`npm run test:smoke:complete`)
+- ✅ Scripts demo: `check-demo-data.mjs` + `seed-demo-data.mjs`
+- ✅ Diego Menova provisionado como owner em `hc-demo-01` (script `onboard-partner.ts`)
+- ✅ MFA gate ficou **graceful** — sem fator enrolled passa; com fator força AAL2
+- ✅ Página `/owner/digest` redesenhada + nova rota `/api/ai/digest-narrative`
+- ✅ Dados demo populados: 8 canais OTA · 31 NPS · 9 lost-found · 5 campanhas · 3 rate plans
 
 ---
 
@@ -164,12 +173,18 @@ npm run dev:admin         # Admin workspace :3001
 npm run test              # Vitest unit
 npm run test:e2e:smoke    # Playwright smoke (40+ rotas)
 npm run test:smoke:local  # idem com BASE_URL=localhost
+npm run test:smoke:complete  # ★ NOVO · 14 camadas, ~50s, gera relatório md
 npm run test:stress:local # Stress 100 VUs Supabase direct
 npm run test:resilience   # Playwright page.route 5xx + network fail
 
 # Auditoria / diag
 npm run audit:toasts      # Detecta toast sem mutation
 npm run diag:final        # 23 checks — gate de sprint close
+node scripts/check-demo-data.mjs   # ★ NOVO · inventário 35 tabelas
+node scripts/seed-demo-data.mjs    # ★ NOVO · popular tabelas (idempotente)
+
+# Onboarding de sócio
+npx tsx scripts/onboard-partner.ts <email> "<nome>" --role=owner
 
 # Codemods
 node scripts/codemod-i18n-dates.mjs "src/app/(app)"

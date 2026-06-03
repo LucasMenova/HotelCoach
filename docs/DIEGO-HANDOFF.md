@@ -1,11 +1,19 @@
 # Diego · onboarding completo no Domus Hotel
 
+**Versão 1.1** · atualizado em 02/06/2026
+
 Oi Diego, bem-vindo ao Domus Hotel. Este doc é tudo que você precisa
 pra começar a contribuir de fato — código, banco, deploy.
 
-**Status do projeto:** 104 migrations · 68.605 LOC · ~120 páginas ·
-diagnóstico final 23/23 verde · stress 100 VUs / p99 110ms / 0 erros.
-Pronto pra UHNW.
+**Status do projeto:** 104 migrations · ~70k LOC · ~120 páginas ·
+diagnóstico final 23/23 verde · smoke completo 14 camadas 75/76 verde ·
+stress 100 VUs / p99 110ms / 0 erros. Pronto pra UHNW.
+
+**O que mudou desde a v1.0 (20/05):**
+- Smoke completo de 14 camadas (`npm run test:smoke:complete`)
+- Scripts de demo: `check-demo-data.mjs` + `seed-demo-data.mjs`
+- Página `/owner/digest` redesenhada com narrativa IA
+- Dados populados em todas as 35 tabelas críticas
 
 ---
 
@@ -98,11 +106,13 @@ abrir o `/manager` dashboard com dados de `hc-demo-01`.
 ### 3.5 Validar suite completa antes de mexer
 
 ```bash
-npm run build             # production build verde
-npm run lint              # zero erros (warnings de hooks são OK)
-npm run test              # vitest unit
-npm run audit:toasts      # 5 false positives conhecidos
-npm run diag:final        # 23/23 verde — gate de sprint close
+npm run build                    # production build verde
+npm run lint                     # zero erros (warnings de hooks são OK)
+npm run test                     # vitest unit
+npm run audit:toasts             # 5 false positives conhecidos
+npm run diag:final               # 23/23 verde — gate de sprint close
+npm run test:smoke:complete      # 14 camadas, ~50s, gera relatório md
+node scripts/check-demo-data.mjs # confere se hc-demo-01 tem dados em 35 tabelas
 ```
 
 Se algum falhar, **não comita nada** até entender. Lucas saberá ajudar.
