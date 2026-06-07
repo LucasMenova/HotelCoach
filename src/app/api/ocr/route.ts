@@ -116,6 +116,24 @@ Regras:
 - Retorne APENAS o JSON, sem markdown, sem explicação.`
 
 export async function POST(request: NextRequest) {
+  // Auth gate — sem isto, qualquer um na internet faz o servidor chamar a
+  // Claude por conta do hotel (queima de chave Anthropic / DoS de custo).
+  const cookieStore = cookies()
+  const authClient = createSupabaseServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll: () => cookieStore.getAll(),
+        setAll: () => {},
+      },
+    },
+  )
+  const { data: { user: authedUser } } = await authClient.auth.getUser()
+  if (!authedUser) {
+    return NextResponse.json({ error: 'Não autenticado' }, { status: 401 })
+  }
+
   try {
     let image: string
     let mediaType: string

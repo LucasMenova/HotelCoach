@@ -1,0 +1,61 @@
+# CI — Domus Hotel · gate de qualidade
+#
+# Roda em push pra main + todo pull request. Barra o merge se typecheck,
+# lint, testes unitários ou build quebrarem. É a versão "infra" das regras:
+#   - "next build antes de commit"  -> step Build
+#   - "lint antes de commit"        -> step Lint
+#   - "testes default = completo"   -> step Unit tests
+#   - "tsc não pega tudo"           -> step Typecheck separado do build
+#
+# NÃO faz deploy (Vercel auto-deploya em push to main; este workflow só avisa).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Cancela runs antigas no mesmo branch quando você pusha vários commits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: typecheck + lint + test + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Env público dummy — vários arquivos leem NEXT_PUBLIC_* no module-load,
+    # então o build do Next exige que existam. Valores fake não vazam secret
+    # e bastam pra compilar. Troque por secrets reais só se o build passar a
+    # precisar de dados reais do Supabase.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example-build-only.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_dummy_for_build
+      NEXT_PUBLIC_DOMUS_URL: https://domus.example.com
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests (Vitest)
+        run: npm test
+
+      - name: Build
+        run: npm run build

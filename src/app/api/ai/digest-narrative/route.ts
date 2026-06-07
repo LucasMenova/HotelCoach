@@ -8,6 +8,7 @@
 // needs to add.
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
+import { createSupabaseServerClient } from '@/lib/supabase-server'
 
 const client = new Anthropic()
 
@@ -57,6 +58,11 @@ PARÁGRAFO 3 — Sinais e ação: aponte 1 risco (categoria estourando, mudança
 Voz Domus: calmo, preciso, pessoal (chame o proprietário pelo primeiro nome se souber, senão omita), disciplinado. Sem exclamações, sem emojis, sem markdown. Números em formato BRL (R$ 386 mil, não R$ 386.000,00).`
 
 export async function POST(req: NextRequest) {
+  // Auth gate — sem isto a rota é um proxy LLM aberto (DoS de custo + prompt injection).
+  const supabase = createSupabaseServerClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Não autenticado' }, { status: 401 })
+
   let body: { propertyId?: string; month?: string; context?: DigestContext } = {}
   try {
     body = await req.json()

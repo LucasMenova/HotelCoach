@@ -1,0 +1,35 @@
+#!/usr/bin/env sh
+# Pre-commit — Domus Hotel
+# Feedback rápido local. O gate que de fato barra é o CI (.github/workflows/ci.yml).
+#   1. bloqueia .env staged (secrets)
+#   2. bloqueia SUPABASE service_role hardcoded
+#   3. typecheck (tsc --noEmit)
+#   4. lint (next lint)
+# Forçar commit mesmo assim (NÃO recomendado): git commit --no-verify
+set -e
+
+# 1. .env staged?
+ENV_STAGED=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^\.env|/\.env' || true)
+if [ -n "$ENV_STAGED" ]; then
+  echo "❌ .env staged — secrets podem vazar:"
+  echo "$ENV_STAGED" | sed 's/^/   /'
+  exit 1
+fi
+
+# 2. service_role hardcoded?
+SECRET_HIT=$(git diff --cached -U0 | grep -E '^\+.*sb_secret_[A-Za-z0-9]{10,}' || true)
+if [ -n "$SECRET_HIT" ]; then
+  echo "❌ Possível SUPABASE service_role hardcoded — use process.env:"
+  echo "$SECRET_HIT" | head -5 | sed 's/^/   /'
+  exit 1
+fi
+
+# 3. typecheck
+echo "🔍 typecheck (tsc --noEmit)…"
+npm run typecheck
+
+# 4. lint
+echo "🔍 lint (next lint)…"
+npm run lint
+
+echo "✅ Pre-commit OK"
