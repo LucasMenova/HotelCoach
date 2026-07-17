@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-surface: #FBF9F5;
+  --color-ink-primary: #1C1C17;
+  --color-brand: #3E5435;
+  --color-action: #CC8B62;
+}
+
+html, body {
+  background: var(--color-surface);
+  color: var(--color-ink-primary);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.display {
+  font-family: Fraunces, Georgia, serif;
+  letter-spacing: -0.015em;
+  line-height: 1.02;
+}
+.kicker {
+  font-family: Inter, system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 11px;
+}
+.mono-label {
+  font-family: 'IBM Plex Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+}
