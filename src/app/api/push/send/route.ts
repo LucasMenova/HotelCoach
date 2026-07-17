@@ -39,6 +39,9 @@ type SendBody = {
   tag?: string
 }
 
+// API route — sempre dinâmica (lê secret/DB em runtime; não prerenderiza no build).
+export const dynamic = 'force-dynamic'
+
 export async function POST(request: NextRequest) {
   if (!VAPID_PUBLIC || !VAPID_PRIVATE) {
     return NextResponse.json({ ok: false, error: 'vapid_not_configured' }, { status: 501 })

@@ -115,6 +115,9 @@ Regras:
 - Se a foto estiver ilegível, retorne {"erro": "Imagem ilegível, tente novamente com melhor iluminação"}
 - Retorne APENAS o JSON, sem markdown, sem explicação.`
 
+// API route — sempre dinâmica (lê secret/DB em runtime; não prerenderiza no build).
+export const dynamic = 'force-dynamic'
+
 export async function POST(request: NextRequest) {
   // Auth gate — sem isto, qualquer um na internet faz o servidor chamar a
   // Claude por conta do hotel (queima de chave Anthropic / DoS de custo).

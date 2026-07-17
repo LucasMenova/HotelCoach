@@ -8,6 +8,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServiceClient } from '@/lib/supabase'
 import { getPaymentProvider, isPaymentConfigured } from '@/lib/integrations/payments'
 
+// API route — sempre dinâmica (lê secret/DB em runtime; não prerenderiza no build).
+export const dynamic = 'force-dynamic'
+
 export async function POST(request: NextRequest) {
   if (!isPaymentConfigured()) {
     return NextResponse.json({ ok: true, ignored: 'provider_not_configured' })

@@ -11,6 +11,9 @@ import { getServiceClient } from '@/lib/supabase'
 
 type Body = { connection_id?: string }
 
+// API route — sempre dinâmica (lê secret/DB em runtime; não prerenderiza no build).
+export const dynamic = 'force-dynamic'
+
 export async function POST(request: NextRequest) {
   let body: Body = {}
   try { body = await request.json() } catch {}

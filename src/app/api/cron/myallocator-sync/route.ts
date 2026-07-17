@@ -109,6 +109,9 @@ async function syncOne(
   return { ok: !lastError, accepted: totalAccepted, error: lastError }
 }
 
+// API route — sempre dinâmica (lê secret/DB em runtime; não prerenderiza no build).
+export const dynamic = 'force-dynamic'
+
 export async function GET(request: NextRequest) {
   if (CRON_SECRET) {
     const auth = request.headers.get('authorization')

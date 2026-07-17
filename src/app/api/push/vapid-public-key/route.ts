@@ -8,6 +8,9 @@
  */
 import { NextResponse } from 'next/server'
 
+// API route — sempre dinâmica (lê secret/DB em runtime; não prerenderiza no build).
+export const dynamic = 'force-dynamic'
+
 export async function GET() {
   const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
   if (!key) {

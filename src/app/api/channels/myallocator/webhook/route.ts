@@ -56,6 +56,9 @@ function verifySignature(rawBody: string, signature: string | null): boolean {
   }
 }
 
+// API route — sempre dinâmica (lê secret/DB em runtime; não prerenderiza no build).
+export const dynamic = 'force-dynamic'
+
 export async function POST(request: NextRequest) {
   const rawBody = await request.text()
   const signature = request.headers.get('x-signature')

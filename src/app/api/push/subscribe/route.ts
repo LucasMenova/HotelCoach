@@ -19,6 +19,9 @@ type SubscribeBody = {
   user_agent?: string
 }
 
+// API route — sempre dinâmica (lê secret/DB em runtime; não prerenderiza no build).
+export const dynamic = 'force-dynamic'
+
 export async function POST(request: NextRequest) {
   let body: SubscribeBody = {}
   try { body = await request.json() } catch {}
