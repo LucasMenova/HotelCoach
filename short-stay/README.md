@@ -59,10 +59,15 @@ SUPABASE_DB_URL=postgres://... npm run diag:ss0
 
 ## Status
 
-- **SS-0 — Fundação** ✅ (este commit): schema canônico, tenancy por operador, seams de
-  adapter (Manual/Noop), barramento de eventos, provisionamento idempotente, seed do piloto
-  (1 operador, 1 fundo, 3 prédios, 10 apartamentos, 6 stays).
-- **SS-1** — Seams completos + dispatcher (a caminho).
-- **SS-2** — Turnover Task Engine (event-driven).
-- **SS-3** — UnitReadiness (máquina de estado + gate de QA).
+- **SS-0 — Fundação** ✅ — schema canônico, tenancy por operador, barramento de eventos,
+  provisionamento idempotente, seed do piloto (migrations `001`–`002`).
+- **SS-1 — Seams + dispatcher** ✅ — `ReservationSource`/`OperationalWriteback` +
+  `ManualSource`/`NoopWriteback` + `FieldOpsDispatcher` + `factory`; RPC `sync_stay`
+  normaliza qualquer fonte nos mesmos eventos internos (migration `003`).
+- **SS-2 — Turnover Task Engine** ✅ — `tasks` + trigger no checkout que cria o turnover
+  na hora, com `due_at` no próximo check-in; fila (`turnover_queue`), lifecycle
+  (`assign`/`start`/`complete`) e SLA/prioridade (migration `004`).
+- **SS-3** — UnitReadiness (máquina de estado + gate de QA) — próximo.
 - … ver plano completo (`docs/plans/domus-short-stay.md`).
+
+Migrations aplicadas e verificadas contra o projeto Supabase próprio (`001`–`004`).

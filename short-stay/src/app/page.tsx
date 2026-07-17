@@ -5,13 +5,14 @@
  * turnovers, detalhe da unit) vêm nas sprints SS-2/SS-3/SS-11. Esta página
  * existe pra o stack já subir buildável e mostrar o estado da fundação.
  */
-const SS0 = [
+const MODULES = [
   ['Org layer', 'operators · owner_orgs · profiles · memberships (role group_manager)'],
   ['Unidades', 'buildings · units (apto = unit) · provision_unit() idempotente'],
-  ['Reserva mínima', 'stays + create_stay / checkout_stay (emite stay.checked_out)'],
-  ['Prontidão', 'unit_readiness (estado; máquina de transição no SS-3)'],
-  ['Ingestão', 'external_refs (mapUnit) · ReservationSource / ManualSource'],
-  ['Retorno', 'OperationalWriteback / NoopWriteback'],
+  ['Reserva mínima', 'stays + create_stay / checkout_stay / sync_stay (qualquer fonte)'],
+  ['Ingestão (SS-1)', 'ReservationSource / ManualSource + FieldOpsDispatcher + factory'],
+  ['Retorno (SS-1)', 'OperationalWriteback / NoopWriteback'],
+  ['Turnover engine (SS-2)', 'tasks + trigger no checkout → turnover com prazo no próximo check-in'],
+  ['Prontidão', 'unit_readiness (gate de QA vem no SS-3)'],
   ['Barramento', 'event_log canônico (entity_type/entity_id) + emit_event()'],
 ]
 
@@ -22,12 +23,12 @@ export default function Home() {
         <p className="kicker text-clay-400 mb-3">DOMUS · SHORT STAY</p>
         <h1 className="display text-4xl text-ink-700 mb-2">Núcleo de operação de campo</h1>
         <p className="text-ink-400 mb-10">
-          Produto independente. SS-0 (Fundação) — schema canônico, tenancy por operador,
-          seams de adapter e barramento de eventos.
+          Produto independente. SS-0 → SS-2 — schema canônico, seams de adapter,
+          e o turnover engine event-driven (check-out cria a tarefa com prazo no próximo check-in).
         </p>
 
         <div className="rounded-card border border-bone-200 bg-white overflow-hidden">
-          {SS0.map(([label, desc], i) => (
+          {MODULES.map(([label, desc], i) => (
             <div
               key={label}
               className={`flex flex-col gap-1 px-5 py-4 ${i > 0 ? 'border-t border-bone-100' : ''}`}
@@ -39,7 +40,7 @@ export default function Home() {
         </div>
 
         <p className="mono-label text-ink-300 mt-8">
-          SS-0 · migrations 001–002 · próximo: SS-1 (seams) → SS-2 (turnover engine)
+          SS-0 → SS-2 · migrations 001–004 · próximo: SS-3 (UnitReadiness + gate de QA)
         </p>
       </div>
     </main>
