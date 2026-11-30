@@ -401,7 +401,7 @@ export default function RoomsPage() {
   const hasRooms = rooms.length > 0
 
   return (
-    <div className="page-enter">
+    <div className="min-h-screen">
       <Header title={t('rooms.title')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
         <div className="flex items-start justify-between gap-4">
@@ -659,15 +659,15 @@ export default function RoomsPage() {
           ? guestById.get(resInfo.next.res.primaryGuestId)
           : null
         return (
-          <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-            <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
+          <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+            <div className="glass-strong w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <div className="text-[11px] font-mono text-cc-text-muted">{t('rooms.number')}</div>
                   <h2 className="font-display text-3xl text-ink-700">#{r.number}</h2>
                 </div>
-                <button onClick={closeRoomDetail} className="text-ink-400 hover:text-ink-600">
-                  <X size={20} strokeWidth={1.5} />
+                <button onClick={closeRoomDetail} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                  <X size={18} strokeWidth={1.5} />
                 </button>
               </div>
 
@@ -820,7 +820,7 @@ export default function RoomsPage() {
               </div>
 
               <div className="flex gap-2">
-                <button onClick={closeRoomDetail} className="cc-btn-ghost flex-1">
+                <button onClick={closeRoomDetail} className="cc-btn-secondary flex-1">
                   Fechar
                 </button>
               </div>
@@ -832,18 +832,17 @@ export default function RoomsPage() {
       {/* Round C1 — Modal bloqueio UH */}
       {showBlockModal && (
         <div
-          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-ink-900/55 animate-fade-in"
           onClick={() => setShowBlockModal(null)}
         >
           <div
-            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
-                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">Bloquear UH</h2>
-              <button onClick={() => setShowBlockModal(null)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">Bloquear UH</h2>
+              <button onClick={() => setShowBlockModal(null)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-xs text-ink-500 mb-4">
@@ -906,7 +905,7 @@ export default function RoomsPage() {
               </div>
             </div>
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setShowBlockModal(null)} className="cc-btn-ghost flex-1" disabled={busyOp}>
+              <button onClick={() => setShowBlockModal(null)} className="cc-btn-secondary flex-1" disabled={busyOp}>
                 Cancelar
               </button>
               <button
@@ -925,18 +924,17 @@ export default function RoomsPage() {
       {/* Round C3 — Modal mover todos hóspedes */}
       {showMoveAll && (
         <div
-          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-ink-900/55 animate-fade-in"
           onClick={() => setShowMoveAll(null)}
         >
           <div
-            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
-                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">Mover todos hóspedes</h2>
-              <button onClick={() => setShowMoveAll(null)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">Mover todos hóspedes</h2>
+              <button onClick={() => setShowMoveAll(null)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-xs text-ink-500 mb-4">
@@ -961,7 +959,7 @@ export default function RoomsPage() {
               })}
             </select>
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setShowMoveAll(null)} className="cc-btn-ghost flex-1" disabled={busyOp}>
+              <button onClick={() => setShowMoveAll(null)} className="cc-btn-secondary flex-1" disabled={busyOp}>
                 Cancelar
               </button>
               <button
@@ -982,8 +980,8 @@ export default function RoomsPage() {
         const rt = roomTypes.find(x => x.id === detailTypeId)
         if (!rt) return null
         return (
-          <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-            <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
+          <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+            <div className="glass-strong w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <div className="text-[11px] font-mono text-cc-text-muted">{typeEditForm.code}</div>
@@ -992,8 +990,8 @@ export default function RoomsPage() {
                     {roomCountByType.get(rt.id) ?? 0} {t('rooms.rooms').toLowerCase()}
                   </p>
                 </div>
-                <button onClick={closeTypeDetail} className="text-ink-400 hover:text-ink-600">
-                  <X size={20} strokeWidth={1.5} />
+                <button onClick={closeTypeDetail} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                  <X size={18} strokeWidth={1.5} />
                 </button>
               </div>
 
@@ -1015,7 +1013,7 @@ export default function RoomsPage() {
               </div>
 
               <div className="flex gap-2 mt-5">
-                <button onClick={closeTypeDetail} className="cc-btn-ghost flex-1" disabled={saving}>
+                <button onClick={closeTypeDetail} className="cc-btn-secondary flex-1" disabled={saving}>
                   {t('rooms.cancel')}
                 </button>
                 <button onClick={saveTypeEdit} className="cc-btn-primary flex-1 inline-flex items-center justify-center gap-1.5" disabled={saving}>

@@ -3,9 +3,9 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import Header from '@/components/layout/Header'
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts'
-import { formatCurrency } from '@/lib/utils'
-import { TrendingDown, ArrowRight } from 'lucide-react'
+import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts'
+import { formatCurrency, getBcpLocaleNow } from '@/lib/utils'
+import { TrendingDown, ArrowRight, ArrowLeft, Check } from 'lucide-react'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useData } from '@/contexts/DataContext'
 import { useChartColors } from '@/lib/useChartColors'
@@ -13,7 +13,7 @@ import { CapexProjectCard } from '@/components/financial/CapexProjectCard'
 import { CapexProjectDetail } from '@/components/financial/CapexProjectDetail'
 import { IntelligenceTab } from '@/components/financial/IntelligenceTab'
 import { AnnualTab } from '@/components/financial/AnnualTab'
-import { Check } from 'lucide-react'
+import { Reveal, CountUp } from '@/components/fx/Motion'
 import toast from 'react-hot-toast'
 
 export default function OwnerFinancialPage() {
@@ -35,122 +35,157 @@ export default function OwnerFinancialPage() {
   const budget = monthlyBudget?.total || 0
   const lastMonth = monthlyTrend.length >= 2 ? monthlyTrend[monthlyTrend.length - 2].value : totalSpent
   const diff = lastMonth > 0 ? ((totalSpent - lastMonth) / lastMonth * 100) : 0
+  const monthLabel = new Date().toLocaleDateString(getBcpLocaleNow(), { month: 'long', year: 'numeric' })
+  const available = budget - totalSpent
 
   return (
-    <div className="page-enter">
+    <div>
       <Header title={t('financial.title')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8 space-y-6">
-        <div>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">{t('ownerFinancial.title')}</h1>
-          <p className="text-sm text-ink-400">Março 2026</p>
-        </div>
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
+        <Reveal>
+          <header>
+            <p className="kicker mb-3">{t('financial.title')} · {monthLabel}</p>
+            <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[28px] md:text-[34px] lg:text-mh-display-l">
+              {t('ownerFinancial.title')}
+            </h1>
+          </header>
+        </Reveal>
 
         {/* Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Link href="/manager/financial" className="card-luxury p-5 block hover:shadow-luxury-md transition-shadow group">
-            <p className="text-xs text-ink-400 uppercase tracking-wide mb-2">{t('financial.totalSpent')}</p>
-            <p className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">{formatCurrency(totalSpent)}</p>
-            <div className="mt-2 pt-2 border-t border-bone-100 space-y-1">
+          <Link href="/manager/financial" className="card-luxury p-6 block hover:border-sage-300/60 group">
+            <p className="mono-label mb-3">{t('financial.totalSpent')}</p>
+            <p className="font-display text-ink-700 leading-none tracking-[-0.025em] text-[30px] md:text-[34px] tabular-nums">
+              <CountUp value={totalSpent} format={formatCurrency} />
+            </p>
+            <div className="mt-4 pt-3 border-t border-bone-200 space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-ink-500">{t('financial.operation')}</span>
-                <span className="text-ink-600 font-medium">{formatCurrency(opexSpent)}</span>
+                <span className="text-ink-400">{t('financial.operation')}</span>
+                <span className="text-ink-700 font-medium tabular-nums">{formatCurrency(opexSpent)}</span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-ink-500">{t('financial.investments')}</span>
-                <span className="text-ink-600 font-medium">{formatCurrency(capexSpent)}</span>
+                <span className="text-ink-400">{t('financial.investments')}</span>
+                <span className="text-ink-700 font-medium tabular-nums">{formatCurrency(capexSpent)}</span>
               </div>
             </div>
-            <div className="flex items-center justify-between mt-3">
-              <div className="flex items-center gap-1.5">
-                <TrendingDown size={14} strokeWidth={1.5} className="text-status-ready" />
-                <span className="text-xs text-status-ready font-medium">{Math.abs(diff).toFixed(0)}% {t('ownerFinancial.belowLastMonth')}</span>
-              </div>
-              <ArrowRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-sage-500 transition-colors" />
+            <div className="flex items-center justify-between mt-4">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-status-ready-border bg-status-ready-soft px-2.5 py-1 text-[11.5px] font-medium text-status-ready-text">
+                <TrendingDown size={13} strokeWidth={1.5} />
+                {Math.abs(diff).toFixed(0)}% {t('ownerFinancial.belowLastMonth')}
+              </span>
+              <ArrowRight size={14} strokeWidth={1.5} className="text-ink-300 transition duration-mh-fast ease-mh group-hover:translate-x-0.5 group-hover:text-sage-600" />
             </div>
           </Link>
-          <div className="card-luxury p-5">
-            <p className="text-xs text-ink-400 uppercase tracking-wide mb-2">{t('financial.monthlyBudget')}</p>
-            <p className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">{formatCurrency(budget)}</p>
-            <p className="text-xs text-ink-400 mt-2">{t('ownerFinancial.monthRef')}</p>
+          <div className="card-luxury p-6">
+            <p className="mono-label mb-3">{t('financial.monthlyBudget')}</p>
+            <p className="font-display text-ink-700 leading-none tracking-[-0.025em] text-[30px] md:text-[34px] tabular-nums">
+              <CountUp value={budget} format={formatCurrency} />
+            </p>
+            <div className="mt-4 h-1.5 rounded-full bg-bone-100 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-[width] duration-mh-slow ease-mh ${budget > 0 && totalSpent > budget ? 'bg-mh-alert-critical' : budget > 0 && totalSpent / budget > 0.8 ? 'bg-clay-400' : 'bg-sage-500'}`}
+                style={{ width: `${budget > 0 ? Math.min((totalSpent / budget) * 100, 100) : 0}%` }}
+              />
+            </div>
+            <p className="text-xs text-ink-400 mt-3">{t('ownerFinancial.monthRef')}</p>
           </div>
-          <div className="card-luxury p-5">
-            <p className="text-xs text-ink-400 uppercase tracking-wide mb-2">{t('financial.availableBalance')}</p>
-            <p className="font-display text-3xl text-sage-600">{formatCurrency(budget - totalSpent)}</p>
-            <p className="text-xs text-ink-400 mt-2">{budget > 0 ? (((budget - totalSpent) / budget) * 100).toFixed(0) : 0}% {t('ownerFinancial.ofBudget')}</p>
+          <div className="cc-card-agora p-6">
+            <p className="mono-label mb-3">{t('financial.availableBalance')}</p>
+            <p className={`font-display leading-none tracking-[-0.025em] text-[30px] md:text-[34px] tabular-nums ${available < 0 ? 'text-status-alert' : 'text-sage-600'}`}>
+              <CountUp value={available} format={formatCurrency} />
+            </p>
+            <p className="text-xs text-ink-400 mt-3">
+              <span className="font-mono tabular-nums">{budget > 0 ? ((available / budget) * 100).toFixed(0) : 0}%</span> {t('ownerFinancial.ofBudget')}
+            </p>
           </div>
         </div>
 
         {/* Category Breakdown */}
-        <div className="card-luxury p-6">
-          <h2 className="font-display text-lg text-ink-600 mb-4">{t('financial.byCategory')}</h2>
-          <div className="space-y-3">
-            {(monthlyBudget?.categories || []).map(cat => {
-              const pct = (cat.spent / cat.budgeted) * 100
-              const over = pct > 100
-              return (
-                <div key={cat.category}>
-                  <div className="flex items-center justify-between text-sm mb-1.5">
-                    <span className="text-ink-500 font-medium">{cat.category}</span>
-                    <div className="flex items-center gap-3">
-                      <span className="text-ink-500">{formatCurrency(cat.spent)}</span>
-                      <span className={`text-xs font-medium ${over ? 'text-status-alert' : pct > 80 ? 'text-status-attention' : 'text-sage-600'}`}>
-                        {pct.toFixed(0)}%
-                      </span>
+        <Reveal delay={0.05}>
+          <section className="card-luxury p-6">
+            <p className="kicker mb-1">{t('financial.monthlyBudget')}</p>
+            <h2 className="font-display text-[22px] leading-tight tracking-[-0.02em] text-ink-700 mb-5">{t('financial.byCategory')}</h2>
+            <div className="space-y-4">
+              {(monthlyBudget?.categories || []).map(cat => {
+                const pct = (cat.spent / cat.budgeted) * 100
+                const over = pct > 100
+                return (
+                  <div key={cat.category}>
+                    <div className="flex items-center justify-between text-sm mb-1.5">
+                      <span className="text-ink-600 font-medium">{cat.category}</span>
+                      <div className="flex items-center gap-3">
+                        <span className="text-ink-500 tabular-nums">{formatCurrency(cat.spent)}</span>
+                        <span className={`font-mono text-[11px] font-medium tabular-nums w-10 text-right ${over ? 'text-status-alert' : pct > 80 ? 'text-status-attention' : 'text-sage-600'}`}>
+                          {pct.toFixed(0)}%
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-1.5 bg-bone-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-[width] duration-mh-slow ease-mh ${over ? 'bg-mh-alert-critical' : pct > 80 ? 'bg-clay-400' : 'bg-sage-500'}`}
+                        style={{ width: `${Math.min(pct, 100)}%` }}
+                      />
                     </div>
                   </div>
-                  <div className="h-1.5 bg-bone-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-700 ${over ? 'bg-status-red' : pct > 80 ? 'bg-status-yellow' : 'bg-sage-400'}`}
-                      style={{ width: `${Math.min(pct, 100)}%` }}
-                    />
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
+                )
+              })}
+            </div>
+          </section>
+        </Reveal>
 
         {/* Annual summary card + approval */}
         {annualBudget && !showAnnualDetail && (
-          <div className="card-luxury p-5">
-            <div className="flex items-start justify-between gap-3 flex-wrap">
-              <div>
-                <p className="text-[10px] uppercase tracking-wide text-ink-400 font-medium mb-1">
-                  {t('annual.summaryOwner')} · {annualBudget.year}
-                </p>
-                <p className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">
-                  {formatCurrency(annualBudget.months.reduce((s, m) => s + m.categories.reduce((a, c) => a + c.budgeted, 0), 0))}
-                </p>
-                <p className="text-xs text-ink-500 mt-1">
-                  {t(`annual.status.${annualBudget.status}`)}
-                </p>
-                {annualBudget.status === 'pending_approval' && (
-                  <p className="text-xs text-status-attention-text mt-1.5">{t('annual.pendingApprovalNote')}</p>
-                )}
-              </div>
-              <div className="flex flex-col gap-2 items-stretch">
-                {annualBudget.status === 'pending_approval' && (
+          <Reveal delay={0.1}>
+            <section className={annualBudget.status === 'pending_approval' ? 'cc-card-agora p-6' : 'card-luxury p-6'}>
+              <div className="flex items-start justify-between gap-4 flex-wrap">
+                <div>
+                  <p className="kicker mb-2">
+                    {t('annual.summaryOwner')} · <span className="tabular-nums">{annualBudget.year}</span>
+                  </p>
+                  <p className="font-display text-ink-700 leading-none tracking-[-0.025em] text-[30px] md:text-[34px] tabular-nums">
+                    <CountUp
+                      value={annualBudget.months.reduce((s, m) => s + m.categories.reduce((a, c) => a + c.budgeted, 0), 0)}
+                      format={formatCurrency}
+                    />
+                  </p>
+                  <p className="text-xs text-ink-500 mt-2">
+                    {t(`annual.status.${annualBudget.status}`)}
+                  </p>
+                  {annualBudget.status === 'pending_approval' && (
+                    <p className="text-xs text-status-attention-text mt-1.5">{t('annual.pendingApprovalNote')}</p>
+                  )}
+                </div>
+                <div className="flex flex-col gap-2 items-stretch">
+                  {annualBudget.status === 'pending_approval' && (
+                    <button
+                      type="button"
+                      onClick={() => { updateAnnualBudget({ status: 'approved', approvedBy: 'thiago' }); toast.success(t('annual.approved')) }}
+                      className="cc-btn-primary !px-4 !py-2 !text-xs"
+                    >
+                      <Check size={14} strokeWidth={1.5} /> {t('annual.approve')}
+                    </button>
+                  )}
                   <button
-                    onClick={() => { updateAnnualBudget({ status: 'approved', approvedBy: 'thiago' }); toast.success(t('annual.approved')) }}
-                    className="cc-btn-primary !px-4 !py-2 !text-xs justify-center"
+                    type="button"
+                    onClick={() => setShowAnnualDetail(true)}
+                    className="cc-btn-secondary !px-4 !py-2 !text-xs"
                   >
-                    <Check size={14} strokeWidth={1.5} /> {t('annual.approve')}
+                    {t('annual.viewAnnualTab')}
                   </button>
-                )}
-                <button
-                  onClick={() => setShowAnnualDetail(true)}
-                  className="px-4 py-2 rounded-lg border border-bone-200 text-ink-500 hover:bg-bone-50 text-xs font-medium transition-colors"
-                >
-                  {t('annual.viewAnnualTab')}
-                </button>
+                </div>
               </div>
-            </div>
-          </div>
+            </section>
+          </Reveal>
         )}
         {showAnnualDetail && annualBudget && (
-          <div>
-            <button onClick={() => setShowAnnualDetail(false)} className="text-xs text-sage-600 mb-2 hover:text-sage-700">
-              ← {t('financial.title')}
+          <div className="animate-slide-up">
+            <button
+              type="button"
+              onClick={() => setShowAnnualDetail(false)}
+              className="group cc-btn-ghost !px-3 !py-1.5 !text-xs mb-3 -ml-1"
+            >
+              <ArrowLeft size={13} strokeWidth={1.5} className="transition-transform duration-mh-fast ease-mh group-hover:-translate-x-0.5" />
+              {t('financial.title')}
             </button>
             <AnnualTab canApprove />
           </div>
@@ -178,8 +213,12 @@ export default function OwnerFinancialPage() {
               />
             ) : (
               <>
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="font-display text-lg text-ink-600">{t('financial.investments')}</h2>
+                <div className="flex items-end justify-between mb-4">
+                  <div>
+                    <p className="kicker mb-1">{t('financial.capex')}</p>
+                    <h2 className="font-display text-[22px] leading-tight tracking-[-0.02em] text-ink-700">{t('financial.investments')}</h2>
+                  </div>
+                  <span className="mono-label tabular-nums">{capexProjects.length}</span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {capexProjects.map(project => (
@@ -197,20 +236,34 @@ export default function OwnerFinancialPage() {
         )}
 
         {/* Trend Chart */}
-        <div className="card-luxury p-6">
-          <h2 className="font-display text-lg text-ink-600 mb-4">{t('financial.trend')}</h2>
-          <div className="h-48">
+        <section className="card-luxury p-6">
+          <p className="kicker mb-1">{t('financial.totalSpent')}</p>
+          <h2 className="font-display text-[22px] leading-tight tracking-[-0.02em] text-ink-700 mb-5">{t('financial.trend')}</h2>
+          <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={monthlyTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
-                <XAxis dataKey="month" tick={{ fontSize: 12, fill: chartColors.axisTick }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: chartColors.axisTick }} axisLine={false} tickLine={false} tickFormatter={v => `R$${(v/1000).toFixed(0)}k`} />
-                <Tooltip formatter={(value: number) => formatCurrency(value)} labelStyle={{ color: chartColors.tooltipText, fontWeight: 500 }} contentStyle={{ borderRadius: 8, border: '1px solid ' + chartColors.tooltipBorder, backgroundColor: chartColors.tooltipBg, color: chartColors.tooltipText, boxShadow: 'none' }} />
-                <Line type="monotone" dataKey="value" stroke={chartColors.sage} strokeWidth={1.5} dot={{ fill: chartColors.sage, r: 4 }} activeDot={{ r: 6 }} />
+              <LineChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: chartColors.axisTick }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: chartColors.axisTick }} axisLine={false} tickLine={false} tickFormatter={v => `R$${(v/1000).toFixed(0)}k`} width={56} />
+                <Tooltip
+                  cursor={{ stroke: chartColors.grid, strokeWidth: 1 }}
+                  formatter={(value: number) => formatCurrency(value)}
+                  labelStyle={{ color: chartColors.tooltipText, fontWeight: 500 }}
+                  itemStyle={{ color: chartColors.tooltipText }}
+                  contentStyle={{ borderRadius: 14, border: '1px solid ' + chartColors.tooltipBorder, backgroundColor: chartColors.tooltipBg, color: chartColors.tooltipText, boxShadow: chartColors.tooltipShadow, backdropFilter: 'blur(12px)' }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="value"
+                  stroke={chartColors.sage}
+                  strokeWidth={2}
+                  dot={{ fill: chartColors.sage, stroke: chartColors.surface, strokeWidth: 2, r: 4 }}
+                  activeDot={{ r: 6, fill: chartColors.ember, stroke: chartColors.surface, strokeWidth: 2 }}
+                />
               </LineChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   )

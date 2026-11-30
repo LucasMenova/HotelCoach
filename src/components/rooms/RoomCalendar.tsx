@@ -207,7 +207,7 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
 
   return (
     <section className="card-luxury overflow-hidden">
-      <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-cc-border">
+      <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-bone-200">
         <div className="flex items-center gap-2">
           <h2 className="font-display text-base text-ink-700 capitalize">
             {t('rooms.calendar.title')} · {monthLabel}
@@ -242,7 +242,7 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
         {/* Minimum width ensures day columns don't compress too far on mobile */}
         <div style={{ minWidth: `${180 + nDays * 28}px` }}>
           {/* Day header row */}
-          <div className="flex border-b border-cc-border sticky top-0 bg-white/95 backdrop-blur-sm z-10">
+          <div className="flex border-b border-bone-200 sticky top-0 bg-white/95 backdrop-blur-sm z-10">
             <div className="w-[180px] shrink-0 px-3 py-2 text-[10px] uppercase tracking-wider text-cc-text-muted">
               {t('rooms.number')}
             </div>
@@ -255,7 +255,7 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
                   <div
                     key={d}
                     className={cn(
-                      'flex-1 min-w-[28px] text-center py-2 text-[10px] border-l border-cc-border',
+                      'flex-1 min-w-[28px] text-center py-2 text-[10px] border-l border-bone-200',
                       isWeekend && 'bg-bone-50',
                       isToday && 'bg-status-attention/15 font-semibold text-ink-700',
                     )}
@@ -276,7 +276,7 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
             rooms.map((room) => {
               const bars = barsByRoom.get(room.id) ?? []
               return (
-                <div key={room.id} className="flex border-b border-cc-border last:border-b-0 hover:bg-bone-50/40">
+                <div key={room.id} className="flex border-b border-bone-200 last:border-b-0 hover:bg-bone-50/40">
                   <div className="w-[180px] shrink-0 px-3 py-3 flex items-center gap-2">
                     <span className="font-display text-sm text-ink-700">#{room.number}</span>
                     {room.floor && (
@@ -296,7 +296,7 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
                           <div
                             key={d}
                             className={cn(
-                              'flex-1 min-w-[28px] border-l border-cc-border',
+                              'flex-1 min-w-[28px] border-l border-bone-200',
                               isWeekend && 'bg-bone-50/50',
                               isToday && 'bg-status-attention/10',
                             )}
@@ -342,7 +342,7 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
       </div>
 
       {/* Legend */}
-      <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-[10px] border-t border-cc-border bg-bone-50/40">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-[10px] border-t border-bone-200 bg-bone-50/40">
         <LegendDot className="bg-bone-200 border border-ink-300 border-dashed" label="Tentative" />
         <LegendDot className="bg-status-attention" label="Confirmed" />
         <LegendDot className="bg-sage-500" label="Checked-in" />

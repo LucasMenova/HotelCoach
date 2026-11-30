@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 import {
   Activity,
   ArrowLeft,
+  ArrowRight,
   BadgeCheck,
   Bed,
   Building2,
@@ -116,9 +117,9 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
       <div className="mb-4">
         <Link
           href="/properties"
-          className="inline-flex items-center gap-1.5 text-[12px] font-mono text-bone-500 hover:text-ink-500 transition"
+          className="cc-btn-ghost !px-3 !py-1.5 !text-[12px] -ml-3"
         >
-          <ArrowLeft size={12} strokeWidth={1.5} />
+          <ArrowLeft size={13} strokeWidth={1.5} />
           Todas as propriedades
         </Link>
       </div>
@@ -127,7 +128,7 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
         kicker={
           <>
             <Building2 size={11} strokeWidth={1.5} className="inline -mt-0.5 mr-1.5" />
-            {p.type} · <span className="font-mono text-bone-500">{p.id}</span>
+            {p.type} · <span className="text-ink-300 normal-case tracking-normal">{p.id}</span>
           </>
         }
         title={`${p.name}{accent}`}
@@ -140,13 +141,7 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
             : ''
         }`}
         actions={
-          <span
-            className={`text-[10.5px] font-mono px-2 py-0.5 rounded ${
-              p.status === 'active'
-                ? 'bg-sage-50 text-sage-600 border border-sage-100'
-                : 'bg-bone-50 text-bone-500 border border-bone-200'
-            }`}
-          >
+          <span className={`mh-chip !text-[11px] !px-2.5 !py-1 ${p.status === 'active' ? 'mh-chip-ok' : 'mh-chip-muted'}`}>
             {p.status}
           </span>
         }
@@ -201,8 +196,8 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
           <div className="cc-card overflow-hidden">
             <ul className="divide-y divide-cc-border">
               {members.map((m) => (
-                <li key={m.membership_id} className="px-5 py-3 flex items-center gap-3">
-                  <Bed size={12} strokeWidth={1.5} className="text-ink-300 shrink-0" />
+                <li key={m.membership_id} className="mh-row px-5 py-3 flex items-center gap-3">
+                  <Bed size={14} strokeWidth={1.5} className="text-ink-300 shrink-0" />
                   {m.profile ? (
                     <Link
                       href={`/users/${encodeURIComponent(m.profile.id)}`}
@@ -211,7 +206,7 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
                       {m.profile.name}
                     </Link>
                   ) : (
-                    <span className="flex-1 text-[12px] font-mono text-bone-500 italic truncate">
+                    <span className="flex-1 text-[12px] font-mono text-ink-300 truncate">
                       perfil ausente ({m.role})
                     </span>
                   )}
@@ -220,7 +215,7 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
                   >
                     {m.role}
                   </span>
-                  <span className="text-[11px] font-mono text-bone-500 min-w-[140px] text-right">
+                  <span className="text-[11px] font-mono text-ink-400 min-w-[140px] text-right">
                     desde {format(new Date(m.created_at), 'd MMM yyyy', { locale: ptBR })}
                   </span>
                 </li>
@@ -237,9 +232,10 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
           <span className="cc-kicker">{events.length} eventos</span>
           <Link
             href={`/ops/events?q=${encodeURIComponent(propertyId)}`}
-            className="ml-auto text-[11px] font-mono text-bone-500 hover:text-ink-500 transition"
+            className="ml-auto cc-btn-ghost !py-1.5 !text-[12px]"
           >
-            ver no feed ao vivo →
+            Ver no feed ao vivo
+            <ArrowRight size={13} strokeWidth={1.5} />
           </Link>
         </div>
         {events.length === 0 ? (
@@ -252,18 +248,18 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
           <div className="cc-card overflow-hidden">
             <ul className="divide-y divide-cc-border">
               {events.map((e: any) => (
-                <li key={e.id} className="px-5 py-2.5 flex items-baseline gap-3 flex-wrap">
-                  <span className="font-mono text-[12px] text-ink-500 flex-1 min-w-0 truncate">
+                <li key={e.id} className="mh-row px-5 py-2.5 flex items-baseline gap-3 flex-wrap">
+                  <span className="font-mono text-[12px] text-ink-700 flex-1 min-w-0 truncate">
                     {e.event_type}
                   </span>
                   <span className="text-[11px] text-ink-400">{e.source_service}</span>
                   {e.entity_type ? (
-                    <span className="text-[11px] text-bone-500 font-mono truncate max-w-[220px]">
+                    <span className="text-[11px] text-ink-300 font-mono truncate max-w-[220px]">
                       {e.entity_type}
                     </span>
                   ) : null}
                   <span
-                    className="text-[11px] font-mono text-bone-500"
+                    className="text-[11px] font-mono text-ink-400 whitespace-nowrap"
                     title={format(new Date(e.created_at), 'PPpp', { locale: ptBR })}
                   >
                     {formatDistanceToNow(new Date(e.created_at), {
@@ -308,9 +304,9 @@ function Counter({
         <Icon size={13} strokeWidth={1.5} />
         <span className="cc-kicker">{label}</span>
       </div>
-      <p className={`font-display text-[30px] leading-none ${toneClass}`}>{value}</p>
+      <p className={`num text-[32px] leading-none tracking-[-0.02em] ${toneClass}`}>{value}</p>
       {caption ? (
-        <p className="text-[11px] font-mono text-bone-500 mt-1.5">{caption}</p>
+        <p className="text-[11px] font-mono text-ink-400 mt-1.5">{caption}</p>
       ) : null}
     </div>
   )
