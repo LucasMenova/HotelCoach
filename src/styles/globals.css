@@ -430,12 +430,19 @@ h1, h2, h3 {
     z-index: 10;
   }
 
-  /* Contém modal inline → sem backdrop-filter (senão o fixed fica preso) */
+  /* Contém modal inline (.fixed): sem backdrop-filter (containing block) e
+     sem stacking context próprio — senão o z-50 do modal fica preso dentro
+     do card e o scrim aparece atrás do topbar/trilho. Vem DEPOIS da regra
+     de foco acima para vencer o z-index: 10. */
   :is(.glass, .glass-strong, .glass-subtle, .card-luxury, .card-glass, .cc-card, .cc-card-agora, .mob-card):has(.fixed) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background-color: var(--glass-bg-strong);
+    isolation: auto;
+    z-index: auto;
   }
+
+
 
   /* Vidro dentro de vidro: só tinta, sem segundo blur (custo de GPU) */
   :is(.glass, .glass-strong, .card-luxury, .card-glass, .cc-card, .cc-card-agora) :is(.card-luxury, .card-glass, .cc-card, .glass, .glass-subtle) {
@@ -487,6 +494,7 @@ h1, h2, h3 {
     font-family: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, monospace;
     color: var(--color-ink-muted);
   }
+  :is(th, td).cc-kicker { display: table-cell; }
   .cc-num {
     font-family: 'Fraunces', Georgia, serif;
     font-weight: 400;
@@ -718,6 +726,7 @@ h1, h2, h3 {
 :is(.bg-white, .bg-bone-50, .bg-cc-surface, .bg-surface, .bg-sand-50):is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-cc-md, .rounded-cc-lg, .rounded-cc-xl, .rounded-domus-card, .rounded-mh-card, .rounded-mh-panel):has(.fixed) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  isolation: auto;
   background-color: var(--glass-bg-strong) !important;
 }
 /* Dentro de outro vidro: só tinta */
