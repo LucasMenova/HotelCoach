@@ -2793,7 +2793,9 @@ UPDATE folios f SET
  WHERE f.id LIKE 'f110-f-%';
 UPDATE folios SET balance = total_charges - total_payments WHERE id LIKE 'f110-f-%';
 
--- 14.3 Oito notas: 4 emitidas, 1 cancelada, 1 com erro, 2 processando
+-- 14.3 Oito notas: 4 emitidas, 1 cancelada, 1 com erro, 2 processando.
+--      Todas em modo demonstração (hotel demo sem token do emissor): "Consultar"
+--      conclui as processando; "Reenviar" a com erro passa pelo emissor simulado.
 INSERT INTO fiscal_invoices (
   id, property_id, folio_id, fb_order_id, reservation_id, doc_type,
   customer_name, customer_doc_type, customer_doc_number, customer_email,
@@ -2811,10 +2813,10 @@ SELECT v.id, 'hc-demo-01', v.folio, NULL, v.reservation, 'nfse',
                    FROM folio_items fi WHERE fi.folio_id = v.folio AND fi.kind IN ('room', 'service', 'laundry', 'extra')), '[]'::jsonb),
        v.service, v.service, 5.00, round(v.service * 0.05, 2), v.retained,
        'Serviços de hospedagem · Reserva ' || v.code || ' | Item LC 116: 09.01 · ISS 5%: ' || fiscal_brl(round(v.service * 0.05, 2)),
-       CASE WHEN v.status = 'error' OR v.pstatus = 'processing' THEN 'focus_nfe' ELSE 'simulated' END,
+       'simulated',
        CASE WHEN v.nf IS NOT NULL THEN 'demo-' || v.id END, v.id,
        v.nf, '1', v.rps, v.vcode, NULL,
-       v.status, v.pstatus, 'sandbox', v.status IN ('issued', 'cancelled'), v.err, v.reason,
+       v.status, v.pstatus, 'sandbox', true, v.err, v.reason,
        CASE WHEN v.status IN ('issued', 'cancelled') THEN now() - v.issued_days * interval '1 day' END,
        CASE WHEN v.status = 'cancelled' THEN now() - (v.issued_days - 1) * interval '1 day' END,
        CASE WHEN v.status = 'cancelled' THEN now() - (v.issued_days - 1) * interval '1 day' END,
@@ -2867,9 +2869,9 @@ SELECT v.id, o.property_id, o.id, o.reservation_id, 'nfce', v.cname, v.cdoc_type
        coalesce((SELECT sum(oi.line_total) FROM fb_order_items oi WHERE oi.order_id = o.id AND oi.status <> 'cancelled'), 0)
          - coalesce(o.discount, 0),
        'Consumo · ' || coalesce(ou.name, 'A&B') || ' · Comanda ' || o.number,
-       CASE WHEN v.status = 'issued' THEN 'simulated' ELSE 'focus_nfe' END,
+       'simulated',
        CASE WHEN v.status = 'issued' THEN 'demo-' || v.id END, v.id, v.nf, '1', v.chave,
-       v.status, v.pstatus, 'sandbox', v.status = 'issued',
+       v.status, v.pstatus, 'sandbox', true,
        CASE WHEN v.status = 'issued' THEN coalesce(o.closed_at, now()) + interval '2 minutes' END,
        1, now() - interval '15 minutes', coalesce(o.closed_at, now()) + interval '1 minute', now() - interval '15 minutes',
        CASE WHEN v.status = 'issued' THEN '/api/fiscal/invoices/' || v.id || '/document?kind=pdf' END,
@@ -2947,13 +2949,13 @@ FROM (VALUES
   ('fie-f110-04c', 'inv-f110-04', 'cancel_requested', 'Tomador incorreto: despesa corporativa, reemitida para o CNPJ da empresa', 1440),
   ('fie-f110-04d', 'inv-f110-04', 'cancelled', 'Cancelamento homologado (modo demonstração)', 1441),
   ('fie-f110-05a', 'inv-f110-05', 'queued',    'NFS-e de substituição preparada · Magazine Luiza S.A.', 0),
-  ('fie-f110-05b', 'inv-f110-05', 'sent',      'Enviada à Focus NFe · aguardando prefeitura de São Paulo', 1),
+  ('fie-f110-05b', 'inv-f110-05', 'sent',      'Enviada ao emissor (modo demonstração) · aguardando prefeitura de São Paulo', 1),
   ('fie-f110-06a', 'inv-f110-06', 'queued',    'NFS-e preparada a partir do folio f110-f-05 · ISS retido pelo tomador', 0),
   ('fie-f110-06b', 'inv-f110-06', 'error',     'E160 · Item da lista de serviço 09.01 não habilitado no cadastro do prestador', 2),
   ('fie-f110-07a', 'inv-f110-07', 'queued',    'NFC-e preparada da comanda do Lume', 0),
   ('fie-f110-07b', 'inv-f110-07', 'issued',    'Autorizada (modo demonstração) · nº 8841', 1),
   ('fie-f110-08a', 'inv-f110-08', 'queued',    'NFC-e preparada da comanda do Mirante · CPF na nota', 0),
-  ('fie-f110-08b', 'inv-f110-08', 'sent',      'Enviada à Focus NFe · aguardando SEFAZ-SP', 1)
+  ('fie-f110-08b', 'inv-f110-08', 'sent',      'Enviada ao emissor (modo demonstração) · aguardando SEFAZ-SP', 1)
 ) AS v(id, inv, kind, message, offset_min)
 JOIN fiscal_invoices inv ON inv.id = v.inv
 ON CONFLICT (id) DO NOTHING;

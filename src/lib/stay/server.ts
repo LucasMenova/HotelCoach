@@ -185,6 +185,12 @@ export async function chargeAndRecord(args: {
   }
 
   if (result.code === 'not_configured') {
+    // Produção sem gateway pode desligar a simulação (STAY_SIMULATED_PAYMENTS=off):
+    // a cobrança falha com elegância e o valor segue na conta do quarto.
+    if (process.env.STAY_SIMULATED_PAYMENTS === 'off') {
+      await attach('failed', null, {}, 'not_configured')
+      return { mode: 'error', status: 'failed', error: 'not_configured' }
+    }
     await attach('simulated', null, {}, null)
     return { mode: 'demo', status: 'simulated' }
   }

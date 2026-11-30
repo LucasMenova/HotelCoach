@@ -1,36 +1,20 @@
 /**
- * POST /api/billing/nfse/[id]/cancel — cancela NFS-e emitida.
- * STUB — Sprint 4C. Cada município tem regra de prazo (geralmente 24-72h).
+ * POST /api/billing/nfse/[id]/cancel  { reason } — cancela no emissor.
+ * Motivo de 15 a 255 caracteres. Prazo de cancelamento é regra de cada
+ * prefeitura (NFS-e) ou 30 minutos (NFC-e); o emissor recusa fora do prazo.
  */
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest } from 'next/server'
+import { handleCancel } from '@/lib/integrations/fiscal/routes.server'
 
-type CancelBody = { reason?: string }
+export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
 
 export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
-  let body: CancelBody = {}
-  try { body = await request.json() } catch {}
-
-  if (!body.reason) {
-    return NextResponse.json(
-      { ok: false, error: 'missing_required_fields', required: ['reason'] },
-      { status: 400 },
-    )
+  let body: Record<string, unknown> = {}
+  try {
+    body = await request.json()
+  } catch {
+    /* corpo inválido */
   }
-
-  return NextResponse.json(
-    {
-      ok: false,
-      error: 'provider_not_configured',
-      _expected_success_shape: {
-        ok: true,
-        invoice: {
-          id: params.id,
-          status: 'cancelled',
-          cancelled_at: new Date().toISOString(),
-          cancellation_reason: body.reason,
-        },
-      },
-    },
-    { status: 501 },
-  )
+  return handleCancel(params.id, body)
 }

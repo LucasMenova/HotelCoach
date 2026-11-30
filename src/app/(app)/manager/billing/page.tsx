@@ -28,6 +28,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
+import { PaymentStatusBadge } from '@/components/payments'
 
 function formatBRL(n: number): string {
   return Number(n).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 })
@@ -48,10 +49,10 @@ type FiscalInvoice = {
 
 type Payment = {
   id: string
-  folio_id: string
-  provider: string
+  folio_id: string | null
+  provider: string | null
   method: string
-  status: 'pending' | 'paid' | 'failed' | 'refunded' | 'expired'
+  status: 'pending' | 'authorized' | 'paid' | 'partially_refunded' | 'failed' | 'refunded' | 'expired' | 'cancelled'
   amount: number
   pix_qr_code: string | null
   checkout_url: string | null
@@ -640,9 +641,9 @@ function PaymentsTab({ payments }: { payments: Payment[] }) {
 
   const filtered = payments.filter(p => {
     if (statusFilter !== 'all' && p.status !== statusFilter) return false
-    if (search && !p.folio_id.toLowerCase().includes(search.toLowerCase())
-        && !p.method.toLowerCase().includes(search.toLowerCase())
-        && !p.provider.toLowerCase().includes(search.toLowerCase())) return false
+    if (search && !(p.folio_id ?? '').toLowerCase().includes(search.toLowerCase())
+        && !(p.method ?? '').toLowerCase().includes(search.toLowerCase())
+        && !(p.provider ?? '').toLowerCase().includes(search.toLowerCase())) return false
     return true
   })
 
@@ -712,8 +713,8 @@ function PaymentsTab({ payments }: { payments: Payment[] }) {
               <tr key={p.id} className={cn((p.status === 'failed') && 'bg-status-alert-soft')}>
                 <td className={TD}><PaymentStatusBadge status={p.status} /></td>
                 <td className={cn(TD, 'text-ink-700')}>{methodLabel(p.method)}</td>
-                <td className={cn(TD, 'hidden md:table-cell')}><span className="mono-label">{p.provider}</span></td>
-                <td className={cn(TD, 'font-mono text-[12px] text-ink-500 whitespace-nowrap')}>{p.folio_id.replace(/^f_/, '')}</td>
+                <td className={cn(TD, 'hidden md:table-cell')}><span className="mono-label">{p.provider ?? '—'}</span></td>
+                <td className={cn(TD, 'font-mono text-[12px] text-ink-500 whitespace-nowrap')}>{(p.folio_id ?? '').replace(/^f_/, '') || '—'}</td>
                 <td className={cn(TD, 'hidden sm:table-cell font-mono text-[12px] text-ink-400 tabular-nums whitespace-nowrap')}>
                   {p.paid_at ? new Date(p.paid_at).toLocaleDateString(getBcpLocaleNow()) : '—'}
                 </td>
@@ -1010,21 +1011,6 @@ function InvoiceStatusBadge({ status }: { status: FiscalInvoice['status'] }) {
   )
 }
 
-function PaymentStatusBadge({ status }: { status: Payment['status'] }) {
-  const cfg = {
-    pending:  { label: 'Pendente', cls: 'bg-status-attention-soft text-status-attention-text border-status-attention-border', icon: <Clock size={11} strokeWidth={1.5} /> },
-    paid:     { label: 'Pago',     cls: 'bg-status-ready-soft text-status-ready-text border-status-ready-border',             icon: <CheckCircle2 size={11} strokeWidth={1.5} /> },
-    failed:   { label: 'Falhou',   cls: 'bg-status-alert-soft text-status-alert-text border-status-alert-border',             icon: <AlertCircle size={11} strokeWidth={1.5} /> },
-    refunded: { label: 'Estornado',cls: 'bg-bone-100 text-ink-500 border-cc-border',                                         icon: <X size={11} strokeWidth={1.5} /> },
-    expired:  { label: 'Expirado', cls: 'bg-bone-100 text-ink-400 border-cc-border',                                         icon: <X size={11} strokeWidth={1.5} /> },
-  }[status]
-  return (
-    <span className={`inline-flex items-center gap-1 text-[10.5px] px-2 py-0.5 rounded-full border whitespace-nowrap ${cfg.cls} flex-shrink-0`}>
-      {cfg.icon}
-      {cfg.label}
-    </span>
-  )
-}
 
 /** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
 function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {

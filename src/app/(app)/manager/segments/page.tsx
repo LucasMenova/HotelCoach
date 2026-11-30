@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Download, Loader2, Mail, MessageCircle, Search, Smartphone, Target, Users, Wallet, X } from 'lucide-react'
+import { Download, Mail, MessageCircle, Search, Smartphone, Target, Users, Wallet, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { EmptyState } from '@/components/shared/EmptyState'

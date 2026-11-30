@@ -14,7 +14,7 @@
  * demonstração e a tela diz isso.
  */
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import {
   AlertCircle, ArrowRight, BedDouble, ConciergeBell, DoorOpen, Home, Loader2, Receipt, Sparkles,
@@ -65,9 +65,11 @@ function StayPortalView() {
     void load()
   }, [load])
 
-  // Retorno do checkout de cartão (?pago=1): confirma e atualiza.
+  // Retorno do checkout de cartão (?pago=1): confirma e atualiza (uma vez).
+  const paidHandled = useRef(false)
   useEffect(() => {
-    if (search.get('pago') !== '1') return
+    if (search.get('pago') !== '1' || paidHandled.current) return
+    paidHandled.current = true
     toast.success(tt('stay.toast.paymentBack', 'Pagamento recebido. Atualizando sua conta.'))
     router.replace(`/stay/${encodeURIComponent(token)}`)
     void load(true)
