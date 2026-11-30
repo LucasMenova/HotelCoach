@@ -165,7 +165,7 @@ export function DocumentCapture({
 }) {
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-3 rounded-[14px] border border-bone-200 bg-bone-100/70 px-4 py-3 text-[13px] text-ink-500">
+      <div className="flex items-start gap-3 glass-subtle rounded-[14px] px-4 py-3 text-[13px] text-ink-500">
         <ShieldCheck size={16} strokeWidth={1.5} className="mt-0.5 shrink-0 text-sage-600" />
         <p>
           Só a recepção vê a foto, por acesso registrado. Ela é apagada automaticamente {retentionHours} horas depois da data de

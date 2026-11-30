@@ -67,7 +67,9 @@ SUPABASE_SECRET_KEY=local-service \
 npx next dev -p 3100
 ```
 
-Qualquer email/senha entra como o gerente demo. Cada requisição REST roda
+Qualquer email/senha entra como o gerente demo. Requisições com a chave de
+serviço (`local-service`, ou `MINI_SERVICE_KEY`) rodam como `service_role`,
+como as rotas de servidor do Next em produção. Cada requisição REST roda
 com `SET LOCAL ROLE authenticated` + claims do JWT, então RLS e RPCs
 `SECURITY DEFINER` se comportam como em produção.
 

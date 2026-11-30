@@ -259,12 +259,16 @@ async function withAuth(authHeader, fn) {
     await client.query('BEGIN')
     const authed = authHeader && authHeader.split(' ')[1] && authHeader.split(' ')[1].split('.').length === 3 && !authHeader.includes('local-anon')
     let claims = { role: 'anon' }
-    if (authed) {
+    // Chave de serviço (SUPABASE_SECRET_KEY do app, padrão 'local-service') → service_role.
+    const bearer = authHeader ? authHeader.split(' ')[1] : ''
+    if (bearer && bearer === (process.env.MINI_SERVICE_KEY || 'local-service')) claims = { role: 'service_role' }
+    else if (authed) {
       try { claims = JSON.parse(Buffer.from(authHeader.split(' ')[1].split('.')[1], 'base64url').toString()) } catch { /* anon */ }
     }
     await client.query(`SELECT set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true), set_config('request.jwt.claim.role', $3, true)`,
       [JSON.stringify(claims), claims.sub || '', claims.role || 'anon'])
-    await client.query(`SET LOCAL ROLE ${claims.role === 'authenticated' ? 'authenticated' : 'anon'}`)
+    const pgRole = claims.role === 'authenticated' || claims.role === 'service_role' ? claims.role : 'anon'
+    await client.query(`SET LOCAL ROLE ${pgRole}`)
     const out = await fn(client)
     await client.query('COMMIT')
     return out

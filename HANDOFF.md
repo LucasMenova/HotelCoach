@@ -1,35 +1,77 @@
-# Handoff — Domus Hotel
+# Handoff — Mobius Hotel
 
-**Versão 2.1** · 02/06/2026 (atualizado de v2.0 · 15/05)
+**Versão 3.0** · 30/11/2026 (rebrand Domus → Mobius Hotel + paridade com concorrentes)
 
-Oi. Você está pegando o **Domus Hotel** — hospitality OS pra boutique
-hotels (5-30 quartos), construído sobre fork do `casa-coach-template`
-(residencial do Bernardo).
+Você está pegando o **Mobius Hotel** — sistema operacional (PMS +
+Hospitality OS) para hotéis boutique de 5 a 30 quartos. Identidade
+herdada do Mobius Drive (Brandbook Möbius v2.0) e Design System v3
+"Liquid Glass".
 
-Esse documento é o que você precisa pra **operar o repo a partir de
-hoje**. Pra contexto completo do projeto (decisões, brand book,
-auditoria, LGPD, performance) leia também:
+Leia também:
 
-- `CLAUDE.md` — guia técnico operacional (regras firmes, padrões)
-- `docs/CONTEXTO-DOMUS-HOTEL.pdf` — 15 páginas, contexto editorial
+- `CLAUDE.md` — guia técnico operacional (regras firmes, padrões, design system)
+- `docs/plans/paridade-concorrentes-2026-11.md` — pesquisa de 19 concorrentes e plano de paridade
+- `docs/operations/crons.md` — rotinas agendadas (Vercel e pg_cron)
+- `scripts/db-local/README.md` — validar migrations e rodar o app sem o Supabase de produção
 - `docs/LGPD/` — Política, Termos, ROPA, Incident Response
 
 ---
 
 ## Estado atual em uma linha
 
-**104 migrations · ~70k LOC TypeScript · ~120 páginas · 5 edge
-functions · diagnóstico final 23/23 verde · smoke completo 14 camadas
-75/76 verde · stress 100 VUs / 32k ops / p99 110ms · pronto pra UHNW.**
+**120 migrations · ~150 páginas · 5 edge functions · PT/EN/ES completos
+· typecheck, lint, testes e build verdes no CI · migrations 000–120 e
+security-check (139/139) verdes em Postgres 16 local.**
 
-## Mudanças desde v2.0 (15/05 → 02/06)
+## O que entrou na v3 (PR #2)
 
-- ✅ Smoke completo de 14 camadas portado do Casa (`npm run test:smoke:complete`)
-- ✅ Scripts demo: `check-demo-data.mjs` + `seed-demo-data.mjs`
-- ✅ Diego Menova provisionado como owner em `hc-demo-01` (script `onboard-partner.ts`)
-- ✅ MFA gate ficou **graceful** — sem fator enrolled passa; com fator força AAL2
-- ✅ Página `/owner/digest` redesenhada + nova rota `/api/ai/digest-narrative`
-- ✅ Dados demo populados: 8 canais OTA · 31 NPS · 9 lost-found · 5 campanhas · 3 rate plans
+- **Marca e interface:** Mobius Hotel, monograma do Mobius Drive, vidro +
+  motion em todas as telas, fita de Möbius 3D na vitrine, modo leve.
+- **Integrações por hotel** (`/manager/integrations`, 106): pagamentos
+  (Asaas, Mercado Pago, Pagar.me), fiscal (Focus NFe, PlugNotas), WhatsApp
+  Cloud, e-mail, SMS, channel manager (MyAllocator, Channex), Google Hotel
+  Center, TTLock, rate shopping, Omie, Anthropic.
+- **Hóspede:** inbox unificada (107), portal da estadia + upsell (108),
+  check-in online único com FNRH v2, foto de documento, assinatura e
+  pagamento (117), quiosque de auto check-in (113).
+- **Dinheiro:** cobranças Pix/cartão/caução no folio (109), NFS-e/NFC-e/FNRH
+  (110), city ledger, night audit automático com PDF e travas (118).
+- **Receita e canais:** webhook de canal que cria/altera/cancela reservas,
+  disponibilidade sem overbooking, kill switch, Channex (114); motor de
+  reservas direto com widget e feeds Google (116); Central de receita com
+  RMS explicado, comp set, paridade e autopilot (119).
+- **Plataforma:** API pública v1 + webhooks (111), fidelidade/CRM/LGPD (112),
+  MFA TOTP por papel (117), copiloto "Pergunte ao Mobius" e servidor MCP (119).
+- **Segurança (115):** fim da autopromoção a admin, RLS por papel em
+  finanças/pagamentos/fiscal/canais, anon sem acesso a tabelas, console SQL
+  read-only e auditado, webhook Technogym com HMAC, credenciais fora do repo.
+
+## Checklist de deploy da v3
+
+1. **Rotacionar senhas** que ficaram no histórico do git: `lucas@hotelcoach.dev`,
+   `diego@menova.tech` e a senha das contas demo. Regenerar ou apagar
+   `docs/CONTEXTO-DOMUS-HOTEL.pdf` (contém a senha antiga em texto).
+   Trocar o PIN do MyAllocator e segredos de integração gravados antes da 115.
+2. **Backup do banco** e aplicar as migrations 105–120 em ordem
+   (`npx tsx scripts/migrations/apply-migrations.ts 105-120`).
+3. **Admins:** garantir `app_metadata.admin_access=true` em quem usa o
+   admin (console, seed, impersonação). Conferir
+   `SELECT id, auth_user_id FROM profiles WHERE is_admin`.
+4. **Supabase Auth:** habilitar TOTP; desativar signup público.
+5. **Edge functions:** definir `CORS_ALLOWED_ORIGINS` e republicar as 5.
+   O webhook Technogym fica desligado até gerar segredo
+   (`webhook_inbound_secret_rotate`).
+6. **Vercel (Production e Preview):** `CRON_SECRET`, `SUPABASE_SECRET_KEY`,
+   `NEXT_PUBLIC_MOBIUS_URL` (ou manter `NEXT_PUBLIC_DOMUS_URL`),
+   `ANTHROPIC_API_KEY` (copiloto/IA), opcionais `MH_MFA_COOKIE_SECRET`,
+   `MCP_ALLOWED_ORIGINS`, `CHANNEX_*`, `STAY_SIMULATED_PAYMENTS`.
+   Remover `NEXT_PUBLIC_DEMO_PASSWORD` se existir. As variáveis de Preview
+   estão faltando desde julho — é por isso que todo preview falha.
+7. **Crons:** `vercel.json` está diário (Hobby). No Pro, ajustar frequências
+   conforme `docs/operations/crons.md`.
+8. Depois de migrations que criem tabelas: `SELECT sec_sql_console_sync()`.
+9. Conferir em produção `checkin_documents_pending` (purga de fotos via
+   storage) e homologar feeds no Google Hotel Center.
 
 ---
 
@@ -45,6 +87,7 @@ DPO email: dpo@menova.tech
 ```
 
 Branch ativa: `main`. Working tree deve estar limpa (`git status`).
+O domínio de produção ainda é o legado (`domus-nu-three`) até a troca na Vercel.
 
 ---
 

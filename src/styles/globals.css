@@ -1006,6 +1006,13 @@ html, body { overflow-x: clip; max-width: 100vw; width: 100%; }
 .dark .bg-sand-100 { background-color: rgba(237, 228, 211, 0.06) !important; }
 .dark .bg-bone-200,
 .dark .bg-sand-200 { background-color: rgba(237, 228, 211, 0.1) !important; }
+/* Variantes translúcidas claras (≥ 30%) viram tinta marfim sutil no escuro;
+   sem isso o texto claro do modo escuro fica sobre fundo claro. */
+.dark :is(.bg-bone-50\/50, .bg-bone-50\/60, .bg-bone-50\/70,
+          .bg-bone-100\/30, .bg-bone-100\/60, .bg-bone-100\/70,
+          .bg-bone-200\/50) { background-color: rgba(237, 228, 211, 0.06) !important; }
+/* Barras fixas/sticky semi-opacas: petróleo, para o conteúdo não vazar. */
+.dark .bg-bone-50\/85 { background-color: rgba(14, 42, 51, 0.85) !important; }
 .dark :is(.bg-white, .bg-bone-50, .bg-cc-surface, .bg-surface, .bg-sand-50):not(:is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-cc-md, .rounded-cc-lg, .rounded-cc-xl, .rounded-domus-card, .rounded-mh-card, .rounded-mh-panel)) {
   background-color: rgba(237, 228, 211, 0.05) !important;
 }

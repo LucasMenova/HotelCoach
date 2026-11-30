@@ -221,7 +221,7 @@ const load = useCallback(async () => {
 
 ## Backend (live)
 
-- **Database**: Supabase Postgres (sa-east-1). Schema tracked in `supabase/migrations/` (000-105+). Migrations já aplicadas são histórico: nunca edite, crie uma nova. Project ref lives in `NEXT_PUBLIC_SUPABASE_URL`.
+- **Database**: Supabase Postgres (sa-east-1). Schema tracked in `supabase/migrations/` (000-120+). Migrations já aplicadas são histórico: nunca edite, crie uma nova. Project ref lives in `NEXT_PUBLIC_SUPABASE_URL`.
 - **Auth**: real Supabase Auth. `AuthContext` wraps `auth.signInWithPassword`, `onAuthStateChange`, `getSession`, `signOut`. Route protection via `src/middleware.ts` (role-gated).
 - **RLS**: real policies scoped by `property_id` via `user_property_ids()` helper (migration 007). No more `USING (true)`.
 - **5 Edge functions** (Deno, deployed to Supabase):
@@ -230,12 +230,14 @@ const load = useCallback(async () => {
   - `operations` — tickets, checklists, preventive maintenance, inventory, guests
   - `wellness`   — sessions, Technogym webhook, equipment usage, automations
   - `platform`   — event_log ingest, audit read/export, OCR, notifications, storage upload, cron fan-out
-- **Event log**: append-only `event_log` table + `emitEvent()` helper. Every mutation emits a domain event (37 types declared in `supabase/functions/_shared/events.ts`).
+- **Event log**: append-only `event_log` table + `emitEvent()` helper. Every mutation emits a domain event (types declared in `supabase/functions/_shared/events.ts`; RPCs SQL gravam direto em `event_log`).
 - **Client-side bridge**: `src/lib/client-events.ts` → `POST /platform/events/client` (allowlisted, JWT-stamped actor). Used by `DataContext` for optimistic writes that bypass edge functions.
 - **Cron** (pg_cron + pg_net, migration 010):
   - `mobius-monthly-digest` — 1st of month 03:00 UTC (renomeado em migration 105; antes domus-*)
   - `mobius-deviation-detect` — daily 07:00 UTC
   - `mobius-preventive-due` — daily 09:00 UTC
+  - `mobius-loyalty-expire`, `mobius-privacy-retention`, `mobius-checkin-documents-purge` (migration 120)
+  - Rotas Next agendadas na Vercel: ver `docs/operations/crons.md`
 
 ## Deployments
 
