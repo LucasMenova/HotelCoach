@@ -104,6 +104,7 @@ export function useNavItems() {
         { label: tt('nav.rates', 'Tarifas'), href: '/manager/rates', icon: ic(Tag) },
         { label: tt('nav.yield', 'Tarifas dinâmicas'), href: '/manager/yield', icon: ic(TrendingUp), keywords: 'revenue yield' },
         { label: tt('nav.channels', 'Canais'), href: '/manager/channels', icon: ic(Globe), keywords: 'ota booking expedia airbnb' },
+        { label: tt('nav.directBooking', 'Motor de reservas'), href: '/manager/direct-booking', icon: ic(CalendarCheck), keywords: 'reserva direta site widget google hotel ads booking engine' },
         { label: tt('nav.upsell', 'Upsell'), href: '/manager/upsell', icon: ic(Sparkles), keywords: 'ofertas extras' },
         { label: tt('nav.packages', 'Pacotes'), href: '/manager/settings/packages', icon: ic(Layers) },
         { label: tt('nav.promoCodes', 'Códigos promo'), href: '/manager/settings/promo-codes', icon: ic(Ticket) },
