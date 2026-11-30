@@ -32,8 +32,9 @@ export async function POST(req: NextRequest) {
   const signature = req.headers.get('x-hub-signature-256')
   try {
     const result = await processWhatsAppWebhook(raw, signature)
-    // Payload de outro objeto ou vazio: 200 para a Meta não reenviar.
-    if (!result.verified && result.skipped > 0) {
+    // Assinatura inválida para um hotel conhecido → 401. Número sem hotel
+    // cadastrado ou payload de outro objeto → 200 (ignorado, sem reenvio).
+    if (!result.verified && result.invalidSignature > 0) {
       return NextResponse.json({ ok: false, error: 'invalid_signature' }, { status: 401 })
     }
     return NextResponse.json({ ok: true, received: result.received, statuses: result.statuses })

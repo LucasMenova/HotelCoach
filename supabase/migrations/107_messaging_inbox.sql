@@ -1020,11 +1020,12 @@ BEGIN
   v_conv := inbox_upsert_conversation(p_property_id, p_channel, p_phone, p_email, p_name, NULL, NULL, p_subject, NULL);
 
   INSERT INTO inbox_messages (
-    conversation_id, property_id, direction, channel, subject, body, status,
+    conversation_id, property_id, direction, channel, subject, body, status, simulated,
     provider, provider_message_id, metadata, created_at
   ) VALUES (
     v_conv, p_property_id, 'inbound', p_channel, nullif(btrim(p_subject), ''),
     coalesce(nullif(p_body, ''), '[mensagem sem texto]'), 'received',
+    coalesce((p_metadata ->> 'simulated')::boolean, false),
     p_provider, p_provider_message_id, coalesce(p_metadata, '{}'::jsonb), v_at
   ) RETURNING id INTO v_msg;
 

@@ -1,71 +1,19 @@
 /**
- * POST /api/payments/webhook
+ * POST /api/payments/webhook — rota legada (sem provedor no caminho).
  *
- * Endpoint público (sem auth) que recebe callback do provider de pagamento.
- * Valida assinatura HMAC e atualiza payments.status quando pago/refunded/expired.
+ * Mantida para URLs já cadastradas em painéis. Detecta o provedor pelos
+ * cabeçalhos/corpo e delega para o mesmo handler de
+ * /api/payments/webhook/[provider]. Prefira a rota com provedor.
  */
-import { NextRequest, NextResponse } from 'next/server'
-import { getServiceClient } from '@/lib/supabase'
-import { getPaymentProvider, isPaymentConfigured } from '@/lib/integrations/payments'
+import { NextResponse } from 'next/server'
+import { detectWebhookProvider, handlePaymentWebhook } from '@/lib/integrations/payments/server'
 
-export async function POST(request: NextRequest) {
-  if (!isPaymentConfigured()) {
-    return NextResponse.json({ ok: true, ignored: 'provider_not_configured' })
-  }
+export const dynamic = 'force-dynamic'
 
+export async function POST(request: Request) {
   const rawBody = await request.text()
-  const signature = request.headers.get('x-signature')
-    || request.headers.get('asaas-access-token')
-    || request.headers.get('stripe-signature')
-
-  const provider = getPaymentProvider()
-  const v = provider.verifyWebhook(rawBody, signature)
-  if (!v.valid) {
-    return NextResponse.json({ ok: false, error: 'invalid_signature' }, { status: 401 })
-  }
-
-  // Estrutura comum esperada após verifyWebhook (provider-specific aplicará shape):
-  // { event: 'PAYMENT_CONFIRMED', payment: { id (external_id), status, paid_at? } }
-  const payload = v.payload as { event?: string; payment?: { id?: string; status?: string; paid_at?: string } } | undefined
-
-  if (!payload?.payment?.id) {
-    return NextResponse.json({ ok: false, error: 'missing_payment_id' }, { status: 400 })
-  }
-
-  const svc = getServiceClient()
-  const { data: pay } = await svc
-    .from('payments')
-    .select('id, status')
-    .eq('provider', provider.name)
-    .eq('external_id', payload.payment.id)
-    .maybeSingle()
-
-  if (!pay) {
-    return NextResponse.json({ ok: false, error: 'payment_not_found' }, { status: 404 })
-  }
-
-  // Translate provider status → Mobius Hotel status
-  const newStatus = mapProviderStatus(payload.event, payload.payment.status)
-  if (!newStatus) {
-    return NextResponse.json({ ok: true, ignored: 'unknown_status' })
-  }
-
-  await svc.from('payments').update({
-    status: newStatus,
-    paid_at: newStatus === 'paid' ? (payload.payment.paid_at || new Date().toISOString()) : undefined,
-    updated_at: new Date().toISOString(),
-  }).eq('id', pay.id)
-
-  return NextResponse.json({ ok: true, payment_id: pay.id, status: newStatus })
-}
-
-function mapProviderStatus(event?: string, status?: string): 'paid' | 'failed' | 'refunded' | 'expired' | null {
-  const ev = (event || '').toUpperCase()
-  const st = (status || '').toUpperCase()
-
-  if (ev.includes('CONFIRMED') || ev.includes('RECEIVED') || st === 'PAID' || st === 'CONFIRMED') return 'paid'
-  if (ev.includes('REFUNDED')  || st === 'REFUNDED') return 'refunded'
-  if (ev.includes('EXPIRED')   || st === 'EXPIRED')  return 'expired'
-  if (ev.includes('FAILED')    || st === 'FAILED' || st === 'DECLINED') return 'failed'
-  return null
+  const provider = detectWebhookProvider(request.headers, rawBody, request.url)
+  if (!provider) return NextResponse.json({ ok: true, ignored: 'unknown_provider' })
+  const res = await handlePaymentWebhook(provider, { headers: request.headers, rawBody, url: request.url })
+  return NextResponse.json(res.body, { status: res.status })
 }

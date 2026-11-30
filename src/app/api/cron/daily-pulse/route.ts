@@ -6,18 +6,19 @@
 //   3. Pre-arrival D-1 — idem pra check-in amanhã
 //   4. Post-stay survey D+1 — gera + envia survey link pra checkouts de ontem
 //
-// Não envia mensagens via provider externo (sem credenciais ainda).
-// Cria rows em reservation_communications status='queued' que ficam
-// visíveis no detalhe da reserva e podem ser disparadas manualmente
-// pelo recepcionista no WhatsApp (já temos o botão).
-//
-// Quando creds Twilio/SendGrid chegarem, adiciona o envio real aqui.
+// Cria rows em reservation_communications status='queued' e, no fim,
+// despacha a fila pelos canais conectados do hotel (WhatsApp Cloud API,
+// Resend, Zenvia) via sendGuestMessage — ver
+// src/lib/integrations/messaging/queue.server.ts. Sem credenciais, os
+// itens continuam 'queued' (visíveis no detalhe da reserva, disparados
+// manualmente pela recepção no botão do WhatsApp), como antes.
 //
 // Auth: Vercel Cron envia header Authorization: Bearer <CRON_SECRET>.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { appUrl } from '@/lib/appUrl'
+import { dispatchQueuedCommunications, type DispatchSummary } from '@/lib/integrations/messaging/queue.server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -255,6 +256,14 @@ export async function GET(req: NextRequest) {
     summary.errors.push(`survey: ${e instanceof Error ? e.message : String(e)}`)
   }
 
+  // ─── 3b. Despacho da fila de mensagens ──────────────────────────────
+  let dispatch: DispatchSummary | null = null
+  try {
+    dispatch = await dispatchQueuedCommunications()
+  } catch (e) {
+    summary.errors.push(`dispatch: ${e instanceof Error ? e.message : String(e)}`)
+  }
+
   // ─── 4. MyAllocator sync stub (placeholder) ─────────────────────────
   // O cron antigo só rodava sync. Mantemos chamada se a tabela
   // channel_connections tiver alguma conexão ativa.
@@ -274,5 +283,6 @@ export async function GET(req: NextRequest) {
     ok: true,
     ran_at: new Date().toISOString(),
     summary,
+    dispatch,
   })
 }

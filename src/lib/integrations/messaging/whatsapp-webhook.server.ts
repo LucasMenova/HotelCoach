@@ -122,14 +122,22 @@ function tsToIso(ts?: string): string {
   return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toISOString() : new Date().toISOString()
 }
 
-export type WebhookResult = { verified: boolean; received: number; statuses: number; skipped: number }
+export type WebhookResult = {
+  verified: boolean
+  received: number
+  statuses: number
+  /** Mudanças de número sem hotel cadastrado (ignoradas). */
+  unknown: number
+  /** Mudanças de hotel conhecido com assinatura inválida. */
+  invalidSignature: number
+}
 
 /**
  * Processa um POST do webhook. Só mudanças cujo phone_number_id pertence a
  * um hotel cujo app_secret valida a assinatura são aplicadas.
  */
 export async function processWhatsAppWebhook(rawBody: string, signature: string | null): Promise<WebhookResult> {
-  const out: WebhookResult = { verified: false, received: 0, statuses: 0, skipped: 0 }
+  const out: WebhookResult = { verified: false, received: 0, statuses: 0, unknown: 0, invalidSignature: 0 }
   let payload: WaPayload
   try {
     payload = JSON.parse(rawBody) as WaPayload
@@ -139,20 +147,22 @@ export async function processWhatsAppWebhook(rawBody: string, signature: string 
   if (payload.object !== 'whatsapp_business_account') return out
 
   const svc = getServiceClient()
-  const verifiedByPnid = new Map<string, string | null>() // phone_number_id → property_id verificada
+  // phone_number_id → propriedade verificada | 'unknown' | 'invalid'
+  const verdicts = new Map<string, string>()
 
-  const resolve = async (pnid: string): Promise<string | null> => {
-    if (verifiedByPnid.has(pnid)) return verifiedByPnid.get(pnid) ?? null
-    let propertyId: string | null = null
+  const resolve = async (pnid: string): Promise<string> => {
+    const cached = verdicts.get(pnid)
+    if (cached) return cached
+    let verdict = 'unknown'
     const { data } = await svc.rpc('inbox_whatsapp_property', { p_phone_number_id: pnid })
     const candidate = typeof data === 'string' && data ? data : null
     if (candidate) {
       const integration = await getPropertyIntegration(candidate, 'messaging_whatsapp')
       const secret = integration?.secrets.app_secret || process.env.WHATSAPP_APP_SECRET || ''
-      if (verifySignature(rawBody, signature, secret)) propertyId = candidate
+      verdict = verifySignature(rawBody, signature, secret) ? candidate : 'invalid'
     }
-    verifiedByPnid.set(pnid, propertyId)
-    return propertyId
+    verdicts.set(pnid, verdict)
+    return verdict
   }
 
   for (const entry of payload.entry ?? []) {
@@ -161,11 +171,13 @@ export async function processWhatsAppWebhook(rawBody: string, signature: string 
       const value = change.value
       const pnid = value?.metadata?.phone_number_id
       if (!value || !pnid) continue
-      const propertyId = await resolve(pnid)
-      if (!propertyId) {
-        out.skipped += (value.messages?.length ?? 0) + (value.statuses?.length ?? 0)
+      const verdict = await resolve(pnid)
+      if (verdict === 'unknown' || verdict === 'invalid') {
+        if (verdict === 'unknown') out.unknown += 1
+        else out.invalidSignature += 1
         continue
       }
+      const propertyId = verdict
       out.verified = true
 
       const names = new Map<string, string>()

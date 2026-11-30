@@ -1,14 +1,16 @@
 /**
- * Payment Provider Adapter
- * =========================
+ * @deprecated Adapter legado por variável de ambiente (PAYMENT_PROVIDER).
+ * ==========================================================================
  *
- * Abstração sobre provedores de pagamento. Implementação atual: stubs
- * `not_configured`. Ligar quando Lucas decidir Asaas/Stripe/Mercado Pago.
+ * Pagamentos agora são POR HOTEL: credenciais em property_integrations
+ * (kind = 'payments') e implementação em `./server.ts`:
  *
- * Como adicionar provedor real:
- *   1. Implementar `charge`, `getStatus`, `refund`, `verifyWebhook`
- *   2. Setar env `PAYMENT_PROVIDER` + credenciais específicas
- *   3. Documentar em docs/integrations/payments.md
+ *   import { createCharge } from '@/lib/integrations/payments/server'
+ *
+ * Adapters reais (Asaas, Mercado Pago, Pagar.me v5) em `./providers/`.
+ * As rotas /api/payments/charge e /api/payments/webhook já usam o novo
+ * fluxo. Este arquivo fica só para compatibilidade de tipos/imports antigos
+ * e devolve `not_configured` em todas as operações.
  */
 
 export type ChargeRequest = {
@@ -87,6 +89,7 @@ const mercadoPagoProvider = stubProvider('mercadopago')
 
 // ─── Factory ──────────────────────────────────────────────────────────
 
+/** @deprecated use createCharge de './server'. */
 export function getPaymentProvider(): PaymentProvider {
   const p = (process.env.PAYMENT_PROVIDER || 'asaas').toLowerCase()
   switch (p) {
@@ -97,6 +100,7 @@ export function getPaymentProvider(): PaymentProvider {
   }
 }
 
+/** @deprecated a configuração é por hotel (property_integrations). */
 export const isPaymentConfigured = (): boolean => {
   return !!process.env.PAYMENT_PROVIDER && !!process.env.PAYMENT_API_KEY
 }

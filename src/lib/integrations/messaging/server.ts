@@ -139,15 +139,19 @@ async function hotelName(propertyId: string): Promise<string> {
 }
 
 async function whatsappWindowOpen(propertyId: string, phoneKey: string): Promise<boolean> {
-  const { data } = await getServiceClient()
-    .from('inbox_conversations')
-    .select('last_inbound_at')
-    .eq('property_id', propertyId)
-    .eq('channel', 'whatsapp')
-    .eq('contact_key', phoneKey)
-    .maybeSingle()
-  const at = data?.last_inbound_at ? new Date(data.last_inbound_at as string).getTime() : 0
-  return at > Date.now() - 24 * 60 * 60 * 1000
+  try {
+    const { data } = await getServiceClient()
+      .from('inbox_conversations')
+      .select('last_inbound_at')
+      .eq('property_id', propertyId)
+      .eq('channel', 'whatsapp')
+      .eq('contact_key', phoneKey)
+      .maybeSingle()
+    const at = data?.last_inbound_at ? new Date(data.last_inbound_at as string).getTime() : 0
+    return at > Date.now() - 24 * 60 * 60 * 1000
+  } catch {
+    return true // sem como verificar: não bloqueia a simulação
+  }
 }
 
 export async function sendGuestMessage(propertyId: string, input: GuestMessageInput): Promise<GuestMessageResult> {

@@ -74,9 +74,6 @@ ALTER TABLE payments ADD CONSTRAINT payments_reference_type_check CHECK (
 ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_mode_check;
 ALTER TABLE payments ADD CONSTRAINT payments_mode_check CHECK (mode IS NULL OR mode IN ('sandbox', 'live'));
 
-ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_amount_positive;
-ALTER TABLE payments ADD CONSTRAINT payments_amount_positive CHECK (amount > 0) NOT VALID;
-
 CREATE INDEX IF NOT EXISTS idx_payments_reference   ON payments(property_id, reference_type, reference_id);
 CREATE INDEX IF NOT EXISTS idx_payments_created     ON payments(property_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_payments_reservation ON payments(reservation_id) WHERE reservation_id IS NOT NULL;
@@ -1071,7 +1068,7 @@ FROM (VALUES
   ('pay-s109-04', 's95-f-03', 350.00, 'pix', 'simulated', 'sandbox', 'pending',
    'sim_s109_04', 'MOBIUS-PIX-SIMULADO|pay-s109-04|R$ 350,00|DEMONSTRACAO-NAO-PAGUE', NULL, NULL, NULL,
    NULL, NULL, NULL, 'Consumo F&B e diária extra DOM-S95003', 'folio',
-   true, false, now() + interval '35 minutes',
+   true, false, now() + interval '2 days',
    NULL, NULL, NULL, NULL, NULL, NULL,
    NULL, NULL, NULL, NULL, NULL, NULL,
    NULL, NULL, NULL,

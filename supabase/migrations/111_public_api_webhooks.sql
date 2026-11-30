@@ -66,7 +66,7 @@ AS $$
   SELECT ARRAY[
     'reservation.created', 'reservation.updated', 'reservation.cancelled', 'reservation.no_show',
     'guest.checked_in', 'guest.checked_out', 'guest.created', 'guest.updated',
-    'payment.paid', 'payment.refunded', 'folio.closed', 'room.status_changed'
+    'payment.paid', 'payment.refunded', 'payment.failed', 'folio.closed', 'room.status_changed'
   ]::text[]
 $$;
 
@@ -87,10 +87,15 @@ AS $$
     WHEN p_type = 'reservation.checked_out' THEN 'guest.checked_out'
     WHEN p_type = 'guest.registered' THEN 'guest.created'
     WHEN p_type IN ('guest.updated', 'guest.loyalty_tier_changed') THEN 'guest.updated'
+    -- Pagamento online lançado no folio (migration 109): o evento payment.*
+    -- da própria entidade já publica; o lançamento não gera segunda entrega.
     WHEN p_type = 'folio.payment_posted'
-         AND coalesce(p_payload ->> 'kind', 'payment') = 'refund' THEN 'payment.refunded'
+         AND (p_payload ? 'paymentId' OR p_payload ? 'payment_id') THEN NULL
+    WHEN p_type = 'folio.payment_posted'
+         AND (coalesce(p_payload ->> 'kind', '') = 'refund' OR coalesce(p_payload ->> 'refund', '') = 'true') THEN 'payment.refunded'
     WHEN p_type IN ('payment.paid', 'folio.payment_posted', 'folio.payment_received') THEN 'payment.paid'
-    WHEN p_type = 'payment.refunded' THEN 'payment.refunded'
+    WHEN p_type IN ('payment.refunded', 'payment.partially_refunded') THEN 'payment.refunded'
+    WHEN p_type = 'payment.failed' THEN 'payment.failed'
     WHEN p_type IN ('folio.closed', 'folio.settled') THEN 'folio.closed'
     WHEN p_type IN ('room.status_changed', 'room.housekeeping_updated') THEN 'room.status_changed'
     ELSE NULL
@@ -566,7 +571,7 @@ BEGIN
 
   RETURN coalesce(v_out, jsonb_build_object(
     'id', p_entity_id, 'object', 'payment',
-    'status', CASE WHEN p_public_type = 'payment.refunded' THEN 'refunded' ELSE 'paid' END,
+    'status', CASE p_public_type WHEN 'payment.refunded' THEN 'refunded' WHEN 'payment.failed' THEN 'failed' ELSE 'paid' END,
     'amount', p_payload -> 'amount', 'method', p_payload -> 'method',
     'folio_id', coalesce(p_payload ->> 'folioId', p_payload ->> 'folio_id')
   ));
@@ -652,9 +657,9 @@ BEGIN
   BEGIN
     v_object  := webhook_build_object(v_public, NEW.entity_type, NEW.entity_id, NEW.payload, NEW.property_id);
     v_details := coalesce(NEW.payload, '{}'::jsonb) - 'actorId' - 'actor_id' - 'api_key_id';
-    -- Pagamento online e fechamento de folio acontecem uma vez por entidade:
-    -- protege contra emissões duplicadas de fluxos diferentes.
-    v_dedupe  := (v_public IN ('payment.paid', 'payment.refunded') AND NEW.entity_type = 'payment')
+    -- Mesmo evento de origem para a mesma entidade = duplicata vinda de
+    -- fluxos diferentes (ex.: RPC de pagamentos + gatilho de payments).
+    v_dedupe  := (v_public LIKE 'payment.%' AND NEW.entity_type = 'payment')
                  OR v_public = 'folio.closed';
 
     FOR v_ep IN
@@ -666,6 +671,7 @@ BEGIN
         SELECT 1 FROM webhook_deliveries d
          WHERE d.endpoint_id = v_ep.id AND d.event_type = v_public
            AND d.entity_id = NEW.entity_id AND NOT d.is_test
+           AND (v_public = 'folio.closed' OR d.payload #>> '{data,source_event}' = NEW.event_type)
       ) THEN
         CONTINUE;
       END IF;
@@ -713,7 +719,7 @@ AS $$
 DECLARE
   v_type text;
 BEGIN
-  IF NEW.status NOT IN ('paid', 'refunded') THEN
+  IF NEW.status NOT IN ('paid', 'refunded', 'partially_refunded', 'failed') THEN
     RETURN NULL;
   END IF;
   IF TG_OP = 'UPDATE' AND OLD.status IS NOT DISTINCT FROM NEW.status THEN
@@ -729,7 +735,7 @@ BEGIN
       INSERT INTO event_log (event_type, source_service, property_id, actor_role, entity_type, entity_id, payload)
       VALUES (v_type, 'finance-intel', NEW.property_id, 'system', 'payment', NEW.id,
               jsonb_strip_nulls(jsonb_build_object(
-                'amount', CASE WHEN NEW.status = 'refunded' THEN coalesce(NEW.refund_amount, NEW.amount) ELSE NEW.amount END,
+                'amount', CASE WHEN NEW.status IN ('refunded', 'partially_refunded') THEN coalesce(NEW.refund_amount, NEW.amount) ELSE NEW.amount END,
                 'method', NEW.method,
                 'provider', NEW.provider,
                 'folioId', NEW.folio_id,
@@ -743,9 +749,13 @@ BEGIN
 END;
 $$;
 
+-- Diferido para o COMMIT: quando o fluxo de pagamentos (migration 109) já
+-- registrou payment.<status> na mesma transação, o NOT EXISTS enxerga e não
+-- duplica. Atualizações diretas (rotas legadas) ganham o evento aqui.
 DROP TRIGGER IF EXISTS payments_status_event ON payments;
-CREATE TRIGGER payments_status_event
+CREATE CONSTRAINT TRIGGER payments_status_event
   AFTER INSERT OR UPDATE OF status ON payments
+  DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION payments_emit_status_event();
 
 -- ═════════════════════════════════════════════════════════════════════
@@ -870,7 +880,7 @@ BEGIN
       INSERT INTO api_keys (property_id, name, environment, prefix, last4, key_hash, scopes,
                             rate_limit_per_minute, created_by)
       VALUES (p_property_id, trim(p_name), p_environment, v_prefix, right(v_secret, 4),
-              encode(digest(v_secret, 'sha256'), 'hex'), v_scopes,
+              encode(sha256(convert_to(v_secret, 'UTF8')), 'hex'), v_scopes,
               coalesce(p_rate_limit, 120), api_current_profile_id())
       RETURNING id INTO v_id;
       EXIT;
@@ -1225,7 +1235,7 @@ BEGIN
                          'created_at', now(), 'updated_at', now())
     WHEN p_event_type LIKE 'payment.%' THEN
       jsonb_build_object('id', 'pay_test_0001', 'object', 'payment', 'source', 'online',
-                         'status', CASE WHEN p_event_type = 'payment.refunded' THEN 'refunded' ELSE 'paid' END,
+                         'status', CASE p_event_type WHEN 'payment.refunded' THEN 'refunded' WHEN 'payment.failed' THEN 'failed' ELSE 'paid' END,
                          'amount', 890.00, 'currency', 'BRL', 'method', 'pix', 'provider', 'asaas',
                          'folio_id', 'fo_test_0001', 'reservation_id', 'res_test_0001', 'paid_at', now())
     WHEN p_event_type = 'folio.closed' THEN
@@ -1573,6 +1583,51 @@ BEGIN
   DELETE FROM webhook_deliveries WHERE status IN ('succeeded', 'failed') AND created_at < now() - interval '30 days';
   GET DIAGNOSTICS v_deliv = ROW_COUNT;
   RETURN jsonb_build_object('rate_counters', v_counters, 'idempotency', v_idem, 'request_log', v_logs, 'deliveries', v_deliv);
+END;
+$$;
+
+-- LGPD: anonimização de hóspede. Payloads de webhook e respostas guardadas
+-- por idempotência são cópias do cadastro; esta função apaga o dado pessoal
+-- delas. Feita para ser chamada pela rotina de anonimização (privacy__*).
+CREATE OR REPLACE FUNCTION public_api_scrub_guest(p_property_id text, p_guest_id text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_redacted jsonb := jsonb_build_object('id', p_guest_id, 'name', 'Hóspede anonimizado', 'redacted', true);
+  v_guest_obj integer;
+  v_res_obj   integer;
+  v_idem      integer;
+BEGIN
+  UPDATE webhook_deliveries
+     SET payload = jsonb_set(
+           jsonb_set(payload, '{data,object}', v_redacted || jsonb_build_object('object', 'guest')),
+           '{data,details}', '{}'::jsonb),
+         updated_at = now()
+   WHERE property_id = p_property_id
+     AND payload #>> '{data,object,object}' = 'guest'
+     AND payload #>> '{data,object,id}' = p_guest_id;
+  GET DIAGNOSTICS v_guest_obj = ROW_COUNT;
+
+  UPDATE webhook_deliveries
+     SET payload = jsonb_set(
+           jsonb_set(payload, '{data,object,guest}', v_redacted),
+           '{data,details}', '{}'::jsonb),
+         updated_at = now()
+   WHERE property_id = p_property_id
+     AND payload #>> '{data,object,guest,id}' = p_guest_id;
+  GET DIAGNOSTICS v_res_obj = ROW_COUNT;
+
+  UPDATE api_idempotency_keys ik
+     SET response_body = jsonb_set(ik.response_body, '{guest}', v_redacted)
+    FROM api_keys k
+   WHERE k.id = ik.api_key_id AND k.property_id = p_property_id
+     AND ik.response_body #>> '{guest,id}' = p_guest_id;
+  GET DIAGNOSTICS v_idem = ROW_COUNT;
+
+  RETURN jsonb_build_object('webhook_deliveries', v_guest_obj + v_res_obj, 'idempotency_responses', v_idem);
 END;
 $$;
 
@@ -2362,6 +2417,8 @@ REVOKE ALL ON FUNCTION api_request_log_write(text, text, text, text, text, integ
 REVOKE ALL ON FUNCTION webhook_claim_batch(integer, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION webhook_delivery_report(text, boolean, integer, text, text, integer) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public_api_housekeeping() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public_api_scrub_guest(text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public_api_scrub_guest(text, text) TO service_role;
 REVOKE ALL ON FUNCTION api_v1_availability(text, date, date, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION api_v1_rates(text, date, date, text, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION api_v1_rooms_list(text, integer, text, text, text, text) FROM PUBLIC, anon, authenticated;
@@ -2397,11 +2454,11 @@ INSERT INTO api_keys (id, property_id, name, environment, prefix, last4, key_has
                       rate_limit_per_minute, request_count, last_used_at, last_used_ip, created_by, created_at)
 VALUES
   ('key_seed_hcdemo01_live', 'hc-demo-01', 'Motor de reservas · site oficial', 'live',
-   'mh_live_Q7rTz2Kp', 'k3Wd', encode(digest('mh-seed-unusable:' || gen_random_uuid()::text, 'sha256'), 'hex'),
+   'mh_live_Q7rTz2Kp', 'k3Wd', encode(sha256(convert_to('mh-seed-unusable:' || gen_random_uuid()::text, 'UTF8')), 'hex'),
    ARRAY['availability:read', 'rates:read', 'rooms:read', 'reservations:read', 'reservations:write']::text[],
    240, 18342, now() - interval '4 minutes', '177.71.128.34', NULL, now() - interval '84 days'),
   ('key_seed_hcdemo01_test', 'hc-demo-01', 'Homologação · Agência Viagens Sol', 'test',
-   'mh_test_Vb4nH8sL', 'P2xe', encode(digest('mh-seed-unusable:' || gen_random_uuid()::text, 'sha256'), 'hex'),
+   'mh_test_Vb4nH8sL', 'P2xe', encode(sha256(convert_to('mh-seed-unusable:' || gen_random_uuid()::text, 'UTF8')), 'hex'),
    ARRAY['availability:read', 'reservations:read', 'guests:read', 'rates:read', 'rooms:read']::text[],
    60, 1287, now() - interval '2 days 3 hours', '200.155.80.12', NULL, now() - interval '21 days')
 ON CONFLICT DO NOTHING;

@@ -111,11 +111,13 @@ function readStatus(p: Json, paymentId: string): AdapterStatus {
   const status = mapStatus(str(p.status), p.deleted === true)
   const refunds = arr(p.refunds).filter((r) => (str(r.status) ?? '').toUpperCase() !== 'CANCELLED')
   const refunded = status === 'refunded' ? value : refunds.reduce((s, r) => s + (num(r.value) ?? 0), 0)
+  // O Asaas devolve só a data (AAAA-MM-DD): sem hora, vale o instante da confirmação.
+  const paidDate = str(p.confirmedDate) || str(p.clientPaymentDate) || str(p.paymentDate)
   return {
     ok: true,
     status,
     externalId: str(p.id),
-    paidAt: str(p.confirmedDate) || str(p.clientPaymentDate) || str(p.paymentDate),
+    paidAt: paidDate && !/^\d{4}-\d{2}-\d{2}$/.test(paidDate) ? paidDate : undefined,
     cardBrand: str(card.creditCardBrand)?.toLowerCase(),
     cardLast4: str(card.creditCardNumber)?.slice(-4),
     installments: num(p.installmentCount),
