@@ -133,7 +133,7 @@ export default function OwnerDashboard() {
                   {data
                     ? data.alerts.length > 0
                       ? ` · ${data.alerts.length} ${data.alerts.length === 1 ? tt('ownerDash.alertOne', 'alerta pra revisar') : tt('ownerDash.alertMany', 'alertas pra revisar')}`
-                      : ''
+                      : ` · ${tt('ownerDash.nothingNeedsYou', 'nada requer você')}.`
                     : ''}
                 </p>
               </div>

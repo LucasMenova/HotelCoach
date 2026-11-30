@@ -1,20 +1,19 @@
 'use client'
 
 /**
- * Möbius Pricing Config — tarifário Uber-style configurável.
+ * Mobius Drive · tarifário configurável (base + km + tempo, surge, pico/noturno).
  *
- * Sprint 34. Brandbook v2.0.
+ * Sprint 34 · Design System v3 (palco petróleo do módulo).
  */
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
-import { ArrowLeft, Save, RotateCcw, Calculator, AlertCircle } from 'lucide-react'
+import { Save, RotateCcw, Calculator, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import MobiusLogo from '@/components/brand/MobiusLogo'
+import { DriveShell, DriveSkeleton } from '../_components/DriveShell'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Config = {
@@ -104,66 +103,56 @@ export default function MobiusPricingPage() {
 
   if (loading || !cfg) {
     return (
-      <div className="mob-canvas">
+      <div className="page-enter">
         <Header title={tt('mobius.pricing', 'Tarifário')} />
-        <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10">
-          <div className="py-10 text-center mob-kicker">Carregando…</div>
-        </div>
+        <DriveShell kicker="Mobius Drive · tarifário dinâmico" title={tt('mobius.pricing', 'Tarifário')}>
+          <DriveSkeleton kpis={0} rows={4} />
+        </DriveShell>
       </div>
     )
   }
 
   return (
-    <div className="mob-canvas">
+    <div className="page-enter">
       <Header title={tt('mobius.pricing', 'Tarifário')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
-        <Link href="/manager/mobius"
-          className="inline-flex items-center gap-1.5 text-xs text-mob-marfim-muted hover:text-mob-marfim">
-          <ArrowLeft size={12} strokeWidth={1.5} />
-          <MobiusLogo variant="wordmark" theme="petroleo" size={14} />
-        </Link>
-
-        <div className="flex items-end justify-between flex-wrap gap-3 pb-4 border-b border-mob-soot">
-          <div>
-            <div className="mob-kicker mb-2">CONFIG · TARIFÁRIO DINÂMICO</div>
-            <h1 className="font-display text-mob-marfim text-3xl">
-              <span className="italic text-mob-ember">Geometria</span> antes de gosto.
-            </h1>
-            <p className="text-sm text-mob-marfim-muted mt-2">
-              Cálculo Uber-style: base + km + tempo · multiplicador dinâmico (surge) · pico/noturno · fee Möbius · comissão hotel.
-            </p>
-          </div>
-          {dirty && (
-            <div className="flex gap-2">
-              <button onClick={() => setEdited({})}
-                className="mob-btn-secondary text-sm inline-flex items-center gap-1.5">
-                <RotateCcw size={14} strokeWidth={1.5} />Descartar
-              </button>
-              <button onClick={save} disabled={busy}
-                className="mob-btn-primary text-sm inline-flex items-center gap-1.5 disabled:opacity-50">
-                <Save size={14} strokeWidth={1.5} />{busy ? 'Salvando…' : 'Salvar'}
-              </button>
-            </div>
-          )}
-        </div>
+      <DriveShell
+        kicker="Mobius Drive · tarifário dinâmico"
+        title={tt('mobius.pricing', 'Tarifário')}
+        subtitle="Base + km + tempo · surge · pico e noturno · fee Mobius · comissão do hotel."
+        actions={dirty ? (
+          <>
+            <button onClick={() => setEdited({})}
+              className="mob-btn-secondary text-sm inline-flex items-center gap-1.5 animate-fade-in">
+              <RotateCcw size={14} strokeWidth={1.5} />Descartar
+            </button>
+            <button onClick={save} disabled={busy}
+              className="mob-btn-primary !font-sans text-sm inline-flex items-center gap-1.5 disabled:opacity-50 animate-fade-in">
+              {busy ? <Loader2 size={14} strokeWidth={1.5} className="animate-spin" /> : <Save size={14} strokeWidth={1.5} />}
+              {busy ? 'Salvando…' : 'Salvar'}
+            </button>
+          </>
+        ) : (
+          <span className="mob-kicker inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-sage-300" />salvo</span>
+        )}
+      >
 
         {/* Tabela por categoria */}
-        <div className="mob-card p-5">
-          <div className="mob-kicker mb-4">VALORES POR CATEGORIA</div>
+        <div className="mob-card p-5 md:p-6">
+          <div className="mob-kicker mb-4">Valores por categoria</div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-mob-soot">
-                  <th className="text-left py-2 mob-kicker text-mob-marfim-soft">Categoria</th>
-                  <th className="text-right px-3 py-2 mob-kicker text-mob-marfim-soft">Base (R$)</th>
-                  <th className="text-right px-3 py-2 mob-kicker text-mob-marfim-soft">Por km (R$)</th>
-                  <th className="text-right px-3 py-2 mob-kicker text-mob-marfim-soft">Por min (R$)</th>
-                  <th className="text-right px-3 py-2 mob-kicker text-mob-marfim-soft">Mín (R$)</th>
+                <tr className="border-b border-mob-marfim/10">
+                  <th className="text-left py-2 mob-kicker text-mob-marfim-soft font-normal whitespace-nowrap">Categoria</th>
+                  <th className="text-right px-3 py-2 mob-kicker text-mob-marfim-soft font-normal whitespace-nowrap">Base (R$)</th>
+                  <th className="text-right px-3 py-2 mob-kicker text-mob-marfim-soft font-normal whitespace-nowrap">Por km (R$)</th>
+                  <th className="text-right px-3 py-2 mob-kicker text-mob-marfim-soft font-normal whitespace-nowrap">Por min (R$)</th>
+                  <th className="text-right px-3 py-2 mob-kicker text-mob-marfim-soft font-normal whitespace-nowrap">Mín (R$)</th>
                 </tr>
               </thead>
               <tbody>
                 {CATEGORIES.map(c => (
-                  <tr key={c.id} className="border-b border-mob-soot/40 last:border-0">
+                  <tr key={c.id} className="border-b border-mob-marfim/[0.06] last:border-0 hover:!bg-mob-marfim/[0.03]">
                     <td className="py-2 px-2">
                       <div className="text-mob-marfim font-medium">{c.label}</div>
                       <div className="text-[10px] text-mob-marfim-soft mob-mono uppercase tracking-wider">{c.hint}</div>
@@ -202,14 +191,14 @@ export default function MobiusPricingPage() {
         {/* Multiplicadores dinâmicos */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Surge */}
-          <div className="mob-card p-5">
+          <div className="mob-card p-5 md:p-6">
             <div className="flex items-center justify-between mb-3">
-              <div className="mob-kicker">SURGE DINÂMICO</div>
+              <div className="mob-kicker">Surge dinâmico</div>
               <ToggleSwitch checked={!!get('surge_enabled')}
                 onChange={v => set('surge_enabled', v)} />
             </div>
             <p className="text-xs text-mob-marfim-muted mb-3">
-              Multiplica preço quando demanda &gt; oferta de motoristas online.
+              Multiplica o preço quando a demanda supera os motoristas online.
             </p>
             <div className="space-y-2">
               <NumberField label="Mínimo" value={get('surge_min')} step="0.1" min="1"
@@ -222,9 +211,9 @@ export default function MobiusPricingPage() {
           </div>
 
           {/* Pico */}
-          <div className="mob-card p-5">
+          <div className="mob-card p-5 md:p-6">
             <div className="flex items-center justify-between mb-3">
-              <div className="mob-kicker">HORA PICO</div>
+              <div className="mob-kicker">Hora pico</div>
               <ToggleSwitch checked={!!get('peak_enabled')}
                 onChange={v => set('peak_enabled', v)} />
             </div>
@@ -233,16 +222,16 @@ export default function MobiusPricingPage() {
             </p>
             <NumberField label="Acréscimo" value={get('peak_pct')} step="1" min="0"
               onChange={v => set('peak_pct', v)} suffix="%" />
-            <p className="text-[10px] text-mob-marfim-soft mt-3 italic">
-              Janelas atuais: {Array.isArray(get('peak_windows')) ?
+            <p className="text-[10px] text-mob-marfim-soft mt-3 mob-mono">
+              Janelas atuais · {Array.isArray(get('peak_windows')) ?
                 (get('peak_windows') as any[]).map(w => `${w.start}-${w.end}`).join(', ') : '—'}
             </p>
           </div>
 
           {/* Noturno */}
-          <div className="mob-card p-5">
+          <div className="mob-card p-5 md:p-6">
             <div className="flex items-center justify-between mb-3">
-              <div className="mob-kicker">HORA NOTURNA</div>
+              <div className="mob-kicker">Hora noturna</div>
               <ToggleSwitch checked={!!get('night_enabled')}
                 onChange={v => set('night_enabled', v)} />
             </div>
@@ -271,30 +260,30 @@ export default function MobiusPricingPage() {
         </div>
 
         {/* Splits financeiros */}
-        <div className="mob-card p-5">
-          <div className="mob-kicker mb-4">SPLITS · FEE MÖBIUS · COMISSÃO HOTEL</div>
+        <div className="mob-card p-5 md:p-6">
+          <div className="mob-kicker mb-4">Splits · fee Mobius · comissão do hotel</div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <NumberField label="Fee Möbius" value={get('mobius_fee_pct')} step="0.5" min="0" max="50"
+              <NumberField label="Fee Mobius" value={get('mobius_fee_pct')} step="0.5" min="0" max="50"
                 onChange={v => set('mobius_fee_pct', v)} suffix="% sobre total" />
-              <p className="text-[10px] text-mob-marfim-soft mt-1.5 italic">
-                Plataforma Möbius retém antes do split com motorista. MVP zerado.
+              <p className="text-[11px] text-mob-marfim-soft mt-1.5">
+                Retido pela plataforma antes do split com o motorista.
               </p>
             </div>
             <div>
               <NumberField label="Comissão padrão hotel" value={get('default_commission_pct')} step="1" min="0" max="100"
-                onChange={v => set('default_commission_pct', v)} suffix="% após fee Möbius" />
-              <p className="text-[10px] text-mob-marfim-soft mt-1.5 italic">
-                Fica do que sobra após fee Möbius. Override por motorista no cadastro.
+                onChange={v => set('default_commission_pct', v)} suffix="% após fee" />
+              <p className="text-[11px] text-mob-marfim-soft mt-1.5">
+                Aplicada sobre o valor após o fee. Ajuste por motorista no cadastro.
               </p>
             </div>
           </div>
         </div>
 
         {/* Simulador */}
-        <div className="mob-card p-5">
+        <div className="mob-card p-5 md:p-6">
           <div className="mob-kicker mb-3 flex items-center gap-2">
-            <Calculator size={12} strokeWidth={1.5} />SIMULADOR
+            <Calculator size={12} strokeWidth={1.5} />Simulador
           </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
             <div>
@@ -309,10 +298,10 @@ export default function MobiusPricingPage() {
             <NumberField label="Duração (min)" value={parseInt(simMin) || 0}
               step="1" min="0" onChange={v => setSimMin(v.toString())} />
             <button onClick={simulate}
-              className="mob-btn-primary text-sm self-end">Calcular</button>
+              className="mob-btn-secondary text-sm self-end inline-flex items-center justify-center gap-1.5 !py-2.5"><Calculator size={14} strokeWidth={1.5} />Calcular</button>
           </div>
           {simResult?.ok && (
-            <div className="mt-4 pt-4 border-t border-mob-soot grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+            <div className="mt-4 pt-4 border-t border-mob-marfim/10 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm animate-slide-up">
               <Stat label="Bandeirada" value={fmtBRL(Number(simResult.base))} />
               <Stat label="Distância" value={fmtBRL(Number(simResult.per_km_total))} />
               <Stat label="Tempo" value={fmtBRL(Number(simResult.per_min_total))} />
@@ -326,14 +315,14 @@ export default function MobiusPricingPage() {
               )}
               <Stat label="Subtotal" value={fmtBRL(Number(simResult.subtotal))} />
               <Stat label="Total" value={fmtBRL(Number(simResult.total))} accent strong />
-              <Stat label="Fee Möbius" value={fmtBRL(Number(simResult.mobius_fee))} dim />
+              <Stat label="Fee Mobius" value={fmtBRL(Number(simResult.mobius_fee))} dim />
               <Stat label="Comissão hotel" value={fmtBRL(Number(simResult.operator_commission))} />
               <Stat label="Motorista" value={fmtBRL(Number(simResult.driver_earnings))} accent />
               <Stat label="Demanda" value={`${simResult.demand_requests_pending}/${simResult.demand_drivers_available}`} dim />
             </div>
           )}
         </div>
-      </div>
+      </DriveShell>
     </div>
   )
 }
@@ -363,11 +352,11 @@ function NumberField({
 
 function ToggleSwitch({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button onClick={() => onChange(!checked)}
-      className={cn('w-10 h-5 rounded-full transition-colors relative',
-        checked ? 'bg-mob-ember' : 'bg-mob-soot border border-mob-marfim-soft/30')}>
-      <span className={cn('absolute top-0.5 w-4 h-4 rounded-full bg-mob-marfim transition-transform',
-        checked ? 'translate-x-5' : 'translate-x-0.5')} />
+    <button onClick={() => onChange(!checked)} role="switch" aria-checked={checked}
+      className={cn('w-10 h-[22px] rounded-full relative border transition-colors duration-mh-base ease-mh',
+        checked ? 'bg-sage-400 border-sage-300/60' : 'bg-mob-marfim/[0.06] border-mob-marfim/20')}>
+      <span className={cn('absolute top-[2px] left-0 w-4 h-4 rounded-full bg-mob-marfim shadow-sm transition-transform duration-mh-base ease-mh-spring',
+        checked ? 'translate-x-[20px]' : 'translate-x-[2px]')} />
     </button>
   )
 }
@@ -380,7 +369,7 @@ function Stat({
       <div className="mob-kicker mb-1">{label}</div>
       <div className={cn(
         'mob-mono',
-        strong ? 'font-display text-3xl' : 'text-base',
+        strong ? 'text-[28px] leading-none' : 'text-base',
         accent ? 'text-mob-ember' : dim ? 'text-mob-marfim-soft' : 'text-mob-marfim',
       )}>
         {value}

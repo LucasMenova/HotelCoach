@@ -357,7 +357,7 @@ function KpiTile({
   tone?: 'vip' | 'frequent' | 'dormant' | 'birthday'
 }) {
   const toneCls =
-    tone === 'vip'      ? 'text-clay-500' :
+    tone === 'vip'      ? 'text-clay-600' :
     tone === 'frequent' ? 'text-sage-600' :
     tone === 'dormant'  ? 'text-ink-400' :
     tone === 'birthday' ? 'text-clay-400' :

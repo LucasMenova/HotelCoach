@@ -270,7 +270,7 @@ function KpiTile({
   hint?: string
   tone?: 'attention' | 'alert' | 'success' | 'neutral'
 }) {
-  const cls = tone === 'attention' ? 'text-clay-500' :
+  const cls = tone === 'attention' ? 'text-clay-600' :
               tone === 'alert' ? 'text-status-alert-text' :
               tone === 'success' ? 'text-sage-600' :
               'text-ink-400'

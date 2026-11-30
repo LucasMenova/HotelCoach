@@ -30,7 +30,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex-1 min-w-0 flex flex-col">
         <ImpersonationBanner />
         <TopBar email={email} env={env} />
-        <main className="flex-1 overflow-x-hidden">
+        <main className="flex-1 min-w-0 overflow-x-clip">
           <div className="max-w-[1240px] mx-auto px-6 lg:px-8 py-8 lg:py-10">
             {children}
           </div>

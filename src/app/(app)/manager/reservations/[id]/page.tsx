@@ -1496,7 +1496,7 @@ export default function ReservationDetailPage() {
             </div>
             <div className={cn(
               'text-xs mt-1.5',
-              res.paymentStatus === 'paid' ? 'text-sage-600' : res.paymentStatus === 'unpaid' ? 'text-clay-500' : 'text-ink-500',
+              res.paymentStatus === 'paid' ? 'text-sage-600' : res.paymentStatus === 'unpaid' ? 'text-clay-600' : 'text-ink-500',
             )}>
               {res.paymentStatus === 'unpaid' ? 'Não pago'
                 : res.paymentStatus === 'partial' ? 'Parcial'
@@ -1735,7 +1735,7 @@ export default function ReservationDetailPage() {
                 <div className="kicker !text-[10px]">{t('res.balance')}</div>
                 <div className={cn(
                   'font-mono text-[14px] tabular-nums font-medium mt-1',
-                  folio.balance > 0 ? 'text-clay-500' : 'text-sage-600',
+                  folio.balance > 0 ? 'text-clay-600' : 'text-sage-600',
                 )}>
                   R$ {folio.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                 </div>
@@ -1811,7 +1811,7 @@ export default function ReservationDetailPage() {
                   <span className="kicker !text-ink-500">{t('res.balance')}</span>
                   <span className={cn(
                     'font-display text-[26px] leading-none tabular-nums tracking-[-0.02em]',
-                    folio.balance > 0 ? 'text-clay-500' : 'text-sage-600',
+                    folio.balance > 0 ? 'text-clay-600' : 'text-sage-600',
                   )}>
                     R$ {folio.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                   </span>

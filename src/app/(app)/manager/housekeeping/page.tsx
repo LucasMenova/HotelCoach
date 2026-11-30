@@ -486,112 +486,112 @@ export default function HousekeepingPage() {
 
         {/* ─── Tarefas de hoje ──────────────────────────────────────── */}
         <section className="space-y-3 pt-2">
-            <Reveal className="flex items-end justify-between gap-3 flex-wrap">
-              <div>
-                <p className="kicker mb-1.5 inline-flex items-center gap-1.5">
-                  <ClipboardList size={12} strokeWidth={1.5} />
-                  Hoje
-                </p>
-                <h2 className="font-display text-[22px] leading-tight tracking-[-0.02em] text-ink-700">Tarefas do dia</h2>
-                <p className="mono-label mt-1 tabular-nums">
-                  {pendingTasks} pendentes · {doneTasks} concluídas
-                </p>
-              </div>
-              <button
-                onClick={generateTasks}
-                disabled={generatingTasks}
-                className="cc-btn-secondary !px-4 !py-2 !text-xs"
-              >
-                {generatingTasks
-                  ? <Loader2 size={13} strokeWidth={1.5} className="animate-spin" />
-                  : <Plus size={13} strokeWidth={1.5} />}
-                {generatingTasks ? 'Gerando…' : 'Gerar tarefas do dia'}
-              </button>
-            </Reveal>
+          <Reveal className="flex items-end justify-between gap-3 flex-wrap">
+            <div>
+              <p className="kicker mb-1.5 inline-flex items-center gap-1.5">
+                <ClipboardList size={12} strokeWidth={1.5} />
+                Hoje
+              </p>
+              <h2 className="font-display text-[22px] leading-tight tracking-[-0.02em] text-ink-700">Tarefas do dia</h2>
+              <p className="mono-label mt-1 tabular-nums">
+                {pendingTasks} pendentes · {doneTasks} concluídas
+              </p>
+            </div>
+            <button
+              onClick={generateTasks}
+              disabled={generatingTasks}
+              className="cc-btn-secondary !px-4 !py-2 !text-xs"
+            >
+              {generatingTasks
+                ? <Loader2 size={13} strokeWidth={1.5} className="animate-spin" />
+                : <Plus size={13} strokeWidth={1.5} />}
+              {generatingTasks ? 'Gerando…' : 'Gerar tarefas do dia'}
+            </button>
+          </Reveal>
 
-            {tasks.length === 0 ? (
-              <div className="card-luxury">
-                <EmptyState
-                  icon={<ClipboardList size={28} strokeWidth={1.5} />}
-                  title="Nenhuma tarefa hoje."
-                  description="Gere a lista a partir dos check-ins e check-outs do dia."
-                  className="!py-12"
-                />
-              </div>
-            ) : (
-              <div className="card-luxury divide-y divide-bone-100 overflow-hidden">
-                {tasks.map(tk => {
-                  const room = roomById.get(tk.room_id)
-                  const assignee = tk.assigned_to ? staffById.get(tk.assigned_to) : null
-                  const isDone = tk.status === 'done'
-                  const isBusy = taskBusy === tk.id
-                  return (
-                    <div key={tk.id} className={cn(
-                      'px-4 py-3 flex items-center gap-3 text-sm flex-wrap md:flex-nowrap transition-opacity duration-mh-base ease-mh',
-                      isDone && 'opacity-60',
-                      isBusy && 'opacity-70',
-                    )}>
-                      <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <span className={cn('h-2 w-2 rounded-full flex-shrink-0', PRIORITY_DOT[tk.priority],
-                          tk.priority === 'urgent' && !isDone && 'animate-pulse-gentle')} />
-                        <span className="font-display text-[17px] leading-none text-ink-700 w-12 flex-shrink-0 tabular-nums">
-                          {room?.number ?? '—'}
-                        </span>
-                        <span className={cn('truncate', isDone ? 'text-ink-400 line-through' : 'text-ink-700')}>
-                          {TASK_KIND_LABELS[tk.kind]}
-                        </span>
-                        <span className="mono-label !text-[10px] flex-shrink-0 tabular-nums">
-                          ~{tk.estimated_minutes} min
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        {!isDone && (
-                          <select
-                            value={tk.assigned_to ?? ''}
-                            onChange={(e) => assignTask(tk.id, e.target.value)}
-                            disabled={isBusy}
-                            className="input !w-auto !rounded-full !py-1.5 !text-xs max-w-[180px]"
-                            aria-label="Camareira"
-                          >
-                            <option value="">Sem camareira</option>
-                            {staff.map(s => (
-                              <option key={s.id} value={s.id}>{s.name ?? s.id}</option>
-                            ))}
-                          </select>
-                        )}
-                        {isDone && assignee && (
-                          <span className="text-[11px] text-sage-600 inline-flex items-center gap-1">
-                            <CheckCircle2 size={12} strokeWidth={1.5} />
-                            {(assignee.name ?? '—').split(' ')[0]}
-                            {tk.actual_minutes && <span className="mono-label !text-[10px] ml-1">{tk.actual_minutes} min</span>}
-                          </span>
-                        )}
-                        {!isDone && tk.status === 'pending' && (
-                          <button
-                            onClick={() => startTask(tk.id)}
-                            disabled={isBusy}
-                            className="cc-btn-ghost !px-3 !py-1.5 !text-xs"
-                          >
-                            <Play size={12} strokeWidth={1.5} />
-                            Iniciar
-                          </button>
-                        )}
-                        {!isDone && (
-                          <button
-                            onClick={() => completeTask(tk.id)}
-                            disabled={isBusy}
-                            className="cc-btn-secondary !px-3 !py-1.5 !text-xs"
-                          >
-                            <Check size={12} strokeWidth={1.5} />
-                            Concluir
-                          </button>
-                        )}
-                      </div>
+          {tasks.length === 0 ? (
+            <div className="card-luxury">
+              <EmptyState
+                icon={<ClipboardList size={28} strokeWidth={1.5} />}
+                title="Nenhuma tarefa hoje."
+                description="Gere a lista a partir dos check-ins e check-outs do dia."
+                className="!py-12"
+              />
+            </div>
+          ) : (
+            <div className="card-luxury divide-y divide-bone-100 overflow-hidden">
+              {tasks.map(tk => {
+                const room = roomById.get(tk.room_id)
+                const assignee = tk.assigned_to ? staffById.get(tk.assigned_to) : null
+                const isDone = tk.status === 'done'
+                const isBusy = taskBusy === tk.id
+                return (
+                  <div key={tk.id} className={cn(
+                    'px-4 py-3 flex items-center gap-3 text-sm flex-wrap md:flex-nowrap transition-opacity duration-mh-base ease-mh',
+                    isDone && 'opacity-60',
+                    isBusy && 'opacity-70',
+                  )}>
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <span className={cn('h-2 w-2 rounded-full flex-shrink-0', PRIORITY_DOT[tk.priority],
+                        tk.priority === 'urgent' && !isDone && 'animate-pulse-gentle')} />
+                      <span className="font-display text-[17px] leading-none text-ink-700 w-12 flex-shrink-0 tabular-nums">
+                        {room?.number ?? '—'}
+                      </span>
+                      <span className={cn('truncate', isDone ? 'text-ink-400 line-through' : 'text-ink-700')}>
+                        {TASK_KIND_LABELS[tk.kind]}
+                      </span>
+                      <span className="mono-label !text-[10px] flex-shrink-0 tabular-nums">
+                        ~{tk.estimated_minutes} min
+                      </span>
                     </div>
-                  )
-                })}
-              </div>
-            )}
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      {!isDone && (
+                        <select
+                          value={tk.assigned_to ?? ''}
+                          onChange={(e) => assignTask(tk.id, e.target.value)}
+                          disabled={isBusy}
+                          className="input !w-auto !rounded-full !py-1.5 !text-xs max-w-[180px]"
+                          aria-label="Camareira"
+                        >
+                          <option value="">Sem camareira</option>
+                          {staff.map(s => (
+                            <option key={s.id} value={s.id}>{s.name ?? s.id}</option>
+                          ))}
+                        </select>
+                      )}
+                      {isDone && assignee && (
+                        <span className="text-[11px] text-sage-600 inline-flex items-center gap-1">
+                          <CheckCircle2 size={12} strokeWidth={1.5} />
+                          {(assignee.name ?? '—').split(' ')[0]}
+                          {tk.actual_minutes && <span className="mono-label !text-[10px] ml-1">{tk.actual_minutes} min</span>}
+                        </span>
+                      )}
+                      {!isDone && tk.status === 'pending' && (
+                        <button
+                          onClick={() => startTask(tk.id)}
+                          disabled={isBusy}
+                          className="cc-btn-ghost !px-3 !py-1.5 !text-xs"
+                        >
+                          <Play size={12} strokeWidth={1.5} />
+                          Iniciar
+                        </button>
+                      )}
+                      {!isDone && (
+                        <button
+                          onClick={() => completeTask(tk.id)}
+                          disabled={isBusy}
+                          className="cc-btn-secondary !px-3 !py-1.5 !text-xs"
+                        >
+                          <Check size={12} strokeWidth={1.5} />
+                          Concluir
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </section>
 
         {/* Round C2 — Discrepância de checkout (anti-fraude). Lista
@@ -601,51 +601,51 @@ export default function HousekeepingPage() {
             ficaram de graça?" */}
         {discrepancy.length > 0 && (
           <section className="space-y-3 pt-2">
-              <Reveal>
-                <p className="kicker mb-1.5 inline-flex items-center gap-1.5 !text-status-attention-text">
-                  <AlertTriangle size={12} strokeWidth={1.5} />
-                  Conferência
-                </p>
-                <h2 className="font-display text-[22px] leading-tight tracking-[-0.02em] text-ink-700">
-                  Checkouts do dia
-                </h2>
-                <p className="text-sm text-ink-400 mt-1 max-w-2xl">
-                  Passe em cada quarto para confirmar a saída do hóspede e o que ficou para trás.
-                </p>
-                <p className="mono-label mt-1 tabular-nums">
-                  {pendingDiscrepancy} pendente{pendingDiscrepancy === 1 ? '' : 's'} · {discrepancy.length} no total
-                </p>
-              </Reveal>
-              <div className="card-luxury divide-y divide-bone-100 overflow-hidden">
-                {discrepancy.map(d => {
-                  const hk = (['dirty', 'clean', 'inspected', 'out_of_service'] as const)
-                    .find(s => s === d.housekeeping_status)
-                  return (
-                    <div key={d.reservation_id} className="px-4 py-3 flex items-center gap-3 text-sm flex-wrap">
-                      <span className="font-display text-[17px] leading-none text-ink-700 w-12 flex-shrink-0 tabular-nums">
-                        {d.room_number}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-ink-700 truncate">{d.guest_name ?? '—'}</div>
-                        <div className="mono-label !text-[10px] mt-0.5">
-                          {d.confirmation_code}
-                          {d.check_out_time && ` · saiu ${new Date(d.check_out_time).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}`}
-                        </div>
+            <Reveal>
+              <p className="kicker mb-1.5 inline-flex items-center gap-1.5 !text-status-attention-text">
+                <AlertTriangle size={12} strokeWidth={1.5} />
+                Conferência
+              </p>
+              <h2 className="font-display text-[22px] leading-tight tracking-[-0.02em] text-ink-700">
+                Checkouts do dia
+              </h2>
+              <p className="text-sm text-ink-400 mt-1 max-w-2xl">
+                Passe em cada quarto para confirmar a saída do hóspede e o que ficou para trás.
+              </p>
+              <p className="mono-label mt-1 tabular-nums">
+                {pendingDiscrepancy} pendente{pendingDiscrepancy === 1 ? '' : 's'} · {discrepancy.length} no total
+              </p>
+            </Reveal>
+            <div className="card-luxury divide-y divide-bone-100 overflow-hidden">
+              {discrepancy.map(d => {
+                const hk = (['dirty', 'clean', 'inspected', 'out_of_service'] as const)
+                  .find(s => s === d.housekeeping_status)
+                return (
+                  <div key={d.reservation_id} className="px-4 py-3 flex items-center gap-3 text-sm flex-wrap">
+                    <span className="font-display text-[17px] leading-none text-ink-700 w-12 flex-shrink-0 tabular-nums">
+                      {d.room_number}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-ink-700 truncate">{d.guest_name ?? '—'}</div>
+                      <div className="mono-label !text-[10px] mt-0.5">
+                        {d.confirmation_code}
+                        {d.check_out_time && ` · saiu ${new Date(d.check_out_time).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}`}
                       </div>
-                      <span className={cn(
-                        'inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-1 rounded-full border flex-shrink-0',
-                        hk ? HK_TONE[hk].chip : 'bg-bone-100 text-ink-500 border-bone-200',
-                      )}>
-                        <span className={cn('h-1.5 w-1.5 rounded-full', hk ? HK_TONE[hk].bar : 'bg-ink-200')} />
-                        {d.housekeeping_status === 'dirty' ? 'Sujo · pendente' :
-                         d.housekeeping_status === 'clean' ? 'Limpo · verificado' :
-                         d.housekeeping_status === 'inspected' ? 'Inspeção' :
-                         d.housekeeping_status}
-                      </span>
                     </div>
-                  )
-                })}
-              </div>
+                    <span className={cn(
+                      'inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-1 rounded-full border flex-shrink-0',
+                      hk ? HK_TONE[hk].chip : 'bg-bone-100 text-ink-500 border-bone-200',
+                    )}>
+                      <span className={cn('h-1.5 w-1.5 rounded-full', hk ? HK_TONE[hk].bar : 'bg-ink-200')} />
+                      {d.housekeeping_status === 'dirty' ? 'Sujo · pendente' :
+                       d.housekeeping_status === 'clean' ? 'Limpo · verificado' :
+                       d.housekeeping_status === 'inspected' ? 'Inspeção' :
+                       d.housekeeping_status}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
           </section>
         )}
       </div>

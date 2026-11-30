@@ -7,7 +7,7 @@
  * elemento vira containing block de modais `fixed` declarados dentro dele.
  * Por isso todo `animate` termina com transitionEnd { transform/filter: none }.
  */
-import { motion, useInView, useMotionValue, useSpring, useTransform, type HTMLMotionProps } from 'framer-motion'
+import { motion, useInView, useMotionValue, useReducedMotion, useSpring, useTransform, type HTMLMotionProps } from 'framer-motion'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useFx } from './FxProvider'
 
@@ -22,7 +22,8 @@ export function Reveal({
   ...rest
 }: { children: ReactNode; delay?: number; y?: number; className?: string } & HTMLMotionProps<'div'>) {
   const { mode } = useFx()
-  if (mode === 'lite') return <div className={className}>{children}</div>
+  const reduced = useReducedMotion()
+  if (mode === 'lite' || reduced) return <div className={className}>{children}</div>
   return (
     <motion.div
       className={className}
@@ -51,16 +52,24 @@ export function CountUp({
   format?: (n: number) => string
   className?: string
 }) {
+  const { mode } = useFx()
+  const reduced = useReducedMotion()
+  const animate = mode !== 'lite' && !reduced
   const ref = useRef<HTMLSpanElement>(null)
   const inView = useInView(ref, { once: true, margin: '-10% 0px' })
   const mv = useMotionValue(0)
   const spring = useSpring(mv, { stiffness: 70, damping: 18, mass: 0.8 })
   const display = useTransform(spring, (n) => format(n))
-  const [text, setText] = useState(format(0))
+  const [text, setText] = useState(() => format(animate ? 0 : value))
 
   useEffect(() => {
+    // Lite / movimento reduzido: mostra o valor final direto, sem contar.
+    if (!animate) {
+      setText(format(value))
+      return
+    }
     if (inView) mv.set(value)
-  }, [inView, value, mv])
+  }, [animate, inView, value, mv, format])
 
   useEffect(() => display.on('change', (v) => setText(v)), [display])
 

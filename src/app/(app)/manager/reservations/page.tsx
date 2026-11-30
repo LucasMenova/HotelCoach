@@ -769,7 +769,7 @@ export default function ReservationsPage() {
                         <div className={cn(
                           'mono-label !text-[10px] mt-0.5',
                           !r.confidentialRate && r.paymentStatus === 'paid' && '!text-sage-600',
-                          !r.confidentialRate && r.paymentStatus === 'unpaid' && '!text-clay-500',
+                          !r.confidentialRate && r.paymentStatus === 'unpaid' && '!text-clay-600',
                         )}>
                           {r.confidentialRate && r.rateOwner
                             ? r.rateOwner
@@ -798,11 +798,11 @@ export default function ReservationsPage() {
                         key={toYmd(d)}
                         className={cn(
                           'px-1 py-2 font-normal whitespace-nowrap min-w-[44px]',
-                          isToday ? 'border-b-2 border-clay-400 text-clay-500' : 'text-ink-500',
+                          isToday ? 'border-b-2 border-clay-400 text-clay-600' : 'text-ink-500',
                           isWeekend && !isToday && 'bg-bone-100',
                         )}
                       >
-                        <div className={cn('mono-label !text-[9.5px]', isToday && '!text-clay-500')}>
+                        <div className={cn('mono-label !text-[9.5px]', isToday && '!text-clay-600')}>
                           {d.toLocaleDateString(getBcpLocaleNow(), { weekday: 'narrow' })}
                         </div>
                         <div className={cn('font-mono tabular-nums text-[12px] mt-0.5', isToday && 'font-semibold')}>{d.getDate()}</div>

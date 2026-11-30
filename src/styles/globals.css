@@ -433,7 +433,7 @@ h1, h2, h3 {
   }
 
   /* Vidro dentro de vidro: só tinta, sem segundo blur (custo de GPU) */
-  :is(.glass, .glass-strong, .card-luxury, .card-glass, .cc-card, .cc-card-agora) :is(.card-luxury, .card-glass, .cc-card, .glass) {
+  :is(.glass, .glass-strong, .card-luxury, .card-glass, .cc-card, .cc-card-agora) :is(.card-luxury, .card-glass, .cc-card, .glass, .glass-subtle) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background-color: var(--glass-tint);

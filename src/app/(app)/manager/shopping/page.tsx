@@ -261,11 +261,11 @@ export default function ShoppingPage() {
                       <motion.svg
                         key="check"
                         viewBox="0 0 24 24"
-                        width="14"
-                        height="14"
+                        width="15"
+                        height="15"
                         fill="none"
                         stroke="currentColor"
-                        strokeWidth={2}
+                        strokeWidth={1.5}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         initial={lite ? false : { scale: 0.5, opacity: 0 }}

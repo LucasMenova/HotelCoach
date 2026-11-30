@@ -434,7 +434,7 @@ function Stat({
 }) {
   const hintCls =
     hintTone === 'alert'     ? 'text-status-alert-text' :
-    hintTone === 'attention' ? 'text-clay-500' :
+    hintTone === 'attention' ? 'text-clay-600' :
     hintTone === 'ok'        ? 'text-sage-600' :
     hintTone === 'mute'      ? 'text-ink-300'  :
                                 'text-ink-400'

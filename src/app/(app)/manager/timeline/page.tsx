@@ -65,7 +65,7 @@ function statusIcon(status: string) {
   if (status === 'completed' || status === 'done' || status === 'resolved')
     return <CheckCircle2 size={14} strokeWidth={1.5} className="text-sage-600" />
   if (status === 'in_progress')
-    return <Clock size={14} strokeWidth={1.5} className="text-clay-500 animate-pulse" />
+    return <Clock size={14} strokeWidth={1.5} className="text-clay-600 animate-pulse" />
   if (status === 'overdue')
     return <AlertCircle size={14} strokeWidth={1.5} className="text-status-alert-text" />
   return <Circle size={14} strokeWidth={1.5} className="text-ink-300" />
@@ -201,7 +201,7 @@ export default function TimelinePage() {
               {selectedDate.toLocaleDateString(getBcpLocaleNow(), { weekday: 'long', day: '2-digit', month: 'long' })}
             </div>
             {ymd(selectedDate) === ymd(new Date()) && (
-              <div className="kicker !text-[9.5px] !text-clay-500 mt-0.5">Hoje</div>
+              <div className="kicker !text-[9.5px] !text-clay-600 mt-0.5">Hoje</div>
             )}
           </div>
           <button onClick={() => shiftDay(1)} aria-label="Próximo dia"
@@ -243,7 +243,7 @@ export default function TimelinePage() {
                     const isNowHour = ymd(selectedDate) === ymd(new Date()) && h === new Date().getHours()
                     if (hourEntries.length === 0) return (
                       <div key={h} className={cn('relative grid grid-cols-[60px_1fr] gap-3 items-start', !isNowHour && 'opacity-40')}>
-                        <div className={cn('text-[11px] font-mono pt-0.5 tabular-nums', isNowHour ? 'text-clay-500 font-semibold' : 'text-ink-400')}>
+                        <div className={cn('text-[11px] font-mono pt-0.5 tabular-nums', isNowHour ? 'text-clay-600 font-semibold' : 'text-ink-400')}>
                           {String(h).padStart(2, '0')}:00
                         </div>
                         <div className={cn('border-l pl-3 min-h-[8px]', isNowHour ? 'border-clay-400' : 'border-bone-200')}>
@@ -253,7 +253,7 @@ export default function TimelinePage() {
                     )
                     return (
                       <div key={h} className="relative grid grid-cols-[60px_1fr] gap-3 items-start">
-                        <div className={cn('text-[11px] font-mono font-medium pt-1 tabular-nums', isNowHour ? 'text-clay-500' : 'text-ink-500')}>
+                        <div className={cn('text-[11px] font-mono font-medium pt-1 tabular-nums', isNowHour ? 'text-clay-600' : 'text-ink-500')}>
                           {String(h).padStart(2, '0')}:00
                           {isNowHour && <span className="block w-1.5 h-1.5 rounded-full bg-clay-400 mt-1.5 shadow-[0_0_0_3px_rgba(217,98,28,0.18)]" aria-hidden />}
                         </div>
@@ -411,19 +411,19 @@ function WeekView({
               <div className="flex items-baseline justify-between mb-3">
                 <div className={cn(
                   'kicker !text-[10px]',
-                  isToday && '!text-clay-500'
+                  isToday && '!text-clay-600'
                 )}>
                   {dayOfWeekShort(date)}
                 </div>
                 {isToday && (
-                  <span className="kicker !text-[9px] !text-clay-500">
+                  <span className="kicker !text-[9px] !text-clay-600">
                     Hoje
                   </span>
                 )}
               </div>
               <div className={cn(
                 'font-display text-[32px] tabular-nums leading-none tracking-[-0.02em]',
-                isToday ? 'text-clay-500' : 'text-ink-700',
+                isToday ? 'text-clay-600' : 'text-ink-700',
               )}>
                 {date.getDate()}
                 <span className="text-[12px] text-ink-400 font-sans ml-1.5 align-middle">
@@ -588,7 +588,7 @@ function EntryCard({ entry }: { entry: Entry }) {
             {entry.completion > 0 && entry.completion < 100 && (
               <>
                 <span>·</span>
-                <span className="text-clay-500">{entry.completion}%</span>
+                <span className="text-clay-600">{entry.completion}%</span>
               </>
             )}
           </div>

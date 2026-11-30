@@ -312,7 +312,7 @@ export default function YearlyMapPage() {
             </button>
             <button
               onClick={goToday}
-              className="ml-1 inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full text-clay-500 hover:bg-clay-400/[0.1] transition-colors duration-mh-fast tap-press"
+              className="ml-1 inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full text-clay-600 hover:bg-clay-400/[0.1] transition-colors duration-mh-fast tap-press"
               title="Ir pra hoje"
             >
               <Locate size={12} strokeWidth={1.5} />
@@ -455,7 +455,7 @@ export default function YearlyMapPage() {
                     key={i}
                     className={cn(
                       'flex-1 text-center text-[10px] font-mono tabular-nums',
-                      isCurrent ? 'text-clay-500 font-semibold' : 'text-ink-400',
+                      isCurrent ? 'text-clay-600 font-semibold' : 'text-ink-400',
                     )}
                   >
                     {MONTHS[i]}
@@ -593,7 +593,7 @@ export default function YearlyMapPage() {
                             className={cn(
                               cellW,
                               'py-1 text-center font-mono tabular-nums',
-                              isToday ? 'text-clay-500 font-semibold shadow-[inset_0_-2px_0_rgba(217,98,28,1)]' : isWeekend ? 'text-ink-400 bg-bone-100' : 'text-ink-500',
+                              isToday ? 'text-clay-600 font-semibold shadow-[inset_0_-2px_0_rgba(217,98,28,1)]' : isWeekend ? 'text-ink-400 bg-bone-100' : 'text-ink-500',
                               i === days - 1 && 'border-r border-bone-200',
                             )}
                           >

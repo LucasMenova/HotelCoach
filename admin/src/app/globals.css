@@ -226,6 +226,10 @@
 /* ─── 2. Base + aurora ──────────────────────────────────────────────── */
 * { box-sizing: border-box; }
 
+/* overflow-x: clip (não hidden): hidden vira scroll container e quebra
+   o position: sticky do trilho, do topbar e do painel de queries. */
+html, body { overflow-x: clip; }
+
 html {
   font-family: 'Inter', -apple-system, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -914,6 +918,24 @@ html.dark:not([data-fx="lite"]) .mh-tooltip { background-color: rgba(12, 38, 46,
 .cc-env-pill-staging::before { background: var(--clay-400); }
 .cc-env-pill-local   { color: var(--color-ink-secondary); background-color: var(--glass-bg-subtle); }
 .cc-env-pill-local::before { background: var(--sage-400); }
+
+/* Painel imersivo petróleo (login / sem acesso) — herdado do Mobius Drive */
+.mob-canvas {
+  position: relative;
+  isolation: isolate;
+  color: #EDE4D3;
+  background:
+    radial-gradient(60% 50% at 10% 0%, rgba(31, 92, 94, 0.5), transparent 70%),
+    radial-gradient(50% 50% at 100% 100%, rgba(217, 98, 28, 0.18), transparent 70%),
+    #0E2A33;
+}
+.mob-kicker {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(237, 228, 211, 0.55);
+}
 
 /* Avatar do topbar */
 .mh-avatar {

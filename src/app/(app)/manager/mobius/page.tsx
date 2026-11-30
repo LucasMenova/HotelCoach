@@ -1,12 +1,12 @@
 'use client'
 
 /**
- * Möbius Hub — dashboard concierge.
+ * Mobius Drive — painel do módulo de mobilidade (concierge).
  *
- * Sprint 34. Brandbook v2.0: petróleo + marfim + ember (parcimônia).
- * Tudo respira. Densidade cansa. Möbius respira.
+ * Sprint 34 · Design System v3: palco petróleo (variação do módulo) com
+ * vidro escuro, dentro do shell claro do Mobius Hotel.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import {
   Users, Car, Wallet, Clock, MapPin, ChevronRight, Sparkles,
@@ -18,7 +18,10 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import MobiusLogo from '@/components/brand/MobiusLogo'
+import { motion } from 'framer-motion'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { useFx } from '@/components/fx/FxProvider'
+import { DriveShell, DriveEmpty, DriveSkeleton } from './_components/DriveShell'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Dashboard = {
@@ -81,6 +84,7 @@ function rideStatusLabel(s: string) {
 export default function MobiusHubPage() {
   const { currentUser, loading: authLoading } = useAuth()
   const { tt } = useTheme()
+  const { mode: fxMode } = useFx()
   const [loading, setLoading] = useState(true)
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
   const [requests, setRequests] = useState<Request[]>([])
@@ -116,179 +120,183 @@ export default function MobiusHubPage() {
 
   usePageBootstrap(load, setLoading)
 
-  return (
-    <div className="mob-canvas">
-      <Header title={tt('nav.mobius', 'Möbius')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
-        {/* Header editorial Möbius */}
-        <div className="flex items-end justify-between flex-wrap gap-4 pb-6 border-b border-mob-soot">
-          <div className="flex items-center gap-4">
-            <MobiusLogo variant="lockup" theme="petroleo" size={42} />
-            <div className="border-l border-mob-soot pl-4">
-              <div className="mob-kicker mb-1">MODULE · 01.MOBILITY</div>
-              <h1 className="font-display text-mob-marfim text-2xl md:text-3xl leading-none tracking-tight">
-                Uma fita. <span className="italic text-mob-ember">Uma volta.</span> Um sistema.
-              </h1>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Link href="/manager/mobius/drivers"
-              className="mob-btn-secondary text-sm inline-flex items-center gap-1.5">
-              <Users size={14} strokeWidth={1.5} />Motoristas
-            </Link>
-            <Link href="/manager/mobius/tours"
-              className="mob-btn-secondary text-sm inline-flex items-center gap-1.5">
-              <Sparkles size={14} strokeWidth={1.5} />Passeios
-            </Link>
-            <Link href="/manager/mobius/pricing"
-              className="mob-btn-secondary text-sm inline-flex items-center gap-1.5">
-              <Wallet size={14} strokeWidth={1.5} />Tarifário
-            </Link>
-          </div>
-        </div>
+  const split = dashboard ? (() => {
+    const hotel = Number(dashboard.commission_30d) || 0
+    const drivers = Number(dashboard.driver_pay_30d) || 0
+    const fee = Number(dashboard.mobius_fee_30d) || 0
+    const sum = hotel + drivers + fee
+    return sum > 0 ? { hotel: hotel / sum, drivers: drivers / sum, fee: fee / sum } : null
+  })() : null
 
+  return (
+    <div className="page-enter">
+      <Header title={tt('nav.mobius', 'Mobius Drive')} />
+      <DriveShell
+        kicker="Mobius Hotel · mobilidade"
+        subtitle="Transfers, motoristas e passeios numa só fita."
+      >
         {loading ? (
-          <div className="py-10 text-center mob-kicker">Carregando…</div>
+          <DriveSkeleton rows={3} />
         ) : !dashboard ? (
-          <div className="py-10 text-center mob-kicker">Sem dados</div>
+          <DriveEmpty title="Sem dados do Drive." meta="Tente de novo em um momento." />
         ) : (
           <>
             {/* KPIs principais */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <KPI kicker="Frota viva" value={`${dashboard.drivers_online}/${dashboard.drivers_approved}`}
-                hint="motoristas online · aprovados" tone="default" />
-              <KPI kicker="Em curso" value={dashboard.active_rides}
-                hint={`${dashboard.pending_requests} solicitações na fila`}
+              <KPI kicker="Frota viva" value={Number(dashboard.drivers_online) || 0}
+                suffix={<span className="text-mob-marfim-soft text-[20px]">/{dashboard.drivers_approved}</span>}
+                hint="online · aprovados" tone="default" />
+              <KPI kicker="Em curso" value={Number(dashboard.active_rides) || 0}
+                hint={`${dashboard.pending_requests} na fila`}
                 tone={dashboard.pending_requests > 0 ? 'ember' : 'default'} />
-              <KPI kicker="Receita 30d" value={fmtBRLshort(Number(dashboard.revenue_30d))}
+              <KPI kicker="Receita 30d" value={Number(dashboard.revenue_30d) || 0} format={fmtBRLshort}
                 hint={`${dashboard.rides_30d} corridas`} tone="default" />
-              <KPI kicker="NPS" value={`${Number(dashboard.avg_rating).toFixed(2)}`}
-                hint="estrelas · histórico" tone="default" suffix={<Star size={14} strokeWidth={1.5} fill="currentColor" className="text-mob-ember inline ml-1" />} />
+              <KPI kicker="Avaliação" value={Number(dashboard.avg_rating) || 0} format={(n) => n.toFixed(2)}
+                hint="média · histórico" tone="default"
+                suffix={<Star size={16} strokeWidth={1.5} fill="currentColor" className="text-mob-ember inline ml-1.5 -mt-1" />} />
             </div>
 
             {/* Splits financeiros 30d */}
-            <div className="mob-card p-6">
-              <div className="mob-kicker mb-3">FLUXO FINANCEIRO · 30 DIAS</div>
+            <div className="mob-card p-6 md:p-7">
+              <div className="flex items-baseline justify-between gap-3 flex-wrap mb-5">
+                <div className="mob-kicker">Fluxo financeiro · 30 dias</div>
+                {Number(dashboard.mobius_fee_30d) > 0 && (
+                  <div className="text-xs text-mob-marfim-muted">
+                    Fee Mobius <span className="text-mob-ember mob-mono">{fmtBRL(Number(dashboard.mobius_fee_30d))}</span>
+                  </div>
+                )}
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div>
-                  <div className="text-mob-marfim-muted text-xs mb-1">Total bruto</div>
-                  <div className="font-display text-3xl text-mob-marfim mob-mono">{fmtBRL(Number(dashboard.revenue_30d))}</div>
+                  <div className="text-mob-marfim-muted text-xs mb-1.5">Total bruto</div>
+                  <CountUp value={Number(dashboard.revenue_30d) || 0} format={fmtBRL}
+                    className="block font-display text-[30px] leading-none text-mob-marfim tabular-nums" />
                 </div>
                 <div>
-                  <div className="text-mob-marfim-muted text-xs mb-1">Comissão hotel</div>
-                  <div className="font-display text-3xl text-mob-marfim mob-mono">{fmtBRL(Number(dashboard.commission_30d))}</div>
+                  <div className="text-mob-marfim-muted text-xs mb-1.5 inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-sage-300" />Comissão hotel
+                  </div>
+                  <CountUp value={Number(dashboard.commission_30d) || 0} format={fmtBRL}
+                    className="block font-display text-[30px] leading-none text-mob-marfim tabular-nums" />
                 </div>
                 <div>
-                  <div className="text-mob-marfim-muted text-xs mb-1">Repasse motoristas</div>
-                  <div className="font-display text-3xl text-mob-marfim mob-mono">{fmtBRL(Number(dashboard.driver_pay_30d))}</div>
+                  <div className="text-mob-marfim-muted text-xs mb-1.5 inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-mob-marfim/40" />Repasse motoristas
+                  </div>
+                  <CountUp value={Number(dashboard.driver_pay_30d) || 0} format={fmtBRL}
+                    className="block font-display text-[30px] leading-none text-mob-marfim tabular-nums" />
                 </div>
               </div>
-              {Number(dashboard.mobius_fee_30d) > 0 && (
-                <div className="mt-4 pt-4 border-t border-mob-soot text-xs text-mob-marfim-muted">
-                  Fee Möbius: <span className="text-mob-ember mob-mono">{fmtBRL(Number(dashboard.mobius_fee_30d))}</span>
+              {split && (
+                <div className="mt-6 flex h-2 w-full overflow-hidden rounded-full bg-mob-marfim/[0.06]" aria-hidden>
+                  <motion.div className="h-full bg-sage-300" initial={fxMode === 'lite' ? false : { width: 0 }}
+                    animate={{ width: `${split.hotel * 100}%` }} transition={{ duration: 0.9, ease: [0.2, 0.8, 0.2, 1], delay: 0.2 }} />
+                  <motion.div className="h-full bg-mob-marfim/40" initial={fxMode === 'lite' ? false : { width: 0 }}
+                    animate={{ width: `${split.drivers * 100}%` }} transition={{ duration: 0.9, ease: [0.2, 0.8, 0.2, 1], delay: 0.3 }} />
+                  <motion.div className="h-full bg-mob-ember" initial={fxMode === 'lite' ? false : { width: 0 }}
+                    animate={{ width: `${split.fee * 100}%` }} transition={{ duration: 0.9, ease: [0.2, 0.8, 0.2, 1], delay: 0.4 }} />
                 </div>
               )}
             </div>
 
             {/* Solicitações pendentes */}
-            <div>
+            <Reveal delay={0.08}>
               <div className="flex items-center justify-between mb-3">
-                <div className="mob-kicker">FILA DE SOLICITAÇÕES — {requests.length}</div>
-                {requests.length > 0 && (
-                  <span className="text-xs text-mob-ember inline-flex items-center gap-1">
-                    <Activity size={12} strokeWidth={1.5} />tempo escala
+                <div className="mob-kicker">Fila de solicitações · <span className="mob-mono">{requests.length}</span></div>
+                {requests.some(r => r.minutes_waiting > 5) && (
+                  <span className="text-xs text-mob-ember inline-flex items-center gap-1.5">
+                    <Activity size={12} strokeWidth={1.5} />espera acima de 5 min
                   </span>
                 )}
               </div>
               {requests.length === 0 ? (
-                <div className="mob-card p-10 text-center mob-kicker">
-                  Nenhuma solicitação aguardando.
-                </div>
+                <DriveEmpty title="Nenhuma solicitação na fila." meta="a frota está livre" />
               ) : (
                 <div className="space-y-2">
                   {requests.map(r => <RequestCard key={r.id} request={r} />)}
                 </div>
               )}
-            </div>
+            </Reveal>
 
             {/* Corridas ativas */}
             {activeRides.length > 0 && (
-              <div>
-                <div className="mob-kicker mb-3">CORRIDAS EM CURSO — {activeRides.length}</div>
+              <Reveal delay={0.12}>
+                <div className="mob-kicker mb-3">Corridas em curso · <span className="mob-mono">{activeRides.length}</span></div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {activeRides.map(r => <ActiveRideCard key={r.id} ride={r} />)}
                 </div>
-              </div>
+              </Reveal>
             )}
 
             {/* Recentes */}
             {recentRides.length > 0 && (
-              <div>
-                <div className="mob-kicker mb-3">CORRIDAS RECENTES</div>
+              <Reveal delay={0.16}>
+                <div className="mob-kicker mb-3">Corridas recentes</div>
                 <div className="mob-card overflow-hidden">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-mob-soot">
-                        <th className="text-left px-4 py-2 mob-kicker text-mob-marfim-soft">Hóspede</th>
-                        <th className="text-left px-3 py-2 mob-kicker text-mob-marfim-soft">Motorista</th>
-                        <th className="text-left px-3 py-2 mob-kicker text-mob-marfim-soft">Tipo</th>
-                        <th className="text-center px-3 py-2 mob-kicker text-mob-marfim-soft">Rating</th>
-                        <th className="text-right px-3 py-2 mob-kicker text-mob-marfim-soft">Total</th>
-                        <th className="text-right px-3 py-2 mob-kicker text-mob-marfim-soft">Motorista</th>
-                        <th className="text-right px-4 py-2 mob-kicker text-mob-marfim-soft">Hotel</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {recentRides.map(r => (
-                        <tr key={r.id} className="border-b border-mob-soot/50 last:border-0 hover:bg-mob-soot/40">
-                          <td className="px-4 py-3 text-mob-marfim">{r.guest_name}</td>
-                          <td className="px-3 py-3 text-mob-marfim-muted">{r.driver_name}</td>
-                          <td className="px-3 py-3 text-mob-marfim-muted text-xs">{kindLabel(r.kind)}</td>
-                          <td className="px-3 py-3 text-center">
-                            {r.rating ? (
-                              <span className="inline-flex items-center gap-0.5 text-mob-ember">
-                                <Star size={11} strokeWidth={1.5} fill="currentColor" />
-                                <span className="mob-mono text-xs">{r.rating}</span>
-                              </span>
-                            ) : <span className="text-mob-marfim-soft text-xs">—</span>}
-                          </td>
-                          <td className="px-3 py-3 text-right text-mob-marfim mob-mono">{fmtBRL(Number(r.total_amount))}</td>
-                          <td className="px-3 py-3 text-right text-mob-marfim-muted mob-mono">{fmtBRL(Number(r.driver_earnings))}</td>
-                          <td className="px-4 py-3 text-right text-mob-ember mob-mono">{fmtBRL(Number(r.operator_commission))}</td>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-mob-marfim/10">
+                          <th className="text-left px-4 py-2.5 mob-kicker text-mob-marfim-soft font-normal">Hóspede</th>
+                          <th className="text-left px-3 py-2.5 mob-kicker text-mob-marfim-soft font-normal">Motorista</th>
+                          <th className="text-left px-3 py-2.5 mob-kicker text-mob-marfim-soft font-normal hidden md:table-cell">Tipo</th>
+                          <th className="text-center px-3 py-2.5 mob-kicker text-mob-marfim-soft font-normal">Nota</th>
+                          <th className="text-right px-3 py-2.5 mob-kicker text-mob-marfim-soft font-normal">Total</th>
+                          <th className="text-right px-3 py-2.5 mob-kicker text-mob-marfim-soft font-normal hidden sm:table-cell">Motorista</th>
+                          <th className="text-right px-4 py-2.5 mob-kicker text-mob-marfim-soft font-normal">Hotel</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {recentRides.map(r => (
+                          <tr key={r.id} className="border-b border-mob-marfim/[0.06] last:border-0 transition-colors duration-mh-fast ease-mh hover:!bg-mob-marfim/[0.04]">
+                            <td className="px-4 py-3 text-mob-marfim">{r.guest_name}</td>
+                            <td className="px-3 py-3 text-mob-marfim-muted">{r.driver_name}</td>
+                            <td className="px-3 py-3 text-mob-marfim-muted text-xs hidden md:table-cell">{kindLabel(r.kind)}</td>
+                            <td className="px-3 py-3 text-center">
+                              {r.rating ? (
+                                <span className="inline-flex items-center gap-1 text-mob-ember">
+                                  <Star size={11} strokeWidth={1.5} fill="currentColor" />
+                                  <span className="mob-mono text-xs">{r.rating}</span>
+                                </span>
+                              ) : <span className="text-mob-marfim-soft text-xs">—</span>}
+                            </td>
+                            <td className="px-3 py-3 text-right text-mob-marfim mob-mono whitespace-nowrap">{fmtBRL(Number(r.total_amount))}</td>
+                            <td className="px-3 py-3 text-right text-mob-marfim-muted mob-mono whitespace-nowrap hidden sm:table-cell">{fmtBRL(Number(r.driver_earnings))}</td>
+                            <td className="px-4 py-3 text-right text-sage-300 mob-mono whitespace-nowrap">{fmtBRL(Number(r.operator_commission))}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </div>
+              </Reveal>
             )}
 
-            {/* Footer manifesto */}
-            <div className="pt-6 border-t border-mob-soot text-center">
+            {/* Rodapé */}
+            <div className="pt-6 border-t border-mob-marfim/10 text-center">
               <p className="font-display italic text-mob-marfim-soft text-sm">
-                Mobilidade não é transporte. <span className="text-mob-ember">É continuidade.</span>
+                Mobilidade não é transporte. <span className="text-mob-marfim">É continuidade.</span>
               </p>
-              <p className="mob-kicker text-mob-marfim-soft mt-2">MÖBIUS · 01.2026 · v2.0</p>
+              <p className="mob-kicker mt-2">Mobius Drive · Mobius Hotel</p>
             </div>
           </>
         )}
-      </div>
+      </DriveShell>
     </div>
   )
 }
 
 function KPI({
-  kicker, value, hint, tone, suffix,
-}: { kicker: string; value: number | string; hint?: string; tone?: 'default' | 'ember'; suffix?: React.ReactNode }) {
+  kicker, value, format, hint, tone, suffix,
+}: { kicker: string; value: number; format?: (n: number) => string; hint?: string; tone?: 'default' | 'ember'; suffix?: React.ReactNode }) {
   return (
     <div className={cn('mob-card p-5',
-      tone === 'ember' && 'ring-1 ring-mob-ember/30')}>
-      <div className="mob-kicker mb-2">{kicker}</div>
-      <div className={cn('font-display text-3xl mob-mono',
-        tone === 'ember' ? 'text-mob-ember' : 'text-mob-marfim')}>
-        {value}{suffix}
+      tone === 'ember' && '!border-mob-ember/40')}>
+      <div className="mob-kicker mb-3">{kicker}</div>
+      <div className="font-display text-[30px] md:text-[34px] leading-none tabular-nums tracking-[-0.015em] text-mob-marfim">
+        <CountUp value={value} format={format} className={tone === 'ember' ? 'text-mob-ember' : 'text-mob-marfim'} />{suffix}
       </div>
-      {hint && <div className="text-[10px] text-mob-marfim-soft mt-1.5 uppercase tracking-wider">{hint}</div>}
+      {hint && <div className="mob-kicker text-mob-marfim-soft mt-2.5 !text-[10px]">{hint}</div>}
     </div>
   )
 }
@@ -296,9 +304,9 @@ function KPI({
 function RequestCard({ request: r }: { request: Request }) {
   const isUrgent = r.minutes_waiting > 5
   return (
-    <div className={cn('mob-card p-4 flex items-center justify-between gap-4',
-      isUrgent && 'ring-1 ring-mob-ember/40')}>
-      <div className="w-12 h-12 rounded-full bg-mob-soot flex items-center justify-center shrink-0">
+    <div className={cn('mob-card p-4 flex items-center justify-between gap-4 transition-colors duration-mh-base ease-mh',
+      isUrgent && '!border-mob-ember/40')}>
+      <div className="w-12 h-12 rounded-full border border-mob-marfim/10 bg-mob-marfim/[0.05] flex items-center justify-center shrink-0">
         {r.kind === 'tour' ? <Sparkles size={18} strokeWidth={1.5} className="text-mob-ember" /> :
          r.kind === 'transfer' ? <BedDouble size={18} strokeWidth={1.5} className="text-mob-marfim" /> :
          <Car size={18} strokeWidth={1.5} className="text-mob-marfim" />}
@@ -309,7 +317,7 @@ function RequestCard({ request: r }: { request: Request }) {
           {r.reservation_code && (
             <span className="text-[10px] mob-mono text-mob-marfim-soft">qto {r.reservation_code}</span>
           )}
-          <span className="mob-kicker text-mob-marfim-soft">{kindLabel(r.kind)}</span>
+          <span className="mob-kicker text-mob-marfim-soft !text-[10px]">{kindLabel(r.kind)}</span>
         </div>
         <div className="text-xs text-mob-marfim-muted mt-1 flex items-center gap-1.5 flex-wrap">
           {r.pickup_address && (
@@ -327,13 +335,14 @@ function RequestCard({ request: r }: { request: Request }) {
           {r.scheduled_at && <> · {new Date(r.scheduled_at).toLocaleString(getBcpLocaleNow(), { dateStyle: 'short', timeStyle: 'short' })}</>}
         </div>
         {r.special_requests && (
-          <div className="text-[11px] text-mob-marfim-soft italic mt-1">"{r.special_requests}"</div>
+          <div className="text-[11px] text-mob-marfim-soft italic mt-1">&ldquo;{r.special_requests}&rdquo;</div>
         )}
       </div>
       <div className="text-right shrink-0">
-        <div className="font-display text-lg text-mob-marfim mob-mono">{fmtBRL(Number(r.estimated_price))}</div>
-        <div className={cn('text-[10px] mob-mono uppercase tracking-wider',
+        <div className="text-[15px] text-mob-marfim mob-mono font-medium">{fmtBRL(Number(r.estimated_price))}</div>
+        <div className={cn('text-[10px] mob-mono uppercase tracking-wider mt-0.5 inline-flex items-center gap-1',
           isUrgent ? 'text-mob-ember' : 'text-mob-marfim-soft')}>
+          {isUrgent && <Clock size={10} strokeWidth={1.5} />}
           {Math.round(r.minutes_waiting)} min na fila
         </div>
       </div>
@@ -346,7 +355,10 @@ function ActiveRideCard({ ride: r }: { ride: Ride }) {
     <div className="mob-card p-4">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-mob-ember animate-pulse" />
+          <span className="relative flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full rounded-full bg-sage-300 opacity-60 animate-ping" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-sage-300" />
+          </span>
           <span className="mob-kicker text-mob-marfim">{rideStatusLabel(r.status)}</span>
         </div>
         <span className="text-[10px] text-mob-marfim-soft mob-mono">

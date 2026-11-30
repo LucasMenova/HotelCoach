@@ -228,7 +228,7 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
           </button>
           <button
             onClick={goToday}
-            className="px-3 py-1 text-xs rounded-full text-clay-500 hover:bg-clay-400/[0.1] transition-colors duration-mh-fast tap-press"
+            className="px-3 py-1 text-xs rounded-full text-clay-600 hover:bg-clay-400/[0.1] transition-colors duration-mh-fast tap-press"
           >
             {t('rooms.calendar.today')}
           </button>
@@ -261,7 +261,7 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
                     className={cn(
                       'flex-1 min-w-[28px] text-center py-2 text-[10.5px] font-mono tabular-nums border-l border-bone-200',
                       isWeekend ? 'bg-sage-500/[0.05] text-ink-400' : 'text-ink-500',
-                      isToday && '!text-clay-500 font-semibold shadow-[inset_0_-2px_0_rgba(217,98,28,1)]',
+                      isToday && '!text-clay-600 font-semibold shadow-[inset_0_-2px_0_rgba(217,98,28,1)]',
                     )}
                   >
                     {d + 1}

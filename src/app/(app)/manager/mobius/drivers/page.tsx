@@ -1,14 +1,13 @@
 'use client'
 
 /**
- * Möbius Drivers — cadastro + KYC.
+ * Mobius Drive · motoristas — cadastro + KYC.
  *
- * Sprint 34. Brandbook v2.0.
+ * Sprint 34 · Design System v3 (palco petróleo do módulo).
  */
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
 import {
-  ArrowLeft, Plus, X, CheckCircle2, XCircle, AlertCircle, Star,
+  Plus, X, CheckCircle2, XCircle, AlertCircle, Star,
   Phone, Mail, FileText, Clock, Car,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -16,7 +15,9 @@ import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import MobiusLogo from '@/components/brand/MobiusLogo'
+import { motion } from 'framer-motion'
+import { useTheme } from '@/contexts/ThemeContext'
+import { DriveShell, DriveEmpty, DriveSkeleton, MOB_MODAL_SCRIM, MOB_MODAL_PANEL } from '../_components/DriveShell'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Driver = {
@@ -52,6 +53,7 @@ function statusLabel(s: string) {
 
 export default function MobiusDriversPage() {
   const { currentUser, loading: authLoading } = useAuth()
+  const { tt } = useTheme()
   const [loading, setLoading] = useState(true)
   const [drivers, setDrivers] = useState<Driver[]>([])
   const [filter, setFilter] = useState<string>('all')
@@ -85,57 +87,50 @@ export default function MobiusDriversPage() {
   }
 
   return (
-    <div className="mob-canvas">
-      <Header title="Motoristas" />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
-        <Link href="/manager/mobius"
-          className="inline-flex items-center gap-1.5 text-xs text-mob-marfim-muted hover:text-mob-marfim">
-          <ArrowLeft size={12} strokeWidth={1.5} />
-          <MobiusLogo variant="wordmark" theme="petroleo" size={14} />
-        </Link>
-
-        <div className="flex items-end justify-between flex-wrap gap-3 pb-4 border-b border-mob-soot">
-          <div>
-            <div className="mob-kicker mb-2">FROTA · MOTORISTAS PARCEIROS</div>
-            <h1 className="font-display text-mob-marfim text-3xl">
-              Os <span className="italic text-mob-ember">conduzem</span>.
-            </h1>
-            <p className="text-sm text-mob-marfim-muted mt-2">
-              {drivers.length} motorista{drivers.length === 1 ? '' : 's'} no filtro selecionado · KYC controlado pelo Möbius
-            </p>
-          </div>
-          <button onClick={() => setShowForm(true)} className="mob-btn-primary text-sm inline-flex items-center gap-1.5">
+    <div className="page-enter">
+      <Header title={tt('mobius.drivers', 'Motoristas')} />
+      <DriveShell
+        kicker="Mobius Drive · frota e KYC"
+        title={tt('mobius.drivers', 'Motoristas')}
+        subtitle={<><span className="mob-mono">{drivers.length}</span> no filtro · KYC validado pelo Mobius Drive</>}
+        actions={
+          <button onClick={() => setShowForm(true)} className="mob-btn-primary !font-sans text-sm inline-flex items-center gap-1.5">
             <Plus size={14} strokeWidth={1.5} />Cadastrar motorista
           </button>
-        </div>
-
+        }
+      >
         {/* Filtros */}
-        <div className="flex gap-1 p-1 bg-mob-soot/60 rounded-full text-xs w-max">
+        <div className="flex gap-1 p-1 rounded-full border border-mob-marfim/10 bg-mob-marfim/[0.04] text-xs w-max max-w-full overflow-x-auto" role="tablist">
           {KYC_FILTERS.map(f => (
-            <button key={f.id} onClick={() => setFilter(f.id)}
-              className={cn('px-3 py-1.5 rounded-full transition-colors',
+            <button key={f.id} onClick={() => setFilter(f.id)} role="tab" aria-selected={filter === f.id}
+              className={cn('relative px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors duration-mh-fast ease-mh',
                 filter === f.id
-                  ? 'bg-mob-marfim text-mob-petroleo'
+                  ? 'text-mob-petroleo'
                   : 'text-mob-marfim-muted hover:text-mob-marfim')}>
-              {f.label}
+              {filter === f.id && (
+                <motion.span layoutId="mob-kyc-filter" className="absolute inset-0 rounded-full bg-mob-marfim"
+                  transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+              )}
+              <span className="relative">{f.label}</span>
             </button>
           ))}
         </div>
 
         {loading ? (
-          <div className="py-10 text-center mob-kicker">Carregando…</div>
+          <DriveSkeleton kpis={0} rows={3} />
         ) : drivers.length === 0 ? (
-          <div className="mob-card p-10 text-center">
-            <p className="mob-kicker text-mob-marfim-soft">Nenhum motorista neste filtro.</p>
-          </div>
+          <DriveEmpty
+            title="Nenhum motorista neste filtro."
+            meta={filter === 'all' ? 'cadastre o primeiro parceiro' : 'ajuste o filtro de KYC'}
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {drivers.map(d => (
               <button key={d.id} onClick={() => setSelected(d)}
-                className="mob-card p-5 text-left hover:bg-mob-soot/30 transition-colors">
+                className="mob-card p-5 text-left tap-press transition-[background-color,border-color] duration-mh-base ease-mh hover:!bg-mob-soot/80 hover:!border-mob-marfim/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mob-ember/50">
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-full bg-mob-soot flex items-center justify-center">
+                    <div className="w-12 h-12 rounded-full border border-mob-marfim/10 bg-mob-marfim/[0.05] flex items-center justify-center">
                       <span className="font-display text-xl text-mob-marfim">
                         {d.full_name.split(' ').map(n => n[0]).slice(0, 2).join('')}
                       </span>
@@ -151,12 +146,12 @@ export default function MobiusDriversPage() {
                 </div>
 
                 {d.vehicle && (
-                  <div className="flex items-center gap-2 text-xs text-mob-marfim-muted py-2 border-t border-mob-soot">
+                  <div className="flex items-center gap-2 text-xs text-mob-marfim-muted py-2 border-t border-mob-marfim/10">
                     <Car size={12} strokeWidth={1.5} />
                     <span>{d.vehicle.brand} {d.vehicle.model}</span>
                     <span className="mob-mono text-[10px]">{d.vehicle.plate}</span>
                     {d.is_hotel_owned && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-mob-ember/20 text-mob-ember mob-mono uppercase tracking-wider">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded-full border border-mob-marfim/15 text-mob-marfim mob-mono uppercase tracking-wider">
                         casa
                       </span>
                     )}
@@ -164,7 +159,7 @@ export default function MobiusDriversPage() {
                 )}
 
                 {d.kyc_status === 'approved' && (
-                  <div className="flex items-center justify-between pt-2 border-t border-mob-soot">
+                  <div className="flex items-center justify-between pt-2 border-t border-mob-marfim/10">
                     <div className="text-xs flex items-center gap-3 text-mob-marfim-muted">
                       <span className="inline-flex items-center gap-1">
                         <Star size={11} strokeWidth={1.5} fill="currentColor" className="text-mob-ember" />
@@ -172,15 +167,17 @@ export default function MobiusDriversPage() {
                       </span>
                       <span className="mob-mono">{d.total_rides} corridas</span>
                     </div>
-                    <span className={cn('text-[10px] mob-mono uppercase tracking-wider',
-                      d.status === 'available' ? 'text-mob-ember' :
+                    <span className={cn('text-[10px] mob-mono uppercase tracking-wider inline-flex items-center gap-1.5',
+                      d.status === 'available' ? 'text-sage-300' :
                       d.status === 'busy' ? 'text-mob-marfim' : 'text-mob-marfim-soft')}>
+                      <span className={cn('h-1.5 w-1.5 rounded-full',
+                        d.status === 'available' ? 'bg-sage-300' : d.status === 'busy' ? 'bg-mob-ember' : 'bg-mob-marfim-soft/60')} />
                       {statusLabel(d.status)}
                     </span>
                   </div>
                 )}
                 {d.kyc_status === 'rejected' && d.kyc_rejection_reason && (
-                  <div className="text-[11px] text-mob-ember italic pt-2 border-t border-mob-soot">
+                  <div className="text-[11px] text-status-alert-border pt-2 border-t border-mob-marfim/10">
                     {d.kyc_rejection_reason}
                   </div>
                 )}
@@ -188,7 +185,7 @@ export default function MobiusDriversPage() {
             ))}
           </div>
         )}
-      </div>
+      </DriveShell>
 
       {showForm && (
         <NewDriverModal onClose={() => setShowForm(false)}
@@ -208,11 +205,11 @@ export default function MobiusDriversPage() {
 }
 
 function KycBadge({ status }: { status: string }) {
-  const cls = status === 'approved' ? 'border-mob-ember/50 text-mob-ember' :
-              status === 'rejected' ? 'border-red-400/50 text-red-300' :
+  const cls = status === 'approved' ? 'border-sage-300/50 text-sage-300 bg-sage-300/10' :
+              status === 'rejected' ? 'border-status-alert-border/60 text-status-alert-border bg-alert-soft/10' :
               status === 'reviewing' ? 'border-mob-marfim/30 text-mob-marfim' :
-              status === 'suspended' ? 'border-red-400/30 text-red-200' :
-              'border-mob-marfim-soft/40 text-mob-marfim-soft'
+              status === 'suspended' ? 'border-status-alert-border/40 text-status-alert-soft' :
+              'border-mob-ember/40 text-mob-ember'
   return (
     <span className={cn('text-[9px] mob-mono uppercase tracking-wider px-2 py-0.5 rounded-full border',
       cls)}>
@@ -253,14 +250,14 @@ function NewDriverModal({ onClose, onSuccess }: { onClose: () => void; onSuccess
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="mob-card p-6 max-w-xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4 pb-3 border-b border-mob-soot">
+    <div className={MOB_MODAL_SCRIM} onClick={onClose}>
+      <div className={cn(MOB_MODAL_PANEL, 'max-w-xl')} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="flex items-center justify-between mb-4 pb-3 border-b border-mob-marfim/10">
           <div>
-            <div className="mob-kicker text-mob-marfim-soft">CADASTRO · 01.MOTORISTA</div>
-            <h3 className="font-display text-mob-marfim text-xl mt-1">Cadastrar motorista</h3>
+            <div className="mob-kicker text-mob-marfim-soft">Cadastro · 01 · motorista</div>
+            <h3 className="font-display text-mob-marfim text-[24px] leading-tight mt-1">Cadastrar motorista</h3>
           </div>
-          <button onClick={onClose} className="text-mob-marfim-muted hover:text-mob-marfim"><X size={18} strokeWidth={1.5} /></button>
+          <button onClick={onClose} aria-label="Fechar" className="p-2 rounded-full text-mob-marfim-muted hover:text-mob-marfim hover:bg-mob-marfim/[0.06] transition-colors duration-mh-fast ease-mh"><X size={18} strokeWidth={1.5} /></button>
         </div>
         <div className="space-y-3 text-sm">
           <Field label="Nome completo">
@@ -304,14 +301,14 @@ function NewDriverModal({ onClose, onSuccess }: { onClose: () => void; onSuccess
               className="mob-input" />
           </Field>
         </div>
-        <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-mob-soot">
-          <button onClick={onClose} className="text-sm text-mob-marfim-muted hover:text-mob-marfim px-4 py-2">Cancelar</button>
-          <button onClick={submit} disabled={busy} className="mob-btn-primary text-sm disabled:opacity-50">
+        <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-mob-marfim/10">
+          <button onClick={onClose} className="text-sm text-mob-marfim-muted hover:text-mob-marfim px-4 py-2 rounded-full hover:bg-mob-marfim/[0.05] transition-colors duration-mh-fast ease-mh">Cancelar</button>
+          <button onClick={submit} disabled={busy} className="mob-btn-primary !font-sans text-sm disabled:opacity-50">
             {busy ? 'Cadastrando…' : 'Cadastrar e seguir'}
           </button>
         </div>
-        <p className="mt-3 text-[11px] text-mob-marfim-soft italic">
-          Status inicial: pendente KYC. Aprove após validar antecedentes e documentação.
+        <p className="mt-3 text-[11px] text-mob-marfim-soft">
+          Começa como pendente KYC. Aprove após validar antecedentes e documentos.
         </p>
       </div>
     </div>
@@ -342,14 +339,14 @@ function NewVehicleModal({ driverId, onClose, onSuccess }: { driverId: string; o
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="mob-card p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4 pb-3 border-b border-mob-soot">
+    <div className={MOB_MODAL_SCRIM} onClick={onClose}>
+      <div className={cn(MOB_MODAL_PANEL, 'max-w-md')} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="flex items-center justify-between mb-4 pb-3 border-b border-mob-marfim/10">
           <div>
-            <div className="mob-kicker text-mob-marfim-soft">CADASTRO · 02.VEÍCULO</div>
-            <h3 className="font-display text-mob-marfim text-xl mt-1">Veículo do motorista</h3>
+            <div className="mob-kicker text-mob-marfim-soft">Cadastro · 02 · veículo</div>
+            <h3 className="font-display text-mob-marfim text-[24px] leading-tight mt-1">Veículo do motorista</h3>
           </div>
-          <button onClick={onClose} className="text-mob-marfim-muted hover:text-mob-marfim"><X size={18} strokeWidth={1.5} /></button>
+          <button onClick={onClose} aria-label="Fechar" className="p-2 rounded-full text-mob-marfim-muted hover:text-mob-marfim hover:bg-mob-marfim/[0.06] transition-colors duration-mh-fast ease-mh"><X size={18} strokeWidth={1.5} /></button>
         </div>
         <div className="space-y-3 text-sm">
           <Field label="Placa">
@@ -392,14 +389,14 @@ function NewVehicleModal({ driverId, onClose, onSuccess }: { driverId: string; o
             </Field>
           </div>
           <label className="flex items-center gap-2 text-sm text-mob-marfim cursor-pointer">
-            <input type="checkbox" checked={form.is_hotel_owned}
+            <input type="checkbox" checked={form.is_hotel_owned} className="accent-clay-400"
               onChange={e => setForm({ ...form, is_hotel_owned: e.target.checked })} />
             Veículo da casa (hotel é dono)
           </label>
         </div>
-        <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-mob-soot">
-          <button onClick={onClose} className="text-sm text-mob-marfim-muted hover:text-mob-marfim px-4 py-2">Pular</button>
-          <button onClick={submit} disabled={busy} className="mob-btn-primary text-sm disabled:opacity-50">
+        <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-mob-marfim/10">
+          <button onClick={onClose} className="text-sm text-mob-marfim-muted hover:text-mob-marfim px-4 py-2 rounded-full hover:bg-mob-marfim/[0.05] transition-colors duration-mh-fast ease-mh">Pular</button>
+          <button onClick={submit} disabled={busy} className="mob-btn-primary !font-sans text-sm disabled:opacity-50">
             {busy ? 'Salvando…' : 'Cadastrar veículo'}
           </button>
         </div>
@@ -414,21 +411,21 @@ function DriverModal({
   const [showRejectReason, setShowRejectReason] = useState(false)
   const [reason, setReason] = useState('')
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="mob-card p-6 max-w-lg w-full" onClick={e => e.stopPropagation()}>
-        <div className="flex items-start justify-between mb-4 pb-3 border-b border-mob-soot">
+    <div className={MOB_MODAL_SCRIM} onClick={onClose}>
+      <div className={cn(MOB_MODAL_PANEL, 'max-w-lg')} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="flex items-start justify-between mb-4 pb-3 border-b border-mob-marfim/10">
           <div className="flex items-center gap-3">
-            <div className="w-14 h-14 rounded-full bg-mob-soot flex items-center justify-center">
+            <div className="w-14 h-14 rounded-full border border-mob-marfim/10 bg-mob-marfim/[0.05] flex items-center justify-center">
               <span className="font-display text-2xl text-mob-marfim">
                 {d.full_name.split(' ').map(n => n[0]).slice(0, 2).join('')}
               </span>
             </div>
             <div>
-              <h3 className="font-display text-xl text-mob-marfim">{d.full_name}</h3>
+              <h3 className="font-display text-[24px] leading-tight text-mob-marfim mb-1">{d.full_name}</h3>
               <KycBadge status={d.kyc_status} />
             </div>
           </div>
-          <button onClick={onClose} className="text-mob-marfim-muted hover:text-mob-marfim"><X size={18} strokeWidth={1.5} /></button>
+          <button onClick={onClose} aria-label="Fechar" className="p-2 rounded-full text-mob-marfim-muted hover:text-mob-marfim hover:bg-mob-marfim/[0.06] transition-colors duration-mh-fast ease-mh"><X size={18} strokeWidth={1.5} /></button>
         </div>
 
         <div className="space-y-3 text-sm">
@@ -442,31 +439,31 @@ function DriverModal({
             <Info label="Email" value={d.email || '—'} icon={<Mail size={11} strokeWidth={1.5} />} />
           </div>
           {d.vehicle && (
-            <div className="pt-3 border-t border-mob-soot">
-              <div className="mob-kicker mb-1">VEÍCULO</div>
+            <div className="pt-3 border-t border-mob-marfim/10">
+              <div className="mob-kicker mb-1">Veículo</div>
               <div className="text-mob-marfim">{d.vehicle.brand} {d.vehicle.model}</div>
               <div className="text-mob-marfim-soft text-xs mob-mono">{d.vehicle.plate} · {d.vehicle.category}</div>
             </div>
           )}
           {d.bio && (
-            <div className="pt-3 border-t border-mob-soot">
-              <div className="mob-kicker mb-1">BIO</div>
+            <div className="pt-3 border-t border-mob-marfim/10">
+              <div className="mob-kicker mb-1">Bio</div>
               <p className="text-mob-marfim text-sm italic">{d.bio}</p>
             </div>
           )}
           {d.kyc_status === 'approved' && (
-            <div className="pt-3 border-t border-mob-soot grid grid-cols-3 gap-3 text-center">
+            <div className="pt-3 border-t border-mob-marfim/10 grid grid-cols-3 gap-3 text-center">
               <div>
-                <div className="mob-kicker mb-1">RATING</div>
-                <div className="font-display text-xl text-mob-ember mob-mono">{Number(d.rating).toFixed(2)}</div>
+                <div className="mob-kicker mb-1">Nota</div>
+                <div className="text-xl mob-mono"><span className="text-mob-ember">{Number(d.rating).toFixed(2)}</span></div>
               </div>
               <div>
-                <div className="mob-kicker mb-1">CORRIDAS</div>
-                <div className="font-display text-xl text-mob-marfim mob-mono">{d.total_rides}</div>
+                <div className="mob-kicker mb-1">Corridas</div>
+                <div className="text-xl text-mob-marfim mob-mono">{d.total_rides}</div>
               </div>
               <div>
-                <div className="mob-kicker mb-1">COMISSÃO</div>
-                <div className="font-display text-xl text-mob-marfim mob-mono">{d.commission_pct ? `${d.commission_pct}%` : 'default'}</div>
+                <div className="mob-kicker mb-1">Comissão</div>
+                <div className="text-xl text-mob-marfim mob-mono">{d.commission_pct ? `${d.commission_pct}%` : 'padrão'}</div>
               </div>
             </div>
           )}
@@ -474,12 +471,12 @@ function DriverModal({
 
         {/* KYC actions */}
         {(d.kyc_status === 'pending' || d.kyc_status === 'reviewing') && (
-          <div className="mt-4 pt-4 border-t border-mob-soot space-y-3">
-            <div className="mob-kicker text-mob-marfim-soft">DECISÃO KYC</div>
+          <div className="mt-4 pt-4 border-t border-mob-marfim/10 space-y-3">
+            <div className="mob-kicker text-mob-marfim-soft">Decisão KYC</div>
             {!showRejectReason ? (
               <div className="flex gap-2">
                 <button onClick={() => onDecide(d.id, 'approved')}
-                  className="flex-1 mob-btn-primary text-sm inline-flex items-center justify-center gap-1.5">
+                  className="flex-1 mob-btn-primary !font-sans text-sm inline-flex items-center justify-center gap-1.5">
                   <CheckCircle2 size={14} strokeWidth={1.5} />Aprovar
                 </button>
                 <button onClick={() => onDecide(d.id, 'reviewing')}
@@ -496,10 +493,10 @@ function DriverModal({
                 <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2}
                   placeholder="Motivo (antecedentes, documentação, etc)" className="mob-input text-sm" />
                 <div className="flex gap-2 justify-end">
-                  <button onClick={() => setShowRejectReason(false)} className="text-sm text-mob-marfim-muted px-3 py-2">Voltar</button>
+                  <button onClick={() => setShowRejectReason(false)} className="text-sm text-mob-marfim-muted hover:text-mob-marfim px-3 py-2 rounded-full hover:bg-mob-marfim/[0.05]">Voltar</button>
                   <button onClick={() => onDecide(d.id, 'rejected', reason)}
                     disabled={!reason.trim()}
-                    className="mob-btn-primary text-sm disabled:opacity-50">
+                    className="text-sm px-5 py-2 rounded-full bg-alert-soft text-bone-50 hover:brightness-110 tap-press disabled:opacity-50 transition-[filter] duration-mh-fast ease-mh">
                     Confirmar rejeição
                   </button>
                 </div>
@@ -508,9 +505,9 @@ function DriverModal({
           </div>
         )}
         {d.kyc_status === 'approved' && (
-          <div className="mt-4 pt-4 border-t border-mob-soot">
+          <div className="mt-4 pt-4 border-t border-mob-marfim/10">
             <button onClick={() => onDecide(d.id, 'suspended', 'suspenso pelo manager')}
-              className="text-sm text-red-300 hover:text-red-200 inline-flex items-center gap-1.5">
+              className="text-sm text-status-alert-border hover:text-status-alert-soft inline-flex items-center gap-1.5 px-3 py-1.5 -ml-3 rounded-full hover:bg-alert-soft/10 transition-colors duration-mh-fast ease-mh">
               <AlertCircle size={14} strokeWidth={1.5} />Suspender motorista
             </button>
           </div>
@@ -523,7 +520,7 @@ function DriverModal({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block mob-kicker text-mob-marfim-soft mb-1">{label}</label>
+      <label className="block mob-kicker text-mob-marfim-soft mb-1.5">{label}</label>
       {children}
     </div>
   )
