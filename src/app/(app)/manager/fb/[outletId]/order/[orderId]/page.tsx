@@ -322,7 +322,7 @@ export default function OrderDetailPage() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span className="font-medium text-sm text-ink-700">{item.name}</span>
-                            {item.is_signature && <Star size={11} strokeWidth={1.5} fill="#CC8B62" className="text-clay-400" />}
+                            {item.is_signature && <Star size={11} strokeWidth={1.5} fill="#D9621C" className="text-clay-400" />}
                             <span className="text-xs text-ink-400 ml-1">· {fmtBRL(item.price)}</span>
                           </div>
                           {item.allergens.length > 0 && (

@@ -36,7 +36,7 @@ import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { exportCsv, exportPdf } from '@/lib/export'
 
 import { getBcpLocaleNow } from '@/lib/utils'
-const CHART_COLORS = ['#3E5435', '#CC8B62', '#A66B47', '#6B6B5F', '#C9D0BD', '#1C1C17']
+const CHART_COLORS = ['#1F5C5E', '#D9621C', '#BF5216', '#5D7479', '#B7D0CB', '#0E2A33']
 
 const fmtBRL = (n: number) =>
   n.toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
@@ -231,12 +231,12 @@ export default function AnalyticsPage() {
           <div style={{ height: 320 }}>
             <ResponsiveContainer>
               <LineChart data={history} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E6E3DA" />
-                <XAxis dataKey="month_label" stroke="#9C9C8E" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="left" stroke="#9C9C8E" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="right" orientation="right" stroke="#9C9C8E" tick={{ fontSize: 11 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" />
+                <XAxis dataKey="month_label" stroke="#93A5A6" tick={{ fontSize: 11 }} />
+                <YAxis yAxisId="left" stroke="#93A5A6" tick={{ fontSize: 11 }} />
+                <YAxis yAxisId="right" orientation="right" stroke="#93A5A6" tick={{ fontSize: 11 }} />
                 <Tooltip
-                  contentStyle={{ background: '#FBF9F5', border: '1px solid #E6E3DA', borderRadius: 10 }}
+                  contentStyle={{ background: '#F7F2E8', border: '1px solid #E3D8C3', borderRadius: 10 }}
                   formatter={(v: number, name: string) =>
                     name === 'occupancy_pct' ? [`${v}%`, 'Ocupação'] :
                     name === 'revenue' ? [fmtBRL(v), 'Receita'] :
@@ -261,11 +261,11 @@ export default function AnalyticsPage() {
               <div style={{ height: 280 }}>
                 <ResponsiveContainer>
                   <BarChart data={channels} layout="vertical" margin={{ top: 8, right: 16, left: 16, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E6E3DA" />
-                    <XAxis type="number" stroke="#9C9C8E" tick={{ fontSize: 11 }} tickFormatter={(v) => `R$${(v/1000).toFixed(0)}k`} />
-                    <YAxis type="category" dataKey="channel" stroke="#9C9C8E" tick={{ fontSize: 11 }} width={100} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" />
+                    <XAxis type="number" stroke="#93A5A6" tick={{ fontSize: 11 }} tickFormatter={(v) => `R$${(v/1000).toFixed(0)}k`} />
+                    <YAxis type="category" dataKey="channel" stroke="#93A5A6" tick={{ fontSize: 11 }} width={100} />
                     <Tooltip
-                      contentStyle={{ background: '#FBF9F5', border: '1px solid #E6E3DA', borderRadius: 10 }}
+                      contentStyle={{ background: '#F7F2E8', border: '1px solid #E3D8C3', borderRadius: 10 }}
                       formatter={(v: number) => [fmtBRL(v), 'Receita']}
                     />
                     <Bar dataKey="revenue" fill={CHART_COLORS[0]} radius={[0, 4, 4, 0]} />

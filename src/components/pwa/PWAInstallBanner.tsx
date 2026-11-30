@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * PWAInstallBanner — convite calmo pra instalar o Domus.
+ * PWAInstallBanner — convite calmo pra instalar o Mobius Hotel.
  *
  * Estratégia por plataforma:
  *   - Android/Chrome/Edge desktop: captura `beforeinstallprompt` → botão direto.
@@ -15,7 +15,7 @@
  *     tela inicial" → push fica inutilizável → fluxo de chat morre.
  *
  * UX (DOMUS §1):
- *   - Calmo, sem exclamação. "Instalar Domus" — não "Baixe agora!!".
+ *   - Calmo, sem exclamação. "Instalar Mobius Hotel" — não "Baixe agora!!".
  *   - Aparece só após N segundos de uso (não bloqueia primeira impressão).
  *   - Dismiss persiste em localStorage por 14 dias.
  */
@@ -25,7 +25,7 @@ import { X, Share, Plus, Download, Smartphone } from 'lucide-react'
 
 const DISMISS_KEY = 'domus_install_dismissed_at'
 const DISMISS_DAYS = 14
-// Latência zero (diretriz Domus): sem delay artificial — banner pronto no
+// Latência zero (diretriz Mobius Hotel): sem delay artificial — banner pronto no
 // 1º paint. O splash (z-index 2147483646) cobre por cima naturalmente,
 // então o banner já está montado quando o splash faz fade-out.
 const SHOW_AFTER_MS = 0
@@ -126,23 +126,23 @@ export function PWAInstallBanner() {
     return (
       <div
         role="dialog"
-        aria-label="Instalar Domus no iPhone"
+        aria-label="Instalar Mobius Hotel no iPhone"
         style={{
           position: 'fixed',
           left: 16, right: 16, bottom: 16,
           zIndex: 60,
-          background: '#1C1C17',
-          color: '#FBF9F5',
+          background: '#0E2A33',
+          color: '#F7F2E8',
           borderRadius: 14,
           padding: 18,
-          boxShadow: '0 12px 32px rgba(28,28,23,0.18)',
+          boxShadow: '0 12px 32px rgba(14, 42, 51,0.18)',
           fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
           maxWidth: 480,
           margin: '0 auto',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-          <Smartphone size={20} strokeWidth={1.5} style={{ marginTop: 2, color: '#C9D0BD' }} />
+          <Smartphone size={20} strokeWidth={1.5} style={{ marginTop: 2, color: '#B7D0CB' }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{
               fontFamily: 'Fraunces, ui-serif, Georgia, serif',
@@ -151,23 +151,23 @@ export function PWAInstallBanner() {
               letterSpacing: '-0.015em',
               marginBottom: 8,
             }}>
-              Adicionar Domus à tela inicial
+              Adicionar Mobius Hotel à tela inicial
             </div>
-            <ol style={{ margin: 0, paddingLeft: 0, listStyle: 'none', fontSize: 14, lineHeight: 1.6, color: '#E6E3DA' }}>
+            <ol style={{ margin: 0, paddingLeft: 0, listStyle: 'none', fontSize: 14, lineHeight: 1.6, color: '#E3D8C3' }}>
               <li style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                <span style={{ fontFamily: 'Fraunces, serif', color: '#C9D0BD', minWidth: 16 }}>1</span>
+                <span style={{ fontFamily: 'Fraunces, serif', color: '#B7D0CB', minWidth: 16 }}>1</span>
                 <span>Toque em</span>
                 <Share size={16} strokeWidth={1.5} />
                 <span>(Compartilhar) na barra do Safari</span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                <span style={{ fontFamily: 'Fraunces, serif', color: '#C9D0BD', minWidth: 16 }}>2</span>
+                <span style={{ fontFamily: 'Fraunces, serif', color: '#B7D0CB', minWidth: 16 }}>2</span>
                 <span>Role e toque em</span>
                 <Plus size={16} strokeWidth={1.5} />
                 <span>Adicionar à Tela Inicial</span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontFamily: 'Fraunces, serif', color: '#C9D0BD', minWidth: 16 }}>3</span>
+                <span style={{ fontFamily: 'Fraunces, serif', color: '#B7D0CB', minWidth: 16 }}>3</span>
                 <span>Confirme — pronto.</span>
               </li>
             </ol>
@@ -177,7 +177,7 @@ export function PWAInstallBanner() {
             onClick={dismiss}
             aria-label="Fechar"
             style={{
-              background: 'transparent', border: 'none', color: '#9C9C8E',
+              background: 'transparent', border: 'none', color: '#93A5A6',
               cursor: 'pointer', padding: 4, borderRadius: 6,
             }}
           >
@@ -192,16 +192,16 @@ export function PWAInstallBanner() {
   return (
     <div
       role="dialog"
-      aria-label="Instalar Domus"
+      aria-label="Instalar Mobius Hotel"
       style={{
         position: 'fixed',
         left: 16, right: 16, bottom: 16,
         zIndex: 60,
-        background: '#FBF9F5',
-        border: '1px solid #E6E3DA',
+        background: '#F7F2E8',
+        border: '1px solid #E3D8C3',
         borderRadius: 14,
         padding: 14,
-        boxShadow: '0 12px 32px rgba(28,28,23,0.10)',
+        boxShadow: '0 12px 32px rgba(14, 42, 51,0.10)',
         display: 'flex',
         alignItems: 'center',
         gap: 12,
@@ -214,7 +214,7 @@ export function PWAInstallBanner() {
         aria-hidden
         style={{
           width: 40, height: 40, borderRadius: '50%',
-          background: '#3E5435', color: '#FBF9F5',
+          background: '#1F5C5E', color: '#F7F2E8',
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           fontFamily: 'Fraunces, ui-serif, Georgia, serif',
           fontStyle: 'italic', fontWeight: 400, fontSize: 24,
@@ -225,11 +225,11 @@ export function PWAInstallBanner() {
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{
           fontFamily: 'Fraunces, ui-serif, Georgia, serif',
-          fontWeight: 500, fontSize: 16, color: '#1C1C17', letterSpacing: '-0.015em',
+          fontWeight: 500, fontSize: 16, color: '#0E2A33', letterSpacing: '-0.015em',
         }}>
-          Instalar Domus
+          Instalar Mobius Hotel
         </div>
-        <div style={{ fontSize: 12.5, color: '#6B6B5F', marginTop: 2 }}>
+        <div style={{ fontSize: 12.5, color: '#5D7479', marginTop: 2 }}>
           {isIOS() ? 'Tela cheia + notificações no iPhone' : 'Acesso direto, offline e notificações'}
         </div>
       </div>
@@ -238,7 +238,7 @@ export function PWAInstallBanner() {
         type="button"
         onClick={isIOS() ? openIosTutorial : installAndroid}
         style={{
-          background: '#CC8B62', color: '#FBF9F5',
+          background: '#D9621C', color: '#F7F2E8',
           border: 'none', borderRadius: 999,
           padding: '8px 16px', fontSize: 13, fontWeight: 500,
           cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
@@ -255,7 +255,7 @@ export function PWAInstallBanner() {
         aria-label="Fechar"
         style={{
           background: 'transparent', border: 'none',
-          color: '#9C9C8E', cursor: 'pointer', padding: 4, borderRadius: 6,
+          color: '#93A5A6', cursor: 'pointer', padding: 4, borderRadius: 6,
           display: 'inline-flex',
         }}
       >

@@ -3,7 +3,7 @@ import './globals.css'
 import { Toaster } from 'react-hot-toast'
 
 export const metadata: Metadata = {
-  title: 'Domus — Admin',
+  title: 'Mobius Hotel — Admin',
   description: 'Interno. Não para uso público.',
   robots: { index: false, follow: false },
   icons: {
@@ -15,12 +15,12 @@ export const metadata: Metadata = {
           'data:image/svg+xml;utf8,' +
           encodeURIComponent(
             `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-              <circle cx="16" cy="16" r="16" fill="#3E5435"/>
+              <circle cx="16" cy="16" r="16" fill="#1F5C5E"/>
               <text x="16" y="22" text-anchor="middle"
                     font-family="Fraunces, Georgia, serif"
                     font-size="20" font-weight="500"
                     font-style="italic"
-                    letter-spacing="-0.025em" fill="#FBF9F5">D</text>
+                    letter-spacing="-0.025em" fill="#F7F2E8">D</text>
             </svg>`,
           ),
       },
@@ -39,17 +39,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             duration: 3200,
             style: {
               background: '#FFFFFF',
-              color: '#2A2A25',
-              border: '1px solid #ECE5D7',
+              color: '#2A444C',
+              border: '1px solid #E3D8C3',
               borderRadius: '12px',
               fontSize: '13px',
-              boxShadow: '0 4px 6px rgba(42,42,37,0.06), 0 2px 4px rgba(42,42,37,0.04)',
+              boxShadow: '0 4px 6px rgba(14, 42, 51,0.06), 0 2px 4px rgba(14, 42, 51,0.04)',
             },
             success: {
-              iconTheme: { primary: '#3E5435', secondary: '#EEF1EC' },
+              iconTheme: { primary: '#1F5C5E', secondary: '#E9F1EF' },
             },
             error: {
-              iconTheme: { primary: '#B06B43', secondary: '#FAF0E9' },
+              iconTheme: { primary: '#BF5216', secondary: '#FDF1E8' },
             },
           }}
         />

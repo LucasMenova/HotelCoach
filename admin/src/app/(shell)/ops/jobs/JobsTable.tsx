@@ -26,7 +26,7 @@ export type JobRow = {
 // Mantemos os nomes legados como fallback caso o ambiente não tenha
 // recebido a 037 ainda.
 const JOB_ENDPOINT_MAP: Record<string, string> = {
-  // Domus (atual)
+  // Mobius Hotel (atual)
   'domus-monthly-digest': 'monthly-digest',
   'domus-deviation-detect': 'deviation-detect',
   'domus-preventive-due': 'preventive-due',

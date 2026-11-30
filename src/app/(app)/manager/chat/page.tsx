@@ -10,7 +10,7 @@
  *   - Subscribe global: novas msgs em qualquer thread → atualiza lista
  *   - Subscribe por thread aberta: novas msgs aparecem no scroll na hora
  *
- * Latência zero (diretriz Domus):
+ * Latência zero (diretriz Mobius Hotel):
  *   - Optimistic UI: ao enviar msg, render local IMEDIATO; reconcilia
  *     com o servidor quando chega. Em caso de erro, rollback.
  *   - chat_mark_read em open + ao receber msg na thread aberta.

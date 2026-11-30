@@ -38,7 +38,7 @@ export default function ForbiddenPage() {
         </div>
 
         <p className="font-mono text-[11px] text-bone-500 text-center mt-6">
-          Domus · Hospitality OS
+          Mobius Hotel · Hospitality OS
         </p>
       </div>
     </main>

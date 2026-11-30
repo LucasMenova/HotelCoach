@@ -165,7 +165,7 @@ export default function PublicBookingPage() {
               D
             </span>
             <div>
-              <p className="text-[10px] font-mono text-ink-400 uppercase tracking-wider">Domus · Hotels</p>
+              <p className="text-[10px] font-mono text-ink-400 uppercase tracking-wider">Mobius · Hotel</p>
               <h1 className="font-display text-2xl text-ink-700 leading-tight">{property.name}</h1>
               {property.location && (
                 <p className="text-xs text-ink-500 inline-flex items-center gap-1 mt-0.5">
@@ -294,7 +294,7 @@ export default function PublicBookingPage() {
 
       <footer className="max-w-5xl mx-auto px-6 py-8 border-t border-cc-border mt-8">
         <p className="text-[10px] text-ink-400 text-center font-mono">
-          Domus · Hospitality OS · powered by Domus
+          Mobius Hotel · sistema operacional do hotel
         </p>
       </footer>
     </div>

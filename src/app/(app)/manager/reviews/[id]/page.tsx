@@ -253,7 +253,7 @@ function CategoryDetail({
         {[1, 2, 3, 4, 5].map(n => (
           <Star key={n} size={14} strokeWidth={1.5}
             className={n <= score ? 'text-clay-400' : 'text-bone-300'}
-            fill={n <= score ? '#CC8B62' : 'none'} />
+            fill={n <= score ? '#D9621C' : 'none'} />
         ))}
       </div>
     </div>

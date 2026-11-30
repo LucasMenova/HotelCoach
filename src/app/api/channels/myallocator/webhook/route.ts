@@ -3,7 +3,7 @@
  *
  * Recebe Booking Notifications do MyAllocator: reserva nova, modificada
  * ou cancelada. Cria/atualiza reservation + reservation_item + folio
- * no Domus, evita overbooking, emite events.
+ * no Mobius Hotel, evita overbooking, emite events.
  *
  * Validação:
  *   - HMAC (header X-Signature) confere com MYALLOCATOR_VENDOR_PASSWORD

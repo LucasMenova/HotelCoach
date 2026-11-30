@@ -268,7 +268,7 @@ function CategoryCard({
         {[1, 2, 3, 4, 5].map(n => (
           <Star key={n} size={12} strokeWidth={1.5}
             className={n <= Math.round(score) ? 'text-clay-400' : 'text-bone-300'}
-            fill={n <= Math.round(score) ? '#CC8B62' : 'none'} />
+            fill={n <= Math.round(score) ? '#D9621C' : 'none'} />
         ))}
       </div>
     </div>

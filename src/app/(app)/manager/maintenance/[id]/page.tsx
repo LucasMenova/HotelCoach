@@ -339,7 +339,7 @@ export default function MaintenanceDetailPage() {
             </div>
             <div className="flex items-start gap-4 flex-wrap">
               <div className="w-10 h-10 rounded-full flex items-center justify-center text-sage-700 font-medium flex-shrink-0"
-                style={{ background: 'var(--color-surface-raised, #F5F1E9)' }}>
+                style={{ background: 'var(--color-surface-raised, #EDE4D3)' }}>
                 {supplier.name.charAt(0).toUpperCase()}
               </div>
               <div className="flex-1 min-w-[200px]">

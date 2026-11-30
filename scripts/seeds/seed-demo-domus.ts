@@ -1,5 +1,5 @@
 /**
- * Seed demo accounts adaptado pro Domus (single-tenant em hc-demo-01).
+ * Seed demo accounts adaptado pro Mobius Hotel (single-tenant em hc-demo-01).
  * Substitui o seed-demo-auth.ts legado que usava 3 properties Casa Coach
  * (sp-alphaville/rj-buzios/sp-fazenda) que não existem mais no schema atual.
  *

@@ -49,7 +49,7 @@ async function main() {
   const sig = await client.query<{ count: number }>(
     `SELECT COUNT(*)::int AS count FROM spa_treatments WHERE is_signature = true`
   )
-  check('2 signature (Pedras + Domus)', sig.rows[0]?.count === 2, `count=${sig.rows[0]?.count}`)
+  check('2 signature (Pedras + Mobius Hotel)', sig.rows[0]?.count === 2, `count=${sig.rows[0]?.count}`)
 
   const ths = await client.query<{ count: number }>(
     `SELECT COUNT(*)::int AS count FROM spa_therapists WHERE property_id = 'hc-demo-01'`

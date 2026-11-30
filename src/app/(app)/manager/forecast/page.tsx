@@ -265,32 +265,32 @@ function OccupancyTab({ occ }: { occ: OccResult }) {
             <AreaChart data={occ.days}>
               <defs>
                 <linearGradient id="ob" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#3E5435" stopOpacity={0.6} />
-                  <stop offset="95%" stopColor="#3E5435" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#1F5C5E" stopOpacity={0.6} />
+                  <stop offset="95%" stopColor="#1F5C5E" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="fc" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#1C1C17" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#1C1C17" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#0E2A33" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="#0E2A33" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E8E0D4" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" vertical={false} />
               <XAxis dataKey="date"
-                tick={{ fontSize: 10, fill: '#a39481' }} axisLine={false} tickLine={false}
+                tick={{ fontSize: 10, fill: '#AC9E83' }} axisLine={false} tickLine={false}
                 tickFormatter={formatDateBR}
                 interval={Math.max(0, Math.floor(occ.days.length / 12))} />
               <YAxis
-                tick={{ fontSize: 10, fill: '#a39481' }} axisLine={false} tickLine={false}
+                tick={{ fontSize: 10, fill: '#AC9E83' }} axisLine={false} tickLine={false}
                 tickFormatter={v => `${v}%`} domain={[0, 100]} />
               <Tooltip
-                contentStyle={{ borderRadius: 8, border: '1px solid #E8E0D4', backgroundColor: '#FBF9F5', fontSize: 12 }}
+                contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3', backgroundColor: '#F7F2E8', fontSize: 12 }}
                 labelFormatter={formatDateBR}
                 formatter={(v: number, name: string) => [`${v}%`,
                   name === 'on_books_pct' ? 'On-the-books' :
                   name === 'pickup_proj_pct' ? 'Pickup proj.' :
                   name === 'forecast_pct' ? 'Forecast' : name]} />
-              <Area type="monotone" dataKey="on_books_pct" stroke="#3E5435" fill="url(#ob)" strokeWidth={2} name="on_books_pct" />
-              <Area type="monotone" dataKey="forecast_pct" stroke="#1C1C17" fill="url(#fc)" strokeWidth={1.5} strokeDasharray="4 2" name="forecast_pct" />
-              <ReferenceLine y={80} stroke="#CC8B62" strokeDasharray="2 2" label={{ value: 'Lotação 80%', fontSize: 10, fill: '#CC8B62', position: 'right' }} />
+              <Area type="monotone" dataKey="on_books_pct" stroke="#1F5C5E" fill="url(#ob)" strokeWidth={2} name="on_books_pct" />
+              <Area type="monotone" dataKey="forecast_pct" stroke="#0E2A33" fill="url(#fc)" strokeWidth={1.5} strokeDasharray="4 2" name="forecast_pct" />
+              <ReferenceLine y={80} stroke="#D9621C" strokeDasharray="2 2" label={{ value: 'Lotação 80%', fontSize: 10, fill: '#D9621C', position: 'right' }} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -330,21 +330,21 @@ function RevenueTab({ rev }: { rev: RevResult }) {
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rev.days}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E8E0D4" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" vertical={false} />
               <XAxis dataKey="date"
-                tick={{ fontSize: 10, fill: '#a39481' }} axisLine={false} tickLine={false}
+                tick={{ fontSize: 10, fill: '#AC9E83' }} axisLine={false} tickLine={false}
                 tickFormatter={formatDateBR}
                 interval={Math.max(0, Math.floor(rev.days.length / 12))} />
-              <YAxis tick={{ fontSize: 10, fill: '#a39481' }} axisLine={false} tickLine={false}
+              <YAxis tick={{ fontSize: 10, fill: '#AC9E83' }} axisLine={false} tickLine={false}
                 tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
               <Tooltip
-                contentStyle={{ borderRadius: 8, border: '1px solid #E8E0D4', backgroundColor: '#FBF9F5', fontSize: 12 }}
+                contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3', backgroundColor: '#F7F2E8', fontSize: 12 }}
                 labelFormatter={formatDateBR}
                 formatter={(v: number, name: string) => [formatBRL(v),
                   name === 'revenue_obooks' ? 'On-the-books' : 'Pickup proj.']} />
               <Legend formatter={v => v === 'revenue_obooks' ? 'On-the-books' : 'Pickup proj.'} wrapperStyle={{ fontSize: 11 }} />
-              <Bar dataKey="revenue_obooks" stackId="a" fill="#3E5435" name="revenue_obooks" />
-              <Bar dataKey="revenue_pickup_proj" stackId="a" fill="#a39481" name="revenue_pickup_proj" />
+              <Bar dataKey="revenue_obooks" stackId="a" fill="#1F5C5E" name="revenue_obooks" />
+              <Bar dataKey="revenue_pickup_proj" stackId="a" fill="#AC9E83" name="revenue_pickup_proj" />
             </BarChart>
           </ResponsiveContainer>
         </div>

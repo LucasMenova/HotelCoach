@@ -1,17 +1,24 @@
 {
-  "name": "Domus Hotels",
-  "short_name": "Domus",
-  "description": "Hospitality OS para boutique hotels — silêncio, precisão, controle.",
+  "name": "Mobius Hotel",
+  "short_name": "Mobius",
+  "description": "Mobius Hotel — o sistema operacional do hotel boutique. Uma superfície contínua.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "portrait-primary",
-  "theme_color": "#3E5435",
-  "background_color": "#FBF9F5",
+  "theme_color": "#0E2A33",
+  "background_color": "#0E2A33",
   "lang": "pt-BR",
   "dir": "ltr",
-  "categories": ["business", "productivity", "travel"],
+  "categories": [
+    "business",
+    "productivity",
+    "travel"
+  ],
   "id": "/",
   "icons": [
     {
@@ -45,21 +52,39 @@
       "short_name": "Hoje",
       "description": "Check-ins, check-outs e fluxo do dia",
       "url": "/manager/today",
-      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
     },
     {
       "name": "Reservas",
       "short_name": "Reservas",
       "description": "Lista de reservas",
       "url": "/manager/reservations",
-      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
     },
     {
       "name": "Governança",
       "short_name": "Governança",
       "description": "Quadro de housekeeping",
       "url": "/manager/housekeeping",
-      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
     }
   ],
   "prefer_related_applications": false

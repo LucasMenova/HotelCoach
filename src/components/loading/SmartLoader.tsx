@@ -65,7 +65,7 @@ export function SmartLoader({ caption, delayMs = 5000 }: Props) {
       <div
         aria-hidden
         style={{
-          minHeight: '100vh', background: '#FBF9F5',
+          minHeight: '100vh', background: '#F7F2E8',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}
       >
@@ -73,7 +73,7 @@ export function SmartLoader({ caption, delayMs = 5000 }: Props) {
           <span
             style={{
               width: 22, height: 22, borderRadius: '50%',
-              border: '1.5px solid #3E5435', borderTopColor: 'transparent',
+              border: '1.5px solid #1F5C5E', borderTopColor: 'transparent',
               animation: 'domus-spin 800ms linear infinite',
             }}
           />
@@ -99,7 +99,7 @@ export function SmartLoader({ caption, delayMs = 5000 }: Props) {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#FBF9F5',
+        background: '#F7F2E8',
         padding: '0 16px',
         position: 'relative',
         animation: 'domus-loader-in 240ms cubic-bezier(.2,.7,.2,1) both',
@@ -124,7 +124,7 @@ export function SmartLoader({ caption, delayMs = 5000 }: Props) {
           alignItems: 'center',
           gap: 10,
           fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
-          color: '#6B6B5F',
+          color: '#5D7479',
           fontSize: 12.5,
           textAlign: 'center',
           maxWidth: 460,
@@ -135,12 +135,12 @@ export function SmartLoader({ caption, delayMs = 5000 }: Props) {
           {' '}Aperte <kbd style={{
             display: 'inline-block',
             padding: '1px 7px',
-            background: '#FBF9F5',
-            border: '1px solid #C9C9BD',
+            background: '#F7F2E8',
+            border: '1px solid #D2C4A8',
             borderRadius: 6,
             fontFamily: 'IBM Plex Mono, monospace',
             fontSize: 11,
-            color: '#1C1C17',
+            color: '#0E2A33',
             margin: '0 2px',
           }}>ESC</kbd> pra voltar ao sistema.
         </p>
@@ -152,10 +152,10 @@ export function SmartLoader({ caption, delayMs = 5000 }: Props) {
             alignItems: 'center',
             gap: 6,
             padding: '7px 16px',
-            background: '#FBF9F5',
-            border: '1px solid #C9C9BD',
+            background: '#F7F2E8',
+            border: '1px solid #D2C4A8',
             borderRadius: 999,
-            color: '#1C1C17',
+            color: '#0E2A33',
             fontSize: 12.5,
             fontWeight: 500,
             fontFamily: 'inherit',

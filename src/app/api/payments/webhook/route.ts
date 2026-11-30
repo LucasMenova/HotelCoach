@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'payment_not_found' }, { status: 404 })
   }
 
-  // Translate provider status → Domus status
+  // Translate provider status → Mobius Hotel status
   const newStatus = mapProviderStatus(payload.event, payload.payment.status)
   if (!newStatus) {
     return NextResponse.json({ ok: true, ignored: 'unknown_status' })

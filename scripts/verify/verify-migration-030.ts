@@ -1,5 +1,5 @@
 /**
- * Domus — verifica se a migration 030 está aplicada.
+ * Mobius Hotel — verifica se a migration 030 está aplicada.
  *
  * Faz login como lucas@hotelcoach.dev (manager do hc-demo-01) e tenta
  * invocar cada uma das 5 RPCs com um id inexistente. Interpretação:

@@ -237,7 +237,7 @@ export default function OwnerDashboard() {
                   <Stat label={tt('ownerDash.avgRating', 'Avaliação média')} value={
                     <span className="inline-flex items-baseline gap-1">
                       {reviews.avg_stars.toFixed(2)}
-                      <Star size={16} strokeWidth={1.5} fill="#CC8B62" className="text-clay-400" />
+                      <Star size={16} strokeWidth={1.5} fill="#D9621C" className="text-clay-400" />
                     </span>
                   } hint={`${reviews.count_30d} ${reviews.count_30d === 1 ? tt('ownerDash.reviewOne', 'review') : tt('ownerDash.reviewMany', 'reviews')}`} />
                   <Stat label="NPS" value={reviews.nps.toString()} hint={tt('ownerDash.npsHint', 'net promoter score')} tone={reviews.nps >= 50 ? 'good' : reviews.nps >= 0 ? 'neutral' : 'bad'} />

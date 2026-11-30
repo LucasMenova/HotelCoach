@@ -418,7 +418,7 @@ function PageShell({
       </div>
       {children}
       <p className="text-[10px] text-ink-400 text-center mt-10">
-        Domus · seus dados são tratados conforme LGPD
+        Mobius Hotel · seus dados são tratados conforme LGPD
       </p>
     </div>
   )

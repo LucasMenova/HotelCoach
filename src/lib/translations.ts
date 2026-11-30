@@ -2,10 +2,10 @@ export type Language = 'pt-BR' | 'en' | 'es'
 
 const pt: Record<string, string> = {
   // ─── App ───
-  'app.name': 'Domus',
-  'app.subtitle': 'Hospitality OS — silent luxury',
+  'app.name': 'Mobius Hotel',
+  'app.subtitle': 'Hospitality OS — uma superfície contínua',
   'app.residence': 'Hotel',
-  'app.version': 'Domus v1.0 · Hospitality OS',
+  'app.version': 'Mobius Hotel v3 · Hospitality OS',
   'app.selectProfile': 'Selecionar perfil',
   'app.luxury': 'Sistema operacional para hotéis boutique',
 
@@ -382,7 +382,7 @@ const pt: Record<string, string> = {
   'nav.fb': 'Restaurante & Bar',
   'nav.events': 'Eventos & MICE',
   'nav.spa': 'Spa',
-  'nav.mobius': 'Möbius · mobilidade',
+  'nav.mobius': 'Mobius Drive · transfers',
   'nav.laundry': 'Lavanderia',
   'nav.lostFound': 'Achados & perdidos',
   'nav.nightAudit': 'Auditoria noturna',
@@ -1368,8 +1368,8 @@ const pt: Record<string, string> = {
 }
 
 const en: Record<string, string> = {
-  'app.name': 'Domus', 'app.subtitle': 'Hospitality OS',
-  'app.residence': 'Hotel', 'app.version': 'Domus v1.0 · Hospitality OS',
+  'app.name': 'Mobius Hotel', 'app.subtitle': 'Hospitality OS',
+  'app.residence': 'Hotel', 'app.version': 'Mobius Hotel v3 · Hospitality OS',
   'app.selectProfile': 'Select profile', 'app.luxury': 'Operating system for boutique hotels',
 
   'save': 'Save', 'cancel': 'Cancel', 'add': 'Add', 'edit': 'Edit',
@@ -1734,7 +1734,7 @@ const en: Record<string, string> = {
   'nav.fb': 'Restaurant & Bar',
   'nav.events': 'Events & MICE',
   'nav.spa': 'Spa',
-  'nav.mobius': 'Möbius · mobility',
+  'nav.mobius': 'Mobius Drive · transfers',
   'nav.laundry': 'Laundry',
   'nav.lostFound': 'Lost & Found',
   'nav.nightAudit': 'Night audit',
@@ -2599,8 +2599,8 @@ const en: Record<string, string> = {
 }
 
 const es: Record<string, string> = {
-  'app.name': 'Domus', 'app.subtitle': 'Hospitality OS — silent luxury',
-  'app.residence': 'Hotel', 'app.version': 'Domus v1.0 · Hospitality OS',
+  'app.name': 'Mobius Hotel', 'app.subtitle': 'Hospitality OS — una superficie continua',
+  'app.residence': 'Hotel', 'app.version': 'Mobius Hotel v3 · Hospitality OS',
   'app.selectProfile': 'Seleccionar perfil', 'app.luxury': 'Sistema operativo para hoteles boutique',
 
   'save': 'Guardar', 'cancel': 'Cancelar', 'add': 'Agregar', 'edit': 'Editar',
@@ -2965,7 +2965,7 @@ const es: Record<string, string> = {
   'nav.fb': 'Restaurante & Bar',
   'nav.events': 'Eventos & MICE',
   'nav.spa': 'Spa',
-  'nav.mobius': 'Möbius · movilidad',
+  'nav.mobius': 'Mobius Drive · traslados',
   'nav.laundry': 'Lavandería',
   'nav.lostFound': 'Objetos perdidos',
   'nav.nightAudit': 'Auditoría nocturna',

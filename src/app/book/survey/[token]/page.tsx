@@ -240,7 +240,7 @@ function PageShell({
       </div>
       {children}
       <p className="text-[10px] text-ink-400 text-center mt-10">
-        Domus · sua opinião é privada e não será compartilhada com terceiros
+        Mobius Hotel · sua opinião é privada e não será compartilhada com terceiros
       </p>
     </div>
   )

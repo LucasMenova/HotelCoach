@@ -376,7 +376,7 @@ export default function ReportsPage() {
       doc.setPage(i)
       doc.setFontSize(8)
       doc.setTextColor(110, 106, 94)
-      doc.text(`Domus · Hospitality OS · ${propName}`, 14, doc.internal.pageSize.height - 10)
+      doc.text(`Mobius Hotel · Hospitality OS · ${propName}`, 14, doc.internal.pageSize.height - 10)
       doc.text(`${i}/${pages}`, doc.internal.pageSize.width - 20, doc.internal.pageSize.height - 10)
     }
 
@@ -660,7 +660,7 @@ function OccupancyTab({ data, chartColors }: { data: RevparAdrRow[]; chartColors
                 <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid ' + chartColors.tooltipBorder, backgroundColor: chartColors.tooltipBg, color: chartColors.tooltipText, fontSize: 12 }} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Line yAxisId="left" type="monotone" dataKey="adr" stroke={chartColors.sage} strokeWidth={1.5} name="ADR" dot={false} />
-                <Line yAxisId="left" type="monotone" dataKey="revpar" stroke="#CC8B62" strokeWidth={1.5} name="RevPAR" dot={false} />
+                <Line yAxisId="left" type="monotone" dataKey="revpar" stroke="#D9621C" strokeWidth={1.5} name="RevPAR" dot={false} />
                 <Line yAxisId="right" type="monotone" dataKey="occ_pct" stroke={chartColors.axisTick} strokeWidth={1.5} strokeDasharray="4 4" name="OCC %" dot={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -712,7 +712,7 @@ function OccupancyTab({ data, chartColors }: { data: RevparAdrRow[]; chartColors
 
 // ─── Tab: Receita ────────────────────────────────────────────────────
 
-const PIE_COLORS = ['#3E5435', '#CC8B62', '#6D7B5A', '#A3AE90', '#C17C74', '#8F8268', '#1C1C17', '#D9CEB8']
+const PIE_COLORS = ['#1F5C5E', '#D9621C', '#4E8580', '#86AFA8', '#B23A48', '#7E735F', '#0E2A33', '#D2C4A8']
 
 function RevenueTab({ byChannel, bySource, chartColors }: { byChannel: ChannelRow[]; bySource: SourceRow[]; chartColors: ReturnType<typeof useChartColors> }) {
   const total = byChannel.reduce((s, c) => s + Number(c.revenue), 0)

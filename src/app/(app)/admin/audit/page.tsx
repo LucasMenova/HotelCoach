@@ -54,11 +54,11 @@ const SERVICE_LABELS: Record<string, string> = {
 // Per-service accent dot — same palette the admin uses so event_log
 // feels consistent across surfaces.
 const SERVICE_COLORS: Record<string, string> = {
-  'finance-intel': '#3E5435',
-  operations: '#CC8B62',
+  'finance-intel': '#1F5C5E',
+  operations: '#D9621C',
   wellness: '#5C7150',
-  identity: '#8F8268',
-  platform: '#859677',
+  identity: '#7E735F',
+  platform: '#4E8580',
 }
 
 function toneFor(eventType: string): 'ready' | 'attention' | 'alert' | 'neutral' {

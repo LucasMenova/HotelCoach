@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
         credentials: { pin: body.pin, ota_property_id: body.ota_property_id },
         status: isMockMode() ? 'pending' : 'connected',
         last_sync_at: null,
-        last_error: isMockMode() ? 'Vendor credentials not configured on Domus side (mock mode)' : null,
+        last_error: isMockMode() ? 'Vendor credentials not configured on Mobius Hotel side (mock mode)' : null,
         last_error_at: isMockMode() ? new Date().toISOString() : null,
         updated_at: new Date().toISOString(),
       },

@@ -4,10 +4,12 @@ import { Suspense, useEffect, useState, FormEvent } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/contexts/AuthContext'
-import { useTheme } from '@/contexts/ThemeContext'
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SmartLoader } from '@/components/loading/SmartLoader'
+import { Logo } from '@/components/brand/Logo'
+import { MobiusHero } from '@/components/fx/MobiusHero'
+import { Reveal } from '@/components/fx/Motion'
 
 function dashboardPathFor(role: 'owner' | 'manager' | 'staff' | 'guest' | undefined): string {
   if (role === 'owner') return '/owner'
@@ -18,7 +20,6 @@ function dashboardPathFor(role: 'owner' | 'manager' | 'staff' | 'guest' | undefi
 
 function LoginForm() {
   const { login, currentUser, loading } = useAuth()
-  const { t } = useTheme()
   const router = useRouter()
   const searchParams = useSearchParams()
   const nextPath = searchParams.get('next')
@@ -66,36 +67,73 @@ function LoginForm() {
     // Keep submitting=true so button stays disabled during hydration.
   }
 
-  return (
-    <div className="min-h-screen bg-surface flex flex-col">
-      <div className="h-1.5 bg-gradient-to-r from-sage-400 via-sage-500 to-sage-600" />
+  const inputClass = cn(
+    'w-full rounded-[14px] pl-11 pr-3 py-3 text-sm input',
+    'disabled:opacity-60 disabled:cursor-not-allowed',
+  )
 
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <h1 className="font-display text-4xl text-ink-600 mb-2">{t('app.name')}</h1>
-            <p className="text-ink-400 text-sm">Entre com seu email e senha</p>
-            <div className="w-16 h-px bg-bone-300 mx-auto mt-4" />
+  return (
+    <div className="min-h-screen grid lg:grid-cols-[1.15fr_1fr]">
+      {/* Painel imersivo — fita de Möbius 3D em vidro sobre petróleo */}
+      <section className="relative overflow-hidden mob-canvas !min-h-[42vh] lg:!min-h-screen flex flex-col justify-between p-8 lg:p-14">
+        <div className="relative z-10 flex items-center justify-between">
+          <Logo variant="primary" theme="ink" size={34} animated />
+          <span className="mob-kicker hidden sm:inline">Sistema operacional · hotel boutique</span>
+        </div>
+
+        <MobiusHero dark className="absolute inset-0 lg:left-[8%] lg:right-[-12%] lg:top-[6%] lg:bottom-[14%]" />
+
+        <div className="relative z-10 max-w-xl">
+          <Reveal delay={0.15}>
+            <p className="mob-kicker mb-4">Uma fita · uma superfície</p>
+            <h1 className="font-display text-[40px] leading-[1.02] lg:text-[64px] tracking-[-0.03em] text-bone-100">
+              Seu hotel inteiro, <em className="not-italic text-clay-300">sem emendas.</em>
+            </h1>
+            <p className="mt-5 max-w-md text-[15px] leading-relaxed text-mob-marfim-muted">
+              Reservas, canais, receita, governança e hóspede numa única superfície contínua.
+            </p>
+          </Reveal>
+          <Reveal delay={0.3} className="mt-8 hidden sm:flex flex-wrap gap-2">
+            {['Reservas', 'Channel manager', 'Revenue', 'Check-in digital', 'Governança', 'Financeiro'].map((f) => (
+              <span
+                key={f}
+                className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[12px] text-bone-200 backdrop-blur-md"
+              >
+                {f}
+              </span>
+            ))}
+          </Reveal>
+        </div>
+      </section>
+
+      {/* Formulário de vidro */}
+      <section className="relative flex flex-col items-center justify-center px-5 py-12 lg:px-12">
+        <Reveal className="w-full max-w-md">
+          <div className="mb-8">
+            <p className="kicker mb-3">Acesso</p>
+            <h2 className="font-display text-[34px] leading-tight tracking-[-0.02em] text-ink-700">Bem-vindo de volta.</h2>
+            <p className="mt-2 text-sm text-ink-400">Entre com seu email e senha.</p>
           </div>
 
           {error && (
-            <div className="mb-5 rounded-lg border border-status-alert-border bg-status-alert-soft px-4 py-3 text-sm text-status-alert-text">
+            <div
+              role="alert"
+              className="mb-5 rounded-[14px] border border-status-alert-border bg-status-alert-soft px-4 py-3 text-sm text-status-alert-text animate-scale-in"
+            >
               {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="card-luxury p-6 space-y-5" noValidate>
-            {/* Email */}
+          <form onSubmit={handleSubmit} className="glass-strong liquid-edge p-7 space-y-5 rounded-[28px]" noValidate>
             <div className="space-y-1.5">
-              <label htmlFor="email" className="block text-xs font-medium text-ink-500 uppercase tracking-wider">
+              <label htmlFor="email" className="cc-label">
                 Email
               </label>
               <div className="relative">
                 <Mail
                   size={16}
                   strokeWidth={1.5}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none"
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none z-10"
                 />
                 <input
                   id="email"
@@ -107,26 +145,20 @@ function LoginForm() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="seu@email.com"
                   disabled={submitting}
-                  className={cn(
-                    'w-full rounded-lg border border-bone-300 bg-white pl-10 pr-3 py-2.5 text-sm',
-                    'text-ink-600 placeholder:text-ink-300',
-                    'focus:outline-none focus:ring-2 focus:ring-sage-400 focus:border-sage-400',
-                    'disabled:opacity-60 disabled:cursor-not-allowed transition-all',
-                  )}
+                  className={inputClass}
                 />
               </div>
             </div>
 
-            {/* Password */}
             <div className="space-y-1.5">
-              <label htmlFor="password" className="block text-xs font-medium text-ink-500 uppercase tracking-wider">
+              <label htmlFor="password" className="cc-label">
                 Senha
               </label>
               <div className="relative">
                 <Lock
                   size={16}
                   strokeWidth={1.5}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none"
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none z-10"
                 />
                 <input
                   id="password"
@@ -138,48 +170,26 @@ function LoginForm() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   disabled={submitting}
-                  className={cn(
-                    'w-full rounded-lg border border-bone-300 bg-white pl-10 pr-10 py-2.5 text-sm',
-                    'text-ink-600 placeholder:text-ink-300',
-                    'focus:outline-none focus:ring-2 focus:ring-sage-400 focus:border-sage-400',
-                    'disabled:opacity-60 disabled:cursor-not-allowed transition-all',
-                  )}
+                  className={cn(inputClass, '!pr-11')}
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword((s) => !s)}
+                  onClick={() => setShowPassword((v) => !v)}
                   tabIndex={-1}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-ink-400 hover:text-ink-500 transition-colors"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-ink-400 hover:text-ink-700 transition-colors z-10"
                   aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                 >
-                  {showPassword ? (
-                    <EyeOff size={16} strokeWidth={1.5} />
-                  ) : (
-                    <Eye size={16} strokeWidth={1.5} />
-                  )}
+                  {showPassword ? <EyeOff size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
                 </button>
               </div>
               <div className="flex justify-end pt-1">
-                <Link
-                  href="/forgot-password"
-                  className="text-xs text-ink-400 hover:text-sage-600 transition-colors"
-                >
+                <Link href="/forgot-password" className="text-xs text-ink-400 hover:text-clay-500 transition-colors">
                   Esqueci minha senha
                 </Link>
               </div>
             </div>
 
-            {/* Submit */}
-            <button
-              type="submit"
-              disabled={submitting || !email || !password}
-              className={cn(
-                'w-full rounded-lg bg-sage-600 text-white py-2.5 text-sm font-medium',
-                'hover:bg-sage-700 active:bg-sage-800 transition-colors',
-                'disabled:opacity-60 disabled:cursor-not-allowed',
-                'flex items-center justify-center gap-2',
-              )}
-            >
+            <button type="submit" disabled={submitting || !email || !password} className="cc-btn-primary w-full !py-3.5 !text-[15px]">
               {submitting ? (
                 <>
                   <Loader2 size={16} strokeWidth={1.5} className="animate-spin" />
@@ -194,25 +204,20 @@ function LoginForm() {
             </button>
           </form>
 
-          {/* Divider + demo link */}
-          <div className="mt-6 flex flex-col items-center gap-3">
+          <div className="mt-7 flex flex-col items-center gap-3">
             <div className="flex items-center gap-3 w-full">
-              <div className="flex-1 h-px bg-bone-200" />
-              <span className="text-[10px] text-ink-300 uppercase tracking-widest">ou</span>
-              <div className="flex-1 h-px bg-bone-200" />
+              <div className="flex-1 cc-rule" />
+              <span className="mono-label">ou</span>
+              <div className="flex-1 cc-rule" />
             </div>
-            <Link
-              href="/demo"
-              className="text-xs text-ink-400 hover:text-ink-500 transition-colors"
-            >
-              Entrar como demonstração →
+            <Link href="/demo" className="cc-btn-secondary">
+              Explorar a demonstração
+              <ArrowRight size={14} strokeWidth={1.5} />
             </Link>
-            <p className="text-[10px] text-ink-300 mt-2">
-              {t('app.name')} · {t('app.luxury')}
-            </p>
+            <p className="mono-label mt-3">Mobius Hotel · {new Date().getFullYear()}</p>
           </div>
-        </div>
-      </div>
+        </Reveal>
+      </section>
     </div>
   )
 }

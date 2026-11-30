@@ -2,7 +2,7 @@
  * POST /api/channels/myallocator/rooms-list
  *
  * Retorna a lista de RoomTypes que o hotel tem cadastrado no MyAllocator.
- * Usado pra UI de mapping (Domus room_type ↔ external room_type).
+ * Usado pra UI de mapping (Mobius Hotel room_type ↔ external room_type).
  *
  * Body: { connection_id }
  */

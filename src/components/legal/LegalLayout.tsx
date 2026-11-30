@@ -3,7 +3,7 @@
 /**
  * LegalLayout — wrapper editorial pras páginas /privacy e /terms.
  *
- * Aplica brand DOMUS (Fraunces + Inter + bone/ink/sage), oferece
+ * Aplica brand Mobius Hotel (Fraunces + Inter + bone/ink/sage), oferece
  * navegação por seções, e helpers pra renderizar copy estruturada
  * (LegalSection, LegalParagraph, LegalCallout, LegalTable, LegalList).
  *

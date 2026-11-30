@@ -20,8 +20,8 @@ export function Sparkline({
   data,
   width = 120,
   height = 32,
-  color = '#3E5435', // sage-600
-  fill = 'rgba(62, 84, 53, 0.08)',
+  color = '#1F5C5E', // sage-600
+  fill = 'rgba(31, 92, 94, 0.08)',
   filled = true,
   className,
   title,

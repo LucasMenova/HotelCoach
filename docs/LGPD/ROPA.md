@@ -10,7 +10,7 @@ Controlador: Menova Tecnologia Ltda. · DPO: Lucas Lacerda
 ## Sumário
 
 Este registro lista todas as operações de tratamento de dados pessoais
-realizadas pelo Domus Hotel, organizadas por grupo funcional. Para
+realizadas pelo Mobius Hotel, organizadas por grupo funcional. Para
 cada operação documenta-se: finalidade, base legal, categorias de
 dados, categorias de titulares, retenção, e medidas de segurança.
 

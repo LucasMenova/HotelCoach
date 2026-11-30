@@ -1,4 +1,4 @@
-// Smoke completo Domus Hotel · fixtures consolidados
+// Smoke completo Mobius Hotel · fixtures consolidados
 //
 // Adaptado do Casa em 25/05. Diferenças:
 //   - PROPERTY: hc-demo-01 (Hotel) em vez de sp-alphaville (Casa)

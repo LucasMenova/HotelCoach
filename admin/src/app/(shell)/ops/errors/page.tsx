@@ -178,7 +178,7 @@ export default async function ErrorsPage() {
   const dayBars = per_day_30d.map((p) => ({
     label: formatDay(p.day),
     value: p.count,
-    color: isWeekend(p.day) ? '#859677' /* sage-300 */ : undefined,
+    color: isWeekend(p.day) ? '#4E8580' /* sage-300 */ : undefined,
   }))
 
   return (
@@ -263,7 +263,7 @@ export default async function ErrorsPage() {
               data={sparkData}
               width={300}
               height={88}
-              color={hasHourly ? '#B06B43' /* clay-400 */ : '#D9CEB8' /* bone-300 */}
+              color={hasHourly ? '#BF5216' /* clay-400 */ : '#D2C4A8' /* bone-300 */}
               fill="rgba(176, 107, 67, 0.12)"
               filled
               className="w-full"
@@ -290,7 +290,7 @@ export default async function ErrorsPage() {
             <span className="inline-block w-2 h-2 bg-sage-300 rounded-sm" /> fim de semana
           </span>
         </div>
-        <MiniBars data={dayBars} color="#B06B43" width={880} height={96} minimal className="w-full" />
+        <MiniBars data={dayBars} color="#BF5216" width={880} height={96} minimal className="w-full" />
       </section>
 
       {/* Recent errors list */}

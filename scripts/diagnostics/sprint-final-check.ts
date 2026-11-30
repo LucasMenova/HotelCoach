@@ -41,7 +41,7 @@ function check(name: string, ok: boolean, detail?: string) {
 }
 
 async function main() {
-  console.log('\n═════ Domus Hotel · Sprint Final Check ═════\n')
+  console.log('\n═════ Mobius Hotel · Sprint Final Check ═════\n')
 
   // 1. Migrations
   const migs = readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql'))

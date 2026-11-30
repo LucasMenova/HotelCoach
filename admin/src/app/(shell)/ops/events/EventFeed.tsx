@@ -27,12 +27,12 @@ type EventRow = {
 
 // Per-service accent colors. Keeps the feed scannable.
 const SERVICE_COLORS: Record<string, string> = {
-  'finance-intel': '#3E5435',
-  operations: '#CC8B62',
+  'finance-intel': '#1F5C5E',
+  operations: '#D9621C',
   wellness: '#5C7150',
-  identity: '#8F8268',
-  platform: '#859677',
-  admin: '#B06B43',
+  identity: '#7E735F',
+  platform: '#4E8580',
+  admin: '#BF5216',
   system: '#7E7D74',
 }
 
@@ -171,10 +171,10 @@ export function EventFeed({
             strokeWidth={0}
             fill={
               connected === 'connected'
-                ? '#3E5435'
+                ? '#1F5C5E'
                 : connected === 'error'
-                ? '#B06B43'
-                : '#CC8B62'
+                ? '#BF5216'
+                : '#D9621C'
             }
             className={connected === 'connected' ? 'animate-pulse' : ''}
           />

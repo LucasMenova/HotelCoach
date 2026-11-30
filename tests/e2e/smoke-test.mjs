@@ -1,5 +1,5 @@
 /**
- * E2E smoke test — testa fluxos críticos do Domus.
+ * E2E smoke test — testa fluxos críticos do Mobius Hotel.
  *
  * Cobre:
  *   1. Login com credenciais válidas → redirect /manager

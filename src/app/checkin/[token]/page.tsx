@@ -486,7 +486,7 @@ export default function PublicCheckinPage() {
         )}
 
         <div className="text-center text-[11px] text-ink-400 pt-4">
-          Domus · sistema de gestão hoteleira
+          Mobius Hotel · sistema de gestão hoteleira
         </div>
       </div>
     </div>

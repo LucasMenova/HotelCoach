@@ -279,7 +279,7 @@ export default async function EngineeringDashboardPage() {
                 value: r.errors,
               }))}
               height={80}
-              color="#CC8B62"
+              color="#D9621C"
             />
           </div>
           <div>
@@ -290,7 +290,7 @@ export default async function EngineeringDashboardPage() {
                 value: r.events,
               }))}
               height={80}
-              color="#3E5435"
+              color="#1F5C5E"
             />
           </div>
         </div>

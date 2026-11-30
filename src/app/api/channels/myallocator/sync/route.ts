@@ -7,7 +7,7 @@
  * Body: { connection_id, days? } (default 90 dias)
  *
  * Algoritmo:
- *   1. Lê channel_mappings da connection (room_type Domus ↔ external)
+ *   1. Lê channel_mappings da connection (room_type Mobius Hotel ↔ external)
  *   2. Pra cada (mapping × próximas N datas):
  *      - Calcula availability via public_availability lógica
  *        (total_rooms - reservation_items ocupando)

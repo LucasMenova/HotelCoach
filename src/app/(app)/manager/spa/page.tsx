@@ -334,7 +334,7 @@ function CatalogModal({
         <div className="space-y-3">
           {treatments.map(t => (
             <div key={t.id} className="card-luxury p-4 border-l-4"
-              style={{ borderLeftColor: t.is_signature ? '#CC8B62' : '#E8E0D4' }}>
+              style={{ borderLeftColor: t.is_signature ? '#D9621C' : '#E3D8C3' }}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1">
                   <div className="flex items-center gap-2">

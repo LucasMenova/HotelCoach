@@ -70,11 +70,11 @@ const SOURCE_LABEL: Record<string, { label: string; cls: string }> = {
 }
 
 const SEGMENT_LABEL: Record<string, { label: string; icon: React.ReactNode; color: string }> = {
-  vip:      { label: 'VIPs',          icon: <Crown size={11} strokeWidth={1.5} />,    color: '#CC8B62' },
-  frequent: { label: 'Frequentes',    icon: <Sparkles size={11} strokeWidth={1.5} />, color: '#3E5435' },
-  regular:  { label: 'Regulares',     icon: <Users size={11} strokeWidth={1.5} />,    color: '#1C1C17' },
+  vip:      { label: 'VIPs',          icon: <Crown size={11} strokeWidth={1.5} />,    color: '#D9621C' },
+  frequent: { label: 'Frequentes',    icon: <Sparkles size={11} strokeWidth={1.5} />, color: '#1F5C5E' },
+  regular:  { label: 'Regulares',     icon: <Users size={11} strokeWidth={1.5} />,    color: '#0E2A33' },
   dormant:  { label: 'Dormentes',     icon: <Moon size={11} strokeWidth={1.5} />,     color: '#999' },
-  new:      { label: 'Novos',         icon: <UserPlus size={11} strokeWidth={1.5} />, color: '#a39481' },
+  new:      { label: 'Novos',         icon: <UserPlus size={11} strokeWidth={1.5} />, color: '#AC9E83' },
 }
 
 function formatBRL(v: number): string {
@@ -357,18 +357,18 @@ function PLTab({ pl, year, setYear }: { pl: PLMonthly; year: number; setYear: (n
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={pl.months}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E8E0D4" vertical={false} />
-              <XAxis dataKey="month_name" tick={{ fontSize: 11, fill: '#a39481' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: '#a39481' }} axisLine={false} tickLine={false}
+              <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" vertical={false} />
+              <XAxis dataKey="month_name" tick={{ fontSize: 11, fill: '#AC9E83' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 11, fill: '#AC9E83' }} axisLine={false} tickLine={false}
                 tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
               <Tooltip
-                contentStyle={{ borderRadius: 8, border: '1px solid #E8E0D4', backgroundColor: '#FBF9F5', fontSize: 12 }}
+                contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3', backgroundColor: '#F7F2E8', fontSize: 12 }}
                 formatter={(v: number, name: string) => [formatBRL(v), name === 'revenue' ? 'Receita' : name === 'opex' ? 'OPEX' : 'Lucro']} />
               <Legend wrapperStyle={{ fontSize: 11 }}
                 formatter={v => v === 'revenue' ? 'Receita' : v === 'opex' ? 'OPEX' : 'Lucro'} />
-              <Bar dataKey="revenue" fill="#3E5435" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="opex"    fill="#CC8B62" radius={[4, 4, 0, 0]} />
-              <Line type="monotone" dataKey="profit" stroke="#1C1C17" strokeWidth={2} dot={{ fill: '#1C1C17', r: 3 }} />
+              <Bar dataKey="revenue" fill="#1F5C5E" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="opex"    fill="#D9621C" radius={[4, 4, 0, 0]} />
+              <Line type="monotone" dataKey="profit" stroke="#0E2A33" strokeWidth={2} dot={{ fill: '#0E2A33', r: 3 }} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>
@@ -423,15 +423,15 @@ function ChannelTab({ bd }: { bd: Breakdown }) {
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={bd.by_source} layout="vertical" margin={{ left: 40 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E8E0D4" horizontal={false} />
-              <XAxis type="number" tick={{ fontSize: 11, fill: '#a39481' }} axisLine={false} tickLine={false}
+              <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" horizontal={false} />
+              <XAxis type="number" tick={{ fontSize: 11, fill: '#AC9E83' }} axisLine={false} tickLine={false}
                 tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
               <YAxis type="category" dataKey="source"
-                tick={{ fontSize: 11, fill: '#a39481' }} axisLine={false} tickLine={false}
+                tick={{ fontSize: 11, fill: '#AC9E83' }} axisLine={false} tickLine={false}
                 tickFormatter={v => SOURCE_LABEL[v]?.label ?? v} />
-              <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E8E0D4', backgroundColor: '#FBF9F5', fontSize: 12 }}
+              <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3', backgroundColor: '#F7F2E8', fontSize: 12 }}
                 formatter={(v: number) => formatBRL(v)} />
-              <Bar dataKey="revenue" fill="#3E5435" radius={[0, 4, 4, 0]} />
+              <Bar dataKey="revenue" fill="#1F5C5E" radius={[0, 4, 4, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -515,13 +515,13 @@ function SegmentTab({ bd }: { bd: Breakdown }) {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={bd.by_dow}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E8E0D4" vertical={false} />
-                <XAxis dataKey="dow_name" tick={{ fontSize: 11, fill: '#a39481' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: '#a39481' }} axisLine={false} tickLine={false}
+                <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" vertical={false} />
+                <XAxis dataKey="dow_name" tick={{ fontSize: 11, fill: '#AC9E83' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: '#AC9E83' }} axisLine={false} tickLine={false}
                   tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
-                <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E8E0D4', backgroundColor: '#FBF9F5', fontSize: 12 }}
+                <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3', backgroundColor: '#F7F2E8', fontSize: 12 }}
                   formatter={(v: number, name: string) => [formatBRL(v), name === 'revenue' ? 'Receita' : 'Ticket médio']} />
-                <Bar dataKey="revenue" fill="#3E5435" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="revenue" fill="#1F5C5E" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

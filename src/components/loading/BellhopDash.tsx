@@ -5,7 +5,7 @@
  *
  * Mensageiro de hotel (silhueta sage) corre num saguão e pula malas
  * + carrinhos pra evitar tropeços. Inspirado no T-Rex offline do Chrome,
- * mas com tema Domus.
+ * mas com tema Mobius Hotel.
  *
  * Controles:
  *   - Espaço, ↑, clique ou tap → pular
@@ -42,38 +42,38 @@ const OBSTACLE_DEFS = {
 
 function drawHotelSilhouette(ctx: CanvasRenderingContext2D) {
   // Skyline editorial — 3 prédios em sage-200 muito suaves no fundo
-  ctx.fillStyle = '#E5EBDB'
+  ctx.fillStyle = '#DDEAE7'
   // prédio 1
   ctx.fillRect(40, 60, 50, 80)
   // janelinhas
-  ctx.fillStyle = '#F5F3EE'
+  ctx.fillStyle = '#F7F2E8'
   for (let row = 0; row < 4; row++) {
     for (let col = 0; col < 3; col++) {
       ctx.fillRect(50 + col * 14, 70 + row * 16, 8, 8)
     }
   }
   // prédio 2 mais alto
-  ctx.fillStyle = '#D5DDC8'
+  ctx.fillStyle = '#B7D0CB'
   ctx.fillRect(120, 30, 60, 110)
-  ctx.fillStyle = '#F5F3EE'
+  ctx.fillStyle = '#F7F2E8'
   for (let row = 0; row < 6; row++) {
     for (let col = 0; col < 4; col++) {
       ctx.fillRect(132 + col * 12, 42 + row * 14, 6, 8)
     }
   }
   // prédio 3
-  ctx.fillStyle = '#E5EBDB'
+  ctx.fillStyle = '#DDEAE7'
   ctx.fillRect(210, 80, 45, 60)
-  ctx.fillStyle = '#F5F3EE'
+  ctx.fillStyle = '#F7F2E8'
   for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 3; col++) {
       ctx.fillRect(220 + col * 12, 90 + row * 14, 6, 8)
     }
   }
   // Última à direita
-  ctx.fillStyle = '#D5DDC8'
+  ctx.fillStyle = '#B7D0CB'
   ctx.fillRect(440, 50, 70, 90)
-  ctx.fillStyle = '#F5F3EE'
+  ctx.fillStyle = '#F7F2E8'
   for (let row = 0; row < 5; row++) {
     for (let col = 0; col < 4; col++) {
       ctx.fillRect(454 + col * 14, 62 + row * 14, 7, 8)
@@ -82,9 +82,9 @@ function drawHotelSilhouette(ctx: CanvasRenderingContext2D) {
 }
 
 function drawBellhop(ctx: CanvasRenderingContext2D, x: number, y: number, runFrame: number) {
-  const sage = '#3E5435'
-  const clay = '#CC8B62'
-  const bone = '#FBF9F5'
+  const sage = '#1F5C5E'
+  const clay = '#D9621C'
+  const bone = '#F7F2E8'
 
   // Corpo principal (uniforme)
   ctx.fillStyle = sage
@@ -123,20 +123,20 @@ function drawBellhop(ctx: CanvasRenderingContext2D, x: number, y: number, runFra
 
 function drawSuitcase(ctx: CanvasRenderingContext2D, x: number, y: number) {
   // Mala marrom-clay no chão
-  ctx.fillStyle = '#A66B47'
+  ctx.fillStyle = '#BF5216'
   ctx.fillRect(x, y - 22, 18, 22)
   // alça
-  ctx.fillStyle = '#1C1C17'
+  ctx.fillStyle = '#0E2A33'
   ctx.fillRect(x + 5, y - 26, 8, 4)
   ctx.fillRect(x + 6, y - 25, 6, 1)
   // tag bone
-  ctx.fillStyle = '#FBF9F5'
+  ctx.fillStyle = '#F7F2E8'
   ctx.fillRect(x + 2, y - 8, 4, 4)
 }
 
 function drawCart(ctx: CanvasRenderingContext2D, x: number, y: number) {
   // Carrinho de bagagem com mala em cima
-  ctx.fillStyle = '#1C1C17'
+  ctx.fillStyle = '#0E2A33'
   // base
   ctx.fillRect(x, y - 4, 28, 4)
   // rodas
@@ -149,15 +149,15 @@ function drawCart(ctx: CanvasRenderingContext2D, x: number, y: number) {
   // alça
   ctx.fillRect(x + 18, y - 30, 9, 3)
   // mala em cima
-  ctx.fillStyle = '#A66B47'
+  ctx.fillStyle = '#BF5216'
   ctx.fillRect(x + 4, y - 24, 16, 20)
-  ctx.fillStyle = '#1C1C17'
+  ctx.fillStyle = '#0E2A33'
   ctx.fillRect(x + 9, y - 28, 6, 4)
 }
 
 function drawGround(ctx: CanvasRenderingContext2D, scrollX: number) {
   // Linha do chão ink-700
-  ctx.strokeStyle = '#1C1C17'
+  ctx.strokeStyle = '#0E2A33'
   ctx.lineWidth = 1.2
   ctx.beginPath()
   ctx.moveTo(0, GROUND_Y)
@@ -165,7 +165,7 @@ function drawGround(ctx: CanvasRenderingContext2D, scrollX: number) {
   ctx.stroke()
 
   // Pequenos detalhes pontilhados que se movem (chão de mármore)
-  ctx.fillStyle = '#9C9C8E'
+  ctx.fillStyle = '#93A5A6'
   for (let i = 0; i < 30; i++) {
     const x = (i * 24 - scrollX) % (W + 24)
     const xx = x < 0 ? x + W + 24 : x
@@ -246,7 +246,7 @@ export function BellhopDash({ caption }: { caption?: string }) {
     const loop = () => {
       const s = stateRef.current
       ctx.clearRect(0, 0, W, H)
-      ctx.fillStyle = '#FBF9F5'
+      ctx.fillStyle = '#F7F2E8'
       ctx.fillRect(0, 0, W, H)
 
       drawHotelSilhouette(ctx)
@@ -326,23 +326,23 @@ export function BellhopDash({ caption }: { caption?: string }) {
       drawBellhop(ctx, 60, s.bellhopY, Math.floor(s.frame / 6))
 
       // Score
-      ctx.fillStyle = '#1C1C17'
+      ctx.fillStyle = '#0E2A33'
       ctx.font = '500 11px IBM Plex Mono, monospace'
       ctx.textAlign = 'right'
       ctx.fillText(String(s.score).padStart(5, '0'), W - 16, 22)
-      ctx.fillStyle = '#9C9C8E'
+      ctx.fillStyle = '#93A5A6'
       ctx.font = '500 9px IBM Plex Mono, monospace'
       ctx.fillText('HI ' + String(s.best).padStart(5, '0'), W - 16, 36)
 
       // Game over overlay
       if (s.gameOver) {
-        ctx.fillStyle = 'rgba(28,28,23,0.04)'
+        ctx.fillStyle = 'rgba(14, 42, 51,0.04)'
         ctx.fillRect(0, 0, W, H)
-        ctx.fillStyle = '#1C1C17'
+        ctx.fillStyle = '#0E2A33'
         ctx.font = '500 18px Fraunces, Georgia, serif'
         ctx.textAlign = 'center'
         ctx.fillText('Tropeçou.', W / 2, H / 2 - 6)
-        ctx.fillStyle = '#6B6B5F'
+        ctx.fillStyle = '#5D7479'
         ctx.font = '500 11px Inter, sans-serif'
         ctx.fillText('reiniciando…', W / 2, H / 2 + 14)
       }
@@ -395,9 +395,9 @@ export function BellhopDash({ caption }: { caption?: string }) {
           maxWidth: W,
           height: 'auto',
           imageRendering: 'pixelated',
-          background: '#FBF9F5',
+          background: '#F7F2E8',
           borderRadius: 14,
-          border: '1px solid #E6E3DA',
+          border: '1px solid #E3D8C3',
           touchAction: 'manipulation',
           cursor: 'pointer',
         }}
@@ -407,7 +407,7 @@ export function BellhopDash({ caption }: { caption?: string }) {
         style={{
           fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
           fontSize: 12,
-          color: '#9C9C8E',
+          color: '#93A5A6',
           textAlign: 'center',
           letterSpacing: '0.005em',
         }}

@@ -1,5 +1,5 @@
 /**
- * bootstrap-fresh-env.ts — provisiona ambiente Domus Hotel do ZERO.
+ * bootstrap-fresh-env.ts — provisiona ambiente Mobius Hotel do ZERO.
  *
  * Pré-requisitos (Diego precisa ter feito MANUAL antes de rodar isso):
  *   1. Criou projeto Supabase próprio em sa-east-1

@@ -71,7 +71,7 @@ export function useNavItems() {
     { label: tt('nav.fb', 'Restaurante & Bar'), href: '/manager/fb', icon: <UtensilsCrossed size={18} strokeWidth={1.5} /> },
     { label: tt('nav.events', 'Eventos & MICE'), href: '/manager/events', icon: <PartyPopper size={18} strokeWidth={1.5} /> },
     { label: tt('nav.spa', 'Spa'), href: '/manager/spa', icon: <Flower2 size={18} strokeWidth={1.5} /> },
-    { label: tt('nav.mobius', 'Möbius · mobilidade'), href: '/manager/mobius', icon: <Car size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.mobius', 'Mobius Drive'), href: '/manager/mobius', icon: <Car size={18} strokeWidth={1.5} /> },
     { label: tt('nav.laundry', 'Lavanderia'), href: '/manager/laundry', icon: <WashingMachine size={18} strokeWidth={1.5} /> },
     { label: tt('nav.lostFound', 'Lost & Found'), href: '/manager/lost-found', icon: <Box size={18} strokeWidth={1.5} /> },
     { label: tt('nav.nightAudit', 'Night Audit'), href: '/manager/night-audit', icon: <ClipboardCheck size={18} strokeWidth={1.5} /> },

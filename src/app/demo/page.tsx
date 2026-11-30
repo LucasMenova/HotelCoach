@@ -9,6 +9,9 @@ import { users } from '@/lib/mock-data'
 import { getStaffRoleLabel, cn } from '@/lib/utils'
 import { ChevronRight, ArrowRight, Eye, Mail } from 'lucide-react'
 import QuickLoginModal from '@/components/auth/QuickLoginModal'
+import { Logo } from '@/components/brand/Logo'
+import { MobiusHero } from '@/components/fx/MobiusHero'
+import { Reveal } from '@/components/fx/Motion'
 
 const owners = [
   { user: users.find(u => u.id === 'maira')!, route: '/owner', photoUrl: '/avatars/maira.jpg' },
@@ -63,18 +66,18 @@ export default function DemoPickerPage() {
   }
 
   return (
-    <div className="min-h-screen bg-surface flex flex-col">
-      <div className="h-1.5 bg-gradient-to-r from-sage-400 via-sage-500 to-sage-600" />
-
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-12">
+    <div className="min-h-screen relative flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col items-center justify-center px-4 py-10">
         <div className="w-full max-w-xl">
 
-          {/* Header */}
-          <div className="text-center mb-10">
-            <h1 className="font-display text-4xl text-ink-600 mb-2">{t('app.name')}</h1>
-            <p className="text-ink-400 text-sm">{t('app.subtitle')}</p>
-            <div className="w-16 h-px bg-bone-300 mx-auto mt-4" />
-          </div>
+          {/* Hero — fita 3D + lockup */}
+          <Reveal className="relative text-center mb-8">
+            <MobiusHero className="mx-auto h-52 w-full max-w-sm -mb-6" />
+            <div className="relative flex flex-col items-center gap-3">
+              <Logo variant="primary" size={40} animated />
+              <p className="kicker">{t('app.subtitle')}</p>
+            </div>
+          </Reveal>
 
           {/* ═══ CLIENT MODE ═══ */}
           {mode === 'client' && (
@@ -95,7 +98,7 @@ export default function DemoPickerPage() {
                       src={owner.photoUrl}
                       alt={owner.user.name}
                       className={cn(
-                        'rounded-full object-cover ring-2 ring-bone-200 group-hover:ring-sage-300 transition-all',
+                        'rounded-full object-cover ring-2 ring-bone-200 group-hover:ring-clay-300 transition-all',
                         idx === 0 ? 'w-20 h-20' : 'w-16 h-16',
                       )}
                     />
@@ -109,15 +112,15 @@ export default function DemoPickerPage() {
                     </p>
                     <p className="text-xs text-ink-400 mt-0.5">{t('role.owner')}</p>
                   </div>
-                  <ArrowRight size={18} strokeWidth={1.5} className="text-ink-300 group-hover:text-sage-500 transition-colors flex-shrink-0" />
+                  <ArrowRight size={18} strokeWidth={1.5} className="text-ink-300 group-hover:text-clay-500 transition-colors flex-shrink-0" />
                 </button>
               ))}
 
               {/* Divider */}
               <div className="flex items-center gap-3 pt-2">
-                <div className="flex-1 h-px bg-bone-200" />
-                <span className="text-[10px] text-ink-300 uppercase tracking-widest">{t('role.staff')}</span>
-                <div className="flex-1 h-px bg-bone-200" />
+                <div className="flex-1 cc-rule" />
+                <span className="mono-label">{t('role.staff')}</span>
+                <div className="flex-1 cc-rule" />
               </div>
 
               {/* Manager — distinct from staff */}
@@ -129,14 +132,14 @@ export default function DemoPickerPage() {
                   <img
                     src={manager.photoUrl}
                     alt={manager.user.name}
-                    className="w-12 h-12 rounded-full object-cover ring-2 ring-bone-200 group-hover:ring-sage-300 transition-all"
+                    className="w-12 h-12 rounded-full object-cover ring-2 ring-bone-200 group-hover:ring-clay-300 transition-all"
                   />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-medium text-ink-600 text-sm">{manager.user.name}</p>
                   <p className="text-xs text-ink-400 mt-0.5">{t('role.manager')}</p>
                 </div>
-                <ChevronRight size={16} strokeWidth={1.5} className="text-ink-300 group-hover:text-sage-500 transition-colors flex-shrink-0" />
+                <ChevronRight size={16} strokeWidth={1.5} className="text-ink-300 group-hover:text-clay-500 transition-colors flex-shrink-0" />
               </button>
 
               {/* Staff — compact avatar row */}
@@ -151,7 +154,7 @@ export default function DemoPickerPage() {
                       <img
                         src={s.photoUrl}
                         alt={s.user.name}
-                        className="w-11 h-11 rounded-full object-cover ring-2 ring-bone-100 group-hover:ring-sage-300 transition-all"
+                        className="w-11 h-11 rounded-full object-cover ring-2 ring-bone-100 group-hover:ring-clay-300 transition-all"
                       />
                     </div>
                     <div className="text-center">
@@ -192,7 +195,7 @@ export default function DemoPickerPage() {
                             <img
                               src={profile.photoUrl}
                               alt={profile.user.name}
-                              className="w-14 h-14 rounded-full object-cover ring-2 ring-bone-200 group-hover:ring-sage-300 transition-all"
+                              className="w-14 h-14 rounded-full object-cover ring-2 ring-bone-200 group-hover:ring-clay-300 transition-all"
                             />
                           </div>
                           <div className="flex-1 min-w-0">
@@ -213,10 +216,7 @@ export default function DemoPickerPage() {
 
           {/* Footer + toggle */}
           <div className="mt-10 flex flex-col items-center gap-4">
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1.5 text-xs text-ink-500 hover:text-sage-600 transition-colors"
-            >
+            <Link href="/login" className="cc-btn-secondary !text-xs">
               <Mail size={12} strokeWidth={1.5} />
               Entrar com email e senha
             </Link>
@@ -227,9 +227,7 @@ export default function DemoPickerPage() {
               <Eye size={12} strokeWidth={1.5} />
               {mode === 'client' ? 'Modo demonstração' : 'Modo cliente'}
             </button>
-            <p className="text-[10px] text-ink-300">
-              {t('app.name')} · {t('app.luxury')}
-            </p>
+            <p className="mono-label">Mobius Hotel</p>
           </div>
         </div>
       </div>

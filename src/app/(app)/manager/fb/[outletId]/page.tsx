@@ -378,7 +378,7 @@ export default function OutletDetailPage() {
                               <div className="flex items-center gap-2 mb-0.5">
                                 <span className="font-medium text-ink-700">{item.name}</span>
                                 {item.is_signature && (
-                                  <Star size={12} strokeWidth={1.5} fill="#CC8B62" className="text-clay-400" />
+                                  <Star size={12} strokeWidth={1.5} fill="#D9621C" className="text-clay-400" />
                                 )}
                               </div>
                               {item.description && (

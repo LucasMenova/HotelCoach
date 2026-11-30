@@ -12,7 +12,7 @@
  */
 
 export type ChargeRequest = {
-  payment_id: string  // Domus payments.id
+  payment_id: string  // Mobius Hotel payments.id
   property_id: string
   amount: number  // BRL cents? Aqui usamos número decimal mesmo (12.34)
   currency: 'BRL'

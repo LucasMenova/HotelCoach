@@ -16,8 +16,8 @@ interface Props {
 }
 
 const TONE_CLASS: Record<StatusTone, string> = {
-  ready: 'bg-sage-500 shadow-[0_0_0_3px_rgba(62,84,53,0.14)]',
-  attention: 'bg-clay-300 shadow-[0_0_0_3px_rgba(204,139,98,0.18)]',
+  ready: 'bg-sage-500 shadow-[0_0_0_3px_rgba(31, 92, 94,0.14)]',
+  attention: 'bg-clay-300 shadow-[0_0_0_3px_rgba(217, 98, 28,0.18)]',
   alert: 'bg-clay-500 shadow-[0_0_0_3px_rgba(176,107,67,0.22)]',
   neutral: 'bg-bone-300 shadow-[0_0_0_3px_rgba(217,206,184,0.30)]',
 }

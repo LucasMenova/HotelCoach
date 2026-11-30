@@ -61,15 +61,15 @@ const MONTH_NAMES_PT = [
 ]
 
 const CATEGORY_COLORS: Record<string, string> = {
-  staff: '#3E5435',
-  food: '#CC8B62',
+  staff: '#1F5C5E',
+  food: '#D9621C',
   maintenance: '#7C7053',
   utilities: '#9BA88A',
   supplies: '#B89B7F',
   amenity: '#C8A57C',
   taxes: '#5A6650',
   events: '#A0826D',
-  other: '#A8A29E',
+  other: '#A8BABF',
   cleaning: '#94A085',
   garden: '#7B9B5E',
   laundry: '#B0A693',
@@ -97,7 +97,7 @@ function categoryLabel(c: string) {
 }
 
 function categoryColor(c: string) {
-  return CATEGORY_COLORS[c] ?? '#A8A29E'
+  return CATEGORY_COLORS[c] ?? '#A8BABF'
 }
 
 function monthLabel(month: string) {
@@ -659,17 +659,17 @@ function SparkLine({ data, highlight }: { data: { month: string; total: number }
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="w-full h-auto">
       <defs>
         <linearGradient id="sparkfill" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="#3E5435" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="#3E5435" stopOpacity="0" />
+          <stop offset="0%" stopColor="#1F5C5E" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="#1F5C5E" stopOpacity="0" />
         </linearGradient>
       </defs>
       <path d={area} fill="url(#sparkfill)" />
-      <path d={path} fill="none" stroke="#3E5435" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={path} fill="none" stroke="#1F5C5E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
       {points.map((p, i) => (
         <g key={i}>
           <circle
             cx={p.x} cy={p.y} r={p.d.month === highlight ? 4 : 2.5}
-            fill={p.d.month === highlight ? '#CC8B62' : '#3E5435'}
+            fill={p.d.month === highlight ? '#D9621C' : '#1F5C5E'}
             stroke="white" strokeWidth={p.d.month === highlight ? 1.5 : 1}
           />
         </g>
@@ -679,7 +679,7 @@ function SparkLine({ data, highlight }: { data: { month: string; total: number }
         <text
           key={i} x={p.x} y={h - 1} textAnchor="middle"
           className="font-mono"
-          style={{ fontSize: 8, fill: '#A8A29E' }}
+          style={{ fontSize: 8, fill: '#A8BABF' }}
         >
           {p.d.month.split('-')[1]}/{p.d.month.split('-')[0].slice(2)}
         </text>
@@ -719,10 +719,10 @@ function Donut({ data, size = 140 }: { data: { category: string; value: number; 
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="flex-shrink-0">
       {arcs.map(a => <path key={a.key} d={a.path} fill={a.fill} />)}
       <circle cx={cx} cy={cy} r={inner - 1} fill="white" />
-      <text x={cx} y={cy - 3} textAnchor="middle" className="font-display" style={{ fontSize: 13, fill: '#1C1C17', fontWeight: 500 }}>
+      <text x={cx} y={cy - 3} textAnchor="middle" className="font-display" style={{ fontSize: 13, fill: '#0E2A33', fontWeight: 500 }}>
         {data.length}
       </text>
-      <text x={cx} y={cy + 11} textAnchor="middle" style={{ fontSize: 8.5, fill: '#A8A29E', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+      <text x={cx} y={cy + 11} textAnchor="middle" style={{ fontSize: 8.5, fill: '#A8BABF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
         categorias
       </text>
     </svg>

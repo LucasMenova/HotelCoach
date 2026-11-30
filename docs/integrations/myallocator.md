@@ -4,7 +4,7 @@
 
 ## Visão geral
 
-Domus integra com **MyAllocator** (parte do Cloudbeds) como Channel Partner / PMS Vendor. Cada hotel-cliente paga sua conta MyAllocator (US$30–50/mês) e conecta canais (Booking, Airbnb, Expedia, Decolar, etc.) pelo painel deles. Domus sincroniza disponibilidade/preço bidirecional e recebe reservas via webhook.
+Mobius Hotel integra com **MyAllocator** (parte do Cloudbeds) como Channel Partner / PMS Vendor. Cada hotel-cliente paga sua conta MyAllocator (US$30–50/mês) e conecta canais (Booking, Airbnb, Expedia, Decolar, etc.) pelo painel deles. Mobius Hotel sincroniza disponibilidade/preço bidirecional e recebe reservas via webhook.
 
 ```
                     ┌──────────────┐
@@ -20,18 +20,18 @@ Domus integra com **MyAllocator** (parte do Cloudbeds) como Channel Partner / PM
                     └──────┬───────┘
                            │
                     ┌──────▼───────┐
-                    │  Domus PMS   │
+                    │  Mobius Hotel PMS   │
                     └──────────────┘
 ```
 
 ## Pré-requisitos comerciais
 
-### 1. Domus → Vendor PMS Partner do MyAllocator
+### 1. Mobius Hotel → Vendor PMS Partner do MyAllocator
 
 Aplicar em https://www.myallocator.com/integration-partners/.
 Aprovação leva 1–3 dias úteis. Eles geram:
 
-- `MYALLOCATOR_VENDOR_ID` — identificador do Domus como integrador
+- `MYALLOCATOR_VENDOR_ID` — identificador do Mobius Hotel como integrador
 - `MYALLOCATOR_VENDOR_PASSWORD` — secret pra assinar requests + validar webhooks (HMAC)
 
 Configurar no Vercel:
@@ -52,7 +52,7 @@ Sandbox dev: `MYALLOCATOR_BASE_URL=https://api-sandbox.myallocator.com/pms/v2014
 - Pega no painel do MyAllocator (Settings → API):
   - **PIN** (senha da property)
   - **OTA Property ID** (id numérico da property)
-- Cola esses 2 valores no Domus em `/manager/channels` → "Conectar MyAllocator"
+- Cola esses 2 valores no Mobius Hotel em `/manager/channels` → "Conectar MyAllocator"
 
 ## Arquitetura
 
@@ -85,11 +85,11 @@ await listBookings({ pin, ota_property_id }, { since, limit })  // fallback
 
 | Endpoint | Método | Quem chama | O que faz |
 |----------|--------|------------|-----------|
-| `/api/channels/myallocator/connect` | POST | UI Domus | Valida creds + cria connection |
-| `/api/channels/myallocator/rooms-list` | POST | UI Domus | Lista room types externos pra mapping |
-| `/api/channels/myallocator/sync` | POST | UI Domus / botão "Sync agora" | Push ARI imediato (90 dias) |
+| `/api/channels/myallocator/connect` | POST | UI Mobius Hotel | Valida creds + cria connection |
+| `/api/channels/myallocator/rooms-list` | POST | UI Mobius Hotel | Lista room types externos pra mapping |
+| `/api/channels/myallocator/sync` | POST | UI Mobius Hotel / botão "Sync agora" | Push ARI imediato (90 dias) |
 | `/api/channels/myallocator/webhook` | POST | MyAllocator | Recebe reservas (HMAC validado) |
-| `/api/channels/myallocator/disconnect` | POST | UI Domus | Marca connection inativa |
+| `/api/channels/myallocator/disconnect` | POST | UI Mobius Hotel | Marca connection inativa |
 | `/api/cron/myallocator-sync` | GET | Vercel Cron | Push ARI de TODAS connections ativas |
 
 ### Cron sync (Vercel Cron)
@@ -132,7 +132,7 @@ Se mapping não existir: retorna 422 + log de erro. Hotel precisa ir em "Mapear 
    - Última sync (relativa: "5min atrás")
    - Mapeamentos: contagem
    - Logs hoje / Erros 24h
-2. **Mapear quartos** — toggle, lista cada `room_type` Domus com select dos externos
+2. **Mapear quartos** — toggle, lista cada `room_type` Mobius Hotel com select dos externos
 3. **Logs** — toggle, tabela com últimos 30 syncs (direção, tipo, status, duração)
 4. **Sincronizar agora** — push imediato dos 90 dias
 5. **Desconectar** — soft delete (mantém logs e reservas já importadas)
@@ -178,7 +178,7 @@ git push origin main  # auto-deploy via GitHub Vercel
 
 - **MyAllocator** cobra do hotel direto (US$30–50/mês)
 - **OTAs** cobram comissão via canal direto (Booking 15%, Airbnb 3% host + 14% guest, etc.)
-- **Domus** não retém nada da reserva — só sincroniza dados
+- **Mobius Hotel** não retém nada da reserva — só sincroniza dados
 
 ## Roadmap
 

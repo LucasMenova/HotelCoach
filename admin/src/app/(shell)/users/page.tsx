@@ -57,7 +57,7 @@ export default async function UsersPage() {
         kicker="Dados · pessoas"
         title="Quem mora a {accent}."
         accent="plataforma"
-        lede="Todos os perfis do Domus — ativos e inativos, com papéis e vínculos de propriedade. Clica em alguém pra ver histórico e impersonar."
+        lede="Todos os perfis do Mobius Hotel — ativos e inativos, com papéis e vínculos de propriedade. Clica em alguém pra ver histórico e impersonar."
         actions={
           <Link href="/users/new" className="cc-btn-primary shrink-0">
             <UserPlus size={14} strokeWidth={1.5} />
@@ -137,7 +137,7 @@ export default async function UsersPage() {
 
       <p className="mt-8 text-[11.5px] text-cc-text-muted max-w-xl">
         Sem perfil do <em>owner</em>? O perfil é criado automaticamente quando o usuário faz login
-        pela primeira vez no Domus (trigger{' '}
+        pela primeira vez no Mobius Hotel (trigger{' '}
         <span className="font-mono">handle_new_auth_user</span>).
       </p>
     </>

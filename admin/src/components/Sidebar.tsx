@@ -1,6 +1,6 @@
 'use client'
 
-// Fixed left sidebar. Domus brand — bone-50 surface, ink-300 idle
+// Fixed left sidebar. Mobius Hotel brand — bone-50 surface, ink-300 idle
 // text, sage active accent. Groups are uppercase kickers; items are 13px
 // regular with 15px icons. Placeholder items render dimmer + an italic
 // clay tick mark to signal "not yet".
@@ -53,7 +53,7 @@ export function Sidebar() {
                       {item.live && !active ? (
                         <span
                           className="w-1.5 h-1.5 rounded-full animate-pulse"
-                          style={{ background: '#CC8B62' }}
+                          style={{ background: '#D9621C' }}
                           aria-label="live"
                         />
                       ) : null}

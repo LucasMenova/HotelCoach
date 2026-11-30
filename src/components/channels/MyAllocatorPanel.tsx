@@ -6,7 +6,7 @@
  * UI de gestão da integração com MyAllocator:
  *   1. Card "Conectar" (3 inputs: PIN, OTA Property ID, Display Name)
  *      → POST /api/channels/myallocator/connect
- *   2. Pós-conexão: lista mapeamento de quartos (Domus ↔ external)
+ *   2. Pós-conexão: lista mapeamento de quartos (Mobius Hotel ↔ external)
  *      → POST /api/channels/myallocator/rooms-list pra catálogo externo
  *   3. Botão "Sincronizar agora" (push imediato dos 90 dias)
  *      → POST /api/channels/myallocator/sync
@@ -156,7 +156,7 @@ export function MyAllocatorPanel({ propertyId }: { propertyId: string }) {
         return
       }
       toast.success(j.mock_mode
-        ? 'Conexão salva (modo mock — credenciais Domus pendentes)'
+        ? 'Conexão salva (modo mock — credenciais Mobius Hotel pendentes)'
         : `Conectado: ${j.property_name || 'MyAllocator'}`,
       )
       setShowConnect(false)
@@ -471,7 +471,7 @@ export function MyAllocatorPanel({ propertyId }: { propertyId: string }) {
             Mapeamento de quartos
           </h3>
           <p className="text-sm text-ink-400 dark:text-bone-300 mb-4">
-            Para cada tipo Domus, escolha o tipo correspondente no MyAllocator.
+            Para cada tipo Mobius Hotel, escolha o tipo correspondente no MyAllocator.
           </p>
           {externalRoomTypes.length === 0 ? (
             <div className="text-sm text-ink-400">Sem tipos de quarto retornados pelo MyAllocator.</div>

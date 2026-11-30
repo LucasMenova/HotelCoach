@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * PWASplash — abertura do PWA Domus Hotels.
+ * PWASplash — abertura do PWA Mobius Hotel.
  *
  * Comportamento:
  *   - Mostra apenas em "primeira render por sessão" (sessionStorage flag).
@@ -73,7 +73,7 @@ export function PWASplash() {
         position: 'fixed',
         inset: 0,
         zIndex: 2147483646,
-        background: '#FBF9F5',
+        background: '#F7F2E8',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -127,7 +127,7 @@ export function PWASplash() {
             position: 'absolute',
             inset: 0,
             borderRadius: '50%',
-            border: '1.5px solid #3E5435',
+            border: '1.5px solid #1F5C5E',
           }}
         />
         <span
@@ -135,8 +135,8 @@ export function PWASplash() {
           style={{
             position: 'absolute',
             inset: 0,
-            background: '#3E5435',
-            color: '#FBF9F5',
+            background: '#1F5C5E',
+            color: '#F7F2E8',
             borderRadius: '50%',
             display: 'inline-flex',
             alignItems: 'center',
@@ -154,7 +154,7 @@ export function PWASplash() {
         </span>
       </div>
 
-      {/* Wordmark "Domus" */}
+      {/* Wordmark "Mobius Hotel" */}
       <span
         className="domus-splash-word"
         style={{
@@ -163,11 +163,11 @@ export function PWASplash() {
           fontWeight: 500,
           fontSize: 36,
           letterSpacing: '-0.025em',
-          color: '#1C1C17',
+          color: '#0E2A33',
           lineHeight: 1,
         }}
       >
-        Domus
+        Mobius Hotel
       </span>
 
       {/* Descritor "Hotels" — itálico sage, padrão Logo */}
@@ -179,7 +179,7 @@ export function PWASplash() {
           fontStyle: 'italic',
           fontWeight: 400,
           fontSize: 17,
-          color: '#3E5435',
+          color: '#1F5C5E',
           letterSpacing: '0.005em',
         }}
       >

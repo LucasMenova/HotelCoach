@@ -15,6 +15,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServiceClient } from '@/lib/supabase'
 import { ariUpdate, type ARIRow } from '@/lib/integrations/myallocator'
 
+// Sem isto, quando CRON_SECRET não está setado o handler não lê headers,
+// o Next o trata como estático, executa no build e serve a resposta em
+// cache — o sync nunca rodaria de verdade.
+export const dynamic = 'force-dynamic'
+
 const CRON_SECRET = process.env.CRON_SECRET
 
 function ymd(d: Date): string {

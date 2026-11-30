@@ -4,9 +4,9 @@
 
 ## Visão geral
 
-Domus emite **NFS-e** (Nota Fiscal de Serviço Eletrônica) — hotel é prestador de serviço. NF-e (produto) não se aplica.
+Mobius Hotel emite **NFS-e** (Nota Fiscal de Serviço Eletrônica) — hotel é prestador de serviço. NF-e (produto) não se aplica.
 
-Cada município brasileiro tem API própria. Provedores como **NFE.io / Plug Notas / Focus NFe** abstraem isso. Domus integra com 1 provedor via adapter pattern.
+Cada município brasileiro tem API própria. Provedores como **NFE.io / Plug Notas / Focus NFe** abstraem isso. Mobius Hotel integra com 1 provedor via adapter pattern.
 
 ## Arquitetura (adapter)
 
@@ -74,7 +74,7 @@ RLS por property.
 
 ## Cancelamento
 
-Cada município tem prazo (24-72h geralmente). Se passou, cliente precisa emitir nota substituta — fora do scope do Domus por enquanto.
+Cada município tem prazo (24-72h geralmente). Se passou, cliente precisa emitir nota substituta — fora do scope do Mobius Hotel por enquanto.
 
 ## Provedores recomendados
 

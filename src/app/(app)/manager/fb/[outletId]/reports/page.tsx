@@ -47,7 +47,7 @@ type Payments = {
   methods: Array<{ method: string; amount: number; count: number; pct: number }>;
 }
 
-const PIE_COLORS = ['#3E5435', '#CC8B62', '#A39481', '#7A8866', '#C17C74', '#D4B896']
+const PIE_COLORS = ['#1F5C5E', '#D9621C', '#AC9E83', '#7A8866', '#B23A48', '#D4B896']
 
 function fmtBRL(v: number): string {
   return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
@@ -163,22 +163,22 @@ export default function FBReportsPage() {
                     <AreaChart data={sales.daily} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
                       <defs>
                         <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#3E5435" stopOpacity={0.4} />
-                          <stop offset="95%" stopColor="#3E5435" stopOpacity={0} />
+                          <stop offset="5%" stopColor="#1F5C5E" stopOpacity={0.4} />
+                          <stop offset="95%" stopColor="#1F5C5E" stopOpacity={0} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E8E0D4" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" />
                       <XAxis dataKey="date" tickFormatter={fmtDate}
-                        tick={{ fontSize: 10, fill: '#a39481' }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 10, fill: '#a39481' }}
+                        tick={{ fontSize: 10, fill: '#AC9E83' }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 10, fill: '#AC9E83' }}
                         axisLine={false} tickLine={false}
                         tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
-                      <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E8E0D4',
-                        backgroundColor: '#FBF9F5', fontSize: 12 }}
+                      <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3',
+                        backgroundColor: '#F7F2E8', fontSize: 12 }}
                         formatter={(v: number, n: string) =>
                           n === 'revenue' ? fmtBRL(v) : v}
                         labelFormatter={fmtDate} />
-                      <Area type="monotone" dataKey="revenue" stroke="#3E5435"
+                      <Area type="monotone" dataKey="revenue" stroke="#1F5C5E"
                         strokeWidth={2} fill="url(#rev)" />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -369,17 +369,17 @@ export default function FBReportsPage() {
                 <div className="h-48">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={sales.hours} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E8E0D4" />
-                      <XAxis dataKey="hour" tick={{ fontSize: 10, fill: '#a39481' }}
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" />
+                      <XAxis dataKey="hour" tick={{ fontSize: 10, fill: '#AC9E83' }}
                         axisLine={false} tickLine={false}
                         tickFormatter={h => `${h}h`} />
-                      <YAxis tick={{ fontSize: 10, fill: '#a39481' }}
+                      <YAxis tick={{ fontSize: 10, fill: '#AC9E83' }}
                         axisLine={false} tickLine={false}
                         tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
-                      <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E8E0D4',
-                        backgroundColor: '#FBF9F5', fontSize: 12 }}
+                      <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3',
+                        backgroundColor: '#F7F2E8', fontSize: 12 }}
                         formatter={(v: number) => fmtBRL(v)} />
-                      <Bar dataKey="revenue" fill="#CC8B62" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="revenue" fill="#D9621C" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

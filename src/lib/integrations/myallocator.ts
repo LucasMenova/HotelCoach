@@ -2,10 +2,10 @@
  * MyAllocator API Client (PMS Vendor Integration v201408)
  * ========================================================
  *
- * Wrapper do Domus pra API REST/JSON do MyAllocator. Implementa o que
+ * Wrapper do Mobius Hotel pra API REST/JSON do MyAllocator. Implementa o que
  * precisamos pra channel management:
  *
- *   - vendorAuthenticate    valida credenciais (Domus + property)
+ *   - vendorAuthenticate    valida credenciais (Mobius Hotel + property)
  *   - propertyList          lista propriedades vinculadas a um hotel
  *   - roomTypeList          lista tipos de quarto da property no MyAllocator
  *   - ariUpdate             push de Availability/Rates/Inventory (90 dias)
@@ -56,7 +56,7 @@ export type MyAllocatorRoomType = {
 }
 
 export type ARIRow = {
-  /** Domus room_type_id (Domus interno) */
+  /** Mobius Hotel room_type_id (Mobius Hotel interno) */
   domus_room_type_id: string
   /** Mapeado pro MyAllocator */
   ota_room_id: string

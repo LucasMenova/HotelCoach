@@ -234,7 +234,7 @@ function MonthAnatomySection({ monthExpenses, t }: { monthExpenses: Expense[]; t
       .sort((a, b) => b.value - a.value)
   }, [monthExpenses])
 
-  const PALETTE = ['#3D7C6F', '#6B8F73', '#93B09A', '#C9956B', '#B07D55', '#9C8A72', '#6B7280', '#4A4A54', '#2D5C52']
+  const PALETTE = ['#4E8580', '#6B8F73', '#86AFA8', '#EA9864', '#B07D55', '#7E735F', '#5D7479', '#4A4A54', '#2D5C52']
 
   const drillExpenses = drill ? monthExpenses.filter(e => e.category === drill) : []
 

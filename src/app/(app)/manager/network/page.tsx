@@ -166,16 +166,16 @@ export default function NetworkPage() {
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={properties} layout="vertical" margin={{ left: 30 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E8E0D4" horizontal={false} />
-                      <XAxis type="number" tick={{ fontSize: 11, fill: '#a39481' }}
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" horizontal={false} />
+                      <XAxis type="number" tick={{ fontSize: 11, fill: '#AC9E83' }}
                         axisLine={false} tickLine={false}
                         tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
                       <YAxis type="category" dataKey="name"
-                        tick={{ fontSize: 11, fill: '#a39481' }} axisLine={false} tickLine={false}
+                        tick={{ fontSize: 11, fill: '#AC9E83' }} axisLine={false} tickLine={false}
                         width={140} />
-                      <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E8E0D4', backgroundColor: '#FBF9F5', fontSize: 12 }}
+                      <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3', backgroundColor: '#F7F2E8', fontSize: 12 }}
                         formatter={(v: number) => formatBRL(v)} />
-                      <Bar dataKey="revenue_30d" fill="#3E5435" radius={[0, 4, 4, 0]} />
+                      <Bar dataKey="revenue_30d" fill="#1F5C5E" radius={[0, 4, 4, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -224,7 +224,7 @@ export default function NetworkPage() {
                                   {p.stars > 0 && (
                                     <span className="ml-2 inline-flex items-center text-clay-400">
                                       {Array.from({ length: p.stars }).map((_, i) => (
-                                        <Star key={i} size={10} strokeWidth={1.5} fill="#CC8B62" />
+                                        <Star key={i} size={10} strokeWidth={1.5} fill="#D9621C" />
                                       ))}
                                     </span>
                                   )}

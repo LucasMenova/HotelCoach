@@ -24,7 +24,7 @@ export function MiniBars({
   data,
   width = 600,
   height = 80,
-  color = '#3E5435',
+  color = '#1F5C5E',
   minimal = true,
   valueFormat,
   className,

@@ -27,10 +27,10 @@ export function Logo({
   const wordmarkSize = size === 'sm' ? 14 : size === 'md' ? 22 : 36
 
   // DOMUS tokens
-  const sealColor = inverse ? '#FBF9F5' : '#3E5435'
-  const monogramColor = inverse ? '#3E5435' : '#FBF9F5'
-  const wordmarkColor = inverse ? '#FBF9F5' : '#1C1C17'
-  const subtitleColor = inverse ? '#6E6A5E' : '#8F8268'
+  const sealColor = inverse ? '#F7F2E8' : '#1F5C5E'
+  const monogramColor = inverse ? '#1F5C5E' : '#F7F2E8'
+  const wordmarkColor = inverse ? '#F7F2E8' : '#0E2A33'
+  const subtitleColor = inverse ? '#5D7479' : '#7E735F'
 
   // Italic só em lg (legibilidade em favicon/header).
   const italic = size === 'lg'
@@ -77,7 +77,7 @@ export function Logo({
           lineHeight: 1,
         }}
       >
-        Domus
+        Mobius Hotel
       </span>
       {subtitle ? (
         <span className="cc-kicker mt-1.5" style={{ color: subtitleColor }}>

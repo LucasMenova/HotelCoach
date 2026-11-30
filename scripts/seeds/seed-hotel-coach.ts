@@ -1,5 +1,5 @@
 /**
- * Domus — seed 1 manager user + 1 demo boutique hotel property.
+ * Mobius Hotel — seed 1 manager user + 1 demo boutique hotel property.
  * Run: npx tsx scripts/seed-hotel-coach.ts
  */
 import { readFileSync } from 'fs'
@@ -132,7 +132,7 @@ async function main() {
   console.log(`✓ membership`)
 
   console.log('\n═══════════════════════════════════════════')
-  console.log('  Domus — credenciais')
+  console.log('  Mobius Hotel — credenciais')
   console.log('═══════════════════════════════════════════')
   console.log(`  URL:    http://localhost:3000/login`)
   console.log(`  Email:  ${EMAIL}`)

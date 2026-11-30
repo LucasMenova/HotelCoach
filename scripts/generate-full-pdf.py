@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-generate-full-pdf.py — gera PDF da Contextualização Completa do Domus Hotel.
+generate-full-pdf.py — gera PDF da Contextualização Completa do Mobius Hotel.
 
 Conteúdo segue Desktop/DOMUS-HOTEL-CONTEXTUALIZACAO.md (4.455 palavras,
 7 partes). Brand DOMUS aplicado: paleta bone/ink/sage/clay, Helvetica
@@ -146,7 +146,7 @@ class DomusCanvas(canvas.Canvas):
         self.line(2*cm, 1.5*cm, A4[0] - 2*cm, 1.5*cm)
         self.setFont('Helvetica', 7)
         self.setFillColor(INK_400)
-        self.drawString(2*cm, 1.1*cm, 'Domus Hotel · Contextualização Completa')
+        self.drawString(2*cm, 1.1*cm, 'Mobius Hotel · Contextualização Completa')
         self.drawRightString(A4[0] - 2*cm, 1.1*cm, f'{page_num} / {total}')
         self.drawCentredString(A4[0] / 2, 1.1*cm, '15/05/2026 · Menova · confidencial')
         self.restoreState()
@@ -158,7 +158,7 @@ story = []
 # CAPA
 # ════════════════════════════════════════════════════════════════
 story.append(Spacer(1, 4*cm))
-story.append(Paragraph('Domus Hotel', st_title))
+story.append(Paragraph('Mobius Hotel', st_title))
 story.append(Paragraph('contextualização completa do sistema', st_subtitle))
 story.append(Spacer(1, 0.4*cm))
 story.append(hr(thickness=1.5, color=SAGE_500, sb=0, sa=22))
@@ -212,7 +212,7 @@ story.append(hr(thickness=1.2, color=SAGE_500))
 
 story.append(Paragraph('1.1 Definição em uma linha', st_h1))
 story.append(Paragraph(
-    '<b>Domus Hotel é um Hospitality OS completo para boutique hotels de 5 a 30 '
+    '<b>Mobius Hotel é um Hospitality OS completo para boutique hotels de 5 a 30 '
     'quartos</b> — software único que substitui PMS (gestão de reservas), CRM '
     '(relacionamento com hóspedes), ERP financeiro, sistema de manutenção, '
     'controle de housekeeping, F&B, spa, eventos e operação mobile do staff. '
@@ -328,8 +328,8 @@ obj = [
     'Provar boutique pré-bandeira — entregar 10 boutique antes de tentar bandeira.',
     'Cliente paga em BRL — vantagem competitiva contra Mews/Cloudbeds.',
     'Desktop-first com web bonita — Fase B vira sistema padrão, não calculadora paralela.',
-    'Marca antes de feature — Domus = "hotel boutique premium que se respeita".',
-    'Stack único pra outros mercados — Domus Casa reusa 80% da arquitetura.',
+    'Marca antes de feature — Mobius Hotel = "hotel boutique premium que se respeita".',
+    'Stack único pra outros mercados — Mobius Hotel Casa reusa 80% da arquitetura.',
 ]
 for i, o in enumerate(obj, 1):
     story.append(Paragraph(f'<b>{i}.</b> {o}', st_body))
@@ -345,7 +345,7 @@ story.append(hr(thickness=1.2, color=SAGE_500))
 
 story.append(Paragraph('3.1 Versus Mews / Cloudbeds / Totvs', st_h1))
 versus = [
-    ['Eixo', 'Mews/Cloudbeds', 'Totvs CMNet', 'Domus'],
+    ['Eixo', 'Mews/Cloudbeds', 'Totvs CMNet', 'Mobius Hotel'],
     ['Preço (50 quartos)', 'USD 800-1500/mês', 'R$ 8-15k/mês', 'R$ 1.5-5k/mês'],
     ['Idioma operação', 'Inglês traduzido', 'PT-BR antigo', 'PT/EN/ES nativo'],
     ['Suporte', 'Email EUA/EU', 'Call center BR', 'Sócio direto via chat'],
@@ -409,7 +409,7 @@ diff_brand = [
     'Não tem confete na aprovação.',
     'Empty state vira afirmação ("Nada requer você") em vez de erro.',
     'Logo: monograma D em sage-500 + wordmark Fraunces italic.',
-    'Descritor "Hotels" diferencia da solução residencial Domus Casa.',
+    'Descritor "Hotels" diferencia da solução residencial Mobius Hotel Casa.',
 ]
 for d in diff_brand:
     story.append(Paragraph(f'· {d}', st_body))
@@ -978,14 +978,14 @@ story.append(feature_block(
 ))
 story.append(feature_block(
     'M.3 /privacy',
-    'Política de Privacidade com brand DOMUS aplicado.',
+    'Política de Privacidade com brand Mobius Hotel aplicado.',
     'Render via componente LegalLayout; conteúdo canônico em docs/LGPD/.',
     'público',
     'transparência legal Art. 9 LGPD.',
 ))
 story.append(feature_block(
     'M.4 /terms',
-    'Termos de Uso com brand DOMUS aplicado.',
+    'Termos de Uso com brand Mobius Hotel aplicado.',
     '14 seções; foro SP; limitação de responsabilidade.',
     'público',
     'contratação clara.',
@@ -1111,7 +1111,7 @@ story.append(Paragraph('Resumo executivo', st_part))
 story.append(hr(thickness=1.2, color=SAGE_500))
 
 story.append(Paragraph(
-    '<b>Domus Hotel</b> é um Hospitality OS premium para boutique hotels '
+    '<b>Mobius Hotel</b> é um Hospitality OS premium para boutique hotels '
     'brasileiros (5–30 quartos), construído em 23 dias sobre fork da plataforma '
     'residencial Casa Coach. Hoje opera com <b>104 migrations, 68.605 linhas de '
     'TypeScript, ~120 páginas, 5 edge functions, 3 cron jobs, e LGPD compliance '
@@ -1151,7 +1151,7 @@ story.append(Paragraph(
     'commit respeita: single-tenant, persistência total, dados realistas, nunca '
     'pela metade, diagnóstico antes de fechar, latência zero, desktop-ready, '
     'testes completos, voz disciplinada, pattern de carregamento obrigatório. '
-    'Mesma filosofia replica no Domus Casa (residencial, parceria com Bernardo), '
+    'Mesma filosofia replica no Mobius Hotel Casa (residencial, parceria com Bernardo), '
     'validando que o modelo escala pra outros mercados premium.',
     st_body,
 ))
@@ -1176,7 +1176,7 @@ doc = SimpleDocTemplate(
     pagesize=A4,
     leftMargin=2*cm, rightMargin=2*cm,
     topMargin=2*cm, bottomMargin=2*cm,
-    title='Domus Hotel · Contextualização Completa',
+    title='Mobius Hotel · Contextualização Completa',
     author='Lucas Lacerda · Menova Tecnologia',
     subject='Documento de referência única sobre o sistema',
     creator='Menova',

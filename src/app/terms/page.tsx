@@ -7,8 +7,8 @@ import {
 } from '@/components/legal/LegalLayout'
 
 export const metadata = {
-  title: 'Termos de Uso · Domus Hotel',
-  description: 'Termos que regem o uso da plataforma Domus Hotel.',
+  title: 'Termos de Uso · Mobius Hotel',
+  description: 'Termos que regem o uso da plataforma Mobius Hotel.',
 }
 
 const toc = [
@@ -32,14 +32,14 @@ export default function TermsPage() {
   return (
     <LegalLayout
       title="Termos de Uso"
-      subtitle="termos que regem o uso da plataforma Domus Hotel"
+      subtitle="termos que regem o uso da plataforma Mobius Hotel"
       version="1.0"
       effectiveDate="15/05/2026"
       toc={toc}
     >
       <LegalSection id="aceitacao" title="Aceitação">
         <LegalParagraph>
-          Estes Termos regem o uso do <strong>Domus Hotel</strong>, software
+          Estes Termos regem o uso do <strong>Mobius Hotel</strong>, software
           de gestão hoteleira (hospitality OS) oferecido pela Menova
           Tecnologia Ltda. Ao se cadastrar ou utilizar o sistema, você concorda
           integralmente com estes Termos.
@@ -53,7 +53,7 @@ export default function TermsPage() {
 
       <LegalSection id="plataforma" title="Da plataforma">
         <LegalParagraph>
-          O Domus Hotel é um sistema de gestão para boutique hotels:
+          O Mobius Hotel é um sistema de gestão para boutique hotels:
           front-office (PMS), back-office (financeiro), housekeeping, F&B,
           spa, eventos, manutenção, CRM, reviews, yield management e mobile
           ops para staff.
@@ -99,7 +99,7 @@ export default function TermsPage() {
 
       <LegalSection id="propriedade" title="Propriedade intelectual">
         <LegalList items={[
-          'Software, design, marca "Domus", logotipo, código-fonte e documentação pertencem à Menova Tecnologia Ltda.',
+          'Software, design, marca "Mobius Hotel", logotipo, código-fonte e documentação pertencem à Menova Tecnologia Ltda.',
           <>Dados inseridos pelo hotel <strong>permanecem de propriedade do hotel</strong>. A Menova opera tais dados conforme contrato e LGPD</>,
           'Feedback enviado à Menova pode ser utilizado livremente sem compensação ou atribuição',
         ]} />

@@ -8,6 +8,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { cn } from '@/lib/utils'
+import { motion } from 'framer-motion'
 
 export default function MobileNav() {
   const pathname = usePathname()
@@ -42,8 +43,8 @@ export default function MobileNav() {
     : staffItems
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-bone-200 z-30 safe-area-inset-bottom">
-      <div className="flex items-center justify-around px-2 py-2">
+    <nav className="md:hidden fixed bottom-3 left-3 right-3 z-30 mh-dock safe-area-inset-bottom">
+      <div className="flex items-center justify-around px-1.5 py-1.5">
         {items.map(item => {
           const active = pathname === item.href || (item.href !== '/manager' && item.href !== '/owner' && item.href !== '/staff' && pathname.startsWith(item.href))
           return (
@@ -51,12 +52,20 @@ export default function MobileNav() {
               key={item.href}
               href={item.href}
               className={cn(
-                'flex flex-col items-center gap-1 px-3 py-1.5 rounded-lg transition-all',
-                active ? 'text-sage-600' : 'text-ink-400'
+                'relative flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-[18px] transition-colors',
+                active ? 'text-ink-700 dark:text-bone-50' : 'text-ink-400 dark:text-bone-300'
               )}
             >
-              {item.icon}
-              <span className="text-xs font-medium">{item.label}</span>
+              {active ? (
+                <motion.span
+                  layoutId="mh-dock-pill"
+                  aria-hidden
+                  className="absolute inset-0 rounded-[18px] mh-nav-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                />
+              ) : null}
+              <span className={cn('relative', active && 'text-sage-500 dark:text-sage-300')}>{item.icon}</span>
+              <span className="relative text-[11px] font-medium">{item.label}</span>
             </Link>
           )
         })}

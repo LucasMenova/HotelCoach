@@ -187,7 +187,7 @@ export default async function ProductDashboardPage() {
             value: r.dau,
           }))}
           height={100}
-          color="#3E5435"
+          color="#1F5C5E"
         />
       </section>
 
@@ -275,7 +275,7 @@ export default async function ProductDashboardPage() {
               data={d.new_signup_series.map((s) => s.count)}
               width={140}
               height={38}
-              color="#3E5435"
+              color="#1F5C5E"
             />
           </div>
           <div className="grid grid-cols-2 gap-3 text-[12px]">

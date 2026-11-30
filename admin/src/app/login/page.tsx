@@ -1,6 +1,6 @@
 'use client'
 
-// Password login, Domus brand.
+// Password login, Mobius Hotel brand.
 //
 // Security note: password over TLS, Supabase bcrypt at rest. We guard
 // `admin_access` at the login step itself so non-admins get immediate

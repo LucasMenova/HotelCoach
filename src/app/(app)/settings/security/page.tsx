@@ -127,7 +127,7 @@ export default function SecuritySettingsPage() {
                       style={{
                         backgroundColor:
                           i > strength.bars ? undefined :
-                          strength.tone === 'sage-700' ? '#3E5435' :
+                          strength.tone === 'sage-700' ? '#1F5C5E' :
                           strength.tone === 'clay-500' ? '#B47550' :
                           '#A14B33',
                       }}

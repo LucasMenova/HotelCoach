@@ -91,7 +91,7 @@ function Dot({ ok, label, href }: { ok: boolean; label: string; href?: string })
   // Sage for ok, clay-500 for down. Subtle pulse on the good state so the
   // row feels alive without being noisy.
   const dotClass = ok
-    ? 'bg-sage-500 shadow-[0_0_0_3px_rgba(62,84,53,0.12)] animate-pulse'
+    ? 'bg-sage-500 shadow-[0_0_0_3px_rgba(31, 92, 94,0.12)] animate-pulse'
     : 'bg-clay-500 shadow-[0_0_0_3px_rgba(176,107,67,0.18)]'
   const content = (
     <span className="inline-flex items-center gap-1.5">
@@ -119,9 +119,9 @@ export async function HealthBadge() {
     downCount === 0 ? 'Online' : downCount === 1 ? 'Degradado' : 'Offline'
   const summaryTone =
     downCount === 0
-      ? 'bg-sage-500 shadow-[0_0_0_3px_rgba(62,84,53,0.12)] animate-pulse'
+      ? 'bg-sage-500 shadow-[0_0_0_3px_rgba(31, 92, 94,0.12)] animate-pulse'
       : downCount === 1
-      ? 'bg-clay-300 shadow-[0_0_0_3px_rgba(204,139,98,0.18)]'
+      ? 'bg-clay-300 shadow-[0_0_0_3px_rgba(217, 98, 28,0.18)]'
       : 'bg-clay-500 shadow-[0_0_0_3px_rgba(176,107,67,0.24)]'
 
   return (

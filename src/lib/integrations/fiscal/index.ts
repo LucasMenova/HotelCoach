@@ -19,7 +19,7 @@
  */
 
 export type FiscalIssueRequest = {
-  invoice_id: string  // Domus fiscal_invoices.id
+  invoice_id: string  // Mobius Hotel fiscal_invoices.id
   property_id: string
   customer_name?: string
   customer_doc_type?: 'cpf' | 'cnpj'

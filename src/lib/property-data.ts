@@ -53,8 +53,8 @@ export const buziosSuppliers: Supplier[] = [
 ]
 
 export const buziosEvents: ScheduleEvent[] = [
-  { id: 'bz-evt-001', title: 'Chegada dos Moradores', type: 'arrival', startTime: new Date(new Date().setHours(16, 0, 0, 0)), description: 'Clara e Rafael chegam de helicóptero', guestCount: 2, color: '#C9956B' },
-  { id: 'bz-evt-002', title: 'Jantar na Varanda', type: 'meal', startTime: new Date(new Date().setHours(20, 0, 0, 0)), description: 'Frutos do mar frescos — mesa ao ar livre', guestCount: 2, color: '#3D7C6F' },
+  { id: 'bz-evt-001', title: 'Chegada dos Moradores', type: 'arrival', startTime: new Date(new Date().setHours(16, 0, 0, 0)), description: 'Clara e Rafael chegam de helicóptero', guestCount: 2, color: '#EA9864' },
+  { id: 'bz-evt-002', title: 'Jantar na Varanda', type: 'meal', startTime: new Date(new Date().setHours(20, 0, 0, 0)), description: 'Frutos do mar frescos — mesa ao ar livre', guestCount: 2, color: '#4E8580' },
   { id: 'bz-evt-003', title: 'Passeio de Barco', type: 'event', startTime: (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); return d })(), description: 'Passeio pelas ilhas com almoço no barco', guestCount: 4, color: '#3B82F6' },
 ]
 
@@ -177,10 +177,10 @@ export const fazendaSuppliers: Supplier[] = [
 ]
 
 export const fazendaEvents: ScheduleEvent[] = [
-  { id: 'fz-evt-001', title: 'Almoço Mineiro', type: 'meal', startTime: new Date(new Date().setHours(12, 0, 0, 0)), description: 'Feijão tropeiro, tutu, couve, torresmo — Dona Rosa', guestCount: 2, color: '#3D7C6F' },
-  { id: 'fz-evt-002', title: 'Cavalgada ao Pôr do Sol', type: 'event', startTime: new Date(new Date().setHours(16, 30, 0, 0)), description: 'Trilha até o mirante — Renato acompanha', guestCount: 2, color: '#C9956B' },
-  { id: 'fz-evt-003', title: 'Veterinário — Revisão dos Cavalos', type: 'visit', startTime: (() => { const d = new Date(); d.setDate(d.getDate() + 2); d.setHours(9, 0, 0, 0); return d })(), description: 'Dr. Marcos — check-up semestral de 4 cavalos', color: '#6B7280' },
-  { id: 'fz-evt-004', title: 'Fondue na Lareira', type: 'meal', startTime: new Date(new Date().setHours(19, 30, 0, 0)), description: 'Fondue de queijo e chocolate — preparar lareira às 18h', guestCount: 2, color: '#3D7C6F' },
+  { id: 'fz-evt-001', title: 'Almoço Mineiro', type: 'meal', startTime: new Date(new Date().setHours(12, 0, 0, 0)), description: 'Feijão tropeiro, tutu, couve, torresmo — Dona Rosa', guestCount: 2, color: '#4E8580' },
+  { id: 'fz-evt-002', title: 'Cavalgada ao Pôr do Sol', type: 'event', startTime: new Date(new Date().setHours(16, 30, 0, 0)), description: 'Trilha até o mirante — Renato acompanha', guestCount: 2, color: '#EA9864' },
+  { id: 'fz-evt-003', title: 'Veterinário — Revisão dos Cavalos', type: 'visit', startTime: (() => { const d = new Date(); d.setDate(d.getDate() + 2); d.setHours(9, 0, 0, 0); return d })(), description: 'Dr. Marcos — check-up semestral de 4 cavalos', color: '#5D7479' },
+  { id: 'fz-evt-004', title: 'Fondue na Lareira', type: 'meal', startTime: new Date(new Date().setHours(19, 30, 0, 0)), description: 'Fondue de queijo e chocolate — preparar lareira às 18h', guestCount: 2, color: '#4E8580' },
 ]
 
 export const fazendaExpenses: Expense[] = [

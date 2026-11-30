@@ -1,8 +1,8 @@
-# Termos de Uso · Domus Hotel
+# Termos de Uso · Mobius Hotel
 
 **Versão 1.0** · Vigente a partir de 15/05/2026
 
-Estes Termos regem o uso do **Domus Hotel** ("plataforma"), software
+Estes Termos regem o uso do **Mobius Hotel** ("plataforma"), software
 de gestão hoteleira (hospitality OS) oferecido pela Menova Tecnologia
 Ltda. ("Menova"). Ao se cadastrar ou utilizar o sistema, você
 ("usuário") concorda integralmente com estes Termos.
@@ -23,7 +23,7 @@ hotel que representa.
 
 ## 2. Da plataforma
 
-2.1 O Domus Hotel é um sistema de gestão para boutique hotels:
+2.1 O Mobius Hotel é um sistema de gestão para boutique hotels:
 front-office (PMS), back-office (financeiro), housekeeping, F&B,
 spa, eventos, manutenção, CRM, reviews, yield management e mobile
 ops para staff.
@@ -75,7 +75,7 @@ A violação implica suspensão imediata + ação judicial cabível.
 
 ## 6. Propriedade intelectual
 
-6.1 Software, design, marca "Domus", logotipo, código-fonte e
+6.1 Software, design, marca "Mobius Hotel", logotipo, código-fonte e
 documentação pertencem à Menova Tecnologia Ltda.
 
 6.2 Dados inseridos pelo hotel (hóspedes, reservas, etc.) **permanecem

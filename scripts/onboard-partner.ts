@@ -1,5 +1,5 @@
 /**
- * onboard-partner.ts — provisiona conta de sócio (owner) no Domus Hotel.
+ * onboard-partner.ts — provisiona conta de sócio (owner) no Mobius Hotel.
  *
  * O que faz:
  *   1. Cria entry em auth.users via Supabase Admin API

@@ -78,7 +78,7 @@ RLS por property.
 
 ## Fluxo Cartão
 
-Similar mas em vez de QR, retorna `checkout_url` → redireciona pra checkout do provider → após pagamento, redireciona pra `success_url` do Domus → webhook confirma.
+Similar mas em vez de QR, retorna `checkout_url` → redireciona pra checkout do provider → após pagamento, redireciona pra `success_url` do Mobius Hotel → webhook confirma.
 
 ## UI
 

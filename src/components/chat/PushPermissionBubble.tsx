@@ -64,12 +64,12 @@ export function PushPermissionBubble() {
         position: 'fixed',
         right: 16, bottom: 16,
         zIndex: 50,
-        background: '#1C1C17',
-        color: '#FBF9F5',
+        background: '#0E2A33',
+        color: '#F7F2E8',
         borderRadius: 14,
         padding: 14,
         maxWidth: 340,
-        boxShadow: '0 12px 32px rgba(28,28,23,0.18)',
+        boxShadow: '0 12px 32px rgba(14, 42, 51,0.18)',
         fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
         display: 'flex',
         alignItems: 'flex-start',
@@ -78,11 +78,11 @@ export function PushPermissionBubble() {
     >
       <span aria-hidden style={{
         width: 36, height: 36, borderRadius: '50%',
-        background: '#3E5435',
+        background: '#1F5C5E',
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
         flexShrink: 0,
       }}>
-        <Bell size={18} strokeWidth={1.5} color="#FBF9F5" />
+        <Bell size={18} strokeWidth={1.5} color="#F7F2E8" />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{
@@ -91,7 +91,7 @@ export function PushPermissionBubble() {
         }}>
           Receber mensagens
         </div>
-        <div style={{ fontSize: 12.5, color: '#C9C9BD', marginBottom: 10 }}>
+        <div style={{ fontSize: 12.5, color: '#D2C4A8', marginBottom: 10 }}>
           Ative notificações pra ouvir quando alguém da equipe mandar algo, mesmo com o app fechado.
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -100,7 +100,7 @@ export function PushPermissionBubble() {
             onClick={handleSubscribe}
             disabled={busy}
             style={{
-              background: '#CC8B62', color: '#FBF9F5',
+              background: '#D9621C', color: '#F7F2E8',
               border: 'none', borderRadius: 999,
               padding: '7px 14px', fontSize: 13, fontWeight: 500,
               cursor: busy ? 'wait' : 'pointer',
@@ -115,7 +115,7 @@ export function PushPermissionBubble() {
             onClick={dismiss}
             style={{
               background: 'transparent',
-              color: '#9C9C8E',
+              color: '#93A5A6',
               border: 'none', borderRadius: 999,
               padding: '7px 12px', fontSize: 13,
               cursor: 'pointer', fontFamily: 'inherit',
@@ -131,7 +131,7 @@ export function PushPermissionBubble() {
         aria-label="Fechar"
         style={{
           background: 'transparent', border: 'none',
-          color: '#6B6B5F', cursor: 'pointer', padding: 4,
+          color: '#5D7479', cursor: 'pointer', padding: 4,
           alignSelf: 'flex-start',
         }}
       >

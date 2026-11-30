@@ -109,7 +109,7 @@ export default function Header({ title }: { title?: string }) {
 
   return (
     <>
-      <header className="h-14 bg-cc-surface dark:bg-ink-700 border-b border-cc-border dark:border-ink-500 flex items-center justify-between px-4 md:px-8 sticky top-0 z-20 backdrop-blur-[2px]">
+      <header className="h-16 mh-topbar flex items-center justify-between px-4 md:px-8 sticky top-0 z-20">
         <div className="flex items-center gap-3">
           <button
             onClick={() => setShowMobileMenu(true)}
@@ -118,7 +118,7 @@ export default function Header({ title }: { title?: string }) {
             <Menu size={20} strokeWidth={1.5} />
           </button>
           {title && (
-            <h2 className="font-display text-lg text-ink-600 dark:text-bone-50 hidden md:block">{title}</h2>
+            <h2 className="font-display text-[22px] tracking-[-0.02em] text-ink-700 dark:text-bone-50 hidden md:block animate-fade-in" key={title}>{title}</h2>
           )}
           {/* Mobile title */}
           <h2 className="font-display text-base text-ink-600 dark:text-bone-50 md:hidden truncate">
@@ -134,17 +134,17 @@ export default function Header({ title }: { title?: string }) {
           {currentUser && (
             <Link
               href="/settings"
-              className="flex items-center gap-2 pl-2 border-l border-bone-200 hover:opacity-80 transition-opacity"
+              className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full glass-subtle !border-transparent hover:!border-[var(--glass-border)] transition"
               title={t('nav.settings')}
             >
               {currentUser.avatar ? (
                 <img src={currentUser.avatar} alt={currentUser.name} className="w-8 h-8 rounded-full object-cover" />
               ) : (
-                <div className="w-8 h-8 rounded-full bg-sage-500 flex items-center justify-center text-white text-sm font-medium">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-sage-400 to-ink-700 flex items-center justify-center text-bone-50 text-sm font-medium">
                   {currentUser.name.charAt(0)}
                 </div>
               )}
-              <span className="text-sm font-medium text-ink-500 dark:text-bone-100 hidden sm:block">
+              <span className="text-sm font-medium text-ink-600 dark:text-bone-100 hidden sm:block">
                 {currentUser.name.split(' ')[0]}
               </span>
             </Link>
@@ -157,12 +157,12 @@ export default function Header({ title }: { title?: string }) {
         <div className="fixed inset-0 z-50 md:hidden">
           {/* Backdrop */}
           <div
-            className="absolute inset-0 bg-ink-700/40 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-ink-900/40 backdrop-blur-md"
             onClick={() => setShowMobileMenu(false)}
           />
 
           {/* Drawer */}
-          <aside className="absolute left-0 top-0 bottom-0 w-72 bg-bone-50 border-r border-cc-border flex flex-col animate-slide-in-left overflow-y-auto">
+          <aside className="absolute left-2 top-2 bottom-2 w-72 mh-dock flex flex-col animate-slide-in-left overflow-y-auto">
             {/* Brand + close */}
             <div className="px-4 pt-5 pb-4 border-b border-cc-border flex items-center justify-between">
               <Logo size="sm" subtitle={roleLabel || t('app.name')} />
@@ -212,11 +212,11 @@ export default function Header({ title }: { title?: string }) {
                     href={item.href}
                     onClick={() => setShowMobileMenu(false)}
                     className={cn(
-                      'flex items-center gap-3 px-3 py-2.5 rounded-cc-md text-sm font-medium',
+                      'flex items-center gap-3 px-3 py-2.5 rounded-full text-sm font-medium',
                       'transition duration-cc-fast ease-cc-out',
                       active
-                        ? 'bg-sage-50 text-sage-600'
-                        : 'text-ink-400 hover:text-ink-600 hover:bg-bone-100',
+                        ? 'mh-nav-pill text-ink-700 dark:text-bone-50'
+                        : 'text-ink-400 hover:text-ink-700 hover:bg-white/40 dark:hover:bg-white/5',
                     )}
                   >
                     <span

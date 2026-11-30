@@ -1,4 +1,4 @@
-# Domus
+# Mobius Hotel
 
 Hospitality OS / PMS para boutique hotels (5–30 rooms, escalando até 30–80).
 Originado do template Casa Coach (Hotel Coach pivot), rebrand completo em
