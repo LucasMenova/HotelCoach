@@ -824,8 +824,9 @@ BEGIN
 END;
 $$;
 
--- Retenção LGPD em todos os hotéis. Aplica (anonimiza) só onde a política
--- de cadastro (guest_profile) não está em 'review'; em 'review' só conta.
+-- Retenção LGPD em todos os hotéis. Aplica (anonimiza) só onde o hotel
+-- salvou política de cadastro (guest_profile) diferente de 'review'; nos
+-- demais (inclusive sem política salva) só conta.
 CREATE OR REPLACE FUNCTION privacy_retention_sweep_all()
 RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
@@ -841,10 +842,13 @@ BEGIN
     RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
   END IF;
   FOR r IN SELECT DISTINCT g.property_id FROM hotel_guests g WHERE g.property_id IS NOT NULL ORDER BY 1 LOOP
+    -- Anonimização é irreversível: o cron só aplica onde o hotel salvou
+    -- explicitamente uma política de cadastro diferente de 'review'.
+    -- Sem política salva (só os padrões), apenas conta.
     v_apply := coalesce(
       (SELECT p.action_after FROM privacy_retention_policies p
         WHERE p.property_id = r.property_id AND p.data_category = 'guest_profile'),
-      (SELECT d.action_after FROM privacy__retention_defaults() d WHERE d.data_category = 'guest_profile')
+      'review'
     ) <> 'review';
     BEGIN
       v_res := privacy_retention_sweep(r.property_id, v_apply);

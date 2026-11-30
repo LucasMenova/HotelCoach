@@ -41,7 +41,7 @@ export type EventType =
   | 'folio.split'
   // PMS — cashier
   | 'cash.closed'
-  // Mobius Hotel v3 — emitidos por RPCs SQL (migrations 107–119)
+  // Mobius Hotel v3 — emitidos por RPCs SQL (migrations 107–120)
   | 'ai.mcp_configured' | 'ai.mcp_key_rotated' | 'ai.review_reply_approved'
   | 'api_key.created' | 'api_key.revoked'
   | 'auth.mfa_member_reset' | 'auth.mfa_policy_updated'
@@ -50,6 +50,7 @@ export type EventType =
   | 'campaign.sent'
   | 'channel.connected' | 'channel.mapping_removed' | 'channel.mapping_saved' | 'channel.sales_resumed' | 'channel.sales_stopped'
   | 'city_ledger.folio_transferred' | 'city_ledger.posted'
+  | 'cron.job_completed'
   | 'direct_booking.cancelled' | 'direct_booking.confirmed' | 'direct_booking.created' | 'direct_booking.late_payment_unavailable' | 'direct_booking.reinstated' | 'direct_booking.settle_failed'
   | 'equipment.archived' | 'equipment.saved'
   | 'expense.created'
@@ -60,7 +61,7 @@ export type EventType =
   | 'mobius.ride_cancelled' | 'mobius.ride_completed' | 'mobius.ride_dispatched' | 'mobius.ride_posted_to_folio' | 'mobius.ride_requested'
   | 'night_audit.closed' | 'night_audit.settings_changed'
   | 'payment.reconciled'
-  | 'pre_checkin.completed' | 'pre_checkin.document_accessed' | 'pre_checkin.document_captured' | 'pre_checkin.settings_updated' | 'pre_checkin.signed'
+  | 'pre_checkin.completed' | 'pre_checkin.document_accessed' | 'pre_checkin.document_captured' | 'pre_checkin.documents_purged' | 'pre_checkin.settings_updated' | 'pre_checkin.signed'
   | 'preventive.archived' | 'preventive.completed' | 'preventive.saved'
   | 'reservation.channel_review' | 'reservation.modified' | 'reservation.overbooked'
   | 'revenue.comp_rates_imported' | 'revenue.competitor_saved' | 'revenue.rms_applied' | 'revenue.rms_generated' | 'revenue.rms_rejected' | 'revenue.rms_reverted' | 'revenue.settings_updated'

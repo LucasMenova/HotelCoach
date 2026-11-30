@@ -34,6 +34,9 @@ function appendTo(decl, pick) {
   const lines = []
   for (const key of Object.keys(fallbacks).sort()) {
     if (existing.has(key)) continue
+    // Fallback com template literal (`${...}`) é dinâmico: não vira string fixa.
+    if (String(fallbacks[key]).includes('${')) continue
+    if (key === 'some.key') continue // exemplo em comentário do ThemeContext
     const value = pick(key)
     if (value == null || value === '') continue
     lines.push(`  '${key}': '${esc(value)}',`)
