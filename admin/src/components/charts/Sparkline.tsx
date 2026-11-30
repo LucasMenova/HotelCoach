@@ -3,6 +3,10 @@
 //
 // Usage:
 //   <Sparkline data={[4, 7, 3, 9, 12, 11, 15]} width={120} height={32} />
+//
+// Cores Möbius via CSS vars (globals.css) — passadas em `style` pra var()
+// resolver sempre e trocar no dark mode. Linha de 2px; área em tinta 12%;
+// ponto final marca o valor mais recente.
 
 type Props = {
   data: number[]
@@ -20,8 +24,8 @@ export function Sparkline({
   data,
   width = 120,
   height = 32,
-  color = '#1F5C5E', // sage-600
-  fill = 'rgba(31, 92, 94, 0.08)',
+  color = 'var(--chart-brand)',
+  fill = 'var(--chart-brand-soft)',
   filled = true,
   className,
   title,
@@ -34,10 +38,10 @@ export function Sparkline({
           y1={height / 2}
           x2={width}
           y2={height / 2}
-          stroke="currentColor"
-          strokeDasharray="2 2"
+          style={{ stroke: 'var(--chart-empty)' }}
+          strokeDasharray="2 3"
           strokeWidth={1}
-          opacity={0.3}
+          opacity={0.6}
         />
       </svg>
     )
@@ -46,7 +50,7 @@ export function Sparkline({
   const min = Math.min(...data)
   const max = Math.max(...data)
   const range = max - min || 1
-  const padding = 2
+  const padding = 3
 
   const step = data.length === 1 ? 0 : (width - padding * 2) / (data.length - 1)
   const points = data.map((v, i) => {
@@ -62,10 +66,35 @@ export function Sparkline({
       : null
 
   return (
-    <svg width={width} height={height} className={className} role="img" aria-label={title}>
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      className={className}
+      role="img"
+      aria-label={title}
+    >
       {title ? <title>{title}</title> : null}
-      {area ? <path d={area} fill={fill} /> : null}
-      <path d={line} fill="none" stroke={color} strokeWidth={1.25} strokeLinejoin="round" strokeLinecap="round" />
+      {area ? <path d={area} style={{ fill }} /> : null}
+      <path
+        d={line}
+        fill="none"
+        style={{ stroke: color }}
+        strokeWidth={2}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"
+      />
+      {points.length > 0 ? (
+        <circle
+          cx={points[points.length - 1][0]}
+          cy={points[points.length - 1][1]}
+          r={2.5}
+          style={{ fill: color, stroke: 'var(--glass-bg-strong)' }}
+          strokeWidth={1.5}
+        />
+      ) : null}
     </svg>
   )
 }

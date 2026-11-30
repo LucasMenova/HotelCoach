@@ -55,8 +55,8 @@ const STATUS_LABEL: Record<Shift['status'], string> = {
 const STATUS_TONE: Record<Shift['status'], string> = {
   scheduled: 'bg-bone-100 text-ink-600 border-bone-200',
   confirmed: 'bg-sage-50 text-sage-700 border-sage-200',
-  completed: 'bg-sage-100 text-sage-800 border-sage-300',
-  no_show:   'bg-clay-50 text-clay-700 border-clay-200',
+  completed: 'bg-sage-100 text-sage-700 border-sage-300',
+  no_show:   'bg-clay-50 text-clay-600 border-clay-200',
   cancelled: 'bg-bone-50 text-ink-400 border-bone-200',
 }
 
@@ -266,13 +266,13 @@ export default function StaffSchedulePage() {
                     <div>
                       <div className={cn(
                         'text-[10px] uppercase tracking-[0.14em] font-medium',
-                        isToday ? 'text-clay-700' : 'text-ink-500',
+                        isToday ? 'text-clay-600' : 'text-ink-500',
                       )}>
                         {WEEKDAYS[i]}
                       </div>
                       <div className={cn(
                         'font-display text-2xl tabular-nums leading-none mt-1',
-                        isToday ? 'text-clay-700' : 'text-ink-700',
+                        isToday ? 'text-clay-600' : 'text-ink-700',
                       )}>
                         {d.getDate()}
                       </div>
@@ -423,7 +423,7 @@ function AddShiftModal({
           <button
             onClick={submit}
             disabled={busy || !staffId}
-            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50 transition-all tap-press"
+            className="px-4 py-2 text-sm cc-btn-primary disabled:opacity-50 transition-all tap-press"
           >
             {busy ? tt('common.saving', 'Salvando…') : tt('common.add', 'Adicionar')}
           </button>
@@ -524,7 +524,7 @@ function EditShiftModal({
           <button
             onClick={onDelete}
             disabled={busy || shift.status === 'cancelled'}
-            className="text-xs text-ink-400 hover:text-clay-700 disabled:opacity-30 transition-colors inline-flex items-center gap-1"
+            className="text-xs text-ink-400 hover:text-clay-600 disabled:opacity-30 transition-colors inline-flex items-center gap-1"
           >
             <Trash2 size={12} strokeWidth={1.5} />
             {tt('schedule.cancelShift', 'Cancelar turno')}

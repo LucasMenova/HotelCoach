@@ -190,19 +190,19 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
       {/* Members */}
       <section className="mb-10">
         <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="font-display text-[22px] italic text-sage-600">Quem tem acesso</h2>
-          <span className="cc-kicker text-bone-500">{members.length} pessoas</span>
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">Quem tem acesso</h2>
+          <span className="cc-kicker">{members.length} pessoas</span>
         </div>
         {members.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">Sem membros nesta propriedade.</p>
+            <p className="text-[13px] text-ink-400">Sem membros nesta propriedade.</p>
           </div>
         ) : (
           <div className="cc-card overflow-hidden">
             <ul className="divide-y divide-cc-border">
               {members.map((m) => (
                 <li key={m.membership_id} className="px-5 py-3 flex items-center gap-3">
-                  <Bed size={12} strokeWidth={1.5} className="text-bone-400 shrink-0" />
+                  <Bed size={12} strokeWidth={1.5} className="text-ink-300 shrink-0" />
                   {m.profile ? (
                     <Link
                       href={`/users/${encodeURIComponent(m.profile.id)}`}
@@ -216,7 +216,7 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
                     </span>
                   )}
                   <span
-                    className={`text-[10.5px] font-mono px-2 py-0.5 rounded border ${roleClass(m.role)}`}
+                    className={`mh-chip ${roleClass(m.role)}`}
                   >
                     {m.role}
                   </span>
@@ -233,8 +233,8 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
       {/* Events */}
       <section>
         <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="font-display text-[22px] italic text-clay-500">Últimos eventos</h2>
-          <span className="cc-kicker text-bone-500">{events.length} eventos</span>
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">Últimos eventos</h2>
+          <span className="cc-kicker">{events.length} eventos</span>
           <Link
             href={`/ops/events?q=${encodeURIComponent(propertyId)}`}
             className="ml-auto text-[11px] font-mono text-bone-500 hover:text-ink-500 transition"
@@ -244,7 +244,7 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
         </div>
         {events.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">
+            <p className="text-[13px] text-ink-400">
               Sem eventos registrados para esta propriedade.
             </p>
           </div>
@@ -256,7 +256,7 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
                   <span className="font-mono text-[12px] text-ink-500 flex-1 min-w-0 truncate">
                     {e.event_type}
                   </span>
-                  <span className="text-[11px] text-cc-text-muted">{e.source_service}</span>
+                  <span className="text-[11px] text-ink-400">{e.source_service}</span>
                   {e.entity_type ? (
                     <span className="text-[11px] text-bone-500 font-mono truncate max-w-[220px]">
                       {e.entity_type}
@@ -296,9 +296,9 @@ function Counter({
 }) {
   const toneClass =
     tone === 'alert'
-      ? 'text-clay-400'
+      ? 'text-alert-soft'
       : tone === 'attention'
-      ? 'text-clay-300'
+      ? 'text-clay-500'
       : tone === 'passive'
       ? 'text-sage-500'
       : 'text-ink-700'

@@ -80,8 +80,8 @@ export function JobsTable({ initialJobs }: { initialJobs: JobRow[] }) {
   if (jobs.length === 0) {
     return (
       <div className="cc-card p-12 text-center">
-        <p className="font-display text-[22px] text-ink-500 italic mb-2">Nada agendado.</p>
-        <p className="text-[13px] text-cc-text-muted">
+        <p className="font-display text-[22px] text-ink-700 mb-2">Nada agendado.</p>
+        <p className="text-[13px] text-ink-400">
           Rode as migrations 010 + 012 pra popular os schedules.
         </p>
       </div>
@@ -92,7 +92,7 @@ export function JobsTable({ initialJobs }: { initialJobs: JobRow[] }) {
     <div className="cc-card overflow-hidden">
       <table className="w-full">
         <thead>
-          <tr className="bg-bone-50 border-b border-cc-border">
+          <tr className="mh-thead">
             <th className="cc-kicker text-left px-5 py-3">Nome</th>
             <th className="cc-kicker text-left px-5 py-3">Schedule</th>
             <th className="cc-kicker text-left px-5 py-3">Último run</th>
@@ -105,7 +105,7 @@ export function JobsTable({ initialJobs }: { initialJobs: JobRow[] }) {
             const running = runningId === job.jobid
             const status = job.last_status
             return (
-              <tr key={job.jobid} className="hover:bg-bone-50 transition duration-cc-fast">
+              <tr key={job.jobid} className="mh-row">
                 <td className="px-5 py-4">
                   <div className="flex items-center gap-3">
                     <span
@@ -151,7 +151,7 @@ export function JobsTable({ initialJobs }: { initialJobs: JobRow[] }) {
                   ) : status ? (
                     <span className="cc-badge-meta">{status}</span>
                   ) : (
-                    <span className="text-[11px] text-bone-400 italic">sem runs</span>
+                    <span className="text-[11px] text-ink-300 italic">sem runs</span>
                   )}
                 </td>
                 <td className="px-5 py-4 text-right">

@@ -82,7 +82,7 @@ const emptyForm: FormState = {
 type Filter = 'all' | 'vip' | 'frequent' | 'dormant' | 'birthday' | 'new'
 
 const SEGMENT_LABEL: Record<GuestRow['segment'], { label: string; cls: string }> = {
-  vip:      { label: 'VIP',      cls: 'bg-clay-50 border-clay-300 text-clay-700' },
+  vip:      { label: 'VIP',      cls: 'bg-clay-50 border-clay-300 text-clay-600' },
   frequent: { label: 'Frequente', cls: 'bg-sage-50 border-sage-200 text-sage-700' },
   regular:  { label: 'Regular',   cls: 'bg-bone-100 border-bone-200 text-ink-500' },
   dormant:  { label: 'Dormente',  cls: 'bg-ink-50 border-ink-200 text-ink-500' },
@@ -190,7 +190,7 @@ export default function HotelGuestsPage() {
   }
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="min-h-screen">
       <Header title={tt('nav.guests', 'Hóspedes')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <div className="flex items-start justify-between gap-3">
@@ -374,7 +374,7 @@ function GuestCard({ guest }: { guest: GuestRow }) {
       <div className="flex items-start gap-3">
         <div className={cn(
           'w-10 h-10 rounded-full flex items-center justify-center font-medium text-sm flex-shrink-0',
-          guest.segment === 'vip' ? 'bg-clay-100 text-clay-700' :
+          guest.segment === 'vip' ? 'bg-clay-100 text-clay-600' :
           guest.segment === 'frequent' ? 'bg-sage-100 text-sage-700' :
                                           'bg-bone-100 text-ink-500'
         )}>

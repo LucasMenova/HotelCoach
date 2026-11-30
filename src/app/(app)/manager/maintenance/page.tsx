@@ -4,11 +4,14 @@
  * Manutenção — tickets reais via maintenance_tickets.
  *
  * Refatoração: era useData() mock residencial → agora usa supabase.
+ * Visual: Design System v3 "Liquid Glass" — prioridade em chips status-*,
+ * formulário em vidro forte, lista em cards de vidro com hover.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import Link from 'next/link'
+import { motion } from 'framer-motion'
 import {
-  Plus, Wrench, AlertTriangle, X, ChevronRight, Clock, MapPin,
+  Plus, Wrench, AlertTriangle, X, ChevronRight, Clock, MapPin, User,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -17,6 +20,9 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Ticket = {
@@ -41,11 +47,21 @@ function priorityLabel(p: string, tt: (k: string, f: string) => string): string 
   }
 }
 
+const CHIP = 'inline-flex items-center gap-1 text-[10.5px] font-medium px-2.5 py-0.5 rounded-full border whitespace-nowrap'
+
 const PRIORITY_CLS: Record<string, string> = {
-  low: 'bg-bone-100 text-ink-500',
-  medium: 'bg-bone-200 text-ink-600',
-  high: 'bg-clay-50 text-clay-700',
-  urgent: 'bg-clay-100 text-clay-800 ring-1 ring-clay-300',
+  low:    'bg-bone-100 text-ink-500 border-bone-200',
+  medium: 'bg-status-progress-soft text-status-progress-text border-status-progress-border',
+  high:   'bg-status-attention-soft text-status-attention-text border-status-attention-border',
+  urgent: 'bg-status-alert-soft text-status-alert-text border-status-alert-border',
+}
+
+const STATUS_CLS: Record<string, string> = {
+  open:        'bg-clay-50 text-clay-600 border-clay-200',
+  in_progress: 'bg-status-progress-soft text-status-progress-text border-status-progress-border',
+  completed:   'bg-status-ready-soft text-status-ready-text border-status-ready-border',
+  resolved:    'bg-status-ready-soft text-status-ready-text border-status-ready-border',
+  cancelled:   'bg-bone-100 text-ink-400 border-bone-200',
 }
 
 function ticketStatusLabel(s: string, tt: (k: string, f: string) => string): string {
@@ -63,6 +79,8 @@ export default function MaintenancePage() {
   const { currentProperty } = useProperty()
   const { currentUser } = useAuth()
   const { tt } = useTheme()
+  const { mode: fxMode } = useFx()
+  const lite = fxMode === 'lite'
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -122,82 +140,135 @@ export default function MaintenancePage() {
 
   const openCount = tickets.filter(t => !['completed', 'resolved', 'cancelled'].includes(t.status)).length
   const urgentCount = tickets.filter(t => t.priority === 'urgent' && !['completed', 'resolved', 'cancelled'].includes(t.status)).length
+  const inProgressCount = tickets.filter(t => t.status === 'in_progress').length
+  const resolvedCount = tickets.filter(t => t.status === 'resolved' || t.status === 'completed').length
+
+  const filters = [
+    { id: 'open' as const,   label: tt('maint.filterOpen', 'Abertos'),     count: openCount },
+    { id: 'urgent' as const, label: tt('maint.filterUrgent', 'Urgentes'),  count: urgentCount, alert: true },
+    { id: 'all' as const,    label: tt('maint.filterAll', 'Todos'),        count: tickets.length },
+  ]
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title={tt('nav.maintenance', 'Manutenção')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
-        <div className="flex items-end justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
+          <div className="min-w-0">
+            <p className="kicker mb-2">Operação · Manutenção</p>
+            <h1 className="font-display text-ink-700 text-[30px] md:text-[40px] leading-[1.02] tracking-[-0.025em]">
               {tt('nav.maintenance', 'Manutenção')}
             </h1>
-            <p className="text-sm text-ink-400">
+            <p className="mono-label mt-2.5 tabular-nums">
               {openCount} {openCount === 1 ? tt('maint.openTicketOne', 'ticket aberto') : tt('maint.openTicketMany', 'tickets abertos')}
               {urgentCount > 0 && (
-                <> · <span className="text-clay-700">{urgentCount} {urgentCount === 1 ? tt('maint.urgentOne', 'urgente') : tt('maint.urgentMany', 'urgentes')}</span></>
+                <> · <span className="text-status-alert-text">{urgentCount} {urgentCount === 1 ? tt('maint.urgentOne', 'urgente') : tt('maint.urgentMany', 'urgentes')}</span></>
               )}
             </p>
           </div>
-          <button onClick={() => setShowForm(true)}
-            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full inline-flex items-center gap-1.5">
-            <Plus size={14} strokeWidth={1.5} />{tt('maint.newTicket', 'Novo ticket')}
-          </button>
+          {!showForm && (
+            <button onClick={() => setShowForm(true)} className="cc-btn-primary">
+              <Plus size={15} strokeWidth={1.5} />{tt('maint.newTicket', 'Novo ticket')}
+            </button>
+          )}
+        </Reveal>
+
+        {/* KPIs */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <Kpi label="Abertos" value={openCount} dot="bg-clay-400" />
+          <Kpi label="Urgentes" value={urgentCount} dot="bg-alert-soft" pulse={urgentCount > 0} />
+          <Kpi label="Em andamento" value={inProgressCount} dot="bg-sage-400" />
+          <Kpi label="Resolvidos" value={resolvedCount} dot="bg-sage-600" />
         </div>
 
         {/* Filtros */}
-        <div className="flex gap-1 p-1 bg-bone-100 rounded-full text-xs w-max">
-          {[
-            { id: 'open' as const, label: `${tt('maint.filterOpen', 'Abertos')} (${openCount})` },
-            { id: 'urgent' as const, label: `${tt('maint.filterUrgent', 'Urgentes')} (${urgentCount})` },
-            { id: 'all' as const, label: `${tt('maint.filterAll', 'Todos')} (${tickets.length})` },
-          ].map(f => (
-            <button key={f.id} onClick={() => setFilter(f.id)}
-              className={cn('px-3 py-1.5 rounded-full transition-colors',
-                filter === f.id ? 'bg-white shadow-sm text-ink-700' : 'text-ink-500')}>
-              {f.label}
-            </button>
-          ))}
+        <div role="tablist" aria-label="Filtrar tickets"
+          className="glass-subtle rounded-full p-1 inline-flex items-center gap-0.5 max-w-full overflow-x-auto">
+          {filters.map(f => {
+            const active = filter === f.id
+            return (
+              <button
+                key={f.id}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(f.id)}
+                className={cn(
+                  'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
+                  'transition-colors duration-mh-fast ease-mh tap-press',
+                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                )}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="maintenance-filter-pill"
+                    aria-hidden
+                    className="absolute inset-0 rounded-full mh-nav-pill"
+                    transition={lite ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 }}
+                  />
+                )}
+                <span className="relative">{f.label}</span>
+                <span className={cn(
+                  'relative font-mono text-[10px] tabular-nums px-1.5 py-px rounded-full',
+                  f.alert && f.count > 0 ? 'bg-status-alert-soft text-status-alert-text' :
+                  active ? 'bg-sage-100 text-sage-700' : 'text-ink-300',
+                )}>{f.count}</span>
+              </button>
+            )
+          })}
         </div>
 
         {/* Form */}
         {showForm && (
-          <div className="card-luxury p-5">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-display text-base text-ink-700">{tt('maint.newTicket', 'Novo ticket')}</h3>
-              <button onClick={() => setShowForm(false)} className="text-ink-400 hover:text-ink-700">
-                <X size={18} strokeWidth={1.5} />
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 animate-scale-in">
+            <div className="flex items-start justify-between mb-5 gap-3">
+              <div>
+                <p className="kicker mb-1">Novo chamado</p>
+                <h3 className="font-display text-[22px] leading-tight text-ink-700">{tt('maint.newTicket', 'Novo ticket')}</h3>
+              </div>
+              <button onClick={() => setShowForm(false)} className="cc-btn-ghost !p-2" aria-label="Fechar">
+                <X size={16} strokeWidth={1.5} />
               </button>
             </div>
-            <div className="space-y-3">
-              <input type="text" value={form.title}
-                onChange={e => setForm({ ...form, title: e.target.value })}
-                placeholder={tt('maint.titlePlaceholder', 'Título · ex: Ar-condicionado quarto 302 com ruído')}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-              <textarea value={form.description}
-                onChange={e => setForm({ ...form, description: e.target.value })}
-                placeholder={tt('maint.descPlaceholder', 'Descrição do problema')} rows={2}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-              <div className="grid grid-cols-2 gap-3">
-                <input type="text" value={form.area}
-                  onChange={e => setForm({ ...form, area: e.target.value })}
-                  placeholder={tt('maint.areaPlaceholder', 'Área · ex: rm-302, lobby, cozinha')}
-                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-                <select value={form.priority}
-                  onChange={e => setForm({ ...form, priority: e.target.value as any })}
-                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm">
-                  <option value="low">{tt('maint.priorityLow', 'Prioridade baixa')}</option>
-                  <option value="medium">{tt('maint.priorityMedium', 'Prioridade média')}</option>
-                  <option value="high">{tt('maint.priorityHigh', 'Prioridade alta')}</option>
-                  <option value="urgent">{tt('priority.urgent', 'Urgente')}</option>
-                </select>
+            <div className="space-y-4">
+              <label className="block">
+                <span className="cc-label">Título</span>
+                <input type="text" value={form.title}
+                  onChange={e => setForm({ ...form, title: e.target.value })}
+                  placeholder={tt('maint.titlePlaceholder', 'Título · ex: Ar-condicionado quarto 302 com ruído')}
+                  className="input" autoFocus />
+              </label>
+              <label className="block">
+                <span className="cc-label">Descrição</span>
+                <textarea value={form.description}
+                  onChange={e => setForm({ ...form, description: e.target.value })}
+                  placeholder={tt('maint.descPlaceholder', 'Descrição do problema')} rows={2}
+                  className="input resize-none" />
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="cc-label">Área</span>
+                  <input type="text" value={form.area}
+                    onChange={e => setForm({ ...form, area: e.target.value })}
+                    placeholder={tt('maint.areaPlaceholder', 'Área · ex: rm-302, lobby, cozinha')}
+                    className="input" />
+                </label>
+                <label className="block">
+                  <span className="cc-label">Prioridade</span>
+                  <select value={form.priority}
+                    onChange={e => setForm({ ...form, priority: e.target.value as any })}
+                    className="input">
+                    <option value="low">{tt('maint.priorityLow', 'Prioridade baixa')}</option>
+                    <option value="medium">{tt('maint.priorityMedium', 'Prioridade média')}</option>
+                    <option value="high">{tt('maint.priorityHigh', 'Prioridade alta')}</option>
+                    <option value="urgent">{tt('priority.urgent', 'Urgente')}</option>
+                  </select>
+                </label>
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+                <button onClick={() => setShowForm(false)} className="cc-btn-ghost">
                   {tt('common.cancel', 'Cancelar')}
                 </button>
-                <button onClick={handleCreate} disabled={busy}
-                  className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50">
+                <button onClick={handleCreate} disabled={busy} className="cc-btn-primary">
                   {busy ? tt('maint.creating', 'Criando…') : tt('maint.createTicket', 'Criar ticket')}
                 </button>
               </div>
@@ -206,57 +277,90 @@ export default function MaintenancePage() {
         )}
 
         {/* Lista */}
-        {loading ? (
-          <div className="py-10 text-center text-sm text-ink-400">{tt('common.loading', 'Carregando…')}</div>
+        {loading && tickets.length === 0 ? (
+          <div className="space-y-2" aria-busy="true">
+            {[0, 1, 2, 3].map(i => (
+              <div key={i} className="h-[92px] rounded-[20px] bg-bone-100 skeleton-shimmer" />
+            ))}
+          </div>
         ) : filtered.length === 0 ? (
-          <div className="card-luxury p-10 text-center">
-            <Wrench size={32} strokeWidth={1.5} className="mx-auto mb-3 text-ink-300" />
-            <p className="text-sm text-ink-400">
-              {filter === 'urgent' ? tt('maint.emptyUrgent', 'Nenhum ticket urgente · tudo sob controle') :
-               filter === 'open' ? tt('maint.emptyOpen', 'Nenhum ticket aberto') : tt('maint.emptyAll', 'Nenhum ticket cadastrado')}
-            </p>
+          <div className="card-luxury">
+            <EmptyState
+              icon={<Wrench size={28} strokeWidth={1.5} />}
+              title={
+                filter === 'urgent' ? tt('maint.emptyUrgent', 'Nenhum ticket urgente · tudo sob controle') :
+                filter === 'open' ? tt('maint.emptyOpen', 'Nenhum ticket aberto') :
+                tt('maint.emptyAll', 'Nenhum ticket cadastrado')
+              }
+              meta={`${tickets.length} no histórico`}
+            />
           </div>
         ) : (
-          <div className="space-y-2">
-            {filtered.map(t => (
-              <Link key={t.id} href={`/manager/maintenance/${t.id}`}
-                className="card-luxury p-4 flex items-start gap-4 hover:border-sage-300 transition-colors group">
-                <div className={cn('w-10 h-10 rounded-full flex items-center justify-center shrink-0',
-                  t.priority === 'urgent' ? 'bg-clay-100 text-clay-700' : 'bg-bone-100 text-ink-500')}>
-                  {t.priority === 'urgent' ? <AlertTriangle size={18} strokeWidth={1.5} /> : <Wrench size={18} strokeWidth={1.5} />}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-ink-700">{t.title}</span>
-                    <span className={cn('text-[10px] px-2 py-0.5 rounded-full', PRIORITY_CLS[t.priority])}>
-                      {priorityLabel(t.priority, tt)}
-                    </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-500">
-                      {ticketStatusLabel(t.status, tt)}
-                    </span>
+          <div className="space-y-2.5">
+            {filtered.map(t => {
+              const urgent = t.priority === 'urgent'
+              return (
+                <Link key={t.id} href={`/manager/maintenance/${t.id}`}
+                  className="card-luxury hover-lift p-4 md:p-5 flex items-start gap-4 group">
+                  <div className={cn(
+                    'w-10 h-10 rounded-full flex items-center justify-center shrink-0 border',
+                    urgent
+                      ? 'bg-status-alert-soft text-status-alert-text border-status-alert-border'
+                      : 'bg-bone-100 text-ink-400 border-bone-200',
+                  )}>
+                    {urgent ? <AlertTriangle size={18} strokeWidth={1.5} /> : <Wrench size={18} strokeWidth={1.5} />}
                   </div>
-                  <div className="text-xs text-ink-500 mt-1 flex items-center gap-3 flex-wrap">
-                    {t.area && (
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin size={11} strokeWidth={1.5} />{t.area}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-medium text-ink-700">{t.title}</span>
+                      <span className={cn(CHIP, PRIORITY_CLS[t.priority])}>
+                        {urgent && <AlertTriangle size={10} strokeWidth={1.5} />}
+                        {priorityLabel(t.priority, tt)}
                       </span>
+                      <span className={cn(CHIP, STATUS_CLS[t.status] ?? STATUS_CLS.cancelled)}>
+                        {ticketStatusLabel(t.status, tt)}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-ink-400 mt-1.5 flex items-center gap-3 flex-wrap">
+                      {t.area && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin size={12} strokeWidth={1.5} />{t.area}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                        <Clock size={12} strokeWidth={1.5} />
+                        {new Date(t.created_at).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                      {t.reported_by_name && (
+                        <span className="inline-flex items-center gap-1">
+                          <User size={12} strokeWidth={1.5} />{t.reported_by_name.split(' ')[0]}
+                        </span>
+                      )}
+                    </div>
+                    {t.description && (
+                      <p className="text-[13px] text-ink-400 mt-1.5 line-clamp-2 leading-relaxed">{t.description}</p>
                     )}
-                    <span className="inline-flex items-center gap-1">
-                      <Clock size={11} strokeWidth={1.5} />
-                      {new Date(t.created_at).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                    {t.reported_by_name && <span>· {t.reported_by_name}</span>}
                   </div>
-                  {t.description && (
-                    <p className="text-xs text-ink-500 mt-1 line-clamp-2">{t.description}</p>
-                  )}
-                </div>
-                <ChevronRight size={16} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-600 shrink-0" />
-              </Link>
-            ))}
+                  <ChevronRight size={16} strokeWidth={1.5}
+                    className="text-ink-300 group-hover:text-ink-600 group-hover:translate-x-0.5 transition-transform duration-mh-base ease-mh shrink-0 mt-2" />
+                </Link>
+              )
+            })}
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+function Kpi({ label, value, dot, pulse }: { label: string; value: number; dot: string; pulse?: boolean }) {
+  return (
+    <div className="card-luxury p-4">
+      <span className="kicker inline-flex items-center gap-1.5">
+        <span className={cn('h-1.5 w-1.5 rounded-full', dot, pulse && 'animate-pulse-gentle')} />
+        {label}
+      </span>
+      <CountUp value={value} className="block mt-3 font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
     </div>
   )
 }

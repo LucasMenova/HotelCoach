@@ -102,9 +102,9 @@ const TIER_LABEL: Record<NonNullable<Guest['loyalty_tier']> | 'auto', string> = 
 const STATUS_LABEL: Record<string, { label: string; cls: string; icon?: React.ReactNode }> = {
   tentative:    { label: 'Tentativa',     cls: 'bg-bone-100 border-bone-200 text-ink-500' },
   confirmed:    { label: 'Confirmada',    cls: 'bg-sage-50 border-sage-200 text-sage-700' },
-  checked_in:   { label: 'Check-in',      cls: 'bg-sage-100 border-sage-300 text-sage-800', icon: <CheckCircle2 size={11} strokeWidth={1.5} /> },
+  checked_in:   { label: 'Check-in',      cls: 'bg-sage-100 border-sage-300 text-sage-700', icon: <CheckCircle2 size={11} strokeWidth={1.5} /> },
   checked_out:  { label: 'Concluída',     cls: 'bg-ink-50 border-ink-200 text-ink-600',     icon: <CheckCircle2 size={11} strokeWidth={1.5} /> },
-  no_show:      { label: 'No-show',       cls: 'bg-clay-50 border-clay-200 text-clay-700',  icon: <UserX size={11} strokeWidth={1.5} /> },
+  no_show:      { label: 'No-show',       cls: 'bg-clay-50 border-clay-200 text-clay-600',  icon: <UserX size={11} strokeWidth={1.5} /> },
   cancelled:    { label: 'Cancelada',     cls: 'bg-bone-50 border-bone-200 text-ink-400',   icon: <XCircle size={11} strokeWidth={1.5} /> },
 }
 
@@ -179,7 +179,7 @@ export default function GuestDetailPage() {
 
   if (loading) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="min-h-screen">
         <Header title={tt('nav.guest', 'Hóspede')} />
         <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">Carregando…</div>
       </div>
@@ -188,7 +188,7 @@ export default function GuestDetailPage() {
 
   if (!data) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="min-h-screen">
         <Header title={tt('nav.guest', 'Hóspede')} />
         <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">
           Não foi possível carregar este hóspede.
@@ -206,7 +206,7 @@ export default function GuestDetailPage() {
     : false
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="min-h-screen">
       <Header title={tt('nav.guest', 'Hóspede')} />
       <div className="mx-auto max-w-4xl px-6 md:px-10 py-8 space-y-6">
         <button onClick={() => router.push('/manager/guests')}
@@ -220,7 +220,7 @@ export default function GuestDetailPage() {
           <div className="flex items-start gap-4">
             <div className={cn(
               'w-14 h-14 rounded-full flex items-center justify-center font-medium text-lg flex-shrink-0',
-              isVip ? 'bg-clay-100 text-clay-700' : 'bg-sage-100 text-sage-700'
+              isVip ? 'bg-clay-100 text-clay-600' : 'bg-sage-100 text-sage-700'
             )}>
               {initials}
             </div>
@@ -228,7 +228,7 @@ export default function GuestDetailPage() {
               <div className="flex items-center gap-2 flex-wrap mb-1">
                 <h1 className="font-display text-[22px] text-ink-700">{guest.full_name}</h1>
                 {isVip && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-clay-50 border border-clay-300 text-clay-700 text-[11px]">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-clay-50 border border-clay-300 text-clay-600 text-[11px]">
                     <Crown size={11} strokeWidth={1.5} /> VIP
                   </span>
                 )}
@@ -323,7 +323,7 @@ export default function GuestDetailPage() {
         {(stats.no_show_count > 0 || stats.cancel_count > 0) && (
           <div className="card-luxury p-3 border border-clay-200 bg-clay-50/50 flex items-center gap-2">
             <AlertTriangle size={14} strokeWidth={1.5} className="text-clay-500 flex-shrink-0" />
-            <div className="text-xs text-clay-700">
+            <div className="text-xs text-clay-600">
               {stats.no_show_count > 0 && <span>{stats.no_show_count} no-show{stats.no_show_count > 1 ? 's' : ''}</span>}
               {stats.no_show_count > 0 && stats.cancel_count > 0 && ' · '}
               {stats.cancel_count > 0 && <span>{stats.cancel_count} cancelamento{stats.cancel_count > 1 ? 's' : ''}</span>}

@@ -142,11 +142,11 @@ export default async function UserDetailPage({ params }: { params: { id: string 
             <p className="cc-kicker mb-2">perfil · {p.id}</p>
             <h1 className="font-display text-[32px] leading-tight text-ink-700 mb-3">
               {p.name}
-              <em className="text-clay-300 not-italic">.</em>
+              <em className="text-clay-400 not-italic">.</em>
             </h1>
             <div className="flex items-center gap-2 flex-wrap">
               <span
-                className={`text-[10.5px] font-mono px-2 py-0.5 rounded border ${roleClass(p.role)}`}
+                className={`mh-chip ${roleClass(p.role)}`}
               >
                 {p.role}
               </span>
@@ -214,14 +214,14 @@ export default async function UserDetailPage({ params }: { params: { id: string 
       {/* Memberships */}
       <section className="mb-10">
         <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="font-display text-[22px] italic text-sage-600">Memberships</h2>
-          <span className="cc-kicker text-bone-500">
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">Memberships</h2>
+          <span className="cc-kicker">
             {detail.memberships.length} {detail.memberships.length === 1 ? 'propriedade' : 'propriedades'}
           </span>
         </div>
         {detail.memberships.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">
+            <p className="text-[13px] text-ink-400">
               Sem membership em nenhuma propriedade.
             </p>
           </div>
@@ -230,7 +230,7 @@ export default async function UserDetailPage({ params }: { params: { id: string 
             <ul className="divide-y divide-cc-border">
               {detail.memberships.map((m) => (
                 <li key={m.id} className="px-5 py-3 flex items-center gap-3">
-                  <Building2 size={14} strokeWidth={1.5} className="text-bone-400 shrink-0" />
+                  <Building2 size={14} strokeWidth={1.5} className="text-ink-300 shrink-0" />
                   <Link
                     href={`/properties/${encodeURIComponent(m.property_id)}`}
                     className="flex-1 font-display text-[15px] text-ink-700 hover:text-sage-600 transition"
@@ -238,7 +238,7 @@ export default async function UserDetailPage({ params }: { params: { id: string 
                     {m.property_name ?? m.property_id}
                   </Link>
                   <span
-                    className={`text-[10.5px] font-mono px-2 py-0.5 rounded border ${roleClass(m.role)}`}
+                    className={`mh-chip ${roleClass(m.role)}`}
                   >
                     {m.role}
                   </span>
@@ -255,14 +255,14 @@ export default async function UserDetailPage({ params }: { params: { id: string 
       {/* Activity */}
       <section className="mb-10">
         <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="font-display text-[22px] italic text-clay-500">Atividade</h2>
-          <span className="cc-kicker text-bone-500">
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">Atividade</h2>
+          <span className="cc-kicker">
             últimos {events.length} eventos
           </span>
         </div>
         {events.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">
+            <p className="text-[13px] text-ink-400">
               Nenhum evento onde esta pessoa foi ator.
             </p>
           </div>
@@ -274,7 +274,7 @@ export default async function UserDetailPage({ params }: { params: { id: string 
                   <span className="font-mono text-[12px] text-ink-500 flex-1 min-w-0 truncate">
                     {e.event_type}
                   </span>
-                  <span className="text-[11px] text-cc-text-muted">{e.source_service}</span>
+                  <span className="text-[11px] text-ink-400">{e.source_service}</span>
                   {e.entity_type ? (
                     <span className="text-[11px] text-bone-500 font-mono truncate max-w-[220px]">
                       {e.entity_type}
@@ -300,12 +300,12 @@ export default async function UserDetailPage({ params }: { params: { id: string 
       {/* Impersonation history */}
       <section>
         <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="font-display text-[22px] italic text-ink-500">Impersonações</h2>
-          <span className="cc-kicker text-bone-500">{impersonationHistory.length} sessões</span>
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">Impersonações</h2>
+          <span className="cc-kicker">{impersonationHistory.length} sessões</span>
         </div>
         {impersonationHistory.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">
+            <p className="text-[13px] text-ink-400">
               Este perfil nunca foi impersonado.
             </p>
           </div>
@@ -316,7 +316,7 @@ export default async function UserDetailPage({ params }: { params: { id: string 
                 const active = !s.revoked_at && new Date(s.expires_at) > new Date()
                 return (
                   <li key={s.id} className="px-5 py-3 flex items-baseline gap-3 flex-wrap">
-                    <UserCog size={13} strokeWidth={1.5} className="text-bone-400 shrink-0" />
+                    <UserCog size={13} strokeWidth={1.5} className="text-ink-300 shrink-0" />
                     <span className="font-mono text-[12px] text-ink-500">
                       {format(new Date(s.started_at), 'PPpp', { locale: ptBR })}
                     </span>
@@ -377,9 +377,9 @@ function Counter({
 }) {
   const toneClass =
     tone === 'alert'
-      ? 'text-clay-400'
+      ? 'text-alert-soft'
       : tone === 'attention'
-      ? 'text-clay-300'
+      ? 'text-clay-500'
       : tone === 'passive'
       ? 'text-sage-500'
       : 'text-ink-700'

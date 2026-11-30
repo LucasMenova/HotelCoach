@@ -63,8 +63,8 @@ const STAFF_ROLE_LABEL: Record<string, string> = {
 const LEVEL_TONE: Record<string, { label: string; cls: string; icon: React.ReactNode }> = {
   excellent: { label: 'Excelente', cls: 'bg-sage-50 text-sage-700 border-sage-200', icon: <Award size={11} strokeWidth={1.5} /> },
   good:      { label: 'Boa',       cls: 'bg-sage-50 text-sage-700 border-sage-200', icon: <CheckCircle2 size={11} strokeWidth={1.5} /> },
-  watch:     { label: 'Atenção',   cls: 'bg-clay-50 text-clay-700 border-clay-200', icon: <AlertTriangle size={11} strokeWidth={1.5} /> },
-  critical:  { label: 'Crítico',   cls: 'bg-clay-100 text-clay-800 border-clay-300', icon: <AlertCircle size={11} strokeWidth={1.5} /> },
+  watch:     { label: 'Atenção',   cls: 'bg-clay-50 text-clay-600 border-clay-200', icon: <AlertTriangle size={11} strokeWidth={1.5} /> },
+  critical:  { label: 'Crítico',   cls: 'bg-clay-100 text-clay-600 border-clay-300', icon: <AlertCircle size={11} strokeWidth={1.5} /> },
 }
 
 function ScoreDot({ score }: { score: number | null }) {
@@ -72,7 +72,7 @@ function ScoreDot({ score }: { score: number | null }) {
   const cls =
     score >= 85 ? 'bg-sage-700' :
     score >= 70 ? 'bg-sage-500' :
-    score >= 55 ? 'bg-clay-400' : 'bg-clay-700'
+    score >= 55 ? 'bg-clay-400' : 'bg-clay-600'
   return (
     <div className="inline-flex items-center gap-1 text-xs">
       <span className={cn('w-2 h-2 rounded-full', cls)} />
@@ -202,7 +202,7 @@ export default function StaffListPage() {
           </div>
           <button
             onClick={() => setShowAdd(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full tap-press transition-all"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm cc-btn-primary tap-press transition-all"
           >
             <Plus size={14} strokeWidth={1.5} />
             {tt('staff.addMember', 'Novo membro')}
@@ -230,7 +230,7 @@ export default function StaffListPage() {
                 onClick={() => setFilter(f.id)}
                 className={cn(
                   'px-3 py-1.5 text-xs rounded-full transition-all',
-                  filter === f.id ? 'bg-white shadow-sm text-ink-700 font-medium' : 'text-ink-500 hover:text-ink-700',
+                  filter === f.id ? 'mh-nav-pill text-ink-700 font-medium' : 'text-ink-500 hover:text-ink-700',
                 )}
               >
                 {f.label}
@@ -244,7 +244,7 @@ export default function StaffListPage() {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={tt('staff.searchPlaceholder', 'Buscar por nome, email, função…')}
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-full bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+              className="w-full pl-9 pr-3 py-2 text-sm input !rounded-full"
             />
           </div>
         </div>
@@ -265,7 +265,7 @@ export default function StaffListPage() {
             {staff.length === 0 && (
               <button
                 onClick={() => setShowAdd(true)}
-                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full"
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-sm cc-btn-primary"
               >
                 <Plus size={14} strokeWidth={1.5} />
                 {tt('staff.addFirst', 'Adicionar primeiro membro')}
@@ -331,7 +331,7 @@ export default function StaffListPage() {
                       {s.trend !== null && s.trend !== 0 && (
                         <span className={cn(
                           'inline-flex items-center gap-0.5 text-[10px] tabular-nums',
-                          s.trend > 0 ? 'text-sage-700' : 'text-clay-700',
+                          s.trend > 0 ? 'text-sage-700' : 'text-clay-600',
                         )}>
                           {s.trend > 0 ? <TrendingUp size={10} strokeWidth={1.5} />
                             : s.trend < 0 ? <TrendingDown size={10} strokeWidth={1.5} />
@@ -365,7 +365,7 @@ export default function StaffListPage() {
                   <button
                     onClick={(e) => { e.preventDefault(); e.stopPropagation(); deactivate(s) }}
                     disabled={busyId === s.id}
-                    className="text-[11px] text-ink-400 hover:text-clay-700 disabled:opacity-50 transition-colors"
+                    className="text-[11px] text-ink-400 hover:text-clay-600 disabled:opacity-50 transition-colors"
                   >
                     {tt('staff.deactivate', 'Desativar')}
                   </button>
@@ -391,7 +391,7 @@ export default function StaffListPage() {
 
 function Kpi({ label, value, tone = 'default' }: { label: string; value: number; tone?: 'default' | 'ok' | 'alert' | 'mute' }) {
   const cls = tone === 'ok' ? 'text-sage-700'
-    : tone === 'alert' ? 'text-clay-700'
+    : tone === 'alert' ? 'text-clay-600'
     : tone === 'mute' ? 'text-ink-400'
     : 'text-ink-700'
   return (
@@ -467,7 +467,7 @@ function AddStaffModal({
           <button
             onClick={submit}
             disabled={busy || !name.trim()}
-            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50 transition-all tap-press"
+            className="px-4 py-2 text-sm cc-btn-primary disabled:opacity-50 transition-all tap-press"
           >
             {busy ? tt('common.saving', 'Salvando…') : tt('staff.add', 'Adicionar')}
           </button>
@@ -482,7 +482,7 @@ function AddStaffModal({
             onChange={(e) => setName(e.target.value)}
             placeholder="Maria Silva"
             autoFocus
-            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+            className="w-full px-3 py-2 text-sm input"
           />
         </Field>
         <Field label={tt('staff.fieldRole', 'Função')}>
@@ -503,7 +503,7 @@ function AddStaffModal({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="maria@hotel.com"
-              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+              className="w-full px-3 py-2 text-sm input"
             />
           </Field>
           <Field label={tt('staff.fieldPhone', 'Telefone')}>
@@ -512,7 +512,7 @@ function AddStaffModal({
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+55 21 9..."
-              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+              className="w-full px-3 py-2 text-sm input"
             />
           </Field>
         </div>

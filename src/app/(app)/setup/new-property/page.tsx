@@ -13,12 +13,15 @@ import { useTheme } from '@/contexts/ThemeContext'
  */
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ChevronLeft, ChevronRight, BedDouble, Building2, Tag,
-  CheckCircle2, Plus, X, Sparkles,
+  Check, CheckCircle2, Plus, X, Sparkles, Loader2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { useFx } from '@/components/fx/FxProvider'
+import { CountUp, Reveal } from '@/components/fx/Motion'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -31,11 +34,24 @@ const STEPS = [
   { id: 4, label: 'Confirmar', icon: CheckCircle2 },
 ] as const
 
+const STEP_TITLE: Record<1 | 2 | 3 | 4, string> = {
+  1: 'Identidade do hotel',
+  2: 'Tipos de quarto',
+  3: 'Tarifário inicial',
+  4: 'Tudo pronto?',
+}
+
+const EASE = [0.2, 0.8, 0.2, 1] as const
+
 export default function SetupWizardPage() {
   const router = useRouter()
   const { tt } = useTheme()
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
+  const [direction, setDirection] = useState<1 | -1>(1)
   const [busy, setBusy] = useState(false)
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  const rich = mode === 'full' && !reduce
 
   // Step 1 — Identidade
   const [name, setName] = useState('')
@@ -100,6 +116,11 @@ export default function SetupWizardPage() {
     }, 1500)
   }
 
+  function goTo(next: 1 | 2 | 3 | 4) {
+    setDirection(next > step ? 1 : -1)
+    setStep(next)
+  }
+
   function canAdvance() {
     if (step === 1) return name.trim().length >= 3
     if (step === 2) return totalRooms >= 1 && roomTypes.every(rt => rt.name.trim())
@@ -108,193 +129,257 @@ export default function SetupWizardPage() {
   }
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div>
       <Header title={tt('setup.newProperty', 'Configurar nova propriedade')} />
-      <div className="px-6 md:px-10 lg:px-16 py-8 md:py-10 max-w-3xl mx-auto space-y-8">
-        {/* Header editorial */}
-        <header>
-          <p className="text-[11px] uppercase tracking-wider text-ink-400 font-mono">
-            Setup wizard · etapa {step} de 4
+      <div className="px-4 sm:px-6 md:px-10 py-8 md:py-10 max-w-3xl mx-auto space-y-7">
+        <Reveal>
+          <p className="kicker">
+            {tt('setup.kicker', 'Nova propriedade')} · <span className="font-mono">etapa {step} de 4</span>
           </p>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[28px] md:text-[36px] mt-1">
-            {step === 1 && 'Identidade do hotel'}
-            {step === 2 && 'Tipos de quarto'}
-            {step === 3 && 'Tarifário inicial'}
-            {step === 4 && 'Tudo pronto?'}
-          </h1>
-          <p className="text-sm text-ink-500 mt-2 italic">
-            {step === 1 && 'Nome e localização'}
-            {step === 2 && `${totalRooms} ${totalRooms === 1 ? 'quarto' : 'quartos'} no total`}
-            {step === 3 && 'Pode adicionar mais depois em /manager/rates'}
-            {step === 4 && 'Revise os dados antes de criar'}
-          </p>
-        </header>
-
-        {/* Stepper */}
-        <div className="flex items-center justify-between gap-2">
-          {STEPS.map((s, i) => {
-            const isActive = step === s.id
-            const isPast = step > s.id
-            return (
-              <div key={s.id} className="flex-1 flex items-center gap-2">
-                <div className={cn(
-                  'w-8 h-8 rounded-full flex items-center justify-center transition-colors shrink-0',
-                  isActive ? 'bg-clay-400 text-white' :
-                  isPast ? 'bg-sage-500 text-white' :
-                  'bg-bone-100 text-ink-400'
-                )}>
-                  {isPast ? <CheckCircle2 size={16} strokeWidth={1.5} /> : <s.icon size={16} strokeWidth={1.5} />}
-                </div>
-                <div className={cn('text-xs', isActive ? 'text-ink-700 font-medium' : 'text-ink-400')}>
-                  {s.label}
-                </div>
-                {i < STEPS.length - 1 && (
-                  <div className={cn('flex-1 h-px', isPast ? 'bg-sage-300' : 'bg-bone-200')} />
-                )}
-              </div>
-            )
-          })}
-        </div>
-
-        {/* Step content */}
-        <div className="card-luxury p-6 space-y-4">
-          {step === 1 && (
-            <>
-              <Field label="Nome do hotel">
-                <input type="text" value={name} onChange={e => setName(e.target.value)}
-                  placeholder="Ex: Boutique Hotel Vila Madalena"
-                  className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" autoFocus />
-              </Field>
-              <Field label="Descritor (mostra no sidebar abaixo da wordmark)">
-                <input type="text" value={descriptor} onChange={e => setDescriptor(e.target.value)}
-                  placeholder="Hotels, Pousadas, Resorts..."
-                  className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Cidade">
-                  <input type="text" value={city} onChange={e => setCity(e.target.value)}
-                    placeholder="São Paulo"
-                    className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-                </Field>
-                <Field label="Estado">
-                  <input type="text" value={state} onChange={e => setState(e.target.value)}
-                    placeholder="SP"
-                    className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-                </Field>
-              </div>
-            </>
-          )}
-
-          {step === 2 && (
-            <>
-              <p className="text-xs text-ink-500 italic">
-                Defina os tipos de quarto e quantos de cada. Os quartos serão criados numerados (101, 102, 201, 202…).
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={step}
+              initial={rich ? { opacity: 0, y: 8 } : false}
+              animate={{ opacity: 1, y: 0, transitionEnd: { transform: 'none' } }}
+              exit={rich ? { opacity: 0, y: -6 } : undefined}
+              transition={{ duration: 0.22, ease: EASE }}
+            >
+              <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.02em] text-[32px] md:text-[44px] mt-2">
+                {STEP_TITLE[step]}
+              </h1>
+              <p className="text-sm text-ink-400 mt-2">
+                {step === 1 && 'Nome e localização.'}
+                {step === 2 && `${totalRooms} ${totalRooms === 1 ? 'quarto' : 'quartos'} no total.`}
+                {step === 3 && 'Mais tarifas depois, em Tarifas.'}
+                {step === 4 && 'Revise antes de criar.'}
               </p>
-              {roomTypes.map((rt, i) => (
-                <div key={i} className="grid grid-cols-12 gap-2 items-center pb-2 border-b border-bone-100 last:border-0">
-                  <input type="text" value={rt.name} onChange={e => updateRT(i, { name: e.target.value })}
-                    placeholder="Nome · ex: Standard"
-                    className="col-span-4 px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-                  <div className="col-span-3">
-                    <div className="text-[10px] text-ink-400 mb-0.5">Diária base</div>
-                    <input type="number" min="0" step="10" value={rt.default_price}
-                      onChange={e => updateRT(i, { default_price: parseFloat(e.target.value) || 0 })}
-                      className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm font-mono" />
-                  </div>
-                  <div className="col-span-2">
-                    <div className="text-[10px] text-ink-400 mb-0.5">Max pax</div>
-                    <input type="number" min="1" value={rt.max_occupancy}
-                      onChange={e => updateRT(i, { max_occupancy: parseInt(e.target.value) || 1 })}
-                      className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm font-mono" />
-                  </div>
-                  <div className="col-span-2">
-                    <div className="text-[10px] text-ink-400 mb-0.5">Qtd</div>
-                    <input type="number" min="1" value={rt.qty}
-                      onChange={e => updateRT(i, { qty: parseInt(e.target.value) || 1 })}
-                      className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm font-mono" />
-                  </div>
-                  <button onClick={() => removeRT(i)} className="col-span-1 text-ink-400 hover:text-clay-700 self-end pb-2">
-                    <X size={16} strokeWidth={1.5} />
+            </motion.div>
+          </AnimatePresence>
+        </Reveal>
+
+        {/* Stepper com progresso — o trecho entre etapas se preenche ao avançar */}
+        <nav aria-label="Etapas" className="glass rounded-full px-3 py-2.5 sm:px-4">
+          <ol className="flex items-center gap-2">
+            {STEPS.map((s, i) => {
+              const isActive = step === s.id
+              const isPast = step > s.id
+              const reachable = s.id < step
+              return (
+                <li key={s.id} className={cn('flex items-center gap-2', i < STEPS.length - 1 && 'flex-1')}>
+                  <button
+                    type="button"
+                    onClick={() => reachable && goTo(s.id)}
+                    disabled={!reachable}
+                    aria-current={isActive ? 'step' : undefined}
+                    aria-label={`${s.label} · etapa ${s.id}`}
+                    className={cn('flex items-center gap-2 rounded-full shrink-0', reachable ? 'cursor-pointer' : 'cursor-default')}
+                  >
+                    <span
+                      className={cn(
+                        'w-9 h-9 rounded-full flex items-center justify-center shrink-0 border transition-[background-color,border-color,box-shadow,color] duration-mh-base ease-mh',
+                        isActive && 'bg-clay-500 border-clay-500 text-bone-50 shadow-[0_0_0_4px_rgba(217,98,28,0.18)]',
+                        isPast && 'bg-sage-500 border-sage-500 text-bone-50',
+                        !isActive && !isPast && 'bg-white/40 dark:bg-white/[0.05] border-[color:var(--glass-border)] text-ink-400',
+                      )}
+                    >
+                      {isPast ? <Check size={16} strokeWidth={1.5} /> : <s.icon size={16} strokeWidth={1.5} />}
+                    </span>
+                    <span className={cn('hidden sm:inline text-xs', isActive ? 'text-ink-700 font-medium' : 'text-ink-400')}>
+                      {s.label}
+                    </span>
                   </button>
-                </div>
-              ))}
-              <button onClick={addRoomType}
-                className="text-xs text-ink-500 hover:text-ink-700 inline-flex items-center gap-1 mt-2">
-                <Plus size={12} strokeWidth={1.5} />Adicionar tipo de quarto
-              </button>
-              <div className="pt-3 border-t border-bone-200 text-sm text-ink-700">
-                Total: <span className="font-medium">{totalRooms} quartos</span> em {roomTypes.length} tipos
-              </div>
-            </>
-          )}
+                  {i < STEPS.length - 1 && (
+                    <span aria-hidden className="relative flex-1 h-[2px] rounded-full bg-ink-700/10 dark:bg-white/10 overflow-hidden">
+                      <span
+                        className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-sage-500 to-sage-400 transition-[width] duration-mh-slow ease-mh"
+                        style={{ width: isPast ? '100%' : '0%' }}
+                      />
+                    </span>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+        </nav>
 
-          {step === 3 && (
-            <>
-              <p className="text-xs text-ink-500 italic">
-                Tarifário inicial. Você poderá adicionar tarifas não-reembolsáveis, corporativas, sazonais etc depois em /manager/rates.
-              </p>
-              <Field label="Nome do plano de tarifa">
-                <input type="text" value={ratePlanName} onChange={e => setRatePlanName(e.target.value)}
-                  placeholder="Best Available Rate"
-                  className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-              </Field>
-              <div className="bg-bone-50 rounded-lg p-3 text-xs text-ink-500">
-                <Sparkles size={12} strokeWidth={1.5} className="inline mr-1" />
-                Diária default por categoria já configurada na etapa anterior.
-                Você pode sobrescrever por dia/canal em /manager/yield.
-              </div>
-            </>
-          )}
+        {/* Conteúdo da etapa */}
+        <div className="glass-strong rounded-[28px] p-5 sm:p-7 overflow-hidden">
+          <AnimatePresence mode="wait" initial={false} custom={direction}>
+            <motion.div
+              key={step}
+              custom={direction}
+              initial={rich ? { opacity: 0, x: direction * 28 } : false}
+              animate={{ opacity: 1, x: 0, transitionEnd: { transform: 'none' } }}
+              exit={rich ? { opacity: 0, x: direction * -28 } : undefined}
+              transition={{ duration: 0.26, ease: EASE }}
+              className="space-y-5"
+            >
+              {step === 1 && (
+                <>
+                  <Field label="Nome do hotel" htmlFor="setup-name">
+                    <input id="setup-name" type="text" value={name} onChange={e => setName(e.target.value)}
+                      placeholder="Ex: Boutique Hotel Vila Madalena"
+                      className="input !py-3 !text-[15px]" autoFocus />
+                  </Field>
+                  <Field label="Descritor · aparece abaixo do nome" htmlFor="setup-descriptor">
+                    <input id="setup-descriptor" type="text" value={descriptor} onChange={e => setDescriptor(e.target.value)}
+                      placeholder="Hotels, Pousadas, Resorts…"
+                      className="input" />
+                  </Field>
+                  <div className="grid grid-cols-[1fr_96px] sm:grid-cols-[1fr_120px] gap-3">
+                    <Field label="Cidade" htmlFor="setup-city">
+                      <input id="setup-city" type="text" value={city} onChange={e => setCity(e.target.value)}
+                        placeholder="São Paulo"
+                        className="input" />
+                    </Field>
+                    <Field label="Estado" htmlFor="setup-state">
+                      <input id="setup-state" type="text" value={state} onChange={e => setState(e.target.value)}
+                        placeholder="SP"
+                        className="input font-mono uppercase" />
+                    </Field>
+                  </div>
+                </>
+              )}
 
-          {step === 4 && (
-            <>
-              <ul className="space-y-3 text-sm">
-                <li className="flex items-baseline gap-3">
-                  <span className="text-[11px] uppercase tracking-wider text-ink-400 w-32">Hotel</span>
-                  <span className="font-medium text-ink-700">{name}</span>
-                </li>
-                <li className="flex items-baseline gap-3">
-                  <span className="text-[11px] uppercase tracking-wider text-ink-400 w-32">Localização</span>
-                  <span className="text-ink-700">{city || '—'}{state ? `, ${state}` : ''} · {descriptor}</span>
-                </li>
-                <li className="flex items-baseline gap-3">
-                  <span className="text-[11px] uppercase tracking-wider text-ink-400 w-32">Quartos</span>
-                  <span className="text-ink-700">
-                    {totalRooms} no total · {roomTypes.map(rt => `${rt.qty}× ${rt.name}`).join(' · ')}
-                  </span>
-                </li>
-                <li className="flex items-baseline gap-3">
-                  <span className="text-[11px] uppercase tracking-wider text-ink-400 w-32">Tarifário</span>
-                  <span className="text-ink-700">{ratePlanName}</span>
-                </li>
-                <li className="flex items-baseline gap-3">
-                  <span className="text-[11px] uppercase tracking-wider text-ink-400 w-32">Você</span>
-                  <span className="text-ink-700">vira <strong>owner</strong> deste hotel</span>
-                </li>
-              </ul>
-              <div className="pt-4 border-t border-bone-200 text-xs text-ink-500 italic">
-                Após criar você será redirecionado pro dashboard do novo hotel. Pode trocar entre hotéis pelo property switcher.
-              </div>
-            </>
-          )}
+              {step === 2 && (
+                <>
+                  <p className="text-sm text-ink-400">
+                    Defina os tipos e quantos de cada. Os quartos são numerados (101, 102, 201, 202…).
+                  </p>
+                  <div className="space-y-3">
+                    <AnimatePresence initial={false}>
+                      {roomTypes.map((rt, i) => (
+                        <motion.div
+                          key={i}
+                          initial={rich ? { opacity: 0, height: 0 } : false}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={rich ? { opacity: 0, height: 0 } : undefined}
+                          transition={{ duration: 0.24, ease: EASE }}
+                          className="overflow-hidden"
+                        >
+                          <div className="rounded-[18px] border border-[color:var(--glass-border)] bg-white/40 dark:bg-white/[0.04] p-3 sm:p-4">
+                            <div className="flex items-center gap-2 mb-3">
+                              <span className="mono-label">Tipo {String(i + 1).padStart(2, '0')}</span>
+                              <span className="flex-1" />
+                              <button
+                                type="button"
+                                onClick={() => removeRT(i)}
+                                aria-label={`Remover ${rt.name || 'tipo'}`}
+                                className="w-8 h-8 rounded-full flex items-center justify-center text-ink-400 hover:text-status-alert hover:bg-alert-soft/10 transition-colors duration-mh-fast"
+                              >
+                                <X size={15} strokeWidth={1.5} />
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-12 gap-3">
+                              <label className="col-span-2 sm:col-span-5">
+                                <span className="cc-label">Nome</span>
+                                <input type="text" value={rt.name} onChange={e => updateRT(i, { name: e.target.value })}
+                                  placeholder="Ex: Standard"
+                                  className="input" />
+                              </label>
+                              <label className="col-span-2 sm:col-span-3">
+                                <span className="cc-label">Diária base · R$</span>
+                                <input type="number" min="0" step="10" value={rt.default_price}
+                                  onChange={e => updateRT(i, { default_price: parseFloat(e.target.value) || 0 })}
+                                  className="input font-mono tabular-nums" />
+                              </label>
+                              <label className="sm:col-span-2">
+                                <span className="cc-label">Máx. hósp.</span>
+                                <input type="number" min="1" value={rt.max_occupancy}
+                                  onChange={e => updateRT(i, { max_occupancy: parseInt(e.target.value) || 1 })}
+                                  className="input font-mono tabular-nums" />
+                              </label>
+                              <label className="sm:col-span-2">
+                                <span className="cc-label">Qtd</span>
+                                <input type="number" min="1" value={rt.qty}
+                                  onChange={e => updateRT(i, { qty: parseInt(e.target.value) || 1 })}
+                                  className="input font-mono tabular-nums" />
+                              </label>
+                            </div>
+                          </div>
+                        </motion.div>
+                      ))}
+                    </AnimatePresence>
+                  </div>
+                  <button type="button" onClick={addRoomType} className="cc-btn-secondary w-full sm:w-auto">
+                    <Plus size={14} strokeWidth={1.5} />
+                    Adicionar tipo de quarto
+                  </button>
+                  <div className="pt-4 border-t border-bone-200 flex items-baseline justify-between gap-3">
+                    <span className="mono-label">Total</span>
+                    <span className="text-sm text-ink-400">
+                      <CountUp value={totalRooms} className="font-display text-[28px] leading-none text-ink-700 tabular-nums" />
+                      {' '}quartos em <span className="font-mono text-ink-700">{roomTypes.length}</span> tipos
+                    </span>
+                  </div>
+                </>
+              )}
+
+              {step === 3 && (
+                <>
+                  <p className="text-sm text-ink-400">
+                    Não reembolsável, corporativo e sazonal você adiciona depois, em Tarifas.
+                  </p>
+                  <Field label="Nome do plano de tarifa" htmlFor="setup-rate">
+                    <input id="setup-rate" type="text" value={ratePlanName} onChange={e => setRatePlanName(e.target.value)}
+                      placeholder="Best Available Rate"
+                      className="input !py-3 !text-[15px]" />
+                  </Field>
+                  <div className="rounded-[16px] border border-sage-500/20 bg-sage-500/[0.07] px-4 py-3 text-sm text-ink-500 flex items-start gap-2.5">
+                    <Sparkles size={15} strokeWidth={1.5} className="text-sage-600 shrink-0 mt-0.5" />
+                    <span>
+                      A diária de cada categoria já veio da etapa anterior. Ajustes por dia ou canal ficam em Yield.
+                    </span>
+                  </div>
+                </>
+              )}
+
+              {step === 4 && (
+                <>
+                  <dl className="divide-y divide-bone-100">
+                    <SummaryRow label="Hotel"><span className="font-display text-[20px] text-ink-700">{name}</span></SummaryRow>
+                    <SummaryRow label="Localização">{city || '—'}{state ? `, ${state}` : ''} · {descriptor}</SummaryRow>
+                    <SummaryRow label="Quartos">
+                      <span className="font-mono tabular-nums text-ink-700">{totalRooms}</span> no total
+                      <span className="block text-xs text-ink-400 mt-1">
+                        {roomTypes.map(rt => `${rt.qty}× ${rt.name}`).join(' · ')}
+                      </span>
+                    </SummaryRow>
+                    <SummaryRow label="Tarifário">{ratePlanName}</SummaryRow>
+                    <SummaryRow label="Você">vira <span className="cc-badge-role ml-1">owner</span> deste hotel</SummaryRow>
+                  </dl>
+                  <p className="pt-4 border-t border-bone-200 text-xs text-ink-400">
+                    Depois de criar, você vai direto para o painel do novo hotel.
+                  </p>
+                </>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
 
-        {/* Nav */}
-        <div className="flex items-center justify-between">
-          <button onClick={() => step > 1 ? setStep((step - 1) as any) : router.back()}
-            className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700 inline-flex items-center gap-1.5">
+        {/* Navegação */}
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => step > 1 ? goTo((step - 1) as 1 | 2 | 3) : router.back()}
+            className="cc-btn-ghost"
+          >
             <ChevronLeft size={14} strokeWidth={1.5} />
             {step === 1 ? 'Cancelar' : 'Voltar'}
           </button>
           {step < 4 ? (
-            <button onClick={() => setStep((step + 1) as any)} disabled={!canAdvance()}
-              className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full inline-flex items-center gap-1.5 disabled:opacity-50">
-              Próximo<ChevronRight size={14} strokeWidth={1.5} />
+            <button
+              type="button"
+              onClick={() => goTo((step + 1) as 2 | 3 | 4)}
+              disabled={!canAdvance()}
+              className="cc-btn-primary"
+            >
+              Próximo
+              <ChevronRight size={14} strokeWidth={1.5} />
             </button>
           ) : (
-            <button onClick={submit} disabled={busy}
-              className="px-4 py-2 text-sm bg-sage-500 hover:bg-sage-600 text-white rounded-full inline-flex items-center gap-1.5 disabled:opacity-50">
-              <CheckCircle2 size={14} strokeWidth={1.5} />
+            <button type="button" onClick={submit} disabled={busy} className="cc-btn-primary">
+              {busy ? <Loader2 size={14} strokeWidth={1.5} className="animate-spin" /> : <CheckCircle2 size={14} strokeWidth={1.5} />}
               {busy ? 'Criando…' : 'Criar hotel'}
             </button>
           )}
@@ -304,11 +389,20 @@ export default function SetupWizardPage() {
   )
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">{label}</label>
+      <label htmlFor={htmlFor} className="cc-label">{label}</label>
       {children}
+    </div>
+  )
+}
+
+function SummaryRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="py-3 grid grid-cols-[96px_1fr] sm:grid-cols-[128px_1fr] gap-3 items-baseline">
+      <dt className="mono-label">{label}</dt>
+      <dd className="text-sm text-ink-700 min-w-0">{children}</dd>
     </div>
   )
 }

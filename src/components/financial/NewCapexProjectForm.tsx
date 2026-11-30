@@ -48,49 +48,74 @@ export function NewCapexProjectForm({ propertyId, onClose }: Props) {
   }
 
   return (
-    <div className="card-luxury p-5 mb-5">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="font-display text-base text-ink-600">{t('capex.proposeProject')}</h3>
-        <button onClick={onClose} className="p-1 hover:bg-bone-50 rounded-lg">
-          <X size={16} strokeWidth={1.5} className="text-ink-400" />
+    <div className="glass-strong liquid-edge rounded-[24px] p-6 mb-5 animate-slide-up">
+      <div className="flex items-start justify-between gap-3 mb-5">
+        <div>
+          <p className="kicker mb-1">{t('financial.capex')}</p>
+          <h3 className="font-display text-[22px] leading-tight tracking-[-0.015em] text-ink-700">{t('capex.proposeProject')}</h3>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-400 transition duration-mh-fast ease-mh hover:text-ink-700 hover:bg-[var(--glass-tint)] active:scale-[0.94]"
+        >
+          <X size={16} strokeWidth={1.5} />
         </button>
       </div>
       <div className="space-y-3">
-        <input
-          type="text"
-          placeholder={t('capex.projectName')}
-          value={form.name}
-          onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-          className="input"
-          autoFocus
-        />
-        <input
-          type="text"
-          placeholder={t('capex.description')}
-          value={form.description}
-          onChange={e => setForm(p => ({ ...p, description: e.target.value }))}
-          className="input"
-        />
-        <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label htmlFor="capex-name" className="cc-label">{t('capex.projectName')}</label>
           <input
-            type="number"
-            placeholder={t('capex.totalBudget')}
-            value={form.totalBudget}
-            onChange={e => setForm(p => ({ ...p, totalBudget: e.target.value }))}
+            id="capex-name"
+            type="text"
+            placeholder={t('capex.projectName')}
+            value={form.name}
+            onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
             className="input"
+            autoFocus
           />
+        </div>
+        <div>
+          <label htmlFor="capex-description" className="cc-label">{t('capex.description')}</label>
           <input
-            type="number"
-            placeholder={t('capex.paybackOptional')}
-            value={form.paybackMonths}
-            onChange={e => setForm(p => ({ ...p, paybackMonths: e.target.value }))}
+            id="capex-description"
+            type="text"
+            placeholder={t('capex.description')}
+            value={form.description}
+            onChange={e => setForm(p => ({ ...p, description: e.target.value }))}
             className="input"
           />
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-[10px] uppercase tracking-wide text-ink-400 block mb-1">{t('capex.startDate')}</label>
+            <label htmlFor="capex-budget" className="cc-label">{t('capex.totalBudget')}</label>
             <input
+              id="capex-budget"
+              type="number"
+              placeholder={t('capex.totalBudget')}
+              value={form.totalBudget}
+              onChange={e => setForm(p => ({ ...p, totalBudget: e.target.value }))}
+              className="input tabular-nums"
+            />
+          </div>
+          <div>
+            <label htmlFor="capex-payback" className="cc-label">{t('capex.paybackOptional')}</label>
+            <input
+              id="capex-payback"
+              type="number"
+              placeholder={t('capex.paybackOptional')}
+              value={form.paybackMonths}
+              onChange={e => setForm(p => ({ ...p, paybackMonths: e.target.value }))}
+              className="input tabular-nums"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="capex-start" className="cc-label">{t('capex.startDate')}</label>
+            <input
+              id="capex-start"
               type="date"
               value={form.startDate}
               onChange={e => setForm(p => ({ ...p, startDate: e.target.value }))}
@@ -98,8 +123,9 @@ export function NewCapexProjectForm({ propertyId, onClose }: Props) {
             />
           </div>
           <div>
-            <label className="text-[10px] uppercase tracking-wide text-ink-400 block mb-1">{t('capex.expectedEnd')}</label>
+            <label htmlFor="capex-end" className="cc-label">{t('capex.expectedEnd')}</label>
             <input
+              id="capex-end"
               type="date"
               value={form.expectedEndDate}
               onChange={e => setForm(p => ({ ...p, expectedEndDate: e.target.value }))}
@@ -107,17 +133,22 @@ export function NewCapexProjectForm({ propertyId, onClose }: Props) {
             />
           </div>
         </div>
-        <textarea
-          placeholder={t('capex.businessCasePlaceholder')}
-          value={form.businessCase}
-          onChange={e => setForm(p => ({ ...p, businessCase: e.target.value }))}
-          rows={4}
-          className="input resize-none"
-        />
+        <div>
+          <label htmlFor="capex-case" className="cc-label">{t('capex.businessCase')}</label>
+          <textarea
+            id="capex-case"
+            placeholder={t('capex.businessCasePlaceholder')}
+            value={form.businessCase}
+            onChange={e => setForm(p => ({ ...p, businessCase: e.target.value }))}
+            rows={4}
+            className="input resize-none"
+          />
+        </div>
         <button
+          type="button"
           onClick={submit}
           disabled={!form.name.trim() || !form.totalBudget || !form.businessCase.trim()}
-          className="cc-btn-primary w-full justify-center disabled:opacity-40"
+          className="cc-btn-primary w-full !py-3 mt-1"
         >
           <Plus size={14} strokeWidth={1.5} /> {t('capex.submitProposal')}
         </button>

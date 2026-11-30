@@ -128,8 +128,8 @@ export default async function PropertiesPage() {
       {/* Grid */}
       {properties.length === 0 ? (
         <div className="cc-card p-12 text-center">
-          <p className="font-display text-[22px] italic text-ink-500 mb-2">Nenhuma propriedade.</p>
-          <p className="text-[13px] text-cc-text-muted">
+          <p className="font-display text-[22px] text-ink-700 tracking-[-0.015em] mb-2">Nenhuma propriedade.</p>
+          <p className="text-[13px] text-ink-400">
             Cadastra pelo menos uma em <span className="font-mono">public.properties</span>.
           </p>
         </div>
@@ -159,9 +159,9 @@ function Stat({
 }) {
   const toneClass =
     tone === 'alert'
-      ? 'text-clay-400'
+      ? 'text-alert-soft'
       : tone === 'attention'
-      ? 'text-clay-300'
+      ? 'text-clay-500'
       : tone === 'passive'
       ? 'text-sage-500'
       : 'text-ink-700'
@@ -183,7 +183,7 @@ function PropertyCard({ property: p }: { property: PropertyRow }) {
   return (
     <Link
       href={`/properties/${encodeURIComponent(p.id)}`}
-      className="cc-card p-5 group hover:shadow-cc-sm hover:border-bone-300 transition duration-cc-base ease-cc-out flex flex-col"
+      className="cc-card p-5 group flex flex-col"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="min-w-0">
@@ -201,12 +201,12 @@ function PropertyCard({ property: p }: { property: PropertyRow }) {
             </span>
           </div>
           <h3 className="font-display text-[18px] text-ink-700 leading-tight">{p.name}</h3>
-          <p className="text-[12px] text-cc-text-muted mt-0.5">{p.location}</p>
+          <p className="text-[12px] text-ink-400 mt-0.5">{p.location}</p>
         </div>
         <ArrowUpRight
           size={14}
           strokeWidth={1.5}
-          className="text-bone-400 group-hover:text-ink-400 transition duration-cc-fast shrink-0"
+          className="text-ink-300 group-hover:text-ink-400 transition duration-cc-fast shrink-0"
         />
       </div>
 
@@ -248,7 +248,7 @@ function Row({
 }) {
   return (
     <div className="flex items-center gap-1.5">
-      <Icon size={11} strokeWidth={1.5} className="text-bone-400" />
+      <Icon size={11} strokeWidth={1.5} className="text-ink-300" />
       <span className="text-bone-500">{label}</span>
       <span
         className={`font-mono ml-auto ${

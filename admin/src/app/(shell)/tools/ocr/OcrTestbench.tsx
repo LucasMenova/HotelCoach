@@ -120,11 +120,11 @@ export function OcrTestbench() {
             </div>
           ) : (
             <>
-              <Upload size={28} strokeWidth={1.5} className="text-bone-400 mb-3" />
+              <Upload size={28} strokeWidth={1.5} className="text-ink-300 mb-3" />
               <p className="font-display text-[16px] italic text-ink-700 mb-1">
                 Arrasta ou clique.
               </p>
-              <p className="text-[11.5px] text-cc-text-muted leading-relaxed max-w-[220px]">
+              <p className="text-[11.5px] text-ink-400 leading-relaxed max-w-[220px]">
                 JPG, PNG ou WebP · até 5 MB. Envia pro Claude Vision e mostra o JSON
                 estruturado abaixo.
               </p>
@@ -234,7 +234,7 @@ export function OcrTestbench() {
           </>
         ) : !error ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">
+            <p className="text-[13px] text-ink-400">
               Envia uma imagem pra começar.
             </p>
           </div>

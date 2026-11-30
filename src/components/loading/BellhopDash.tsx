@@ -3,9 +3,9 @@
 /**
  * BellhopDash — substitui o spinner genérico de loading.
  *
- * Mensageiro de hotel (silhueta sage) corre num saguão e pula malas
- * + carrinhos pra evitar tropeços. Inspirado no T-Rex offline do Chrome,
- * mas com tema Mobius Hotel.
+ * Mensageiro de hotel (uniforme verdigris, quepe ember) corre pela
+ * fachada noturna do hotel — sobre petróleo — e pula malas + carrinhos.
+ * Inspirado no T-Rex offline do Chrome, com a paleta Möbius.
  *
  * Controles:
  *   - Espaço, ↑, clique ou tap → pular
@@ -14,11 +14,12 @@
  * Quando o componente é usado como fallback de Suspense, ele entretém
  * o usuário em loadings que deveriam ser instantâneos mas não foram.
  *
- * Também aceita prop `caption` pra mensagem editorial DOMUS calma
- * abaixo do canvas ("Carregando · 12s").
+ * Também aceita prop `caption` pra mensagem editorial calma abaixo do
+ * canvas ("Carregando · 12s").
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { MobiusMark } from '@/components/brand/MobiusMark'
 
 const W = 600
 const H = 180
@@ -40,57 +41,73 @@ const OBSTACLE_DEFS = {
   cart:     { width: 28, height: 30 },
 }
 
+// Paleta Möbius (noite no hotel, sobre petróleo)
+const C = {
+  sky:        '#0E2A33', // petróleo
+  skyTop:     '#163741', // soot
+  glow:       'rgba(31, 92, 94, 0.55)', // verdigris
+  emberGlow:  'rgba(217, 98, 28, 0.16)',
+  towerA:     '#17474B', // verdigris-600
+  towerB:     '#2A444C', // petróleo-500
+  windowDim:  '#3E575E', // petróleo-400
+  windowLit:  '#F4C4A2', // ember-200
+  windowWarm: '#EDE4D3', // marfim
+  ground:     'rgba(237, 228, 211, 0.38)',
+  marble:     '#5D7479', // petróleo-300
+  uniform:    '#86AFA8', // verdigris-300
+  skin:       '#F4C4A2', // ember-200
+  ember:      '#D9621C',
+  emberDeep:  '#BF5216',
+  marfim:     '#EDE4D3',
+  frame:      '#D2C4A8', // marfim-300
+  muted:      '#A8BABF', // petróleo-200
+}
+
+function drawWindows(
+  ctx: CanvasRenderingContext2D,
+  x0: number, y0: number, rows: number, cols: number,
+  dx: number, dy: number, w: number, h: number, seed: number,
+) {
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const k = (row * 7 + col * 3 + seed) % 6
+      ctx.fillStyle = k === 0 ? C.windowLit : k === 3 ? C.windowWarm : C.windowDim
+      ctx.globalAlpha = k === 0 ? 0.9 : k === 3 ? 0.55 : 0.7
+      ctx.fillRect(x0 + col * dx, y0 + row * dy, w, h)
+    }
+  }
+  ctx.globalAlpha = 1
+}
+
 function drawHotelSilhouette(ctx: CanvasRenderingContext2D) {
-  // Skyline editorial — 3 prédios em sage-200 muito suaves no fundo
-  ctx.fillStyle = '#DDEAE7'
-  // prédio 1
-  ctx.fillRect(40, 60, 50, 80)
-  // janelinhas
-  ctx.fillStyle = '#F7F2E8'
-  for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 3; col++) {
-      ctx.fillRect(50 + col * 14, 70 + row * 16, 8, 8)
-    }
-  }
-  // prédio 2 mais alto
-  ctx.fillStyle = '#B7D0CB'
-  ctx.fillRect(120, 30, 60, 110)
-  ctx.fillStyle = '#F7F2E8'
-  for (let row = 0; row < 6; row++) {
-    for (let col = 0; col < 4; col++) {
-      ctx.fillRect(132 + col * 12, 42 + row * 14, 6, 8)
-    }
-  }
-  // prédio 3
-  ctx.fillStyle = '#DDEAE7'
-  ctx.fillRect(210, 80, 45, 60)
-  ctx.fillStyle = '#F7F2E8'
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) {
-      ctx.fillRect(220 + col * 12, 90 + row * 14, 6, 8)
-    }
-  }
-  // Última à direita
-  ctx.fillStyle = '#B7D0CB'
-  ctx.fillRect(440, 50, 70, 90)
-  ctx.fillStyle = '#F7F2E8'
-  for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 4; col++) {
-      ctx.fillRect(454 + col * 14, 62 + row * 14, 7, 8)
-    }
-  }
+  // Fachadas noturnas — torres em verdigris/petróleo, janelas acesas em ember/marfim
+  ctx.fillStyle = C.towerA
+  ctx.fillRect(40, 60, 50, 84)
+  drawWindows(ctx, 50, 70, 4, 3, 14, 16, 8, 8, 1)
+
+  ctx.fillStyle = C.towerB
+  ctx.fillRect(120, 30, 60, 114)
+  drawWindows(ctx, 132, 42, 6, 4, 12, 14, 6, 8, 4)
+
+  ctx.fillStyle = C.towerA
+  ctx.fillRect(210, 80, 45, 64)
+  drawWindows(ctx, 220, 90, 3, 3, 12, 14, 6, 8, 2)
+
+  ctx.fillStyle = C.towerB
+  ctx.fillRect(440, 50, 70, 94)
+  drawWindows(ctx, 454, 62, 5, 4, 14, 14, 7, 8, 5)
 }
 
 function drawBellhop(ctx: CanvasRenderingContext2D, x: number, y: number, runFrame: number) {
-  const sage = '#1F5C5E'
-  const clay = '#D9621C'
-  const bone = '#F7F2E8'
+  const sage = C.uniform
+  const clay = C.ember
+  const bone = C.marfim
 
   // Corpo principal (uniforme)
   ctx.fillStyle = sage
   ctx.fillRect(x, y - 26, 14, 26) // torso + cabeça
   // Cabeça (acima)
-  ctx.fillStyle = '#E5C1A0'
+  ctx.fillStyle = C.skin
   ctx.fillRect(x + 2, y - 36, 10, 10)
   // Chapéu de mensageiro (clay)
   ctx.fillStyle = clay
@@ -122,21 +139,22 @@ function drawBellhop(ctx: CanvasRenderingContext2D, x: number, y: number, runFra
 }
 
 function drawSuitcase(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  // Mala marrom-clay no chão
-  ctx.fillStyle = '#BF5216'
+  // Mala ember no chão
+  ctx.fillStyle = C.emberDeep
   ctx.fillRect(x, y - 22, 18, 22)
   // alça
-  ctx.fillStyle = '#0E2A33'
+  ctx.fillStyle = C.frame
   ctx.fillRect(x + 5, y - 26, 8, 4)
-  ctx.fillRect(x + 6, y - 25, 6, 1)
-  // tag bone
-  ctx.fillStyle = '#F7F2E8'
+  ctx.fillStyle = C.emberDeep
+  ctx.fillRect(x + 7, y - 25, 4, 2)
+  // tag marfim
+  ctx.fillStyle = C.marfim
   ctx.fillRect(x + 2, y - 8, 4, 4)
 }
 
 function drawCart(ctx: CanvasRenderingContext2D, x: number, y: number) {
   // Carrinho de bagagem com mala em cima
-  ctx.fillStyle = '#0E2A33'
+  ctx.fillStyle = C.frame
   // base
   ctx.fillRect(x, y - 4, 28, 4)
   // rodas
@@ -149,15 +167,15 @@ function drawCart(ctx: CanvasRenderingContext2D, x: number, y: number) {
   // alça
   ctx.fillRect(x + 18, y - 30, 9, 3)
   // mala em cima
-  ctx.fillStyle = '#BF5216'
+  ctx.fillStyle = C.ember
   ctx.fillRect(x + 4, y - 24, 16, 20)
-  ctx.fillStyle = '#0E2A33'
+  ctx.fillStyle = C.frame
   ctx.fillRect(x + 9, y - 28, 6, 4)
 }
 
 function drawGround(ctx: CanvasRenderingContext2D, scrollX: number) {
-  // Linha do chão ink-700
-  ctx.strokeStyle = '#0E2A33'
+  // Linha do chão marfim translúcido
+  ctx.strokeStyle = C.ground
   ctx.lineWidth = 1.2
   ctx.beginPath()
   ctx.moveTo(0, GROUND_Y)
@@ -165,7 +183,7 @@ function drawGround(ctx: CanvasRenderingContext2D, scrollX: number) {
   ctx.stroke()
 
   // Pequenos detalhes pontilhados que se movem (chão de mármore)
-  ctx.fillStyle = '#93A5A6'
+  ctx.fillStyle = C.marble
   for (let i = 0; i < 30; i++) {
     const x = (i * 24 - scrollX) % (W + 24)
     const xx = x < 0 ? x + W + 24 : x
@@ -243,10 +261,25 @@ export function BellhopDash({ caption }: { caption?: string }) {
 
     let raf = 0
 
+    // Céu petróleo + luzes da aurora (montados uma vez)
+    const sky = ctx.createLinearGradient(0, 0, 0, H)
+    sky.addColorStop(0, C.skyTop)
+    sky.addColorStop(1, C.sky)
+    const glow = ctx.createRadialGradient(70, 0, 0, 70, 0, 260)
+    glow.addColorStop(0, C.glow)
+    glow.addColorStop(1, 'rgba(31, 92, 94, 0)')
+    const emberGlow = ctx.createRadialGradient(W - 40, H, 0, W - 40, H, 220)
+    emberGlow.addColorStop(0, C.emberGlow)
+    emberGlow.addColorStop(1, 'rgba(217, 98, 28, 0)')
+
     const loop = () => {
       const s = stateRef.current
       ctx.clearRect(0, 0, W, H)
-      ctx.fillStyle = '#F7F2E8'
+      ctx.fillStyle = sky
+      ctx.fillRect(0, 0, W, H)
+      ctx.fillStyle = glow
+      ctx.fillRect(0, 0, W, H)
+      ctx.fillStyle = emberGlow
       ctx.fillRect(0, 0, W, H)
 
       drawHotelSilhouette(ctx)
@@ -326,25 +359,25 @@ export function BellhopDash({ caption }: { caption?: string }) {
       drawBellhop(ctx, 60, s.bellhopY, Math.floor(s.frame / 6))
 
       // Score
-      ctx.fillStyle = '#0E2A33'
-      ctx.font = '500 11px IBM Plex Mono, monospace'
+      ctx.fillStyle = C.marfim
+      ctx.font = '500 11px "JetBrains Mono", "IBM Plex Mono", monospace'
       ctx.textAlign = 'right'
       ctx.fillText(String(s.score).padStart(5, '0'), W - 16, 22)
-      ctx.fillStyle = '#93A5A6'
-      ctx.font = '500 9px IBM Plex Mono, monospace'
+      ctx.fillStyle = C.muted
+      ctx.font = '500 9px "JetBrains Mono", "IBM Plex Mono", monospace'
       ctx.fillText('HI ' + String(s.best).padStart(5, '0'), W - 16, 36)
 
       // Game over overlay
       if (s.gameOver) {
-        ctx.fillStyle = 'rgba(14, 42, 51,0.04)'
+        ctx.fillStyle = 'rgba(4, 18, 22, 0.45)'
         ctx.fillRect(0, 0, W, H)
-        ctx.fillStyle = '#0E2A33'
-        ctx.font = '500 18px Fraunces, Georgia, serif'
+        ctx.fillStyle = C.marfim
+        ctx.font = '400 20px Fraunces, Georgia, serif'
         ctx.textAlign = 'center'
         ctx.fillText('Tropeçou.', W / 2, H / 2 - 6)
-        ctx.fillStyle = '#5D7479'
-        ctx.font = '500 11px Inter, sans-serif'
-        ctx.fillText('reiniciando…', W / 2, H / 2 + 14)
+        ctx.fillStyle = C.muted
+        ctx.font = '500 10px "JetBrains Mono", "IBM Plex Mono", monospace'
+        ctx.fillText('REINICIANDO…', W / 2, H / 2 + 14)
       }
 
       raf = requestAnimationFrame(loop)
@@ -374,46 +407,27 @@ export function BellhopDash({ caption }: { caption?: string }) {
   }, [jump])
 
   return (
-    <div
-      role="status"
-      aria-label="Carregando"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 12,
-        userSelect: 'none',
-        padding: '24px 16px',
-      }}
-    >
-      <canvas
-        ref={canvasRef}
-        width={W}
-        height={H}
-        style={{
-          width: '100%',
-          maxWidth: W,
-          height: 'auto',
-          imageRendering: 'pixelated',
-          background: '#F7F2E8',
-          borderRadius: 14,
-          border: '1px solid #E3D8C3',
-          touchAction: 'manipulation',
-          cursor: 'pointer',
-        }}
-        onClick={jump}
-      />
-      <div
-        style={{
-          fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
-          fontSize: 12,
-          color: '#93A5A6',
-          textAlign: 'center',
-          letterSpacing: '0.005em',
-        }}
-      >
-        {caption ?? 'Carregando · espaço, seta ou toque pra pular as malas'}
+    <div role="status" aria-label="Carregando" className="flex w-full max-w-[640px] select-none flex-col items-center gap-3 px-4 py-6">
+      <div className="w-full overflow-hidden rounded-[28px] bg-ink-700 p-2.5 shadow-glass-lg ring-1 ring-inset ring-bone-100/10">
+        <div className="flex items-center justify-between px-2.5 pb-2.5 pt-1">
+          <span className="inline-flex items-center gap-2">
+            <MobiusMark size={18} color="#EDE4D3" animated />
+            <span className="mob-kicker">Mobius Hotel</span>
+          </span>
+          <span className="mob-kicker tabular-nums">recorde · {String(best).padStart(5, '0')}</span>
+        </div>
+        <canvas
+          ref={canvasRef}
+          width={W}
+          height={H}
+          className="block h-auto w-full cursor-pointer touch-manipulation rounded-[20px]"
+          style={{ maxWidth: W, imageRendering: 'pixelated', margin: '0 auto' }}
+          onClick={jump}
+        />
       </div>
+      <p className="text-center text-[12px] tracking-[0.005em] text-ink-400">
+        {caption ?? 'Carregando · espaço, seta ou toque pra pular as malas'}
+      </p>
     </div>
   )
 }

@@ -23,6 +23,9 @@ import {
   AlertTriangle, CheckCircle2, ChevronRight, Wallet,
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { CountUp, Reveal } from '@/components/fx/Motion'
+import { GlassTooltip, useGlassChart } from '@/app/(app)/manager/reports/_components/chart-kit'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -87,11 +90,11 @@ type BudgetSummary = {
 }
 
 const STATUS_CLS: Record<BudgetCell['status'], string> = {
-  no_budget:     'bg-bone-50 text-ink-300',
-  under:         'bg-sage-100 text-sage-800',
-  on_track:      'bg-sage-50 text-sage-700',
-  over_warn:     'bg-clay-100 text-clay-800',
-  over_critical: 'bg-clay-200 text-clay-900',
+  no_budget:     'bg-ink-700/[0.04] dark:bg-bone-100/[0.04] text-ink-300',
+  under:         'bg-sage-500/10 text-sage-700',
+  on_track:      'bg-sage-500/20 text-sage-700',
+  over_warn:     'bg-clay-400/15 text-clay-600',
+  over_critical: 'bg-status-alert/20 text-status-alert-text',
 }
 
 const STATUS_LABEL: Record<BudgetCell['status'], string> = {
@@ -154,78 +157,100 @@ export default function ForecastPage() {
   usePageBootstrap(load, setLoading)
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title={tt('nav.forecast', 'Forecast & Budget')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
-        <div>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
-            Forecast & Budget
-          </h1>
-          <p className="text-sm text-ink-400">
-            Previsão de ocupação até 180 dias, receita projetada e orçamento anual com variação por categoria.
-          </p>
-        </div>
+      <div className="mx-auto max-w-[1440px] px-5 md:px-10 lg:px-16 py-8 md:py-10 space-y-7">
+        <Reveal>
+          <header className="max-w-2xl">
+            <p className="kicker mb-3">Receita · previsão e orçamento</p>
+            <h1 className="font-display text-ink-700 text-mh-display-m lg:text-mh-display-l">
+              Forecast & Budget
+            </h1>
+            <p className="mt-2 text-sm text-ink-400">
+              Ocupação prevista até 180 dias, receita projetada e orçamento anual por categoria.
+            </p>
+          </header>
+        </Reveal>
 
-        {/* Tabs */}
-        <div className="flex gap-1 bg-bone-100 rounded-xl p-1 overflow-x-auto">
-          {([
-            { id: 'occupancy', label: 'Ocupação', icon: <Calendar size={13} strokeWidth={1.5} /> },
-            { id: 'revenue',   label: 'Receita projetada', icon: <TrendingUp size={13} strokeWidth={1.5} /> },
-            { id: 'budget',    label: 'Orçamento anual', icon: <Target size={13} strokeWidth={1.5} /> },
-          ] as const).map(tt => (
-            <button key={tt.id} onClick={() => setTab(tt.id as Tab)}
-              className={cn(
-                'flex-shrink-0 flex-1 min-w-fit py-2 px-3 rounded-lg text-sm transition-all whitespace-nowrap inline-flex items-center justify-center gap-1.5',
-                tab === tt.id ? 'bg-white text-ink-700 shadow-sm font-medium' : 'text-ink-500 hover:text-ink-700'
-              )}>
-              {tt.icon}{tt.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Horizon picker (forecast) ou year picker (budget) */}
-        {(tab === 'occupancy' || tab === 'revenue') && (
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] uppercase tracking-wider text-ink-400 mr-2">Horizonte</span>
-            {[30, 60, 90, 180].map(h => (
-              <button key={h} onClick={() => setHorizon(h as 30 | 60 | 90 | 180)}
-                className={cn(
-                  'text-xs px-3 py-1.5 rounded-full border transition-colors',
-                  horizon === h ? 'bg-ink-700 text-bone-50 border-ink-700'
-                                : 'bg-bone-50 text-ink-500 border-bone-200 hover:border-ink-300'
-                )}>
-                {h} dias
+        {/* Abas + janela */}
+        <Reveal delay={0.05} className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div role="tablist" aria-label="Seções" className="glass-subtle inline-flex items-center gap-1 rounded-full p-1 overflow-x-auto max-w-full self-start">
+            {([
+              { id: 'occupancy', label: 'Ocupação', icon: <Calendar size={13} strokeWidth={1.5} /> },
+              { id: 'revenue',   label: 'Receita projetada', icon: <TrendingUp size={13} strokeWidth={1.5} /> },
+              { id: 'budget',    label: 'Orçamento anual', icon: <Target size={13} strokeWidth={1.5} /> },
+            ] as const).map(tab_ => (
+              <button key={tab_.id} role="tab" aria-selected={tab === tab_.id} onClick={() => setTab(tab_.id as Tab)}
+                className={cn(SEG_BTN, '!text-sm !px-4', tab === tab_.id ? SEG_ON : SEG_OFF)}>
+                {tab_.icon}{tab_.label}
               </button>
             ))}
           </div>
-        )}
 
-        {tab === 'budget' && (
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] uppercase tracking-wider text-ink-400 mr-2">Ano</span>
-            {[year - 1, year, year + 1].map(y => (
-              <button key={y} onClick={() => setYear(y)}
-                className={cn(
-                  'text-xs px-3 py-1.5 rounded-full border transition-colors',
-                  year === y ? 'bg-ink-700 text-bone-50 border-ink-700'
-                             : 'bg-bone-50 text-ink-500 border-bone-200 hover:border-ink-300'
-                )}>
-                {y}
-              </button>
-            ))}
-          </div>
-        )}
+          {(tab === 'occupancy' || tab === 'revenue') && (
+            <div className="flex items-center gap-3">
+              <span className="kicker">Horizonte</span>
+              <div className="glass-subtle inline-flex items-center gap-1 rounded-full p-1">
+                {[30, 60, 90, 180].map(h => (
+                  <button key={h} onClick={() => setHorizon(h as 30 | 60 | 90 | 180)} aria-pressed={horizon === h}
+                    className={cn(SEG_BTN, horizon === h ? SEG_ON : SEG_OFF)}>
+                    <span className="font-mono tabular-nums">{h}</span>d
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === 'budget' && (
+            <div className="flex items-center gap-3">
+              <span className="kicker">Ano</span>
+              <div className="glass-subtle inline-flex items-center gap-1 rounded-full p-1">
+                {[year - 1, year, year + 1].map(y => (
+                  <button key={y} onClick={() => setYear(y)} aria-pressed={year === y}
+                    className={cn(SEG_BTN, 'font-mono tabular-nums', year === y ? SEG_ON : SEG_OFF)}>
+                    {y}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </Reveal>
 
         {loading ? (
-          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+          <div className="space-y-5" aria-busy="true" aria-live="polite">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {[0, 1, 2, 3].map(i => (
+                <div key={i} className="h-28 rounded-[20px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+              ))}
+            </div>
+            <div className="h-80 rounded-[20px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+            <span className="sr-only">Carregando previsão</span>
+          </div>
         ) : (
           <>
-            {tab === 'occupancy' && occ && <OccupancyTab occ={occ} />}
-            {tab === 'revenue'   && rev && <RevenueTab rev={rev} />}
-            {tab === 'budget'    && budget && summary && <BudgetTab cells={budget.cells} summary={summary} />}
+            {tab === 'occupancy' && (occ && occ.days.length > 0 ? <OccupancyTab occ={occ} /> : <NoData />)}
+            {tab === 'revenue'   && (rev && rev.days.length > 0 ? <RevenueTab rev={rev} /> : <NoData />)}
+            {tab === 'budget'    && (budget && summary ? <BudgetTab cells={budget.cells} summary={summary} /> : <NoData />)}
           </>
         )}
       </div>
+    </div>
+  )
+}
+
+const SEG_BTN = 'rounded-full px-3.5 py-1.5 text-xs whitespace-nowrap inline-flex items-center gap-1.5 transition-colors duration-mh-fast ease-mh'
+const SEG_ON = 'mh-nav-pill text-ink-700 font-medium'
+const SEG_OFF = 'text-ink-400 hover:text-ink-700'
+
+function NoData() {
+  return (
+    <div className="card-luxury">
+      <EmptyState
+        icon={<BarChart3 size={24} strokeWidth={1.5} />}
+        title="Sem dados para este recorte."
+        description="Ajuste o horizonte ou o ano. Não foi possível montar a previsão com o histórico atual."
+        meta="forecast · sem pontos"
+      />
     </div>
   )
 }
@@ -235,66 +260,77 @@ export default function ForecastPage() {
 // ─────────────────────────────────────────────────────────────────
 
 function OccupancyTab({ occ }: { occ: OccResult }) {
+  const chart = useGlassChart()
+  const { c } = chart
   const avgForecast = occ.days.reduce((s, d) => s + d.forecast_pct, 0) / Math.max(1, occ.days.length)
   const peakDay = occ.days.reduce((max, d) => d.forecast_pct > max.forecast_pct ? d : max, occ.days[0])
   const lowDay = occ.days.reduce((min, d) => d.forecast_pct < min.forecast_pct ? d : min, occ.days[0])
+  const seriesLabel = (name: string) =>
+    name === 'on_books_pct' ? 'On-the-books' :
+    name === 'pickup_proj_pct' ? 'Pickup proj.' :
+    name === 'forecast_pct' ? 'Forecast' : name
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <KPI label="Ocupação média" value={`${avgForecast.toFixed(1)}%`} tone="primary" />
+        <KPI label="Ocupação média" value={avgForecast} format={n => `${n.toFixed(1)}%`} />
         <KPI label="Pico previsto"
-          value={`${peakDay.forecast_pct.toFixed(0)}%`}
+          value={peakDay.forecast_pct} format={n => `${n.toFixed(0)}%`}
           hint={formatDateBR(peakDay.date)} tone="success" />
         <KPI label="Vale previsto"
-          value={`${lowDay.forecast_pct.toFixed(0)}%`}
-          hint={formatDateBR(lowDay.date)} tone="alert" />
-        <KPI label="Velocidade pickup"
-          value={`${occ.pickup_velocity_per_day}/dia`}
-          hint="média 14d" />
+          value={lowDay.forecast_pct} format={n => `${n.toFixed(0)}%`}
+          hint={formatDateBR(lowDay.date)} tone="attention" />
+        <KPI label="Ritmo de pickup"
+          value={occ.pickup_velocity_per_day}
+          format={n => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/dia`}
+          hint="média 14 dias" />
       </div>
 
-      <div className="card-luxury p-5">
-        <h2 className="font-display text-base text-ink-700 mb-3">Ocupação prevista por dia</h2>
-        <p className="text-xs text-ink-400 mb-4">
-          On-the-books = reservas confirmadas. Pickup = projeção baseada em pickup pace recente.
-          YoY = mesmo dia do ano anterior. Forecast = combinação ponderada.
-        </p>
-        <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={occ.days}>
-              <defs>
-                <linearGradient id="ob" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#1F5C5E" stopOpacity={0.6} />
-                  <stop offset="95%" stopColor="#1F5C5E" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="fc" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#0E2A33" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#0E2A33" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" vertical={false} />
-              <XAxis dataKey="date"
-                tick={{ fontSize: 10, fill: '#AC9E83' }} axisLine={false} tickLine={false}
-                tickFormatter={formatDateBR}
-                interval={Math.max(0, Math.floor(occ.days.length / 12))} />
-              <YAxis
-                tick={{ fontSize: 10, fill: '#AC9E83' }} axisLine={false} tickLine={false}
-                tickFormatter={v => `${v}%`} domain={[0, 100]} />
-              <Tooltip
-                contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3', backgroundColor: '#F7F2E8', fontSize: 12 }}
-                labelFormatter={formatDateBR}
-                formatter={(v: number, name: string) => [`${v}%`,
-                  name === 'on_books_pct' ? 'On-the-books' :
-                  name === 'pickup_proj_pct' ? 'Pickup proj.' :
-                  name === 'forecast_pct' ? 'Forecast' : name]} />
-              <Area type="monotone" dataKey="on_books_pct" stroke="#1F5C5E" fill="url(#ob)" strokeWidth={2} name="on_books_pct" />
-              <Area type="monotone" dataKey="forecast_pct" stroke="#0E2A33" fill="url(#fc)" strokeWidth={1.5} strokeDasharray="4 2" name="forecast_pct" />
-              <ReferenceLine y={80} stroke="#D9621C" strokeDasharray="2 2" label={{ value: 'Lotação 80%', fontSize: 10, fill: '#D9621C', position: 'right' }} />
-            </AreaChart>
-          </ResponsiveContainer>
+      <Reveal delay={0.1}>
+        <div className="card-luxury p-5 md:p-6">
+          <div className="flex items-start justify-between gap-4 mb-1">
+            <div>
+              <p className="kicker mb-1.5">Ocupação</p>
+              <h2 className="font-display text-xl text-ink-700">Prevista por dia</h2>
+            </div>
+            <span className="mono-label shrink-0">{occ.total_rooms} quartos</span>
+          </div>
+          <p className="text-xs text-ink-400 mb-5 max-w-2xl">
+            On-the-books são reservas confirmadas. Forecast combina pickup recente e o mesmo dia do ano anterior.
+          </p>
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={occ.days} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="mh-fc-ob" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={c.verdigris} stopOpacity={0.32} />
+                    <stop offset="100%" stopColor={c.verdigris} stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="mh-fc-fc" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={c.petroleo} stopOpacity={0.12} />
+                    <stop offset="100%" stopColor={c.petroleo} stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid {...chart.grid} />
+                <XAxis dataKey="date" {...chart.axis}
+                  tickFormatter={formatDateBR}
+                  interval={Math.max(0, Math.floor(occ.days.length / 12))} />
+                <YAxis {...chart.axis} tickFormatter={v => `${v}%`} domain={[0, 100]} />
+                <Tooltip
+                  content={<GlassTooltip />}
+                  cursor={chart.lineCursor}
+                  labelFormatter={formatDateBR}
+                  formatter={(v: number, name: string) => [`${v}%`, seriesLabel(name)]} />
+                <Legend {...chart.legend} formatter={(v: string) => chart.legendLabel(seriesLabel(v))} />
+                <ReferenceLine y={80} stroke={c.ember} strokeOpacity={0.7} strokeDasharray="2 4"
+                  label={{ value: 'lotação 80%', fontSize: 10, fill: c.ember, position: 'insideTopRight' }} />
+                <Area type="monotone" dataKey="on_books_pct" stroke={c.verdigris} fill="url(#mh-fc-ob)" strokeWidth={2} name="on_books_pct" activeDot={{ r: 4, strokeWidth: 2, stroke: c.surface }} />
+                <Area type="monotone" dataKey="forecast_pct" stroke={c.petroleo} fill="url(#mh-fc-fc)" strokeWidth={1.5} strokeDasharray="4 3" name="forecast_pct" activeDot={{ r: 4, strokeWidth: 2, stroke: c.surface }} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
         </div>
-      </div>
+      </Reveal>
     </div>
   )
 }
@@ -304,51 +340,66 @@ function OccupancyTab({ occ }: { occ: OccResult }) {
 // ─────────────────────────────────────────────────────────────────
 
 function RevenueTab({ rev }: { rev: RevResult }) {
+  const chart = useGlassChart()
+  const { c } = chart
   const totalObooks = rev.days.reduce((s, d) => s + Number(d.revenue_obooks), 0)
   const totalProj   = rev.days.reduce((s, d) => s + Number(d.revenue_total_proj), 0)
   const gap = totalProj - totalObooks
+  const seriesLabel = (name: string) => name === 'revenue_obooks' ? 'On-the-books' : 'Pickup proj.'
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <KPI label="Receita on-the-books"
-          value={formatBRLshort(totalObooks)}
+        <KPI label="On-the-books"
+          value={totalObooks} format={formatBRLshort}
           hint="garantida" tone="success" />
         <KPI label="Pickup projetado"
-          value={formatBRLshort(gap)}
-          hint="a fechar" tone="primary" />
+          value={gap} format={formatBRLshort}
+          hint="a fechar" />
         <KPI label="Total projetado"
-          value={formatBRLshort(totalProj)}
-          hint={`próximos ${rev.horizon_days}d`} tone="primary" />
+          value={totalProj} format={formatBRLshort}
+          hint={`próximos ${rev.horizon_days} dias`} emphasis />
         <KPI label="ADR base"
-          value={formatBRLshort(rev.avg_rate)}
-          hint="média 30d" />
+          value={rev.avg_rate} format={formatBRLshort}
+          hint="média 30 dias" />
       </div>
 
-      <div className="card-luxury p-5">
-        <h2 className="font-display text-base text-ink-700 mb-4">Receita projetada por dia</h2>
-        <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rev.days}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" vertical={false} />
-              <XAxis dataKey="date"
-                tick={{ fontSize: 10, fill: '#AC9E83' }} axisLine={false} tickLine={false}
-                tickFormatter={formatDateBR}
-                interval={Math.max(0, Math.floor(rev.days.length / 12))} />
-              <YAxis tick={{ fontSize: 10, fill: '#AC9E83' }} axisLine={false} tickLine={false}
-                tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
-              <Tooltip
-                contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3', backgroundColor: '#F7F2E8', fontSize: 12 }}
-                labelFormatter={formatDateBR}
-                formatter={(v: number, name: string) => [formatBRL(v),
-                  name === 'revenue_obooks' ? 'On-the-books' : 'Pickup proj.']} />
-              <Legend formatter={v => v === 'revenue_obooks' ? 'On-the-books' : 'Pickup proj.'} wrapperStyle={{ fontSize: 11 }} />
-              <Bar dataKey="revenue_obooks" stackId="a" fill="#1F5C5E" name="revenue_obooks" />
-              <Bar dataKey="revenue_pickup_proj" stackId="a" fill="#AC9E83" name="revenue_pickup_proj" />
-            </BarChart>
-          </ResponsiveContainer>
+      <Reveal delay={0.1}>
+        <div className="card-luxury p-5 md:p-6">
+          <div className="flex items-start justify-between gap-4 mb-5">
+            <div>
+              <p className="kicker mb-1.5">Receita</p>
+              <h2 className="font-display text-xl text-ink-700">Projetada por dia</h2>
+            </div>
+            <span className="mono-label shrink-0">ADR {formatBRLshort(rev.avg_rate)}</span>
+          </div>
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={rev.days} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="mh-fc-rev" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={c.verdigris} stopOpacity={1} />
+                    <stop offset="100%" stopColor={c.verdigris} stopOpacity={0.7} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid {...chart.grid} />
+                <XAxis dataKey="date" {...chart.axis}
+                  tickFormatter={formatDateBR}
+                  interval={Math.max(0, Math.floor(rev.days.length / 12))} />
+                <YAxis {...chart.axis} tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
+                <Tooltip
+                  content={<GlassTooltip />}
+                  cursor={chart.barCursor}
+                  labelFormatter={formatDateBR}
+                  formatter={(v: number, name: string) => [formatBRL(v), seriesLabel(name)]} />
+                <Legend {...chart.legend} formatter={(v: string) => chart.legendLabel(seriesLabel(v))} />
+                <Bar dataKey="revenue_obooks" stackId="a" fill="url(#mh-fc-rev)" name="revenue_obooks" maxBarSize={28} />
+                <Bar dataKey="revenue_pickup_proj" stackId="a" fill={c.marfim} fillOpacity={0.55} name="revenue_pickup_proj" radius={[4, 4, 0, 0]} maxBarSize={28} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
-      </div>
+      </Reveal>
     </div>
   )
 }
@@ -359,21 +410,23 @@ function RevenueTab({ rev }: { rev: RevResult }) {
 
 function BudgetTab({ cells, summary }: { cells: BudgetCell[]; summary: BudgetSummary }) {
   const categories = Array.from(new Set(cells.map(c => c.category))).sort()
+  const projTone: KpiTone =
+    summary.projection_status === 'under' ? 'success' :
+    summary.projection_status === 'on_track' ? 'neutral' :
+    summary.projection_status === 'over_warn' ? 'attention' : 'alert'
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <KPI label="Orçado anual"
-          value={formatBRLshort(summary.total_budget)} />
+          value={summary.total_budget} format={formatBRLshort} />
         <KPI label="Realizado YTD"
-          value={formatBRLshort(summary.total_actual_ytd)}
+          value={summary.total_actual_ytd} format={formatBRLshort}
           hint={`${summary.months_elapsed} meses · ${summary.utilization_pct}%`} />
         <KPI label="Projeção fim do ano"
-          value={formatBRLshort(summary.projection_eoy)}
+          value={summary.projection_eoy} format={formatBRLshort}
           hint={`${summary.projection_vs_budget_pct}% do orçado`}
-          tone={summary.projection_status === 'under' ? 'success' :
-                summary.projection_status === 'on_track' ? 'primary' :
-                summary.projection_status === 'over_warn' ? 'attention' : 'alert'} />
+          tone={projTone} />
         <KPI label="Status"
           value={
             summary.projection_status === 'under' ? 'Subutilizado' :
@@ -381,124 +434,145 @@ function BudgetTab({ cells, summary }: { cells: BudgetCell[]; summary: BudgetSum
             summary.projection_status === 'over_warn' ? 'Estouro leve' :
             summary.projection_status === 'over_critical' ? 'Estouro crítico' : '—'
           }
-          tone={summary.projection_status === 'under' ? 'success' :
-                summary.projection_status === 'on_track' ? 'primary' :
-                summary.projection_status === 'over_warn' ? 'attention' : 'alert'} />
+          tone={projTone} />
       </div>
 
       {/* Heatmap mês × categoria */}
-      <div className="card-luxury p-5">
-        <h2 className="font-display text-base text-ink-700 mb-2">Variação budget × realizado</h2>
-        <p className="text-xs text-ink-400 mb-4">
-          Verde claro = abaixo do orçado · verde = no alvo · clay = 5-20% acima · clay forte = +20%
-        </p>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead>
-              <tr>
-                <th className="text-left p-2 text-[10px] uppercase tracking-wider text-ink-400">Categoria</th>
-                {MONTH_NAMES.map(m => (
-                  <th key={m} className="text-center p-2 text-[10px] uppercase tracking-wider text-ink-400">{m}</th>
-                ))}
-                <th className="text-right p-2 text-[10px] uppercase tracking-wider text-ink-400">Total ano</th>
-              </tr>
-            </thead>
-            <tbody>
-              {categories.map(cat => {
-                const catCells = cells.filter(c => c.category === cat)
-                const totalBud = catCells.reduce((s, c) => s + Number(c.budgeted), 0)
-                const totalAct = catCells.reduce((s, c) => s + Number(c.actual), 0)
-                const totalVar = totalBud > 0 ? ((totalAct - totalBud) / totalBud * 100) : 0
-                return (
-                  <tr key={cat} className="border-b border-bone-100 last:border-0">
-                    <td className="p-2 text-ink-700 font-medium">{cat}</td>
-                    {MONTH_NAMES.map((_, idx) => {
-                      const cell = catCells.find(c => c.month === idx + 1)
-                      if (!cell) return <td key={idx} className="p-1" />
-                      return (
-                        <td key={idx} className="p-0.5">
-                          <div className={cn(
-                            'rounded p-1.5 text-center transition-colors cursor-help',
-                            STATUS_CLS[cell.status]
-                          )}
-                          title={`${MONTH_NAMES[idx]}: orçado ${formatBRL(Number(cell.budgeted))} · real ${formatBRL(Number(cell.actual))} · var ${cell.variance_pct}% [${STATUS_LABEL[cell.status]}]`}>
-                            <div className="text-[10px] font-medium">
-                              {Number(cell.actual) > 0 ? formatBRLshort(Number(cell.actual)) : '—'}
-                            </div>
-                            {Number(cell.actual) > 0 && (
-                              <div className="text-[9px] mt-0.5">
-                                {cell.variance_pct > 0 ? '+' : ''}{cell.variance_pct}%
+      <Reveal delay={0.1}>
+        <div className="card-luxury p-5 md:p-6">
+          <div className="flex items-start justify-between gap-4 flex-wrap mb-5">
+            <div>
+              <p className="kicker mb-1.5">Orçamento {summary.year}</p>
+              <h2 className="font-display text-xl text-ink-700">Orçado × realizado</h2>
+            </div>
+            <div className="flex items-center gap-3 flex-wrap">
+              {(['under', 'on_track', 'over_warn', 'over_critical'] as const).map(st => (
+                <span key={st} className="inline-flex items-center gap-1.5 text-[11px] text-ink-500">
+                  <span className={cn('h-2.5 w-2.5 rounded-[4px]', STATUS_CLS[st])} aria-hidden />
+                  {STATUS_LABEL[st]}
+                </span>
+              ))}
+            </div>
+          </div>
+          {categories.length === 0 ? (
+            <EmptyState title="Nenhuma categoria orçada." meta={`orçamento · ${summary.year}`} className="py-10" />
+          ) : (
+            <div className="overflow-x-auto -mx-1">
+              <table className="w-full text-xs border-separate border-spacing-0">
+                <thead>
+                  <tr>
+                    <th className="text-left px-2 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-ink-400">Categoria</th>
+                    {MONTH_NAMES.map(m => (
+                      <th key={m} className="text-center px-1 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-ink-400">{m}</th>
+                    ))}
+                    <th className="text-right px-2 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-ink-400">Ano</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {categories.map(cat => {
+                    const catCells = cells.filter(c => c.category === cat)
+                    const totalBud = catCells.reduce((s, c) => s + Number(c.budgeted), 0)
+                    const totalAct = catCells.reduce((s, c) => s + Number(c.actual), 0)
+                    const totalVar = totalBud > 0 ? ((totalAct - totalBud) / totalBud * 100) : 0
+                    return (
+                      <tr key={cat}>
+                        <td className="px-2 py-1.5 text-ink-700 font-medium whitespace-nowrap border-b border-bone-100">{cat}</td>
+                        {MONTH_NAMES.map((_, idx) => {
+                          const cell = catCells.find(c => c.month === idx + 1)
+                          if (!cell) return <td key={idx} className="p-0.5 border-b border-bone-100" />
+                          return (
+                            <td key={idx} className="p-0.5 border-b border-bone-100">
+                              <div className={cn(
+                                'rounded-[8px] px-1.5 py-1.5 text-center cursor-help transition-transform duration-mh-fast ease-mh hover:scale-[1.04]',
+                                STATUS_CLS[cell.status]
+                              )}
+                              title={`${MONTH_NAMES[idx]}: orçado ${formatBRL(Number(cell.budgeted))} · real ${formatBRL(Number(cell.actual))} · var ${cell.variance_pct}% [${STATUS_LABEL[cell.status]}]`}>
+                                <div className="font-mono text-[10px] font-medium tabular-nums">
+                                  {Number(cell.actual) > 0 ? formatBRLshort(Number(cell.actual)) : '—'}
+                                </div>
+                                {Number(cell.actual) > 0 && (
+                                  <div className="font-mono text-[9px] mt-0.5 tabular-nums opacity-80">
+                                    {cell.variance_pct > 0 ? '+' : ''}{cell.variance_pct}%
+                                  </div>
+                                )}
                               </div>
-                            )}
+                            </td>
+                          )
+                        })}
+                        <td className="px-2 py-1.5 text-right whitespace-nowrap border-b border-bone-100">
+                          <div className="font-mono text-[11px] text-ink-700 tabular-nums">{formatBRLshort(totalAct)} / {formatBRLshort(totalBud)}</div>
+                          <div className={cn('font-mono text-[10px] tabular-nums',
+                            totalVar > 20 ? 'text-status-alert-text' :
+                            totalVar > 5 ? 'text-clay-600' :
+                            'text-sage-700')}>
+                            {totalVar > 0 ? '+' : ''}{totalVar.toFixed(1)}%
                           </div>
                         </td>
-                      )
-                    })}
-                    <td className="p-2 text-right">
-                      <div className="text-ink-700 font-medium">{formatBRLshort(totalAct)} / {formatBRLshort(totalBud)}</div>
-                      <div className={cn('text-[10px]',
-                        totalVar > 20 ? 'text-clay-700' :
-                        totalVar > 5 ? 'text-clay-500' :
-                        totalVar > -10 ? 'text-sage-700' : 'text-sage-600')}>
-                        {totalVar > 0 ? '+' : ''}{totalVar.toFixed(1)}%
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      </div>
+      </Reveal>
 
-      {/* Alerts */}
+      {/* Alertas */}
       {(() => {
         const overCritical = cells.filter(c => c.status === 'over_critical' && Number(c.actual) > 0)
         if (overCritical.length === 0) return null
         return (
-          <div className="card-luxury p-4 border-l-4 border-l-clay-500">
-            <h3 className="text-[11px] uppercase tracking-wider text-clay-700 mb-2 inline-flex items-center gap-1">
-              <AlertTriangle size={12} strokeWidth={1.5} />
-              {overCritical.length} estouro{overCritical.length === 1 ? '' : 's'} crítico{overCritical.length === 1 ? '' : 's'}
-            </h3>
-            <div className="space-y-1">
-              {overCritical.slice(0, 5).map(c => (
-                <div key={`${c.category}-${c.month}`} className="text-xs text-ink-600 inline-flex items-center gap-2">
-                  <span className="font-medium">{c.category}</span>
-                  <span className="text-ink-400">·</span>
-                  <span>{MONTH_NAMES[c.month - 1]}</span>
-                  <span className="text-ink-400">·</span>
-                  <span className="text-clay-700">+{c.variance_pct}% acima do orçado</span>
-                  <span className="text-ink-400">·</span>
-                  <span>{formatBRL(Number(c.actual))} (orçado {formatBRL(Number(c.budgeted))})</span>
-                </div>
-              ))}
+          <Reveal delay={0.15}>
+            <div className="card-luxury p-5 border-status-alert-border">
+              <h3 className="text-status-alert-text font-mono text-[11px] uppercase tracking-[0.12em] mb-3 inline-flex items-center gap-1.5">
+                <AlertTriangle size={13} strokeWidth={1.5} />
+                {overCritical.length} {overCritical.length === 1 ? 'estouro crítico' : 'estouros críticos'}
+              </h3>
+              <ul className="space-y-1.5">
+                {overCritical.slice(0, 5).map(c => (
+                  <li key={`${c.category}-${c.month}`} className="text-xs text-ink-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-medium text-ink-700">{c.category}</span>
+                    <span className="text-ink-200">·</span>
+                    <span className="font-mono">{MONTH_NAMES[c.month - 1]}</span>
+                    <span className="text-ink-200">·</span>
+                    <span className="font-mono text-status-alert-text">+{c.variance_pct}%</span>
+                    <span className="text-ink-200">·</span>
+                    <span className="font-mono tabular-nums">{formatBRL(Number(c.actual))} de {formatBRL(Number(c.budgeted))}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-          </div>
+          </Reveal>
         )
       })()}
     </div>
   )
 }
 
+type KpiTone = 'neutral' | 'success' | 'attention' | 'alert'
+
 function KPI({
-  label, value, hint, tone,
+  label, value, format, hint, tone = 'neutral', emphasis,
 }: {
   label: string
-  value: string
+  value: number | string
+  format?: (n: number) => string
   hint?: string
-  tone?: 'primary' | 'success' | 'attention' | 'alert'
+  tone?: KpiTone
+  emphasis?: boolean
 }) {
-  const cls = tone === 'success' ? 'text-sage-700' :
+  const cls = tone === 'success' ? 'text-sage-600' :
               tone === 'attention' ? 'text-clay-500' :
-              tone === 'alert' ? 'text-clay-700' :
-              tone === 'primary' ? 'text-ink-700' :
-                                    'text-ink-700'
+              tone === 'alert' ? 'text-status-alert' :
+              'text-ink-700'
   return (
-    <div className="card-luxury p-4">
-      <div className="text-[11px] uppercase tracking-wider text-ink-400">{label}</div>
-      <div className={cn('font-display text-3xl mt-1', cls)}>{value}</div>
-      {hint && <div className="text-[10px] text-ink-400 mt-0.5">{hint}</div>}
+    <div className={cn('card-luxury p-4 md:p-5', emphasis && 'liquid-edge')}>
+      <div className="kicker">{label}</div>
+      <div className={cn('mt-3 font-display leading-none tracking-[-0.02em] tabular-nums', typeof value === 'number' ? 'text-[32px]' : 'text-[26px]', cls)}>
+        {typeof value === 'number' ? <CountUp value={value} format={format} /> : value}
+      </div>
+      {hint && <div className="mono-label mt-2.5 truncate">{hint}</div>}
     </div>
   )
 }

@@ -48,7 +48,7 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
           <Search
             size={13}
             strokeWidth={1.5}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-bone-400"
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300"
           />
           <input
             value={query}
@@ -100,10 +100,10 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
       <div className="cc-card overflow-hidden">
         {filtered.length === 0 ? (
           <div className="p-12 text-center">
-            <p className="font-display text-[20px] italic text-ink-500 mb-1">
+            <p className="font-display text-[20px] text-ink-700 mb-1">
               Nenhum perfil encontrado.
             </p>
-            <p className="text-[12px] text-cc-text-muted">
+            <p className="text-[12px] text-ink-400">
               <Filter size={11} strokeWidth={1.5} className="inline -mt-0.5" /> Ajuste os filtros.
             </p>
           </div>
@@ -113,7 +113,7 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
               <li key={p.id}>
                 <Link
                   href={`/users/${encodeURIComponent(p.id)}`}
-                  className="flex items-center gap-4 px-5 py-3.5 hover:bg-bone-50/60 transition duration-cc-fast group"
+                  className="flex items-center gap-4 px-5 py-3.5 mh-row group"
                 >
                   <div
                     className={clsx(
@@ -137,7 +137,7 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
                         {p.name}
                       </span>
                       <span
-                        className={`text-[10.5px] font-mono px-1.5 py-0.5 rounded border ${roleClass(
+                        className={`mh-chip ${roleClass(
                           p.role,
                         )}`}
                       >
@@ -153,7 +153,7 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
                         <span className="text-[10.5px] font-mono text-bone-500">inativo</span>
                       ) : null}
                     </div>
-                    <div className="text-[11.5px] text-cc-text-muted font-mono mt-0.5 truncate">
+                    <div className="text-[11.5px] text-ink-400 font-mono mt-0.5 truncate">
                       {p.email ?? '—'} · {p.property_id ?? 'sem propriedade'}
                     </div>
                   </div>
@@ -161,7 +161,7 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
                   <ArrowUpRight
                     size={14}
                     strokeWidth={1.5}
-                    className="text-bone-400 group-hover:text-ink-400 transition duration-cc-fast shrink-0"
+                    className="text-ink-300 group-hover:text-ink-400 transition duration-cc-fast shrink-0"
                   />
                 </Link>
               </li>

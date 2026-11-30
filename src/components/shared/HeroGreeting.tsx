@@ -1,24 +1,25 @@
 'use client'
 
-// HeroGreeting — brand book §1/§4.
-// Editorial hero at the top of Owner Home and Staff Agora. A kicker
-// with the date, the Fraunces display title ("Bom dia, Clara."), and
-// an optional italic accent in clay.
+// HeroGreeting — Mobius Hotel · Design System v3.
+// Hero editorial do topo (Owner Home, Staff Agora): kicker mono com a
+// data, título display em Fraunces ("Bom dia, Clara.") e um acento
+// opcional em ember. Entra com <Reveal> (sobe + desfoca → nítido).
 //
-// Voice rules (brand book §1 "Dizemos"):
+// Voz:
 //   - Primeiro nome sempre
-//   - Italic clay para a palavra que carrega a personalidade
+//   - Acento ember na palavra que carrega a personalidade
 //     ("pronta", "agora", "silêncio")
 //   - Sem exclamação, sem emoji
 //
-// Sizes scale through breakpoints so mobile stays readable:
-//   - 'sm' (staff, mobile-first)  mobile: cc-display-sm · md: cc-display-md
-//   - 'md' (owner, desktop)       mobile: cc-display-md · md: cc-display-md · lg: cc-display-lg
+// Tamanhos (escala mh-*):
+//   - 'sm' (staff, mobile-first)  30px → 44px (md)
+//   - 'md' (owner, desktop)       36px → 44px (md) → 64px (lg)
 //
-// Kicker auto-renders from `date` via useLocalizedFormatters.
+// Kicker sai de `date` via useLocalizedFormatters.
 
 import { useLocalizedFormatters } from '@/lib/useLocalizedFormatters'
 import clsx from 'clsx'
+import { Reveal } from '@/components/fx/Motion'
 
 type Size = 'sm' | 'md'
 
@@ -54,30 +55,35 @@ export function HeroGreeting({
 
   const titleClass =
     size === 'sm'
-      ? 'text-cc-display-sm md:text-cc-display-md'
-      : 'text-cc-display-md md:text-cc-display-md lg:text-cc-display-lg'
+      ? 'text-[30px] md:text-mh-display-l'
+      : 'text-[36px] md:text-mh-display-l lg:text-mh-display-xl'
 
   return (
-    <div className={clsx(centered && 'text-center', className)}>
-      <p className="cc-kicker mb-3 normal-case tracking-[0.22em]">{kicker}</p>
+    <Reveal className={clsx(centered && 'text-center', className)}>
+      <p className="kicker mb-3">{kicker}</p>
       <h1
         className={clsx(
-          'font-display text-ink-700 leading-[0.98] tracking-[-0.02em]',
+          'font-display text-ink-700 leading-[0.98] tracking-[-0.03em]',
           titleClass,
         )}
       >
         {greeting}, {firstName}
         {accent ? (
-          <em className="text-clay-400 not-italic font-medium">{accent}</em>
+          <em className="text-clay-400 not-italic">{accent}</em>
         ) : (
           '.'
         )}
       </h1>
       {subtitle ? (
-        <p className="text-[14px] text-cc-text-muted mt-4 leading-relaxed max-w-xl">
+        <p
+          className={clsx(
+            'text-mh-body text-ink-400 mt-4 leading-relaxed max-w-xl',
+            centered && 'mx-auto',
+          )}
+        >
           {subtitle}
         </p>
       ) : null}
-    </div>
+    </Reveal>
   )
 }

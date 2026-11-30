@@ -70,9 +70,9 @@ export default async function EntityDetailPage({
       <div className="mb-4">
         <Link
           href="/entities"
-          className="inline-flex items-center gap-1.5 text-[12px] font-mono text-bone-500 hover:text-ink-500 transition"
+          className="cc-btn-ghost !px-3 !py-1.5 !text-[12px] -ml-3"
         >
-          <ArrowLeft size={12} strokeWidth={1.5} />
+          <ArrowLeft size={13} strokeWidth={1.5} />
           Todas as entidades
         </Link>
       </div>
@@ -85,7 +85,7 @@ export default async function EntityDetailPage({
                 className={`inline-block w-1.5 h-1.5 rounded-full ${DOMAIN_DOT[domain]} mr-2 align-middle`}
               />
               <span className={DOMAIN_ACCENT[domain]}>{DOMAIN_LABELS[domain]}</span>{' '}
-              <span className="text-bone-500">· {table}</span>
+              <span className="text-ink-300 normal-case tracking-normal">· {table}</span>
             </>
           ) : (
             table
@@ -95,15 +95,15 @@ export default async function EntityDetailPage({
         accent="."
         lede={description ?? 'Sem descrição na metadata.'}
         actions={
-          <div className="flex items-center gap-3 text-[11px] font-mono text-bone-500">
-            <span>
-              <Icon size={13} strokeWidth={1.5} className="inline -mt-0.5 mr-1" />
-              <span className="text-ink-500">{prettyCount(summary.row_count_estimate)}</span> linhas est.
+          <div className="flex items-center gap-3 text-[11px] font-mono text-ink-400 glass-subtle !rounded-full px-3.5 py-1.5">
+            <span className="inline-flex items-center gap-1.5">
+              <Icon size={13} strokeWidth={1.5} className="text-sage-500" />
+              <span className="text-ink-700 tabular-nums">{prettyCount(summary.row_count_estimate)}</span> linhas est.
             </span>
-            <span>·</span>
-            <span>{prettyBytes(summary.total_bytes)}</span>
+            <span className="text-ink-200">·</span>
+            <span className="tabular-nums">{prettyBytes(summary.total_bytes)}</span>
             {summary.metadata?.pii ? (
-              <span className="cc-badge-attention inline-flex items-center gap-1">
+              <span className="mh-chip mh-chip-warn">
                 <ShieldAlert size={11} strokeWidth={1.5} />
                 PII
               </span>

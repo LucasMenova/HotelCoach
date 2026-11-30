@@ -16,16 +16,21 @@
  *
  * Sem login. Sem cookie. Token vale 7 dias após gerado (gerente pode
  * reenviar).
+ *
+ * Visual (Mobius Hotel · Design System v3): etapas em vidro, stepper com
+ * progresso animado (verdigris concluído, ember na etapa atual), inputs a
+ * 16px no celular e rolagem de volta ao stepper ao trocar de etapa.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import {
   CheckCircle2, AlertCircle, ChevronRight, ChevronLeft, Loader2,
-  User, MapPin, Plane, Users, ShieldCheck,
+  User, MapPin, Plane, Users, ShieldCheck, Check, ArrowRight, Plus, Trash2,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { Logo } from '@/components/brand/Logo'
+import { Logo } from '@/components/layout/Logo'
+import { Reveal } from '@/components/fx/Motion'
 import { cn } from '@/lib/utils'
 
 type ValidateResult = {
@@ -83,6 +88,12 @@ const emptyForm: FormState = {
   privacy_accepted: false,
 }
 
+const STEPS = [
+  { short: 'Dados', label: 'Dados pessoais' },
+  { short: 'Viagem', label: 'Endereço e viagem' },
+  { short: 'Termos', label: 'Acompanhantes e termos' },
+] as const
+
 function formatDateBR(d: string): string {
   if (!d) return '—'
   const [y, m, day] = d.split('-').map(Number)
@@ -100,6 +111,17 @@ export default function PublicCheckinPage() {
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const stepperRef = useRef<HTMLDivElement>(null)
+
+  // Troca de etapa: no celular o botão "Continuar" fica no fim do card —
+  // volta a rolagem até o stepper pra nova etapa começar visível.
+  const goStep = (s: 1 | 2 | 3) => {
+    setStep(s)
+    requestAnimationFrame(() => {
+      const el = stepperRef.current
+      if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
 
   const validate = useCallback(async () => {
     if (!token) return
@@ -123,7 +145,7 @@ export default function PublicCheckinPage() {
 
   const submit = async () => {
     if (!form.terms_accepted || !form.privacy_accepted) {
-      setSubmitError('Você precisa aceitar os termos e a política de privacidade')
+      setSubmitError('Aceite os termos e a política de privacidade.')
       return
     }
     setSubmitting(true)
@@ -157,7 +179,7 @@ export default function PublicCheckinPage() {
     setSubmitting(false)
     if (error) { setSubmitError(error.message); return }
     const r = data as { ok: boolean; error?: string } | null
-    if (!r?.ok) { setSubmitError(r?.error ?? 'Erro ao enviar'); return }
+    if (!r?.ok) { setSubmitError(r?.error ?? 'Não foi possível enviar. Tente de novo em um momento.'); return }
     setSubmitted(true)
   }
 
@@ -169,120 +191,157 @@ export default function PublicCheckinPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-bone-50 flex items-center justify-center p-6">
-        <div className="flex items-center gap-2 text-ink-500">
-          <Loader2 size={16} strokeWidth={1.5} className="animate-spin" />
-          <span className="text-sm">Verificando link…</span>
+      <Shell>
+        <div role="status" className="mx-auto max-w-2xl space-y-4">
+          <div className="card-luxury p-6 space-y-3">
+            <div className="h-3 w-24 rounded-full bg-ink-700/5 skeleton-shimmer" />
+            <div className="h-8 w-2/3 rounded-full bg-ink-700/5 skeleton-shimmer" />
+            <div className="h-3 w-1/2 rounded-full bg-ink-700/5 skeleton-shimmer" />
+          </div>
+          <p className="mono-label inline-flex w-full items-center justify-center gap-2">
+            <Loader2 size={12} strokeWidth={1.5} className="animate-spin" />
+            Verificando link…
+          </p>
         </div>
-      </div>
+      </Shell>
     )
   }
 
   if (!validation?.ok) {
+    const code = validation?.error === 'expired' || validation?.error === 'invalid_token' ? validation.error : 'indisponivel'
     return (
-      <div className="min-h-screen bg-bone-50 flex items-center justify-center p-6">
-        <div className="card-luxury p-8 max-w-md w-full text-center">
-          <AlertCircle size={32} strokeWidth={1.5} className="text-clay-500 mx-auto mb-3" />
-          <h1 className="font-display text-xl text-ink-700 mb-2">Link inválido ou expirado</h1>
-          <p className="text-sm text-ink-500">
-            {validation?.error === 'expired' ? 'Esse link já expirou. Entre em contato com a recepção do hotel para receber um novo.' :
-             validation?.error === 'invalid_token' ? 'Esse link não é válido. Verifique se você abriu o link mais recente do email.' :
-             'Não foi possível abrir esse link. Tente novamente ou contate a recepção.'}
-          </p>
-        </div>
-      </div>
+      <Shell>
+        <Reveal className="mx-auto max-w-md">
+          <div className="glass-strong liquid-edge rounded-[28px] p-8 text-center">
+            <span className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-status-alert-soft ring-1 ring-inset ring-status-alert-border">
+              <AlertCircle size={22} strokeWidth={1.5} className="text-status-alert-text" />
+            </span>
+            <p className="kicker mb-2">Pré-check-in</p>
+            <h1 className="font-display text-[28px] leading-tight text-ink-700">Link inválido ou expirado.</h1>
+            <p className="mt-2 text-sm leading-relaxed text-ink-400">
+              {validation?.error === 'expired' ? 'Esse link já expirou. Fale com a recepção do hotel para receber um novo.' :
+               validation?.error === 'invalid_token' ? 'Esse link não é válido. Confira se abriu o link mais recente do email.' :
+               'Não foi possível abrir esse link. Tente de novo em um momento ou fale com a recepção.'}
+            </p>
+            <p className="mono-label mt-5">código · {code}</p>
+          </div>
+        </Reveal>
+      </Shell>
     )
   }
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-bone-50 flex items-center justify-center p-6">
-        <div className="card-luxury p-8 max-w-md w-full text-center">
-          <div className="w-14 h-14 mx-auto rounded-full bg-sage-100 flex items-center justify-center mb-4">
-            <CheckCircle2 size={32} strokeWidth={1.5} className="text-sage-600" />
+      <Shell propertyName={validation.property_name}>
+        <Reveal className="mx-auto max-w-md">
+          <div className="glass-strong liquid-edge rounded-[28px] p-8 text-center sm:p-10">
+            <span className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-sage-500/10 ring-1 ring-inset ring-sage-500/20 animate-scale-in">
+              <CheckCircle2 size={28} strokeWidth={1.5} className="text-sage-600" />
+            </span>
+            <p className="kicker mb-2">Pré-check-in</p>
+            <h1 className="font-display text-[32px] leading-tight text-ink-700">Pré-check-in concluído.</h1>
+            <p className="mt-3 text-sm leading-relaxed text-ink-400">
+              Recebemos seus dados, {form.full_name.split(' ')[0]}. A recepção revisa e espera você em{' '}
+              <strong className="font-medium text-ink-700">{validation.check_in_date && formatDateBR(validation.check_in_date)}</strong>.
+            </p>
+            <p className="mono-label mt-6">Leve um documento com foto · boa viagem</p>
           </div>
-          <h1 className="font-display text-xl text-ink-700 mb-2">Pré-check-in concluído</h1>
-          <p className="text-sm text-ink-500 mb-4">
-            Recebemos seus dados, {form.full_name.split(' ')[0]}. A recepção vai revisar e te aguarda em <strong className="text-ink-700">{validation.check_in_date && formatDateBR(validation.check_in_date)}</strong>.
-          </p>
-          <p className="text-xs text-ink-400">
-            Apresente um documento com foto na chegada. Boa viagem.
-          </p>
-        </div>
-      </div>
+        </Reveal>
+      </Shell>
     )
   }
 
   const r = validation
+  const firstName = r.guest_name_hint?.split(' ')[0]
+  const inputCls = 'input text-base sm:text-sm'
 
   return (
-    <div className="min-h-screen bg-bone-50">
-      {/* Header */}
-      <header className="border-b border-bone-200 bg-bone-50">
-        <div className="max-w-2xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Logo size={28} variant="primary" />
-          <div className="text-right">
-            <div className="text-[11px] uppercase tracking-wider text-ink-400">Pré-check-in</div>
-            <div className="text-xs text-ink-700 font-medium">{r.property_name}</div>
-          </div>
-        </div>
-      </header>
-
-      <div className="max-w-2xl mx-auto px-6 py-8 space-y-6">
-        {/* Reserva info */}
-        <div className="card-luxury p-5">
-          <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">Sua reserva</div>
-          <h1 className="font-display text-xl text-ink-700 mb-2">
-            {r.guest_name_hint ?? 'Seu nome'}
-          </h1>
-          <div className="flex items-center gap-3 text-xs text-ink-500 flex-wrap">
-            {r.reservation_code && <span className="font-mono">{r.reservation_code}</span>}
+    <Shell propertyName={r.property_name}>
+      <div className="mx-auto max-w-2xl space-y-5">
+        {/* Reserva */}
+        <Reveal>
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 sm:p-7">
+            <p className="kicker mb-2">Sua reserva</p>
+            <h1 className="font-display text-[30px] leading-[1.05] tracking-[-0.02em] text-ink-700 sm:text-[38px]">
+              {firstName ? `Olá, ${firstName}.` : 'Bem-vindo.'}
+            </h1>
             {r.check_in_date && r.check_out_date && (
-              <>
-                <span>·</span>
-                <span>{formatDateBR(r.check_in_date)} → {formatDateBR(r.check_out_date)}</span>
-              </>
+              <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-[18px] border border-bone-200 bg-bone-100 p-4">
+                <div>
+                  <p className="mono-label">Entrada</p>
+                  <p className="mt-1 font-display text-[20px] leading-tight text-ink-700 sm:text-[24px]">{formatDateBR(r.check_in_date)}</p>
+                </div>
+                <div className="flex flex-col items-center gap-1 text-ink-300">
+                  {r.nights !== undefined && (
+                    <span className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
+                      {r.nights} {r.nights === 1 ? 'noite' : 'noites'}
+                    </span>
+                  )}
+                  <ArrowRight size={16} strokeWidth={1.5} />
+                </div>
+                <div className="text-right">
+                  <p className="mono-label">Saída</p>
+                  <p className="mt-1 font-display text-[20px] leading-tight text-ink-700 sm:text-[24px]">{formatDateBR(r.check_out_date)}</p>
+                </div>
+              </div>
             )}
-            {r.nights !== undefined && (
-              <>
-                <span>·</span>
-                <span>{r.nights} {r.nights === 1 ? 'noite' : 'noites'}</span>
-              </>
-            )}
+            {r.reservation_code && <p className="mono-label mt-3">reserva · {r.reservation_code}</p>}
           </div>
-        </div>
+        </Reveal>
 
         {/* Stepper */}
-        <div className="flex items-center gap-2">
-          {[1, 2, 3].map(s => (
-            <div key={s} className="flex-1">
-              <div className={cn(
-                'h-1 rounded-full transition-colors',
-                s <= step ? 'bg-ink-700' : 'bg-bone-200'
-              )} />
-              <div className="text-[10px] uppercase tracking-wider text-ink-400 mt-1.5">
-                {s === 1 && 'Dados pessoais'}
-                {s === 2 && 'Endereço e viagem'}
-                {s === 3 && 'Acompanhantes e termos'}
-              </div>
-            </div>
-          ))}
+        <div ref={stepperRef} className="scroll-mt-4">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="mono-label">Etapa {step} de {STEPS.length}</span>
+            <span className="mono-label hidden sm:inline">{STEPS[step - 1].label}</span>
+          </div>
+          <ol className="grid grid-cols-3 gap-2">
+            {STEPS.map((st, i) => {
+              const n = i + 1
+              const done = n < step
+              const current = n === step
+              return (
+                <li key={st.label}>
+                  <div className="relative h-1 overflow-hidden rounded-full bg-ink-700/10 dark:bg-bone-100/10">
+                    <div
+                      className={cn(
+                        'absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-mh-slow ease-mh',
+                        current ? 'bg-clay-400' : 'bg-sage-500',
+                      )}
+                      style={{ width: n <= step ? '100%' : '0%' }}
+                    />
+                  </div>
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <span
+                      className={cn(
+                        'flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[9px] transition-colors duration-mh-base',
+                        done ? 'bg-sage-500/15 text-sage-600' : current ? 'text-clay-500' : 'text-ink-300',
+                      )}
+                    >
+                      {done ? <Check size={10} strokeWidth={1.5} /> : `0${n}`}
+                    </span>
+                    <span className={cn('text-[11px] leading-tight', n <= step ? 'text-ink-700' : 'text-ink-300')}>
+                      <span className="sm:hidden">{st.short}</span>
+                      <span className="hidden sm:inline">{st.label}</span>
+                    </span>
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
         </div>
 
         {/* Step 1 — Dados pessoais */}
         {step === 1 && (
-          <div className="card-luxury p-5 space-y-4">
-            <div className="flex items-center gap-2 mb-2">
-              <User size={16} strokeWidth={1.5} className="text-ink-500" />
-              <h2 className="font-display text-base text-ink-700">Dados pessoais</h2>
-            </div>
+          <section className="card-luxury p-5 sm:p-6 space-y-4">
+            <StepHeader icon={User} title="Dados pessoais" />
             <Field label="Nome completo *">
-              <input className="input" value={form.full_name}
+              <input className={inputCls} value={form.full_name} autoComplete="name"
                 onChange={e => setForm({ ...form, full_name: e.target.value })} />
             </Field>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-flow-row-dense grid-cols-2 gap-3 sm:grid-cols-3">
               <Field label="Tipo de doc.">
-                <select className="input" value={form.document_type}
+                <select className={inputCls} value={form.document_type}
                   onChange={e => setForm({ ...form, document_type: e.target.value })}>
                   <option value="cpf">CPF</option>
                   <option value="rg">RG</option>
@@ -290,88 +349,92 @@ export default function PublicCheckinPage() {
                   <option value="foreign_id">Doc estrangeiro</option>
                 </select>
               </Field>
-              <Field label="Número *">
-                <input className="input" value={form.document_number}
-                  onChange={e => setForm({ ...form, document_number: e.target.value })} />
-              </Field>
+              <div className="col-span-2 sm:col-span-1">
+                <Field label="Número *">
+                  <input className={inputCls} value={form.document_number}
+                    onChange={e => setForm({ ...form, document_number: e.target.value })} />
+                </Field>
+              </div>
               <Field label="País">
-                <input className="input" value={form.document_country}
+                <input className={inputCls} value={form.document_country}
                   onChange={e => setForm({ ...form, document_country: e.target.value.toUpperCase() })}
                   maxLength={2} />
               </Field>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               <Field label="Data de nascimento">
-                <input type="date" className="input" value={form.date_of_birth}
+                <input type="date" className={inputCls} value={form.date_of_birth}
                   onChange={e => setForm({ ...form, date_of_birth: e.target.value })} />
               </Field>
               <Field label="Nacionalidade">
-                <input className="input" value={form.nationality} maxLength={2}
+                <input className={inputCls} value={form.nationality} maxLength={2}
                   onChange={e => setForm({ ...form, nationality: e.target.value.toUpperCase() })} />
               </Field>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Email">
-                <input type="email" className="input" value={form.email}
+                <input type="email" className={inputCls} value={form.email} autoComplete="email"
                   onChange={e => setForm({ ...form, email: e.target.value })} />
               </Field>
               <Field label="Telefone">
-                <input type="tel" className="input" value={form.phone}
+                <input type="tel" className={inputCls} value={form.phone} autoComplete="tel"
                   onChange={e => setForm({ ...form, phone: e.target.value })} />
               </Field>
             </div>
 
             <div className="flex justify-end pt-2">
-              <button onClick={() => setStep(2)}
+              <button onClick={() => goStep(2)}
                 disabled={!form.full_name.trim() || !form.document_number.trim()}
-                className="cc-btn-primary disabled:opacity-50">
+                className="cc-btn-primary w-full sm:w-auto">
                 Continuar <ChevronRight size={14} strokeWidth={1.5} />
               </button>
             </div>
-          </div>
+          </section>
         )}
 
         {/* Step 2 — Endereço e viagem */}
         {step === 2 && (
-          <div className="card-luxury p-5 space-y-4">
-            <div className="flex items-center gap-2 mb-2">
-              <MapPin size={16} strokeWidth={1.5} className="text-ink-500" />
-              <h2 className="font-display text-base text-ink-700">Endereço e viagem</h2>
-            </div>
+          <section className="card-luxury p-5 sm:p-6 space-y-4">
+            <StepHeader icon={MapPin} title="Endereço" />
             <Field label="Endereço">
-              <input className="input" value={form.address}
+              <input className={inputCls} value={form.address} autoComplete="street-address"
                 onChange={e => setForm({ ...form, address: e.target.value })}
                 placeholder="Rua, número, complemento" />
             </Field>
-            <div className="grid grid-cols-3 gap-2">
-              <Field label="Cidade">
-                <input className="input" value={form.city}
-                  onChange={e => setForm({ ...form, city: e.target.value })} />
-              </Field>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="col-span-2 sm:col-span-1">
+                <Field label="Cidade">
+                  <input className={inputCls} value={form.city} autoComplete="address-level2"
+                    onChange={e => setForm({ ...form, city: e.target.value })} />
+                </Field>
+              </div>
               <Field label="Estado">
-                <input className="input" value={form.state}
+                <input className={inputCls} value={form.state} autoComplete="address-level1"
                   onChange={e => setForm({ ...form, state: e.target.value.toUpperCase() })}
                   maxLength={2} />
               </Field>
               <Field label="CEP">
-                <input className="input" value={form.zip_code}
+                <input className={inputCls} value={form.zip_code} inputMode="numeric" autoComplete="postal-code"
                   onChange={e => setForm({ ...form, zip_code: e.target.value })} />
               </Field>
             </div>
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-bone-100">
+
+            <div className="cc-rule !my-2" />
+            <StepHeader icon={Plane} title="Viagem" />
+            <div className="grid grid-cols-2 gap-3">
               <Field label="Cidade de origem">
-                <input className="input" value={form.travel_origin_city}
+                <input className={inputCls} value={form.travel_origin_city}
                   onChange={e => setForm({ ...form, travel_origin_city: e.target.value })}
                   placeholder="De onde vem?" />
               </Field>
               <Field label="Hora prevista de chegada">
-                <input type="time" className="input" value={form.arrival_time_estimate}
+                <input type="time" className={inputCls} value={form.arrival_time_estimate}
                   onChange={e => setForm({ ...form, arrival_time_estimate: e.target.value })} />
               </Field>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               <Field label="Motivo da viagem">
-                <select className="input" value={form.travel_purpose}
+                <select className={inputCls} value={form.travel_purpose}
                   onChange={e => setForm({ ...form, travel_purpose: e.target.value })}>
                   <option value="leisure">Lazer</option>
                   <option value="business">Trabalho</option>
@@ -381,7 +444,7 @@ export default function PublicCheckinPage() {
                 </select>
               </Field>
               <Field label="Como vai chegar?">
-                <select className="input" value={form.transport_means}
+                <select className={inputCls} value={form.transport_means}
                   onChange={e => setForm({ ...form, transport_means: e.target.value })}>
                   <option value="car">Carro próprio</option>
                   <option value="rental">Carro alugado</option>
@@ -393,111 +456,154 @@ export default function PublicCheckinPage() {
               </Field>
             </div>
 
-            <div className="flex justify-between pt-2">
-              <button onClick={() => setStep(1)} className="cc-btn-ghost">
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <button onClick={() => goStep(1)} className="cc-btn-ghost">
                 <ChevronLeft size={14} strokeWidth={1.5} /> Voltar
               </button>
-              <button onClick={() => setStep(3)} className="cc-btn-primary">
+              <button onClick={() => goStep(3)} className="cc-btn-primary">
                 Continuar <ChevronRight size={14} strokeWidth={1.5} />
               </button>
             </div>
-          </div>
+          </section>
         )}
 
         {/* Step 3 — Acompanhantes + termos */}
         {step === 3 && (
-          <div className="card-luxury p-5 space-y-4">
-            <div className="flex items-center gap-2 mb-2">
-              <Users size={16} strokeWidth={1.5} className="text-ink-500" />
-              <h2 className="font-display text-base text-ink-700">Acompanhantes</h2>
-            </div>
+          <section className="card-luxury p-5 sm:p-6 space-y-4">
+            <StepHeader icon={Users} title="Acompanhantes" />
             {form.companions.length === 0 ? (
-              <p className="text-xs text-ink-400">Vai sozinho? Pode pular esta etapa.</p>
+              <p className="text-sm text-ink-400">Viaja sozinho? Pode pular esta parte.</p>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {form.companions.map((c, i) => (
-                  <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
-                    <Field label={`Acompanhante ${i + 1} — nome`}>
-                      <input className="input" value={c.full_name}
-                        onChange={e => updateCompanion(i, { full_name: e.target.value })} />
-                    </Field>
-                    <Field label="Documento">
-                      <input className="input" value={c.document_number}
-                        onChange={e => updateCompanion(i, { document_number: e.target.value })} />
-                    </Field>
-                    <button onClick={() => removeCompanion(i)}
-                      className="text-xs text-clay-600 hover:underline pb-2.5">remover</button>
+                  <div key={i} className="rounded-[16px] border border-bone-200 bg-bone-100 p-3.5 animate-scale-in">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="mono-label">Acompanhante {String(i + 1).padStart(2, '0')}</span>
+                      <button onClick={() => removeCompanion(i)}
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] text-ink-400 transition-colors duration-mh-fast hover:bg-status-alert-soft hover:text-status-alert-text">
+                        <Trash2 size={12} strokeWidth={1.5} /> Remover
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <Field label="Nome completo">
+                        <input className={inputCls} value={c.full_name}
+                          onChange={e => updateCompanion(i, { full_name: e.target.value })} />
+                      </Field>
+                      <Field label="Documento">
+                        <input className={inputCls} value={c.document_number}
+                          onChange={e => updateCompanion(i, { document_number: e.target.value })} />
+                      </Field>
+                    </div>
                   </div>
                 ))}
               </div>
             )}
-            <button onClick={addCompanion}
-              className="text-xs text-sage-600 hover:underline">+ Adicionar acompanhante</button>
+            <button onClick={addCompanion} className="cc-btn-secondary !px-4 !py-2 !text-xs">
+              <Plus size={14} strokeWidth={1.5} /> Adicionar acompanhante
+            </button>
 
-            <div className="pt-4 border-t border-bone-100 space-y-3">
-              <div className="flex items-center gap-2 mb-1">
-                <ShieldCheck size={16} strokeWidth={1.5} className="text-ink-500" />
-                <h2 className="font-display text-base text-ink-700">Termos e privacidade</h2>
-              </div>
-              <label className="flex items-start gap-2 cursor-pointer">
-                <input type="checkbox" checked={form.terms_accepted}
-                  onChange={e => setForm({ ...form, terms_accepted: e.target.checked })}
-                  className="mt-0.5 rounded border-bone-300 text-sage-500 focus:ring-sage-400" />
-                <span className="text-xs text-ink-600">
-                  Aceito os termos e regras da casa do hotel.
-                </span>
-              </label>
-              <label className="flex items-start gap-2 cursor-pointer">
-                <input type="checkbox" checked={form.privacy_accepted}
-                  onChange={e => setForm({ ...form, privacy_accepted: e.target.checked })}
-                  className="mt-0.5 rounded border-bone-300 text-sage-500 focus:ring-sage-400" />
-                <span className="text-xs text-ink-600">
-                  Concordo com o uso dos meus dados conforme a política de privacidade (LGPD).
-                </span>
-              </label>
-              <label className="flex items-start gap-2 cursor-pointer">
-                <input type="checkbox" checked={form.marketing_opt_in}
-                  onChange={e => setForm({ ...form, marketing_opt_in: e.target.checked })}
-                  className="mt-0.5 rounded border-bone-300 text-sage-500 focus:ring-sage-400" />
-                <span className="text-xs text-ink-600">
-                  Quero receber ofertas e novidades por email/whatsapp (opcional).
-                </span>
-              </label>
+            <div className="cc-rule !my-2" />
+            <StepHeader icon={ShieldCheck} title="Termos e privacidade" />
+            <div className="space-y-2">
+              <CheckRow checked={form.terms_accepted}
+                onChange={v => setForm({ ...form, terms_accepted: v })}>
+                Aceito os termos e as regras da casa do hotel.
+              </CheckRow>
+              <CheckRow checked={form.privacy_accepted}
+                onChange={v => setForm({ ...form, privacy_accepted: v })}>
+                Concordo com o uso dos meus dados conforme a política de privacidade (LGPD).
+              </CheckRow>
+              <CheckRow checked={form.marketing_opt_in}
+                onChange={v => setForm({ ...form, marketing_opt_in: v })}>
+                Quero receber ofertas e novidades por email ou WhatsApp <span className="text-ink-400">(opcional)</span>
+              </CheckRow>
             </div>
 
             {submitError && (
-              <div className="p-3 rounded-xl bg-clay-50 border border-clay-200 text-xs text-clay-700">
+              <div role="alert" className="rounded-[14px] border border-status-alert-border bg-status-alert-soft px-4 py-3 text-sm text-status-alert-text animate-scale-in">
                 {submitError}
               </div>
             )}
 
-            <div className="flex justify-between pt-2">
-              <button onClick={() => setStep(2)} className="cc-btn-ghost">
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <button onClick={() => goStep(2)} className="cc-btn-ghost">
                 <ChevronLeft size={14} strokeWidth={1.5} /> Voltar
               </button>
               <button onClick={submit}
                 disabled={submitting || !form.terms_accepted || !form.privacy_accepted}
-                className="cc-btn-primary disabled:opacity-50">
-                <CheckCircle2 size={14} strokeWidth={1.5} />
+                className="cc-btn-primary">
+                {submitting
+                  ? <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />
+                  : <CheckCircle2 size={14} strokeWidth={1.5} />}
                 {submitting ? 'Enviando…' : 'Concluir pré-check-in'}
               </button>
             </div>
-          </div>
+          </section>
         )}
-
-        <div className="text-center text-[11px] text-ink-400 pt-4">
-          Mobius Hotel · sistema de gestão hoteleira
-        </div>
       </div>
+    </Shell>
+  )
+}
+
+function Shell({ children, propertyName }: { children: React.ReactNode; propertyName?: string }) {
+  return (
+    <div className="relative min-h-screen pb-12">
+      <header className="mh-topbar">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 px-5 py-3.5 sm:px-6">
+          <Logo size="sm" animated />
+          <div className="min-w-0 text-right">
+            <p className="kicker">Pré-check-in</p>
+            {propertyName && <p className="truncate text-xs font-medium text-ink-700">{propertyName}</p>}
+          </div>
+        </div>
+      </header>
+      <div className="px-4 pt-8 sm:px-6">{children}</div>
+      <p className="mono-label mx-auto mt-12 max-w-2xl px-4 text-center">
+        Mobius Hotel · seus dados seguem a LGPD
+      </p>
     </div>
+  )
+}
+
+function StepHeader({ icon: Icon, title }: { icon: typeof User; title: string }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sage-500/10 text-sage-600">
+        <Icon size={16} strokeWidth={1.5} />
+      </span>
+      <h2 className="font-display text-[20px] leading-tight text-ink-700">{title}</h2>
+    </div>
+  )
+}
+
+function CheckRow({
+  checked, onChange, children,
+}: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
+  return (
+    <label
+      className={cn(
+        'flex cursor-pointer items-start gap-3 rounded-[14px] border px-3.5 py-3 transition-colors duration-mh-fast',
+        checked
+          ? 'border-sage-500/30 bg-sage-500/[0.07]'
+          : 'border-bone-200 hover:bg-ink-700/[0.03] dark:hover:bg-bone-100/[0.04]',
+      )}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={e => onChange(e.target.checked)}
+        className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-clay-500"
+      />
+      <span className="text-sm leading-snug text-ink-700">{children}</span>
+    </label>
   )
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <label className="text-[10px] uppercase tracking-wider text-ink-400 block mb-1">{label}</label>
+    <label className="block">
+      <span className="cc-label">{label}</span>
       {children}
-    </div>
+    </label>
   )
 }

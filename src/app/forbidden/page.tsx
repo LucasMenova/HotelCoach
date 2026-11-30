@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { ShieldAlert, ArrowRight, LogOut } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { AuthShell } from '@/components/auth/AuthShell'
 
 function dashboardPathFor(role: 'owner' | 'manager' | 'staff' | 'guest' | undefined): string {
   if (role === 'owner') return '/owner'
@@ -25,72 +25,57 @@ export default function ForbiddenPage() {
   }
 
   const dashboardPath = dashboardPathFor(currentUser?.role)
+  const firstName = currentUser?.name?.split(' ')[0]
 
   return (
-    <div className="min-h-screen bg-surface flex flex-col">
-      <div className="h-1.5 bg-gradient-to-r from-amber-400 via-amber-500 to-amber-600" />
+    <AuthShell
+      panelKicker="Acesso por função"
+      panelTitle={
+        <>
+          Cada função, <em className="not-italic text-clay-300">sua superfície.</em>
+        </>
+      }
+      panelLede="O que você vê no Mobius Hotel segue o seu papel no hotel."
+    >
+      <div className="glass-strong liquid-edge rounded-[28px] p-7 text-center">
+        <span className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-status-attention-soft ring-1 ring-inset ring-status-attention-border">
+          <ShieldAlert size={24} strokeWidth={1.5} className="text-status-attention-text" />
+        </span>
+        <p className="kicker mb-2">Acesso</p>
+        <h1 className="font-display text-[32px] leading-tight tracking-[-0.02em] text-ink-700">Acesso restrito.</h1>
+        <p className="mt-2 text-sm text-ink-400">Esta área não faz parte do seu perfil.</p>
 
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md text-center">
-          <div className="mx-auto w-16 h-16 rounded-full bg-status-attention-soft border border-status-attention-border flex items-center justify-center mb-6">
-            <ShieldAlert size={28} strokeWidth={1.5} className="text-status-attention" />
-          </div>
-
-          <h1 className="font-display text-3xl text-ink-600 mb-3">Acesso restrito</h1>
-          <p className="text-sm text-ink-500 mb-1">
-            Você não tem permissão para acessar essa área.
+        {currentUser && (
+          <p className="mono-label mt-5">
+            {firstName}
+            {currentUser.role && <> · {t(`role.${currentUser.role}`)}</>}
           </p>
-          {currentUser && (
-            <p className="text-xs text-ink-400 mb-8">
-              Você está autenticado como <span className="font-medium text-ink-500">{currentUser.name}</span>
-              {currentUser.role && (
-                <> · {t(`role.${currentUser.role}`)}</>
-              )}
-            </p>
-          )}
+        )}
 
-          <div className="space-y-3">
-            {currentUser ? (
-              <>
-                <Link
-                  href={dashboardPath}
-                  className={cn(
-                    'w-full rounded-lg bg-sage-600 text-white py-2.5 text-sm font-medium',
-                    'hover:bg-sage-700 active:bg-sage-800 transition-colors',
-                    'flex items-center justify-center gap-2',
-                  )}
-                >
-                  Voltar para meu painel
-                  <ArrowRight size={16} strokeWidth={1.5} />
-                </Link>
-                <button
-                  onClick={handleLogout}
-                  className="w-full rounded-lg border border-bone-300 bg-white text-ink-500 py-2.5 text-sm font-medium hover:bg-bone-50 transition-colors flex items-center justify-center gap-2"
-                >
-                  <LogOut size={16} strokeWidth={1.5} />
-                  Sair da conta
-                </button>
-              </>
-            ) : (
-              <Link
-                href="/login"
-                className={cn(
-                  'w-full rounded-lg bg-sage-600 text-white py-2.5 text-sm font-medium',
-                  'hover:bg-sage-700 active:bg-sage-800 transition-colors',
-                  'flex items-center justify-center gap-2',
-                )}
-              >
-                Entrar
+        <div className="mt-7 space-y-3">
+          {currentUser ? (
+            <>
+              <Link href={dashboardPath} className="cc-btn-primary w-full !py-3.5 !text-[15px]">
+                Voltar para meu painel
                 <ArrowRight size={16} strokeWidth={1.5} />
               </Link>
-            )}
-          </div>
-
-          <p className="text-[10px] text-ink-300 mt-10">
-            {t('app.name')} · {t('app.luxury')}
-          </p>
+              <button type="button" onClick={handleLogout} className="cc-btn-secondary w-full !py-3">
+                <LogOut size={16} strokeWidth={1.5} />
+                Sair da conta
+              </button>
+            </>
+          ) : (
+            <Link href="/login" className="cc-btn-primary w-full !py-3.5 !text-[15px]">
+              Entrar
+              <ArrowRight size={16} strokeWidth={1.5} />
+            </Link>
+          )}
         </div>
       </div>
-    </div>
+
+      <p className="mono-label mt-7 text-center">
+        {t('app.name')} · {new Date().getFullYear()}
+      </p>
+    </AuthShell>
   )
 }

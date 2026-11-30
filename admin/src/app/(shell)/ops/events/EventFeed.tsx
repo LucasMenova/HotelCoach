@@ -126,7 +126,7 @@ export function EventFeed({
           <Filter
             size={13}
             strokeWidth={1.5}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-bone-400"
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300"
           />
           <input
             value={query}
@@ -181,7 +181,7 @@ export function EventFeed({
           <span className="font-mono text-bone-500">
             {connected === 'connected' ? 'live' : connected === 'error' ? 'erro' : '…'}
           </span>
-          <span className="font-mono text-bone-400">· {filtered.length} eventos</span>
+          <span className="font-mono text-ink-300">· {filtered.length} eventos</span>
         </div>
       </div>
 
@@ -189,10 +189,10 @@ export function EventFeed({
       <div className="cc-card overflow-hidden">
         {filtered.length === 0 ? (
           <div className="p-12 text-center">
-            <p className="font-display text-[22px] text-ink-500 italic mb-2">
+            <p className="font-display text-[22px] text-ink-700 mb-2">
               Nada no ar agora.
             </p>
-            <p className="text-[13px] text-cc-text-muted">
+            <p className="text-[13px] text-ink-400">
               {query || sourceFilter
                 ? 'Nenhum evento bate com o filtro atual.'
                 : 'Aguardando o próximo evento…'}
@@ -207,7 +207,7 @@ export function EventFeed({
                 <li key={e.id}>
                   <button
                     onClick={() => setExpanded(isOpen ? null : e.id)}
-                    className="w-full text-left px-5 py-3 hover:bg-bone-50 transition duration-cc-fast flex items-start gap-4"
+                    className="w-full text-left px-5 py-3 mh-row flex items-start gap-4"
                   >
                     <span
                       className="mt-1.5 w-2 h-2 rounded-full shrink-0"
@@ -231,7 +231,7 @@ export function EventFeed({
                           {e.source_service}
                         </span>
                         {e.entity_type ? (
-                          <span className="text-[11px] text-cc-text-muted">
+                          <span className="text-[11px] text-ink-400">
                             · {e.entity_type}
                             {e.entity_id ? (
                               <span className="font-mono text-bone-500"> {e.entity_id}</span>
@@ -265,7 +265,7 @@ export function EventFeed({
                       size={14}
                       strokeWidth={1.5}
                       className={clsx(
-                        'text-bone-400 shrink-0 mt-1 transition duration-cc-fast',
+                        'text-ink-300 shrink-0 mt-1 transition duration-cc-fast',
                         isOpen && 'rotate-90',
                       )}
                     />

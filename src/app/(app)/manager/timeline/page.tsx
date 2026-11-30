@@ -17,6 +17,7 @@ import {
   Circle, AlertCircle, ClipboardList, Wrench, Sparkles, BedDouble,
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
+import { Reveal, CountUp } from '@/components/fx/Motion'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -52,11 +53,12 @@ type DaySummary = {
   active_hours?: number[]
 }
 
-const TYPE_CONFIG: Record<Entry['type'], { label: string; cls: string; icon: React.ReactNode }> = {
-  checklist:    { label: 'Checklist',    cls: 'border-l-sage-500 bg-sage-50/30',     icon: <ClipboardList size={12} strokeWidth={1.5} /> },
-  housekeeping: { label: 'Governança',   cls: 'border-l-clay-400 bg-clay-50/30',     icon: <BedDouble size={12} strokeWidth={1.5} /> },
-  maintenance:  { label: 'Manutenção',   cls: 'border-l-clay-600 bg-clay-50/40',     icon: <Wrench size={12} strokeWidth={1.5} /> },
-  preventive:   { label: 'Preventiva',   cls: 'border-l-ink-500 bg-ink-50/30',       icon: <Sparkles size={12} strokeWidth={1.5} /> },
+// Cor por tipo — régua lateral + chip (paleta Möbius)
+const TYPE_CONFIG: Record<Entry['type'], { label: string; bar: string; chip: string; icon: React.ReactNode }> = {
+  checklist:    { label: 'Checklist',  bar: 'bg-sage-500',  chip: 'bg-sage-500/[0.08] text-sage-600 border-sage-500/20', icon: <ClipboardList size={12} strokeWidth={1.5} /> },
+  housekeeping: { label: 'Governança', bar: 'bg-sage-300',  chip: 'bg-sage-300/[0.18] text-sage-600 border-sage-300/40', icon: <BedDouble size={12} strokeWidth={1.5} /> },
+  maintenance:  { label: 'Manutenção', bar: 'bg-clay-400',  chip: 'bg-clay-50 text-clay-600 border-clay-200',            icon: <Wrench size={12} strokeWidth={1.5} /> },
+  preventive:   { label: 'Preventiva', bar: 'bg-ink-300',   chip: 'bg-bone-100 text-ink-500 border-bone-300',            icon: <Sparkles size={12} strokeWidth={1.5} /> },
 }
 
 function statusIcon(status: string) {
@@ -65,7 +67,7 @@ function statusIcon(status: string) {
   if (status === 'in_progress')
     return <Clock size={14} strokeWidth={1.5} className="text-clay-500 animate-pulse" />
   if (status === 'overdue')
-    return <AlertCircle size={14} strokeWidth={1.5} className="text-clay-700" />
+    return <AlertCircle size={14} strokeWidth={1.5} className="text-status-alert-text" />
   return <Circle size={14} strokeWidth={1.5} className="text-ink-300" />
 }
 
@@ -164,48 +166,46 @@ export default function TimelinePage() {
   }, [entries])
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="min-h-screen">
       <Header title={tt('nav.timeline', 'Cronograma')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
-        <div className="flex items-start justify-between gap-3 flex-wrap">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-10 lg:px-16 py-6 md:py-10 space-y-6">
+        <Reveal className="flex items-end justify-between gap-4 flex-wrap">
           <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+            <p className="kicker">Operação em ordem temporal</p>
+            <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[34px] md:text-mh-display-l mt-2">
               Cronograma
             </h1>
-            <p className="text-sm text-ink-400">
-              Tarefas, checklists, governança e manutenção em ordem temporal.
+            <p className="text-sm text-ink-400 mt-2">
+              Checklists, governança e manutenção numa só trilha.
             </p>
           </div>
-          <div className="inline-flex items-center bg-bone-100 rounded-xl p-1">
-            <button onClick={() => setView('day')}
-              className={cn('text-xs px-4 py-1.5 rounded-lg transition-colors',
-                view === 'day' ? 'bg-bone-50 text-ink-700' : 'text-ink-500')}>
-              Dia
-            </button>
-            <button onClick={() => setView('week')}
-              className={cn('text-xs px-4 py-1.5 rounded-lg transition-colors',
-                view === 'week' ? 'bg-bone-50 text-ink-700' : 'text-ink-500')}>
-              Semana
-            </button>
+          <div className="inline-flex items-center gap-1 p-1 rounded-full glass-subtle" role="tablist">
+            {([['day', 'Dia'], ['week', 'Semana']] as const).map(([v, label]) => (
+              <button key={v} onClick={() => setView(v)} role="tab" aria-selected={view === v}
+                className={cn('text-xs px-4 py-1.5 rounded-full transition-colors duration-mh-fast ease-mh',
+                  view === v ? 'mh-nav-pill text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700')}>
+                {label}
+              </button>
+            ))}
           </div>
-        </div>
+        </Reveal>
 
         {/* Date navigator */}
-        <div className="card-luxury p-3 flex items-center justify-between">
-          <button onClick={() => shiftDay(-1)}
-            className="p-2 hover:bg-bone-100 rounded-lg text-ink-500">
+        <div className="glass-subtle rounded-full p-1.5 flex items-center justify-between">
+          <button onClick={() => shiftDay(-1)} aria-label="Dia anterior"
+            className="p-2 rounded-full hover:bg-sage-500/[0.08] text-ink-500 hover:text-ink-700 transition-colors duration-mh-fast tap-press">
             <ChevronLeft size={18} strokeWidth={1.5} />
           </button>
           <div className="text-center">
-            <div className="text-sm font-medium text-ink-700">
+            <div className="font-display text-[17px] text-ink-700">
               {selectedDate.toLocaleDateString(getBcpLocaleNow(), { weekday: 'long', day: '2-digit', month: 'long' })}
             </div>
             {ymd(selectedDate) === ymd(new Date()) && (
-              <div className="text-[10px] uppercase tracking-wider text-sage-600 mt-0.5">Hoje</div>
+              <div className="kicker !text-[9.5px] !text-clay-500 mt-0.5">Hoje</div>
             )}
           </div>
-          <button onClick={() => shiftDay(1)}
-            className="p-2 hover:bg-bone-100 rounded-lg text-ink-500">
+          <button onClick={() => shiftDay(1)} aria-label="Próximo dia"
+            className="p-2 rounded-full hover:bg-sage-500/[0.08] text-ink-500 hover:text-ink-700 transition-colors duration-mh-fast tap-press">
             <ChevronRight size={18} strokeWidth={1.5} />
           </button>
         </div>
@@ -221,29 +221,41 @@ export default function TimelinePage() {
 
             {/* Timeline */}
             {loading ? (
-              <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+              <div className="card-luxury p-5 space-y-3" aria-busy="true">
+                <span className="sr-only">Carregando…</span>
+                {[0, 1, 2, 3].map(i => (
+                  <div key={i} className="grid grid-cols-[60px_1fr] gap-3 items-center">
+                    <div className="h-3 w-10 rounded-full skeleton-shimmer bg-bone-200" />
+                    <div className="h-14 rounded-[14px] skeleton-shimmer bg-bone-200" />
+                  </div>
+                ))}
+              </div>
             ) : entries.length === 0 ? (
-              <div className="card-luxury p-10 text-center">
-                <Calendar size={24} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
-                <p className="text-sm text-ink-500">Sem tarefas agendadas para esse dia.</p>
+              <div className="card-luxury px-6 py-12 text-center">
+                <Calendar size={22} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
+                <p className="font-display text-[19px] text-ink-500">Sem tarefas agendadas.</p>
               </div>
             ) : (
-              <div className="card-luxury p-5">
+              <div className="card-luxury p-4 sm:p-5">
                 <div className="space-y-3">
                   {HOURS.map(h => {
                     const hourEntries = groupedByHour.get(h) ?? []
+                    const isNowHour = ymd(selectedDate) === ymd(new Date()) && h === new Date().getHours()
                     if (hourEntries.length === 0) return (
-                      <div key={h} className="grid grid-cols-[60px_1fr] gap-3 items-start opacity-30">
-                        <div className="text-[11px] font-mono text-ink-400 pt-0.5">
+                      <div key={h} className={cn('relative grid grid-cols-[60px_1fr] gap-3 items-start', !isNowHour && 'opacity-40')}>
+                        <div className={cn('text-[11px] font-mono pt-0.5 tabular-nums', isNowHour ? 'text-clay-500 font-semibold' : 'text-ink-400')}>
                           {String(h).padStart(2, '0')}:00
                         </div>
-                        <div className="border-l border-bone-200 pl-3 min-h-[8px]" />
+                        <div className={cn('border-l pl-3 min-h-[8px]', isNowHour ? 'border-clay-400' : 'border-bone-200')}>
+                          {isNowHour && <div className="h-px bg-clay-400 mt-2" aria-hidden />}
+                        </div>
                       </div>
                     )
                     return (
-                      <div key={h} className="grid grid-cols-[60px_1fr] gap-3 items-start">
-                        <div className="text-[11px] font-mono text-ink-500 font-medium pt-1">
+                      <div key={h} className="relative grid grid-cols-[60px_1fr] gap-3 items-start">
+                        <div className={cn('text-[11px] font-mono font-medium pt-1 tabular-nums', isNowHour ? 'text-clay-500' : 'text-ink-500')}>
                           {String(h).padStart(2, '0')}:00
+                          {isNowHour && <span className="block w-1.5 h-1.5 rounded-full bg-clay-400 mt-1.5 shadow-[0_0_0_3px_rgba(217,98,28,0.18)]" aria-hidden />}
                         </div>
                         <div className="space-y-2">
                           {hourEntries.map(e => <EntryCard key={e.id} entry={e} />)}
@@ -272,12 +284,14 @@ function KpiTile({
   label, value, tone,
 }: { label: string; value: number; tone?: 'success' | 'alert' | 'neutral' }) {
   const cls = tone === 'success' ? 'text-sage-600' :
-              tone === 'alert' ? 'text-clay-700' :
+              tone === 'alert' ? 'text-status-alert-text' :
               'text-ink-700'
   return (
     <div className="card-luxury p-4 text-center">
-      <div className="text-[11px] uppercase tracking-wider text-ink-400">{label}</div>
-      <div className={cn('font-display text-3xl mt-1', cls)}>{value}</div>
+      <div className="kicker !text-[10.5px]">{label}</div>
+      <div className={cn('font-display text-[34px] leading-none tracking-[-0.02em] tabular-nums mt-2', cls)}>
+        <CountUp value={value} />
+      </div>
     </div>
   )
 }
@@ -317,8 +331,9 @@ function WeekView({
 
   if (loading) {
     return (
-      <div className="card-luxury p-10 text-center text-sm text-ink-400">
-        Carregando…
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3" aria-busy="true">
+        <span className="sr-only">Carregando…</span>
+        {Array.from({ length: 7 }).map((_, i) => <div key={i} className="h-44 rounded-[20px] skeleton-shimmer bg-bone-200" />)}
       </div>
     )
   }
@@ -335,21 +350,21 @@ function WeekView({
   return (
     <div className="space-y-5">
       {/* KPIs globais da semana */}
-      <div className="card-luxury p-5 animate-fade-in">
+      <div className="card-luxury p-5">
         <div className="flex items-end justify-between flex-wrap gap-3 mb-4">
           <div>
-            <div className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+            <div className="kicker">
               Resumo da semana · {weekRange}
             </div>
-            <div className="font-display text-3xl text-ink-700 mt-1 tabular-nums">
-              {totals.done}<span className="text-ink-400">/{totals.total}</span>
+            <div className="font-display text-[34px] leading-none text-ink-700 mt-2 tabular-nums tracking-[-0.02em]">
+              <CountUp value={totals.done} /><span className="text-ink-300">/{totals.total}</span>
               <span className="text-[12px] text-ink-400 font-sans ml-2 normal-case tracking-normal">
                 concluídos · {completion}%
               </span>
             </div>
           </div>
           {totals.overdue > 0 && (
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-clay-50 border border-clay-200 text-[11px] text-clay-700">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-clay-50 border border-clay-200 text-[11px] text-clay-600">
               <AlertCircle size={12} strokeWidth={1.5} />
               <span className="tabular-nums font-medium">{totals.overdue} atrasado{totals.overdue === 1 ? '' : 's'}</span>
             </div>
@@ -357,19 +372,19 @@ function WeekView({
         </div>
 
         {/* Progress bar global */}
-        <div className="h-2 bg-bone-100 rounded-full overflow-hidden mb-3">
+        <div className="h-2 bg-bone-200 rounded-full overflow-hidden mb-4">
           <div
-            className="h-full bg-sage-500 transition-all duration-700"
+            className="h-full rounded-full bg-gradient-to-r from-sage-400 to-sage-500 transition-[width] duration-mh-slow ease-mh"
             style={{ width: `${completion}%` }}
           />
         </div>
 
         {/* Breakdown por tipo */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <TypePill icon={<ClipboardList size={12} strokeWidth={1.5} />} label="Checklist"   count={totals.checklist}    cls="bg-sage-50 text-sage-700 border-sage-200" />
-          <TypePill icon={<BedDouble size={12} strokeWidth={1.5} />}      label="Governança"  count={totals.housekeeping} cls="bg-clay-50 text-clay-700 border-clay-200" />
-          <TypePill icon={<Wrench size={12} strokeWidth={1.5} />}         label="Manutenção"  count={totals.maintenance}  cls="bg-clay-100 text-clay-800 border-clay-300" />
-          <TypePill icon={<Sparkles size={12} strokeWidth={1.5} />}       label="Preventiva"  count={totals.preventive}   cls="bg-bone-100 text-ink-600 border-bone-300" />
+          <TypePill icon={<ClipboardList size={12} strokeWidth={1.5} />} label="Checklist"   count={totals.checklist}    cls={TYPE_CONFIG.checklist.chip} />
+          <TypePill icon={<BedDouble size={12} strokeWidth={1.5} />}      label="Governança"  count={totals.housekeeping} cls={TYPE_CONFIG.housekeeping.chip} />
+          <TypePill icon={<Wrench size={12} strokeWidth={1.5} />}         label="Manutenção"  count={totals.maintenance}  cls={TYPE_CONFIG.maintenance.chip} />
+          <TypePill icon={<Sparkles size={12} strokeWidth={1.5} />}       label="Preventiva"  count={totals.preventive}   cls={TYPE_CONFIG.preventive.chip} />
         </div>
       </div>
 
@@ -385,29 +400,30 @@ function WeekView({
               key={d.date}
               onClick={() => onPickDate(date)}
               className={cn(
-                'card-luxury p-4 text-left transition-all hover-lift tap-press group cursor-pointer',
-                isToday && 'border-clay-400 ring-1 ring-clay-400/30',
-                isSelected && !isToday && 'border-ink-500',
+                'card-luxury p-4 text-left overflow-hidden hover-lift tap-press group cursor-pointer',
+                isToday && 'border-clay-400/60',
+                isSelected && !isToday && 'border-sage-400/60',
                 d.total === 0 && 'opacity-70 hover:opacity-100',
               )}
             >
+              {isToday && <span className="absolute top-0 left-4 right-4 h-[2px] rounded-full bg-clay-400" aria-hidden />}
               {/* Header: dia + número */}
               <div className="flex items-baseline justify-between mb-3">
                 <div className={cn(
-                  'text-[10px] uppercase tracking-[0.14em] font-medium',
-                  isToday ? 'text-clay-700' : 'text-ink-500'
+                  'kicker !text-[10px]',
+                  isToday && '!text-clay-500'
                 )}>
                   {dayOfWeekShort(date)}
                 </div>
                 {isToday && (
-                  <span className="text-[9px] uppercase tracking-wider text-clay-700 font-semibold">
+                  <span className="kicker !text-[9px] !text-clay-500">
                     Hoje
                   </span>
                 )}
               </div>
               <div className={cn(
-                'font-display text-3xl tabular-nums leading-none',
-                isToday ? 'text-clay-700' : 'text-ink-700',
+                'font-display text-[32px] tabular-nums leading-none tracking-[-0.02em]',
+                isToday ? 'text-clay-500' : 'text-ink-700',
               )}>
                 {date.getDate()}
                 <span className="text-[12px] text-ink-400 font-sans ml-1.5 align-middle">
@@ -427,12 +443,12 @@ function WeekView({
                     <span className="text-ink-700 tabular-nums font-medium">
                       {d.done}<span className="text-ink-400">/{d.total}</span>
                     </span>
-                    <span className="text-ink-400 tabular-nums">{Math.round(dayCompletion)}%</span>
+                    <span className="text-ink-400 font-mono tabular-nums">{Math.round(dayCompletion)}%</span>
                   </div>
-                  <div className="h-1 bg-bone-100 rounded-full overflow-hidden">
+                  <div className="h-1 bg-bone-200 rounded-full overflow-hidden">
                     <div
                       className={cn(
-                        'h-full transition-all duration-500',
+                        'h-full rounded-full transition-[width] duration-mh-slow ease-mh',
                         d.overdue > 0 && d.done === 0 ? 'bg-clay-400'
                           : dayCompletion === 100 ? 'bg-sage-500'
                           : 'bg-sage-300',
@@ -445,30 +461,30 @@ function WeekView({
                   {d.by_type && (
                     <div className="flex items-center gap-1 mt-2.5 flex-wrap">
                       {d.by_type.checklist > 0 && (
-                        <TinyBadge dotCls="bg-sage-500" count={d.by_type.checklist} title="Checklists" />
+                        <TinyBadge dotCls={TYPE_CONFIG.checklist.bar} count={d.by_type.checklist} title="Checklists" />
                       )}
                       {d.by_type.housekeeping > 0 && (
-                        <TinyBadge dotCls="bg-clay-400" count={d.by_type.housekeeping} title="Governança" />
+                        <TinyBadge dotCls={TYPE_CONFIG.housekeeping.bar} count={d.by_type.housekeeping} title="Governança" />
                       )}
                       {d.by_type.maintenance > 0 && (
-                        <TinyBadge dotCls="bg-clay-700" count={d.by_type.maintenance} title="Manutenção" />
+                        <TinyBadge dotCls={TYPE_CONFIG.maintenance.bar} count={d.by_type.maintenance} title="Manutenção" />
                       )}
                       {d.by_type.preventive > 0 && (
-                        <TinyBadge dotCls="bg-ink-500" count={d.by_type.preventive} title="Preventiva" />
+                        <TinyBadge dotCls={TYPE_CONFIG.preventive.bar} count={d.by_type.preventive} title="Preventiva" />
                       )}
                     </div>
                   )}
 
                   {d.overdue > 0 && (
-                    <div className="mt-2 text-[10px] text-clay-700 inline-flex items-center gap-1">
+                    <div className="mt-2 text-[10px] text-status-alert-text inline-flex items-center gap-1">
                       <AlertCircle size={10} strokeWidth={1.5} />
                       {d.overdue} atrasado{d.overdue === 1 ? '' : 's'}
                     </div>
                   )}
                 </>
               ) : (
-                <div className="mt-3 text-[10px] text-ink-400 italic">
-                  Sem agenda.
+                <div className="mt-3 mono-label !text-[10px]">
+                  Sem agenda
                 </div>
               )}
             </button>
@@ -484,14 +500,14 @@ function TypePill({
 }: { icon: React.ReactNode; label: string; count: number; cls: string }) {
   return (
     <div className={cn(
-      'inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg border',
-      count === 0 ? 'opacity-50 bg-bone-50 border-bone-200 text-ink-400' : cls,
+      'inline-flex items-center justify-between gap-2 px-3 py-2 rounded-full border',
+      count === 0 ? 'opacity-50 bg-bone-100 border-bone-200 text-ink-400' : cls,
     )}>
       <span className="inline-flex items-center gap-1.5">
         {icon}
         <span className="text-[11px] font-medium">{label}</span>
       </span>
-      <span className="text-[12px] tabular-nums font-semibold">{count}</span>
+      <span className="text-[12px] font-mono tabular-nums font-medium">{count}</span>
     </div>
   )
 }
@@ -517,7 +533,7 @@ function HourTrack({
   // peakHour com cor mais forte. Track baixo (3px) editorial.
   const set = new Set(activeHours)
   return (
-    <div className="flex h-1.5 gap-px rounded-full overflow-hidden bg-bone-100">
+    <div className="flex h-1.5 gap-px rounded-full overflow-hidden bg-bone-200">
       {Array.from({ length: 24 }, (_, h) => {
         const active = set.has(h)
         const peak = h === peakHour
@@ -526,7 +542,7 @@ function HourTrack({
             key={h}
             className={cn(
               'flex-1 transition-colors',
-              peak ? 'bg-sage-700' : active ? 'bg-sage-300' : 'bg-transparent',
+              peak ? 'bg-sage-500 dark:bg-sage-300' : active ? 'bg-sage-300 dark:bg-sage-400' : 'bg-transparent',
             )}
             title={`${String(h).padStart(2, '0')}h${active ? ' · ativo' : ''}`}
           />
@@ -544,26 +560,26 @@ function EntryCard({ entry }: { entry: Entry }) {
   return (
     <Link href={entry.href}
       className={cn(
-        'card-luxury p-3 border-l-4 hover:border-r-2 hover:border-r-ink-400 transition-colors block',
-        cfg.cls,
-        overdue && 'border-r-2 border-r-clay-500'
+        'card-luxury group block pl-5 pr-3 py-3 overflow-hidden transition-colors duration-mh-fast',
+        overdue && 'border-status-alert-border',
       )}>
+      <span className={cn('absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full', overdue ? 'bg-status-alert' : cfg.bar)} aria-hidden />
       <div className="flex items-start gap-3">
         <span className="mt-1 flex-shrink-0">{statusIcon(entry.status)}</span>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
-            <span className="text-sm font-medium text-ink-700 truncate">{entry.title}</span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-bone-100 text-ink-500 inline-flex items-center gap-1">
+            <span className="text-sm font-medium text-ink-700 truncate group-hover:text-sage-600 transition-colors duration-mh-fast">{entry.title}</span>
+            <span className={cn('text-[10px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1', cfg.chip)}>
               {cfg.icon}{cfg.label}
             </span>
             {overdue && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-clay-100 text-clay-700 inline-flex items-center gap-1">
+              <span className="text-[10px] px-2 py-0.5 rounded-full border border-status-alert-border bg-status-alert-soft text-status-alert-text inline-flex items-center gap-1">
                 <AlertCircle size={9} strokeWidth={1.5} /> atrasado
               </span>
             )}
           </div>
           <div className="flex items-center gap-3 text-[11px] text-ink-500 flex-wrap">
-            <span className="font-mono">{time}</span>
+            <span className="font-mono tabular-nums">{time}</span>
             <span>·</span>
             <span>{entry.assignee}</span>
             {entry.area && <><span>·</span><span>{entry.area}</span></>}

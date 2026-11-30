@@ -11,10 +11,15 @@
  *   found → claimed (hóspede reclamou) | shipped (correio) |
  *           donated (após X dias) | disposed (medicamento vencido)
  *
- * Sprint 14 · DOMUS pattern
+ * Visual (Design System v3): KPIs com CountUp, busca + pílulas em vidro,
+ * modal de devolução com scrim petróleo e painel glass-strong.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, Edit2, Trash2, X, Save, Search, Box, MapPin, Camera, ArrowRight } from 'lucide-react'
+import { motion } from 'framer-motion'
+import {
+  Plus, Trash2, X, Save, Search, Box, MapPin, ArrowRight, FileText, Smartphone,
+  Gem, Shirt, Briefcase, Droplet, Pill, Banknote, CalendarDays,
+} from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -24,6 +29,9 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { lostItemMapper, roomMapper } from '@/lib/db-mappers'
 import type { LostItem, LostItemCategory, LostItemStatus, Room } from '@/lib/types'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 const CATEGORY_LABELS: Record<LostItemCategory, string> = {
@@ -38,12 +46,33 @@ const CATEGORY_LABELS: Record<LostItemCategory, string> = {
   other: 'Outro',
 }
 
+const CATEGORY_ICON: Record<LostItemCategory, typeof Box> = {
+  document: FileText,
+  electronics: Smartphone,
+  jewelry: Gem,
+  clothing: Shirt,
+  bag: Briefcase,
+  cosmetics: Droplet,
+  medication: Pill,
+  cash: Banknote,
+  other: Box,
+}
+
 const STATUS_LABELS: Record<LostItemStatus, { label: string; tone: 'attention' | 'sage' | 'neutral' | 'alert' }> = {
   found: { label: 'Encontrado', tone: 'attention' },
   claimed: { label: 'Devolvido', tone: 'sage' },
   shipped: { label: 'Enviado', tone: 'sage' },
   donated: { label: 'Doado', tone: 'neutral' },
   disposed: { label: 'Descartado', tone: 'alert' },
+}
+
+const CHIP = 'inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-0.5 rounded-full border whitespace-nowrap'
+
+const TONE_CHIP: Record<'attention' | 'sage' | 'neutral' | 'alert', string> = {
+  attention: 'bg-clay-50 text-clay-600 border-clay-200',
+  sage:      'bg-status-ready-soft text-status-ready-text border-status-ready-border',
+  neutral:   'bg-bone-100 text-ink-500 border-bone-200',
+  alert:     'bg-status-alert-soft text-status-alert-text border-status-alert-border',
 }
 
 type FormState = {
@@ -180,78 +209,106 @@ export default function LostFoundPage() {
     load()
   }
 
+
+  const { mode: fxMode } = useFx()
+  const lite = fxMode === 'lite'
+
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title={tt('nav.lostFound', 'Lost & Found')} />
-      <div className="mx-auto max-w-5xl px-6 md:px-10 py-6 space-y-5">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="font-display text-3xl text-ink-700">Lost & Found</h1>
-            <p className="text-sm text-ink-500 mt-1">
+      <div className="mx-auto max-w-5xl px-6 md:px-10 py-8 space-y-6">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
+          <div className="min-w-0">
+            <p className="kicker mb-2">Hóspedes · Governança</p>
+            <h1 className="font-display text-ink-700 text-[30px] md:text-[40px] leading-[1.02] tracking-[-0.025em]">Achados e perdidos</h1>
+            <p className="mono-label mt-2.5 tabular-nums">
               {counts.all} {counts.all === 1 ? 'item registrado' : 'itens registrados'}
               {counts.found > 0 && (
-                <span className="text-status-attention ml-2">· {counts.found} aguardando reclamação</span>
+                <span className="text-clay-600"> · {counts.found} aguardando dono</span>
               )}
             </p>
           </div>
-          <button onClick={() => setShowForm(true)} className="cc-btn-primary">
-            <Plus size={16} strokeWidth={1.5} />
-            Registrar item
-          </button>
-        </div>
+          {!showForm && (
+            <button onClick={() => setShowForm(true)} className="cc-btn-primary">
+              <Plus size={15} strokeWidth={1.5} />
+              Registrar item
+            </button>
+          )}
+        </Reveal>
 
         {/* KPIs */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <KpiTile label="Aguardando" value={counts.found} tone="attention" />
-          <KpiTile label="Devolvidos" value={counts.claimed} tone="sage" />
-          <KpiTile label="Outros (doado/descart./envio)" value={counts.other} tone="neutral" />
-          <KpiTile label="Total" value={counts.all} tone="ink" />
+          <KpiTile label="Aguardando" value={counts.found} dot="bg-clay-400" />
+          <KpiTile label="Devolvidos" value={counts.claimed} dot="bg-sage-500" />
+          <KpiTile label="Doados ou enviados" value={counts.other} dot="bg-ink-200" />
+          <KpiTile label="Total" value={counts.all} dot="bg-ink-400" />
         </div>
 
         {/* Filtros */}
-        <div className="card-glass p-3 flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-            <Search size={14} strokeWidth={1.5} className="text-ink-400 shrink-0" />
+        <div className="glass-subtle rounded-[20px] md:rounded-full p-1.5 flex items-center gap-2 flex-wrap">
+          <label className="relative flex-1 min-w-[220px]">
+            <span className="sr-only">Buscar</span>
+            <Search size={14} strokeWidth={1.5} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none z-10" />
             <input
-              placeholder="Buscar por descrição ou local…"
+              type="search"
+              placeholder="Buscar por descrição ou local"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="input !border-0 !bg-transparent !p-0 focus:!ring-0 focus:!shadow-none"
+              className="input !rounded-full !py-2 !pl-10 !text-[13px]"
             />
-          </div>
-          <div className="flex gap-1 overflow-x-auto">
+          </label>
+          <div role="tablist" aria-label="Filtrar por status" className="flex gap-0.5 overflow-x-auto">
             {([
               { v: 'all' as const, label: 'Todos', count: counts.all },
               { v: 'found' as const, label: 'Aguardando', count: counts.found },
               { v: 'claimed' as const, label: 'Devolvidos', count: counts.claimed },
-            ]).map(opt => (
-              <button
-                key={opt.v}
-                onClick={() => setStatusFilter(opt.v)}
-                className={cn(
-                  'px-3 py-1 rounded-full text-xs whitespace-nowrap',
-                  statusFilter === opt.v
-                    ? 'bg-ink-700 text-bone-50'
-                    : 'text-ink-500 hover:bg-bone-100/60',
-                )}
-              >
-                {opt.label} <span className="text-[10px] tabular-nums ml-1 opacity-70">{opt.count}</span>
-              </button>
-            ))}
+            ]).map(opt => {
+              const active = statusFilter === opt.v
+              return (
+                <button
+                  key={opt.v}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStatusFilter(opt.v)}
+                  className={cn(
+                    'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
+                    'transition-colors duration-mh-fast ease-mh tap-press',
+                    active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="lostfound-filter-pill"
+                      aria-hidden
+                      className="absolute inset-0 rounded-full mh-nav-pill"
+                      transition={lite ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 }}
+                    />
+                  )}
+                  <span className="relative">{opt.label}</span>
+                  <span className={cn(
+                    'relative font-mono text-[10px] tabular-nums px-1.5 py-px rounded-full',
+                    active ? 'bg-sage-100 text-sage-700' : 'text-ink-300',
+                  )}>{opt.count}</span>
+                </button>
+              )
+            })}
           </div>
         </div>
 
         {/* Form de criação */}
         {showForm && (
-          <div className="card-glass p-6 space-y-4 ring-1 ring-clay-300/50">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-xl text-ink-700">Registrar objeto</h3>
-              <button onClick={() => { setShowForm(false); setForm(emptyForm) }} className="text-ink-500">
-                <X size={18} strokeWidth={1.5} />
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 space-y-5 animate-scale-in">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="kicker mb-1">Novo registro</p>
+                <h3 className="font-display text-[22px] leading-tight text-ink-700">Registrar objeto</h3>
+              </div>
+              <button onClick={() => { setShowForm(false); setForm(emptyForm) }} className="cc-btn-ghost !p-2" aria-label="Fechar">
+                <X size={16} strokeWidth={1.5} />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Field label="Categoria">
                 <select
                   value={form.category}
@@ -269,7 +326,7 @@ export default function LostFoundPage() {
                   onChange={e => setForm({ ...form, foundAtRoomId: e.target.value })}
                   className="input"
                 >
-                  <option value="">— sem quarto —</option>
+                  <option value="">Sem quarto</option>
                   {rooms.map(r => (
                     <option key={r.id} value={r.id}>#{r.number} {r.floor != null ? `(${r.floor}º andar)` : ''}</option>
                   ))}
@@ -277,7 +334,7 @@ export default function LostFoundPage() {
               </Field>
             </div>
 
-            <Field label="Local específico (se não foi quarto)" hint="Ex: lobby, restaurante, recepção, área externa">
+            <Field label="Local específico (se não foi quarto)" hint="Lobby, restaurante, recepção, área externa">
               <input
                 value={form.foundLocation}
                 onChange={e => setForm({ ...form, foundLocation: e.target.value })}
@@ -286,20 +343,20 @@ export default function LostFoundPage() {
               />
             </Field>
 
-            <Field label="Descrição do item *" hint="Detalhe que ajude reconhecer (cor, marca, característica)">
+            <Field label="Descrição do item *" hint="Cor, marca, característica que ajude a reconhecer">
               <textarea
                 value={form.description}
                 onChange={e => setForm({ ...form, description: e.target.value })}
-                className="input min-h-[80px]"
+                className="input min-h-[80px] resize-none"
                 placeholder="iPhone 14 azul com capa verde · 1 cabo USB-C"
               />
             </Field>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-bone-300/40">
-              <button onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+            <div className="flex justify-end gap-2 pt-4 border-t border-bone-200">
+              <button onClick={() => setShowForm(false)} className="cc-btn-ghost">
                 Cancelar
               </button>
-              <button onClick={create} disabled={busy} className="cc-btn-primary disabled:opacity-50">
+              <button onClick={create} disabled={busy} className="cc-btn-primary">
                 <Save size={14} strokeWidth={1.5} />
                 {busy ? 'Salvando…' : 'Registrar'}
               </button>
@@ -307,39 +364,46 @@ export default function LostFoundPage() {
           </div>
         )}
 
-        {/* Modal claim */}
+        {/* Modal de devolução */}
         {claimForm && (
           <div
-            className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+            className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/55 p-0 md:p-4 animate-fade-in"
             onClick={() => setClaimForm(null)}
+            role="presentation"
           >
             <div
-              className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
-                         bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="lf-claim-title"
+              className="glass-strong liquid-edge w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 animate-scale-in"
               onClick={e => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-display text-xl text-ink-700">Devolver objeto</h3>
-                <button onClick={() => setClaimForm(null)} className="text-ink-500">
-                  <X size={18} strokeWidth={1.5} />
+              <div className="flex items-start justify-between mb-2 gap-3">
+                <div>
+                  <p className="kicker mb-1">Devolução</p>
+                  <h3 id="lf-claim-title" className="font-display text-[22px] leading-tight text-ink-700">Devolver objeto</h3>
+                </div>
+                <button onClick={() => setClaimForm(null)} className="cc-btn-ghost !p-2" aria-label="Fechar">
+                  <X size={16} strokeWidth={1.5} />
                 </button>
               </div>
-              <p className="text-xs text-ink-500 mb-4">
-                Registre quem retirou. Documento é exigido pra rastreabilidade.
+              <p className="text-sm text-ink-400 mb-5">
+                Registre quem retirou. O documento garante a rastreabilidade.
               </p>
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <Field label="Nome de quem retirou *">
                   <input
                     value={claimForm.name}
                     onChange={e => setClaimForm({ ...claimForm, name: e.target.value })}
                     className="input"
+                    autoFocus
                   />
                 </Field>
                 <Field label="Documento apresentado *">
                   <input
                     value={claimForm.document}
                     onChange={e => setClaimForm({ ...claimForm, document: e.target.value })}
-                    className="input"
+                    className="input font-mono"
                     placeholder="RG / CPF / Passaporte"
                   />
                 </Field>
@@ -347,15 +411,15 @@ export default function LostFoundPage() {
                   <textarea
                     value={claimForm.notes}
                     onChange={e => setClaimForm({ ...claimForm, notes: e.target.value })}
-                    className="input min-h-[60px]"
+                    className="input min-h-[60px] resize-none"
                   />
                 </Field>
               </div>
-              <div className="flex gap-2 mt-5">
-                <button onClick={() => setClaimForm(null)} className="px-4 py-2 text-sm text-ink-500 flex-1">
+              <div className="flex gap-2 mt-6">
+                <button onClick={() => setClaimForm(null)} className="cc-btn-ghost flex-1">
                   Cancelar
                 </button>
-                <button onClick={claim} disabled={busy} className="cc-btn-primary flex-1 justify-center disabled:opacity-50">
+                <button onClick={claim} disabled={busy} className="cc-btn-primary flex-1">
                   <Save size={14} strokeWidth={1.5} />
                   {busy ? 'Salvando…' : 'Confirmar devolução'}
                 </button>
@@ -365,88 +429,81 @@ export default function LostFoundPage() {
         )}
 
         {/* Lista */}
-        {loading ? (
-          <div className="card-glass p-12 text-center text-sm text-ink-500">Carregando…</div>
+        {loading && items.length === 0 ? (
+          <div className="space-y-2.5" aria-busy="true">
+            {[0, 1, 2].map(i => <div key={i} className="h-[96px] rounded-[20px] bg-bone-100 skeleton-shimmer" />)}
+          </div>
         ) : filtered.length === 0 ? (
-          <div className="card-glass p-12 text-center">
-            <Box size={32} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
-            <p className="font-display text-lg text-ink-700 mb-1.5">
-              {search || statusFilter !== 'all' ? 'Nenhum item bate com o filtro.' : 'Nenhum objeto registrado.'}
-            </p>
-            <p className="text-sm text-ink-500">
-              Registre tudo que governanta acha pra rastrear devolução com documento.
-            </p>
+          <div className="card-luxury">
+            <EmptyState
+              icon={<Box size={28} strokeWidth={1.5} />}
+              title={search || statusFilter !== 'all' ? 'Nada com esse filtro.' : 'Nenhum objeto registrado.'}
+              description="Registre o que a governança encontra para devolver com documento."
+              meta={`${counts.all} no histórico`}
+            />
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {filtered.map(item => {
               const room = rooms.find(r => r.id === item.foundAtRoomId)
               const statusCfg = STATUS_LABELS[item.status]
+              const CatIcon = CATEGORY_ICON[item.category] ?? Box
               return (
-                <div key={item.id} className="card-glass p-4 hover:ring-1 hover:ring-sage-300/50 transition-all">
+                <div key={item.id} className="card-luxury p-4 md:p-5">
                   <div className="flex items-start gap-4 flex-wrap md:flex-nowrap">
-                    <div className="shrink-0">
-                      <div className="w-12 h-12 rounded-lg bg-bone-200/60 flex items-center justify-center text-ink-500">
-                        <Box size={20} strokeWidth={1.5} />
-                      </div>
+                    <div className={cn(
+                      'shrink-0 w-11 h-11 rounded-[14px] flex items-center justify-center border',
+                      item.status === 'found'
+                        ? 'bg-clay-50 border-clay-200 text-clay-600'
+                        : 'bg-bone-100 border-bone-200 text-ink-400',
+                    )}>
+                      <CatIcon size={18} strokeWidth={1.5} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <span className="text-[10px] uppercase tracking-wide bg-bone-200/60 text-ink-700 px-1.5 py-0.5 rounded">
-                          {CATEGORY_LABELS[item.category]}
-                        </span>
-                        <span className={cn(
-                          'text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded',
-                          statusCfg.tone === 'attention' && 'text-status-attention bg-status-attention/10',
-                          statusCfg.tone === 'sage' && 'text-sage-700 bg-sage-100/60',
-                          statusCfg.tone === 'alert' && 'text-status-alert bg-status-alert/10',
-                          statusCfg.tone === 'neutral' && 'text-ink-500 bg-bone-200/60',
-                        )}>
+                      <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                        <span className="mono-label !text-[10px]">{CATEGORY_LABELS[item.category]}</span>
+                        <span className={cn(CHIP, TONE_CHIP[statusCfg.tone])}>
                           {statusCfg.label}
                         </span>
                       </div>
-                      <p className="text-sm text-ink-700 mb-1">{item.description}</p>
-                      <div className="text-[11px] text-ink-500 inline-flex items-center gap-2 flex-wrap">
+                      <p className="text-sm text-ink-700 leading-relaxed">{item.description}</p>
+                      <div className="text-[11px] text-ink-400 flex items-center gap-x-3 gap-y-1 flex-wrap mt-1.5">
                         <span className="inline-flex items-center gap-1">
-                          <MapPin size={11} strokeWidth={1.5} />
-                          {room ? `Quarto #${room.number}` : item.foundLocation || 'local não informado'}
+                          <MapPin size={12} strokeWidth={1.5} />
+                          {room ? `Quarto ${room.number}` : item.foundLocation || 'local não informado'}
                         </span>
-                        <span>·</span>
-                        <span>achado em {item.foundAt.toLocaleDateString(getBcpLocaleNow())}</span>
+                        <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                          <CalendarDays size={12} strokeWidth={1.5} />
+                          {item.foundAt.toLocaleDateString(getBcpLocaleNow())}
+                        </span>
                         {item.claimedAt && (
-                          <>
-                            <span>·</span>
-                            <span className="text-sage-700">
-                              devolvido pra {item.claimedByName} ({item.claimedByDocument})
-                            </span>
-                          </>
+                          <span className="text-sage-700">
+                            devolvido a {item.claimedByName} <span className="font-mono">({item.claimedByDocument})</span>
+                          </span>
                         )}
                         {item.disposedAt && item.disposedReason && (
-                          <>
-                            <span>·</span>
-                            <span className="italic">{item.disposedReason}</span>
-                          </>
+                          <span>{item.disposedReason}</span>
                         )}
                       </div>
                     </div>
                     {item.status === 'found' && (
-                      <div className="flex flex-col gap-1 shrink-0">
+                      <div className="flex md:flex-col items-center md:items-stretch gap-1 shrink-0">
                         <button
                           onClick={() => setClaimForm({ itemId: item.id, name: '', document: '', notes: '' })}
-                          className="cc-btn-primary !px-3 !py-1.5 !text-xs inline-flex items-center gap-1.5"
+                          className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs"
                         >
                           <ArrowRight size={12} strokeWidth={1.5} />
                           Devolver
                         </button>
                         <button
                           onClick={() => dispose(item.id, 'donated')}
-                          className="text-xs text-ink-500 hover:text-ink-700 px-2 py-1"
+                          className="cc-btn-ghost !px-3 !py-1 !text-xs"
                         >
                           Doar
                         </button>
                         <button
                           onClick={() => dispose(item.id, 'disposed')}
-                          className="text-xs text-status-alert hover:text-status-alert-text px-2 py-1"
+                          className="cc-btn-ghost !px-3 !py-1 !text-xs hover:!text-status-alert-text"
                         >
                           Descartar
                         </button>
@@ -455,7 +512,9 @@ export default function LostFoundPage() {
                     {item.status !== 'found' && (
                       <button
                         onClick={() => remove(item.id)}
-                        className="p-1.5 rounded text-status-alert hover:bg-status-alert/10 shrink-0"
+                        aria-label="Remover registro"
+                        title="Remover registro"
+                        className="p-2 rounded-full text-ink-300 shrink-0 tap-press transition-colors duration-mh-fast ease-mh hover:text-status-alert-text hover:bg-status-alert-soft"
                       >
                         <Trash2 size={14} strokeWidth={1.5} />
                       </button>
@@ -474,23 +533,21 @@ export default function LostFoundPage() {
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-ink-700 mb-1">{label}</label>
+      <label className="cc-label">{label}</label>
       {children}
-      {hint && <p className="text-[10px] text-ink-500 mt-1">{hint}</p>}
+      {hint && <p className="text-[11px] text-ink-400 mt-1.5">{hint}</p>}
     </div>
   )
 }
 
-function KpiTile({ label, value, tone }: { label: string; value: number; tone: 'attention' | 'sage' | 'alert' | 'neutral' | 'ink' }) {
-  const colorClass = tone === 'attention' ? 'text-status-attention'
-    : tone === 'sage' ? 'text-sage-700'
-    : tone === 'alert' ? 'text-status-alert'
-    : tone === 'neutral' ? 'text-ink-500'
-    : 'text-ink-700'
+function KpiTile({ label, value, dot }: { label: string; value: number; dot: string }) {
   return (
-    <div className="card-glass p-3">
-      <div className="text-[10px] uppercase tracking-wide text-ink-500 mb-1">{label}</div>
-      <div className={cn('font-display text-2xl tabular-nums', colorClass)}>{value}</div>
+    <div className="card-luxury p-4">
+      <span className="kicker inline-flex items-center gap-1.5">
+        <span className={cn('h-1.5 w-1.5 rounded-full', dot)} />
+        {label}
+      </span>
+      <CountUp value={value} className="block mt-3 font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
     </div>
   )
 }

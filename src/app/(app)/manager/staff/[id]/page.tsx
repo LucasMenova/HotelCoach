@@ -287,7 +287,7 @@ export default function StaffDetailPage() {
                   {tt('staff.level', 'Nível')}
                 </p>
                 <p className={cn('text-sm font-medium mt-0.5 inline-flex items-center gap-1.5',
-                  perf.level === 'excellent' || perf.level === 'good' ? 'text-sage-700' : 'text-clay-700',
+                  perf.level === 'excellent' || perf.level === 'good' ? 'text-sage-700' : 'text-clay-600',
                 )}>
                   {perf.level === 'excellent' ? <Award size={13} strokeWidth={1.5} /> :
                    perf.level === 'good' ? <CheckCircle2 size={13} strokeWidth={1.5} /> :
@@ -304,7 +304,7 @@ export default function StaffDetailPage() {
                   {tt('staff.trend', 'Tendência')}
                 </p>
                 <p className={cn('text-sm font-medium mt-0.5 inline-flex items-center gap-1 tabular-nums',
-                  perf.trend > 0 ? 'text-sage-700' : perf.trend < 0 ? 'text-clay-700' : 'text-ink-400',
+                  perf.trend > 0 ? 'text-sage-700' : perf.trend < 0 ? 'text-clay-600' : 'text-ink-400',
                 )}>
                   {perf.trend > 0 ? <TrendingUp size={13} strokeWidth={1.5} />
                     : perf.trend < 0 ? <TrendingDown size={13} strokeWidth={1.5} />
@@ -329,7 +329,7 @@ export default function StaffDetailPage() {
               onClick={() => setTab(t.id)}
               className={cn(
                 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-full transition-all whitespace-nowrap',
-                tab === t.id ? 'bg-white shadow-sm text-ink-700 font-medium' : 'text-ink-500 hover:text-ink-700',
+                tab === t.id ? 'mh-nav-pill text-ink-700 font-medium' : 'text-ink-500 hover:text-ink-700',
               )}
             >
               {t.icon}
@@ -354,7 +354,7 @@ export default function StaffDetailPage() {
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+                className="w-full px-3 py-2 text-sm input"
               />
             </Field>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -363,7 +363,7 @@ export default function StaffDetailPage() {
                   type="email"
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+                  className="w-full px-3 py-2 text-sm input"
                 />
               </Field>
               <Field label={tt('staff.fieldPhone', 'Telefone')} icon={<Phone size={13} strokeWidth={1.5} />}>
@@ -371,7 +371,7 @@ export default function StaffDetailPage() {
                   type="tel"
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+                  className="w-full px-3 py-2 text-sm input"
                 />
               </Field>
             </div>
@@ -379,7 +379,7 @@ export default function StaffDetailPage() {
               <button
                 onClick={saveProfile}
                 disabled={busy}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50 transition-all tap-press"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm cc-btn-primary disabled:opacity-50 transition-all tap-press"
               >
                 <Save size={14} strokeWidth={1.5} />
                 {busy ? tt('common.saving', 'Salvando…') : tt('common.save', 'Salvar')}
@@ -489,7 +489,7 @@ function ShiftRow({ shift, past }: { shift: Shift; past?: boolean }) {
       <span className={cn(
         'text-[10px] px-2 py-0.5 rounded-full',
         shift.status === 'confirmed' || shift.status === 'completed' ? 'bg-sage-50 text-sage-700' :
-        shift.status === 'no_show' || shift.status === 'cancelled' ? 'bg-clay-50 text-clay-700' :
+        shift.status === 'no_show' || shift.status === 'cancelled' ? 'bg-clay-50 text-clay-600' :
         'bg-bone-100 text-ink-500',
       )}>
         {SHIFT_STATUS_LABEL[shift.status] ?? shift.status}
@@ -508,7 +508,7 @@ function CertRow({ cert }: { cert: Certification }) {
     <div className="p-4 flex items-start gap-3">
       <Shield size={14} strokeWidth={1.5} className={cn(
         'flex-shrink-0 mt-0.5',
-        isExpired ? 'text-clay-700' : isExpiring ? 'text-clay-500' : 'text-sage-600',
+        isExpired ? 'text-clay-600' : isExpiring ? 'text-clay-500' : 'text-sage-600',
       )} />
       <div className="flex-1 min-w-0">
         <div className="text-sm text-ink-700 font-medium">{cert.name}</div>
@@ -516,7 +516,7 @@ function CertRow({ cert }: { cert: Certification }) {
         {expires && (
           <div className={cn(
             'text-[11px] mt-0.5 inline-flex items-center gap-1',
-            isExpired ? 'text-clay-700 font-medium' : isExpiring ? 'text-clay-600' : 'text-ink-400',
+            isExpired ? 'text-clay-600 font-medium' : isExpiring ? 'text-clay-600' : 'text-ink-400',
           )}>
             {isExpired && <AlertCircle size={11} strokeWidth={1.5} />}
             {isExpired
@@ -539,7 +539,7 @@ function EmergencyRow({ contact }: { contact: EmergencyContact }) {
         <div className="flex items-center gap-2">
           <span className="text-sm text-ink-700 font-medium">{contact.name}</span>
           {contact.is_primary && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700">
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-600">
               Principal
             </span>
           )}

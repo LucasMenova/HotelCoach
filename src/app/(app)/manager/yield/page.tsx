@@ -22,6 +22,7 @@ import {
   ArrowUpRight, ArrowDownRight, Sparkles, AlertCircle, Check,
   BedDouble, Wallet, Percent, BarChart3,
 } from 'lucide-react'
+import Link from 'next/link'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -31,6 +32,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { CountUp, Reveal } from '@/components/fx/Motion'
 
 type SuggestionRow = {
   date: string
@@ -186,96 +188,109 @@ export default function YieldPage() {
   }
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title={tt('nav.yield', 'Tarifas dinâmicas')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
-        <div>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
-            Tarifas dinâmicas
-          </h1>
-          <p className="text-sm text-ink-400">
-            Sugestões automáticas para os próximos {horizon} dias, com base em ocupação e velocidade de pickup.
-          </p>
-        </div>
+      <div className="mx-auto max-w-[1440px] px-5 md:px-10 lg:px-16 py-8 md:py-10 space-y-7">
+        <Reveal>
+          <header className="max-w-2xl">
+            <p className="kicker mb-3">Receita · revenue management</p>
+            <h1 className="font-display text-ink-700 text-mh-display-m lg:text-mh-display-l">
+              Tarifas dinâmicas
+            </h1>
+            <p className="mt-2 text-sm text-ink-400">
+              Sugestões para os próximos {horizon} dias, com base em ocupação e ritmo de pickup.
+            </p>
+          </header>
+        </Reveal>
 
-        {/* Horizon selector */}
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] uppercase tracking-wider text-ink-400 mr-2">Janela</span>
-          {[7, 14, 30, 60].map(n => (
-            <button
-              key={n}
-              onClick={() => setHorizon(n as 7 | 14 | 30 | 60)}
-              className={cn(
-                'text-xs px-3 py-1.5 rounded-full border transition-colors',
-                horizon === n
-                  ? 'bg-ink-700 text-bone-50 border-ink-700'
-                  : 'bg-bone-50 text-ink-500 border-bone-200 hover:border-ink-300'
-              )}
-            >
-              {n} dias
-            </button>
-          ))}
-        </div>
+        {/* Janela */}
+        <Reveal delay={0.05} className="flex items-center gap-3 flex-wrap">
+          <span className="kicker">Janela</span>
+          <div role="tablist" aria-label="Janela" className="glass-subtle inline-flex items-center gap-1 rounded-full p-1">
+            {[7, 14, 30, 60].map(n => (
+              <button
+                key={n}
+                role="tab"
+                aria-selected={horizon === n}
+                onClick={() => setHorizon(n as 7 | 14 | 30 | 60)}
+                className={cn(SEG_BTN, horizon === n ? SEG_ON : SEG_OFF)}
+              >
+                <span className="font-mono tabular-nums">{n}</span> dias
+              </button>
+            ))}
+          </div>
+        </Reveal>
 
         {/* KPIs */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <KpiTile
             icon={<Percent size={16} strokeWidth={1.5} />}
             label="Ocupação prevista"
-            value={kpi ? `${kpi.occupancy_pct.toFixed(1)}%` : '—'}
+            value={kpi ? kpi.occupancy_pct : null}
+            format={n => `${n.toFixed(1)}%`}
             hint={kpi ? `${kpi.total_sold_nights} de ${kpi.total_inventory_nights} noites` : undefined}
           />
           <KpiTile
             icon={<Wallet size={16} strokeWidth={1.5} />}
             label="ADR previsto"
-            value={kpi ? formatBRL(kpi.avg_rate) : '—'}
+            value={kpi ? kpi.avg_rate : null}
+            format={formatBRL}
             hint="média das tarifas vendidas"
           />
           <KpiTile
             icon={<BarChart3 size={16} strokeWidth={1.5} />}
             label="RevPAR"
-            value={kpi ? formatBRL(kpi.revpar) : '—'}
+            value={kpi ? kpi.revpar : null}
+            format={formatBRL}
             hint="receita por quarto disponível"
           />
           <KpiTile
             icon={<Sparkles size={16} strokeWidth={1.5} />}
             label="Sugestões"
-            value={`${counts.up + counts.down}`}
+            value={counts.up + counts.down}
             hint={`${counts.up} subir · ${counts.down} baixar`}
             tone={counts.up + counts.down > 0 ? 'attention' : 'neutral'}
           />
         </div>
 
-        {/* Filter chips */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <FilterChip active={filter === 'all'}  onClick={() => setFilter('all')}  label="Todas" count={rows.length} />
-          <FilterChip active={filter === 'up'}   onClick={() => setFilter('up')}   label="Subir"   count={counts.up}   tone="up" />
-          <FilterChip active={filter === 'down'} onClick={() => setFilter('down')} label="Baixar"  count={counts.down} tone="down" />
-          <FilterChip active={filter === 'keep'} onClick={() => setFilter('keep')} label="Manter"  count={counts.keep + counts.none} tone="keep" />
-        </div>
+        {/* Filtro */}
+        <Reveal delay={0.1}>
+          <div role="tablist" aria-label="Filtro" className="glass-subtle inline-flex flex-wrap items-center gap-1 rounded-[22px] p-1">
+            <FilterChip active={filter === 'all'}  onClick={() => setFilter('all')}  label="Todas" count={rows.length} />
+            <FilterChip active={filter === 'up'}   onClick={() => setFilter('up')}   label="Subir"   count={counts.up}   tone="up" />
+            <FilterChip active={filter === 'down'} onClick={() => setFilter('down')} label="Baixar"  count={counts.down} tone="down" />
+            <FilterChip active={filter === 'keep'} onClick={() => setFilter('keep')} label="Manter"  count={counts.keep + counts.none} tone="keep" />
+          </div>
+        </Reveal>
 
         {/* Lista */}
         {loading ? (
-          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3" aria-busy="true" aria-live="polite">
+            {[0, 1, 2, 3].map(i => (
+              <div key={i} className="h-40 rounded-[20px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+            ))}
+            <span className="sr-only">Carregando sugestões</span>
+          </div>
         ) : byDate.length === 0 ? (
           <div className="card-luxury">
             <EmptyState
               icon={<Activity size={24} strokeWidth={1.5} className="text-sage-500" />}
-              title="Sem sugestões para o filtro atual."
+              title="Sem sugestões neste filtro."
               description="Tente outro filtro ou amplie a janela."
+              meta={`janela · ${horizon} dias`}
             />
           </div>
         ) : (
-          <div className="space-y-4">
+          <Reveal delay={0.12} className="space-y-7">
             {byDate.map(([date, items]) => (
               <section key={date}>
-                <div className="flex items-center gap-3 mb-2">
-                  <Calendar size={14} strokeWidth={1.5} className="text-ink-400" />
-                  <h2 className="text-[11px] uppercase tracking-wider text-ink-500 font-medium">
+                <div className="flex items-center gap-3 mb-3">
+                  <Calendar size={14} strokeWidth={1.5} className="text-ink-300" />
+                  <h2 className="font-mono text-[12px] uppercase tracking-[0.08em] text-ink-600">
                     {formatDateBR(date)}
                   </h2>
-                  <div className="flex-1 h-px bg-bone-200" />
-                  <span className="text-[11px] text-ink-400">{items.length} {items.length === 1 ? 'tipo' : 'tipos'} de quarto</span>
+                  <div className="flex-1 cc-rule" />
+                  <span className="mono-label">{items.length} {items.length === 1 ? 'tipo' : 'tipos'}</span>
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                   {items.map(row => (
@@ -289,33 +304,37 @@ export default function YieldPage() {
                 </div>
               </section>
             ))}
-          </div>
+          </Reveal>
         )}
       </div>
     </div>
   )
 }
 
+const SEG_BTN = 'rounded-full px-3.5 py-1.5 text-xs whitespace-nowrap inline-flex items-center gap-1.5 transition-colors duration-mh-fast ease-mh'
+const SEG_ON = 'mh-nav-pill text-ink-700 font-medium'
+const SEG_OFF = 'text-ink-400 hover:text-ink-700'
+
 function KpiTile({
-  icon, label, value, hint, tone = 'neutral',
+  icon, label, value, format, hint, tone = 'neutral',
 }: {
   icon: React.ReactNode
   label: string
-  value: string
+  value: number | null
+  format?: (n: number) => string
   hint?: string
   tone?: 'neutral' | 'attention'
 }) {
   return (
-    <div className="card-luxury p-4">
-      <div className={cn(
-        'flex items-center gap-1.5 text-[11px] uppercase tracking-wider',
-        tone === 'attention' ? 'text-clay-500' : 'text-ink-400'
-      )}>
-        {icon}
-        <span>{label}</span>
+    <div className="card-luxury p-4 md:p-5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="kicker">{label}</span>
+        <span className={cn('shrink-0', tone === 'attention' ? 'text-clay-500' : 'text-ink-300')}>{icon}</span>
       </div>
-      <div className="font-display text-3xl text-ink-700 mt-1">{value}</div>
-      {hint && <div className="text-[11px] text-ink-400 mt-0.5">{hint}</div>}
+      <div className="mt-3 font-display text-[34px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums">
+        {value === null ? '—' : <CountUp value={value} format={format} />}
+      </div>
+      {hint && <div className="mono-label mt-2.5 truncate">{hint}</div>}
     </div>
   )
 }
@@ -329,18 +348,20 @@ function FilterChip({
   count: number
   tone?: 'up' | 'down' | 'keep'
 }) {
-  const toneClass =
-    !active ? 'bg-bone-50 text-ink-500 border-bone-200 hover:border-ink-300' :
-    tone === 'up'    ? 'bg-sage-500 text-bone-50 border-sage-500' :
-    tone === 'down'  ? 'bg-clay-500 text-bone-50 border-clay-500' :
-    tone === 'keep'  ? 'bg-ink-700 text-bone-50 border-ink-700' :
-                       'bg-ink-700 text-bone-50 border-ink-700'
+  const dot =
+    tone === 'up'   ? 'bg-sage-500' :
+    tone === 'down' ? 'bg-clay-400' :
+    tone === 'keep' ? 'bg-ink-300' : null
   return (
     <button
+      role="tab"
+      aria-selected={active}
       onClick={onClick}
-      className={cn('text-xs px-3 py-1.5 rounded-full border transition-colors', toneClass)}
+      className={cn(SEG_BTN, active ? SEG_ON : SEG_OFF)}
     >
-      {label} · {count}
+      {dot && <span className={cn('h-1.5 w-1.5 rounded-full', dot)} aria-hidden />}
+      {label}
+      <span className="font-mono tabular-nums text-ink-400">{count}</span>
     </button>
   )
 }
@@ -357,72 +378,86 @@ function SuggestionCard({
   const same = Math.abs(row.suggested_price - row.current_price) < 0.01
 
   const toneIcon =
-    cfg.tone === 'up'   ? <TrendingUp size={14} strokeWidth={1.5} className="text-sage-600" /> :
-    cfg.tone === 'down' ? <TrendingDown size={14} strokeWidth={1.5} className="text-clay-500" /> :
-                          <Minus size={14} strokeWidth={1.5} className="text-ink-400" />
+    cfg.tone === 'up'   ? <TrendingUp size={12} strokeWidth={1.5} /> :
+    cfg.tone === 'down' ? <TrendingDown size={12} strokeWidth={1.5} /> :
+                          <Minus size={12} strokeWidth={1.5} />
 
-  const occColor =
-    row.occupancy_pct >= 80 ? 'text-sage-600' :
-    row.occupancy_pct >= 50 ? 'text-ink-500' :
-                              'text-clay-500'
+  const occ = Math.max(0, Math.min(100, row.occupancy_pct))
+  const occBar =
+    row.occupancy_pct >= 80 ? 'bg-sage-500' :
+    row.occupancy_pct >= 50 ? 'bg-ink-300' :
+                              'bg-clay-400'
 
   return (
-    <div className="card-luxury p-4">
-      <div className="flex items-start justify-between gap-3 mb-3">
+    <div className="card-luxury p-4 md:p-5">
+      <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <BedDouble size={14} strokeWidth={1.5} className="text-ink-500" />
+          <div className="flex items-center gap-2">
+            <BedDouble size={14} strokeWidth={1.5} className="text-ink-400 shrink-0" />
             <p className="text-sm font-medium text-ink-700 truncate">{row.room_type_name}</p>
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-ink-400">
-            <span className={occColor}>{row.occupancy_pct.toFixed(0)}% ocupado</span>
-            <span>·</span>
-            <span>{row.sold} / {row.inventory}</span>
+          <div className="mt-1 flex items-center gap-2 font-mono text-[11px] tabular-nums text-ink-400">
+            <span>{row.sold}/{row.inventory}</span>
             {row.pickup_d7 > 0 && (
               <>
-                <span>·</span>
-                <span className="inline-flex items-center gap-0.5">
+                <span className="text-ink-200">·</span>
+                <span className="inline-flex items-center gap-1">
                   <Activity size={10} strokeWidth={1.5} />
-                  {row.pickup_d7} reserva{row.pickup_d7 === 1 ? '' : 's'} em 7d
+                  {row.pickup_d7} em 7d
                 </span>
               </>
             )}
           </div>
         </div>
         <span className={cn(
-          'text-[10px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1 flex-shrink-0',
+          'text-[10.5px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1 shrink-0',
           cfg.tone === 'up'   ? 'bg-sage-50 border-sage-200 text-sage-700' :
-          cfg.tone === 'down' ? 'bg-clay-50 border-clay-300 text-clay-700' :
-                                'bg-bone-50 border-bone-200 text-ink-500'
+          cfg.tone === 'down' ? 'bg-clay-50 border-clay-200 text-clay-600' :
+                                'bg-bone-100 border-bone-200 text-ink-500'
         )}>
           {toneIcon}
           {cfg.label}
         </span>
       </div>
 
+      {/* Ocupação */}
+      <div className="mt-3 flex items-center gap-3">
+        <div className="flex-1 h-1 rounded-full bg-ink-700/[0.08] dark:bg-bone-100/10 overflow-hidden">
+          <div className={cn('h-full rounded-full transition-[width] duration-mh-slow ease-mh', occBar)} style={{ width: `${occ}%` }} />
+        </div>
+        <span className="font-mono text-[11px] tabular-nums text-ink-500">{row.occupancy_pct.toFixed(0)}%</span>
+      </div>
+
       {row.current_price > 0 ? (
-        <div className="flex items-center justify-between gap-3 pt-3 border-t border-bone-100">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="mt-4 pt-4 border-t border-bone-200 flex items-end justify-between gap-3">
+          <div className="flex items-end gap-3 min-w-0">
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-ink-400">Atual</div>
-              <div className="text-sm font-medium text-ink-600">{formatBRL(row.current_price)}</div>
+              <div className="mono-label">Atual</div>
+              <div className={cn(
+                'font-display text-lg leading-tight tabular-nums',
+                same ? 'text-ink-700' : 'text-ink-400 line-through decoration-ink-200',
+              )}>
+                {formatBRL(row.current_price)}
+              </div>
             </div>
             {!same && (
               <>
                 {delta > 0 ? (
-                  <ArrowUpRight size={16} strokeWidth={1.5} className="text-sage-600" />
+                  <ArrowUpRight size={16} strokeWidth={1.5} className="text-sage-600 mb-1" />
                 ) : (
-                  <ArrowDownRight size={16} strokeWidth={1.5} className="text-clay-500" />
+                  <ArrowDownRight size={16} strokeWidth={1.5} className="text-clay-500 mb-1" />
                 )}
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-clay-500">Sugerido</div>
-                  <div className="text-sm font-medium text-ink-700">
-                    {formatBRL(row.suggested_price)}
+                  <div className="mono-label">Sugerido</div>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-display text-[22px] leading-tight text-ink-700 tabular-nums">
+                      {formatBRL(row.suggested_price)}
+                    </span>
                     <span className={cn(
-                      'ml-1 text-[10px]',
+                      'font-mono text-[11px] tabular-nums',
                       delta > 0 ? 'text-sage-600' : 'text-clay-500'
                     )}>
-                      ({delta > 0 ? '+' : ''}{delta.toFixed(0)}%)
+                      {delta > 0 ? '+' : ''}{delta.toFixed(0)}%
                     </span>
                   </div>
                 </div>
@@ -433,10 +468,7 @@ function SuggestionCard({
             <button
               onClick={onApply}
               disabled={busy}
-              className={cn(
-                'text-xs px-3 py-1.5 rounded-full border transition-colors flex items-center gap-1 flex-shrink-0',
-                'bg-ink-700 text-bone-50 border-ink-700 hover:bg-ink-800 disabled:opacity-50'
-              )}
+              className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs shrink-0"
             >
               <Check size={12} strokeWidth={1.5} />
               {busy ? 'Aplicando…' : 'Aplicar'}
@@ -444,9 +476,13 @@ function SuggestionCard({
           )}
         </div>
       ) : (
-        <div className="pt-3 border-t border-bone-100 flex items-center gap-2 text-[11px] text-ink-400">
-          <AlertCircle size={12} strokeWidth={1.5} />
-          Sem tarifa cadastrada para este dia. Defina em /manager/rates antes de aplicar sugestões.
+        <div className="mt-4 pt-4 border-t border-bone-200 flex items-center gap-2 text-[11px] text-ink-400">
+          <AlertCircle size={12} strokeWidth={1.5} className="shrink-0" />
+          <span>
+            Sem tarifa para este dia. Defina em{' '}
+            <Link href="/manager/rates" className="text-sage-600 hover:underline">Tarifas</Link>{' '}
+            antes de aplicar.
+          </span>
         </div>
       )}
     </div>

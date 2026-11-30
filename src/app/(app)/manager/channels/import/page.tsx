@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * DOMUS Channel Manager — CSV import OTA
+ * Mobius Hotel Channel Manager — CSV import OTA
  * ──────────────────────────────────────
  * Importa reservas vindas de canais externos (Booking.com, Airbnb,
  * Decolar, Expedia) via CSV. A RPC `import_external_reservation` é
@@ -43,6 +43,8 @@ import { emitClientEvent } from '@/lib/client-events'
 import type { Reservation } from '@/lib/types'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 import { MyAllocatorPanel } from '@/components/channels/MyAllocatorPanel'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { Reveal } from '@/components/fx/Motion'
 
 type CsvRow = {
   channel: string
@@ -190,7 +192,7 @@ export default function ChannelsPage() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'domus-channel-import-sample.csv'
+    a.download = 'mobius-hotel-importacao-canais.csv'
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -273,35 +275,56 @@ export default function ChannelsPage() {
   return (
     <div className="page-enter">
       <Header title={t('channels.title')} />
-      <div className="mx-auto max-w-5xl px-6 md:px-10 py-6 space-y-6">
-        <div>
-          <h1 className="font-display text-3xl text-ink-700">{t('channels.title')}</h1>
-          <p className="text-sm text-ink-500 mt-1">{t('channels.subtitle')}</p>
-        </div>
+      <div className="mx-auto max-w-5xl px-5 md:px-10 py-8 space-y-7">
+        <Reveal>
+          <header className="max-w-2xl">
+            <p className="kicker mb-3">Distribuição · importação</p>
+            <h1 className="font-display text-ink-700 text-mh-display-m lg:text-mh-display-l">{t('channels.title')}</h1>
+            <p className="mt-2 text-sm text-ink-400">{t('channels.subtitle')}</p>
+          </header>
+        </Reveal>
 
         {/* MyAllocator real-time integration (Sprint 5) */}
-        {propertyId && <MyAllocatorPanel propertyId={propertyId} />}
+        {propertyId && (
+          <Reveal delay={0.05}>
+            <MyAllocatorPanel propertyId={propertyId} />
+          </Reveal>
+        )}
 
-        <div className="border-t border-bone-300 dark:border-ink-500 pt-6">
-          <h2 className="font-display text-xl text-ink-700 dark:text-bone-50 mb-1">
+        <Reveal delay={0.1}>
+          <div className="flex items-center gap-3 pt-2">
+            <span className="kicker">Alternativa offline</span>
+            <div className="flex-1 cc-rule" />
+          </div>
+          <h2 className="font-display text-[26px] leading-tight text-ink-700 mt-4">
             Importar reservas via CSV
           </h2>
-          <p className="text-sm text-ink-400 dark:text-bone-300 mb-4">
-            Alternativa offline: cole reservas em massa pelo arquivo exportado da OTA.
+          <p className="text-sm text-ink-400 mt-1.5">
+            Traga reservas em massa a partir do arquivo exportado pela OTA. Reimportar não duplica.
           </p>
-        </div>
+        </Reveal>
 
         {/* Drop zone / file input */}
         {!file && (
           <div
+            role="button"
+            tabIndex={0}
             onDragOver={(e) => e.preventDefault()}
             onDrop={onDrop}
-            className="card-luxury border-2 border-dashed border-bone-300 dark:border-ink-400 p-10 text-center cursor-pointer hover:border-sage-400 transition-colors"
             onClick={() => document.getElementById('csv-input')?.click()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                document.getElementById('csv-input')?.click()
+              }
+            }}
+            className="group card-luxury !border-2 !border-dashed !border-bone-300 dark:!border-bone-100/20 p-10 text-center cursor-pointer transition-colors duration-mh-base ease-mh hover:!border-sage-400"
           >
-            <Upload size={28} strokeWidth={1.5} className="mx-auto text-ink-400 dark:text-bone-300 mb-3" />
-            <p className="text-sm text-ink-700 dark:text-bone-50 font-medium">{t('channels.dropHere')}</p>
-            <p className="text-[11px] text-ink-400 dark:text-bone-300 mt-1">{t('channels.supports')}</p>
+            <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-sage-200 bg-sage-50 text-sage-600 transition-transform duration-mh-base ease-mh-spring group-hover:-translate-y-0.5">
+              <Upload size={22} strokeWidth={1.5} />
+            </span>
+            <p className="font-display text-xl text-ink-700">{t('channels.dropHere')}</p>
+            <p className="mono-label mt-2">{t('channels.supports')}</p>
             <input
               id="csv-input"
               type="file"
@@ -311,9 +334,9 @@ export default function ChannelsPage() {
             />
             <button
               onClick={(e) => { e.stopPropagation(); downloadSample() }}
-              className="cc-btn-ghost mt-4 inline-flex items-center gap-1.5 text-xs"
+              className="cc-btn-ghost mt-5 !text-xs"
             >
-              <FileText size={12} strokeWidth={1.5} />
+              <FileText size={13} strokeWidth={1.5} />
               {t('channels.downloadSample')}
             </button>
           </div>
@@ -321,11 +344,11 @@ export default function ChannelsPage() {
 
         {/* Parse error */}
         {parseError && (
-          <div className="card-luxury p-4 border-status-alert text-sm text-status-alert dark:text-clay-300 flex items-start gap-2">
-            <AlertCircle size={14} strokeWidth={1.5} className="mt-0.5" />
-            <div className="flex-1">
-              <p>{parseError}</p>
-              <button onClick={clearAll} className="text-xs underline mt-1">
+          <div role="alert" className="flex items-start gap-3 p-4 rounded-[20px] bg-status-alert-soft border border-status-alert-border text-sm text-status-alert-text animate-scale-in">
+            <AlertCircle size={16} strokeWidth={1.5} className="mt-0.5 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="break-words">{parseError}</p>
+              <button onClick={clearAll} className="mt-2 text-xs font-medium underline underline-offset-2">
                 {t('channels.tryAnother')}
               </button>
             </div>
@@ -335,45 +358,44 @@ export default function ChannelsPage() {
         {/* Preview + import */}
         {file && rows.length > 0 && results.length === 0 && (
           <section className="card-luxury overflow-hidden">
-            <div className="px-4 py-3 border-b border-cc-border flex items-center justify-between">
-              <div>
-                <p className="font-medium text-ink-700 dark:text-bone-50 text-sm flex items-center gap-2">
-                  <FileText size={14} strokeWidth={1.5} />
+            <div className="px-5 py-4 border-b border-bone-200 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-medium text-ink-700 text-sm flex items-center gap-2 truncate">
+                  <FileText size={14} strokeWidth={1.5} className="text-ink-400 shrink-0" />
                   {file.name}
                 </p>
-                <p className="text-[11px] text-ink-400 dark:text-bone-300 mt-0.5">
+                <p className="mono-label mt-1">
                   {rows.length} {t('channels.rowsFound')}
                 </p>
               </div>
-              <button onClick={clearAll} className="cc-btn-ghost !py-1 !text-xs">
-                <X size={12} strokeWidth={1.5} />
+              <button onClick={clearAll} aria-label={t('channels.tryAnother')} className="cc-btn-ghost !px-2.5 !py-1.5">
+                <X size={14} strokeWidth={1.5} />
               </button>
             </div>
 
-            {/* Preview tabela */}
             <div className="overflow-x-auto max-h-80 overflow-y-auto">
-              <table className="w-full text-[11px]">
-                <thead className="bg-bone-100 dark:bg-ink-500 sticky top-0">
-                  <tr>
-                    <th className="text-left p-2 text-ink-500 dark:text-bone-200 font-medium">#</th>
-                    <th className="text-left p-2 text-ink-500 dark:text-bone-200 font-medium">{t('channels.col.channel')}</th>
-                    <th className="text-left p-2 text-ink-500 dark:text-bone-200 font-medium">{t('channels.col.ref')}</th>
-                    <th className="text-left p-2 text-ink-500 dark:text-bone-200 font-medium">{t('channels.col.guest')}</th>
-                    <th className="text-left p-2 text-ink-500 dark:text-bone-200 font-medium">{t('channels.col.dates')}</th>
-                    <th className="text-right p-2 text-ink-500 dark:text-bone-200 font-medium">{t('channels.col.total')}</th>
+              <table className="w-full text-[12px]">
+                <thead className="sticky top-0 z-10 bg-[color:var(--glass-bg-strong)]">
+                  <tr className="text-left">
+                    <th className={TH}>#</th>
+                    <th className={TH}>{t('channels.col.channel')}</th>
+                    <th className={TH}>{t('channels.col.ref')}</th>
+                    <th className={TH}>{t('channels.col.guest')}</th>
+                    <th className={TH}>{t('channels.col.dates')}</th>
+                    <th className={cn(TH, 'text-right')}>{t('channels.col.total')}</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-bone-200">
                   {rows.slice(0, 50).map((r, i) => (
-                    <tr key={i} className="border-t border-cc-border hover:bg-bone-50 dark:hover:bg-ink-500/30">
-                      <td className="p-2 text-ink-400 dark:text-bone-400">{i + 1}</td>
-                      <td className="p-2 font-mono text-ink-700 dark:text-bone-50">{r.channel}</td>
-                      <td className="p-2 font-mono text-ink-700 dark:text-bone-50">{r.external_ref}</td>
-                      <td className="p-2 text-ink-700 dark:text-bone-50 truncate max-w-[160px]">{r.guest_name}</td>
-                      <td className="p-2 text-ink-500 dark:text-bone-300">
+                    <tr key={i}>
+                      <td className="px-3 py-2 font-mono text-ink-300 tabular-nums">{i + 1}</td>
+                      <td className="px-3 py-2 font-mono text-ink-600">{r.channel}</td>
+                      <td className="px-3 py-2 font-mono text-ink-700">{r.external_ref}</td>
+                      <td className="px-3 py-2 text-ink-700 truncate max-w-[160px]">{r.guest_name}</td>
+                      <td className="px-3 py-2 font-mono text-ink-500 whitespace-nowrap">
                         {r.check_in_date} → {r.check_out_date}
                       </td>
-                      <td className="p-2 text-right tabular-nums text-ink-700 dark:text-bone-50">
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-ink-700 whitespace-nowrap">
                         R$ {parseFloat(r.total_amount.replace(',', '.') || '0').toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                       </td>
                     </tr>
@@ -381,17 +403,17 @@ export default function ChannelsPage() {
                 </tbody>
               </table>
               {rows.length > 50 && (
-                <p className="px-2 py-2 text-[10px] text-ink-400 dark:text-bone-400 text-center italic">
-                  ...e mais {rows.length - 50} {t('channels.morRows')}
+                <p className="mono-label px-3 py-3 text-center">
+                  +{rows.length - 50} {t('channels.morRows')}
                 </p>
               )}
             </div>
 
-            <div className="px-4 py-3 border-t border-cc-border bg-bone-50/40 dark:bg-ink-500/20 flex items-center justify-end">
+            <div className="px-5 py-4 border-t border-bone-200 flex items-center justify-end">
               <button
                 onClick={doImport}
                 disabled={importing}
-                className="cc-btn-primary inline-flex items-center gap-2"
+                className="cc-btn-primary"
               >
                 <ArrowRight size={14} strokeWidth={1.5} />
                 {importing ? t('channels.importing') : `${t('channels.import')} ${rows.length}`}
@@ -403,60 +425,61 @@ export default function ChannelsPage() {
         {/* Results */}
         {results.length > 0 && (
           <section className="card-luxury overflow-hidden">
-            <div className="px-4 py-3 border-b border-cc-border">
-              <p className="font-medium text-ink-700 dark:text-bone-50 text-sm">
-                {t('channels.results')}
-              </p>
-              <div className="flex items-center gap-3 text-[11px] text-ink-500 dark:text-bone-300 mt-1.5">
-                <span className="inline-flex items-center gap-1">
-                  <CheckCircle2 size={11} strokeWidth={1.5} className="text-sage-500" />
-                  {summary.created} {t('channels.imported')}
+            <div className="px-5 py-4 border-b border-bone-200">
+              <p className="kicker">{t('channels.results')}</p>
+              <div className="flex items-center gap-2 flex-wrap mt-3">
+                <span className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full border bg-sage-50 border-sage-200 text-sage-700">
+                  <CheckCircle2 size={12} strokeWidth={1.5} />
+                  <span className="font-mono tabular-nums">{summary.created}</span> {t('channels.imported')}
                 </span>
-                <span className="inline-flex items-center gap-1">
-                  <Copy size={11} strokeWidth={1.5} className="text-ink-400" />
-                  {summary.duplicate} {t('channels.skipped')}
+                <span className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full border bg-bone-100 border-bone-200 text-ink-500">
+                  <Copy size={12} strokeWidth={1.5} />
+                  <span className="font-mono tabular-nums">{summary.duplicate}</span> {t('channels.skipped')}
                 </span>
                 {summary.failed > 0 && (
-                  <span className="inline-flex items-center gap-1 text-status-alert dark:text-clay-300">
-                    <AlertCircle size={11} strokeWidth={1.5} />
-                    {summary.failed} {t('channels.failed')}
+                  <span className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full border bg-status-alert-soft border-status-alert-border text-status-alert-text">
+                    <AlertCircle size={12} strokeWidth={1.5} />
+                    <span className="font-mono tabular-nums">{summary.failed}</span> {t('channels.failed')}
                   </span>
+                )}
+                {importing && (
+                  <span className="mono-label ml-auto">{summary.total} / {rows.length}</span>
                 )}
               </div>
             </div>
-            <div className="max-h-80 overflow-y-auto divide-y divide-cc-border">
+            <div className="max-h-80 overflow-y-auto divide-y divide-bone-200">
               {results.map((r, i) => (
-                <div key={i} className="p-3 flex items-center gap-3 text-sm">
-                  <span className="text-[11px] font-mono text-ink-400 dark:text-bone-400 w-8">
+                <div key={i} className="px-5 py-2.5 flex items-center gap-3 text-sm">
+                  <span className="text-[11px] font-mono text-ink-300 w-10 tabular-nums">
                     #{r.row}
                   </span>
-                  <span className="flex-1 font-mono text-ink-700 dark:text-bone-50 truncate">{r.ref}</span>
+                  <span className="flex-1 font-mono text-[12px] text-ink-700 truncate">{r.ref}</span>
                   {r.status === 'created' && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-sage-600 dark:text-sage-200">
-                      <CheckCircle2 size={11} strokeWidth={1.5} />
+                    <span className="inline-flex items-center gap-1 text-[11px] text-sage-700">
+                      <CheckCircle2 size={12} strokeWidth={1.5} />
                       {t('channels.created')}
                     </span>
                   )}
                   {r.status === 'duplicate' && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-ink-400 dark:text-bone-400">
-                      <Copy size={11} strokeWidth={1.5} />
+                    <span className="inline-flex items-center gap-1 text-[11px] text-ink-400">
+                      <Copy size={12} strokeWidth={1.5} />
                       {t('channels.duplicate')}
                     </span>
                   )}
                   {r.status === 'failed' && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-status-alert dark:text-clay-300" title={r.message}>
-                      <AlertCircle size={11} strokeWidth={1.5} />
+                    <span className="inline-flex items-center gap-1 text-[11px] text-status-alert-text" title={r.message}>
+                      <AlertCircle size={12} strokeWidth={1.5} />
                       {t('channels.failed')}
                     </span>
                   )}
                 </div>
               ))}
             </div>
-            <div className="px-4 py-3 border-t border-cc-border bg-bone-50/40 dark:bg-ink-500/20 flex items-center justify-between">
-              <p className="text-[11px] text-ink-400 dark:text-bone-400">
+            <div className="px-5 py-4 border-t border-bone-200 flex items-center justify-between gap-3">
+              <p className="text-[11px] text-ink-400">
                 {t('channels.resultHint')}
               </p>
-              <button onClick={clearAll} className="cc-btn-ghost !py-1.5 !text-xs">
+              <button onClick={clearAll} className="cc-btn-secondary !py-1.5 !text-xs shrink-0">
                 {t('channels.importAnother')}
               </button>
             </div>
@@ -465,35 +488,37 @@ export default function ChannelsPage() {
 
         {/* Histórico recente */}
         <section>
-          <div className="flex items-center gap-2 mb-3">
-            <History size={14} strokeWidth={1.5} className="text-ink-400" />
-            <h2 className="text-[11px] uppercase tracking-wider text-cc-text-muted">
-              {t('channels.recent')} · {recent.length}
-            </h2>
+          <div className="flex items-center gap-3 mb-3">
+            <History size={14} strokeWidth={1.5} className="text-ink-300" />
+            <h2 className="kicker">{t('channels.recent')}</h2>
+            <div className="flex-1 cc-rule" />
+            <span className="mono-label">{recent.length}</span>
           </div>
           {loadingRecent ? (
-            <div className="text-sm text-ink-400 dark:text-bone-400">{t('common.loading')}</div>
+            <div className="space-y-2" aria-busy="true" aria-live="polite">
+              {[0, 1, 2].map(i => (
+                <div key={i} className="h-12 rounded-[14px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+              ))}
+              <span className="sr-only">{t('common.loading')}</span>
+            </div>
           ) : recent.length === 0 ? (
-            <div className="card-luxury p-6 text-center text-sm text-ink-400 dark:text-bone-400 italic">
-              {t('channels.recentEmpty')}
+            <div className="card-luxury">
+              <EmptyState title={t('channels.recentEmpty')} meta="importações · 0" className="py-10" />
             </div>
           ) : (
-            <div className="card-luxury divide-y divide-cc-border">
+            <div className="card-luxury overflow-hidden divide-y divide-bone-200">
               {recent.map(r => (
-                <div key={r.id} className="p-3 flex items-center gap-3 text-sm">
-                  <span className={cn(
-                    'text-[10px] font-mono uppercase px-1.5 py-0.5 rounded',
-                    'bg-sage-100 dark:bg-sage-500/30 text-sage-700 dark:text-sage-200',
-                  )}>
+                <div key={r.id} className="px-4 md:px-5 py-3 flex items-center gap-3 text-sm">
+                  <span className="text-[10px] font-mono uppercase tracking-[0.06em] px-2 py-0.5 rounded-full border bg-sage-50 border-sage-200 text-sage-700">
                     {r.channel}
                   </span>
-                  <span className="font-mono text-[11px] text-ink-400 dark:text-bone-400">
+                  <span className="font-mono text-[11px] text-ink-400">
                     {r.confirmationCode}
                   </span>
-                  <span className="flex-1 truncate text-ink-700 dark:text-bone-50">
+                  <span className="flex-1 truncate font-mono text-[12px] text-ink-700">
                     {r.externalRef}
                   </span>
-                  <span className="text-[11px] text-ink-500 dark:text-bone-300 tabular-nums">
+                  <span className="font-mono text-[11px] text-ink-500 tabular-nums whitespace-nowrap">
                     {r.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}
                     {' → '}
                     {r.checkOutDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}
@@ -507,3 +532,5 @@ export default function ChannelsPage() {
     </div>
   )
 }
+
+const TH = 'px-3 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-ink-400 border-b border-bone-200'

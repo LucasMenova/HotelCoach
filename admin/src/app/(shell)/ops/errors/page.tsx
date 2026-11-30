@@ -15,7 +15,7 @@
 // still renders something sensible rather than broken.
 
 import Link from 'next/link'
-import { AlertTriangle, Clock, Hash, User } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Clock, Hash, User } from 'lucide-react'
 import { createServiceClient } from '@/lib/supabase-server'
 import { PageHeader } from '@/components/PageHeader'
 import { Sparkline } from '@/components/charts/Sparkline'
@@ -88,9 +88,9 @@ function TotalCard({
 }) {
   const valueTone =
     tone === 'alert'
-      ? 'text-clay-400'
+      ? 'text-alert-soft'
       : tone === 'warn'
-      ? 'text-clay-300'
+      ? 'text-clay-500'
       : 'text-ink-700'
   return (
     <div className="cc-card p-6">
@@ -98,10 +98,10 @@ function TotalCard({
         <AlertTriangle size={14} strokeWidth={1.5} />
         <span className="cc-kicker">{label}</span>
       </div>
-      <div className={`font-display text-[40px] leading-none mb-1 ${valueTone}`}>
+      <div className={`num text-[40px] leading-none tracking-[-0.02em] mb-1.5 ${valueTone}`}>
         {value.toLocaleString('pt-BR')}
       </div>
-      <div className="text-[12px] text-cc-text-muted leading-relaxed">{caption}</div>
+      <div className="text-[11.5px] font-mono text-ink-400 leading-relaxed">{caption}</div>
     </div>
   )
 }
@@ -144,12 +144,15 @@ export default async function ErrorsPage() {
           accent="falha"
           lede="Agregado de eventos tipo *.failed / *.rejected / *.error / *.exception das últimas 24h / 7d / 30d."
         />
-        <div className="cc-card p-8 text-center">
-          <p className="cc-kicker mb-2">indisponível</p>
-          <p className="text-[14px] text-cc-text-muted">
-            A RPC <code className="font-mono text-[12px]">admin_errors_summary</code> falhou.
-            Checar logs do Postgres ou recarregar a página.
+        <div className="cc-card mh-edge-alert p-8 text-center">
+          <p className="font-display text-[22px] text-ink-700 mb-2">
+            Não foi possível carregar<em className="text-clay-400 not-italic">.</em>
           </p>
+          <p className="text-[13.5px] text-ink-400">
+            A RPC <code className="text-[12px] text-ink-700">admin_errors_summary</code> falhou.
+            Confira os logs do Postgres ou recarregue a página.
+          </p>
+          <p className="mono-label mt-3">rpc · admin_errors_summary</p>
         </div>
       </>
     )
@@ -178,7 +181,7 @@ export default async function ErrorsPage() {
   const dayBars = per_day_30d.map((p) => ({
     label: formatDay(p.day),
     value: p.count,
-    color: isWeekend(p.day) ? '#4E8580' /* sage-300 */ : undefined,
+    color: isWeekend(p.day) ? 'var(--chart-muted)' : undefined,
   }))
 
   return (
@@ -233,7 +236,7 @@ export default async function ErrorsPage() {
             <div>
               <p className="cc-kicker mb-1">Top 10 · 30 dias</p>
               <h2 className="font-display text-[22px] text-ink-700 leading-tight">
-                Mais frequentes<em className="text-clay-300 not-italic">.</em>
+                Mais frequentes<em className="text-clay-400 not-italic">.</em>
               </h2>
             </div>
             <span className="cc-badge-meta">
@@ -241,13 +244,12 @@ export default async function ErrorsPage() {
             </span>
           </div>
           {top_types.length === 0 ? (
-            <p className="text-[13px] text-cc-text-muted italic py-8 text-center">
-              Nenhuma falha nos últimos 30 dias. Se isso persistir por semanas, vale
-              conferir se os serviços estão emitindo <code className="font-mono text-[11px]">*.failed</code>{' '}
-              corretamente.
+            <p className="text-[13px] text-ink-400 py-8 text-center">
+              Nenhuma falha em 30 dias. Se persistir por semanas, confira se os serviços
+              emitem <code className="text-[11px] text-ink-700">*.failed</code>.
             </p>
           ) : (
-            <HorizontalBars data={topBarsData} color="bg-clay-300" maxRows={10} />
+            <HorizontalBars data={topBarsData} color="bg-alert-soft" maxRows={10} />
           )}
         </section>
 
@@ -255,7 +257,7 @@ export default async function ErrorsPage() {
           <div className="mb-4">
             <p className="cc-kicker mb-1">Últimas 24h</p>
             <h2 className="font-display text-[18px] text-ink-700 leading-tight">
-              Por hora<em className="text-clay-300 not-italic">.</em>
+              Por hora<em className="text-clay-400 not-italic">.</em>
             </h2>
           </div>
           <div className="flex-1 flex items-end">
@@ -263,13 +265,13 @@ export default async function ErrorsPage() {
               data={sparkData}
               width={300}
               height={88}
-              color={hasHourly ? '#BF5216' /* clay-400 */ : '#D2C4A8' /* bone-300 */}
-              fill="rgba(176, 107, 67, 0.12)"
+              color={hasHourly ? 'var(--chart-alert)' : 'var(--chart-empty)'}
+              fill="var(--chart-alert-soft)"
               filled
               className="w-full"
             />
           </div>
-          <div className="flex items-center justify-between mt-3 text-[10.5px] font-mono text-bone-500">
+          <div className="flex items-center justify-between mt-3 text-[10.5px] font-mono text-ink-400">
             <span>{per_hour_24h[0] ? formatHour(per_hour_24h[0].hour) : '—'}</span>
             <span>{hasHourly ? `${Math.max(...sparkData)} pico` : 'zero'}</span>
             <span>agora</span>
@@ -283,14 +285,19 @@ export default async function ErrorsPage() {
           <div>
             <p className="cc-kicker mb-1">Últimos 30 dias</p>
             <h2 className="font-display text-[22px] text-ink-700 leading-tight">
-              Falhas por dia<em className="text-clay-300 not-italic">.</em>
+              Falhas por dia<em className="text-clay-400 not-italic">.</em>
             </h2>
           </div>
-          <span className="cc-badge-meta">
-            <span className="inline-block w-2 h-2 bg-sage-300 rounded-sm" /> fim de semana
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="cc-badge-meta">
+              <span className="inline-block w-2 h-2 rounded-sm" style={{ background: 'var(--chart-alert)' }} /> dia útil
+            </span>
+            <span className="cc-badge-meta">
+              <span className="inline-block w-2 h-2 rounded-sm" style={{ background: 'var(--chart-muted)' }} /> fim de semana
+            </span>
+          </div>
         </div>
-        <MiniBars data={dayBars} color="#BF5216" width={880} height={96} minimal className="w-full" />
+        <MiniBars data={dayBars} color="var(--chart-alert)" width={880} height={96} minimal className="w-full" />
       </section>
 
       {/* Recent errors list */}
@@ -299,20 +306,21 @@ export default async function ErrorsPage() {
           <div>
             <p className="cc-kicker mb-1">Cru</p>
             <h2 className="font-display text-[22px] text-ink-700 leading-tight">
-              Últimos 20 eventos<em className="text-clay-300 not-italic">.</em>
+              Últimos 20 eventos<em className="text-clay-400 not-italic">.</em>
             </h2>
           </div>
-          <Link href="/ops/events" className="cc-btn-ghost text-[12px]">
-            ver tudo no /ops/events →
+          <Link href="/ops/events" className="cc-btn-ghost !py-1.5 !text-[12px]">
+            Ver no feed de eventos
+            <ArrowRight size={13} strokeWidth={1.5} />
           </Link>
         </div>
 
         {recent.length === 0 ? (
-          <p className="text-[13px] text-cc-text-muted italic py-8 text-center">
+          <p className="text-[13px] text-ink-400 py-8 text-center">
             Nenhum evento de falha nos últimos 30 dias.
           </p>
         ) : (
-          <ul className="divide-y divide-bone-200">
+          <ul className="divide-y divide-cc-border -mx-6">
             {recent.map((e) => {
               const reason =
                 (e.payload && typeof e.payload === 'object'
@@ -322,23 +330,23 @@ export default async function ErrorsPage() {
                      '')
                   : '') + ''
               return (
-                <li key={e.id} className="py-3 flex items-center gap-3 group">
-                  <span className="w-2 h-2 rounded-full bg-clay-400 shrink-0" />
+                <li key={e.id} className="mh-row px-6 py-3 flex items-center gap-3 group">
+                  <span className="w-2 h-2 rounded-full bg-alert-soft shrink-0" aria-hidden />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      <code className="font-mono text-[12.5px] text-ink-600 truncate">
+                      <code className="text-[12.5px] text-ink-700 truncate">
                         {e.event_type}
                       </code>
-                      <span className="text-[10.5px] text-bone-500 font-mono">
+                      <span className="text-[10.5px] text-ink-300 font-mono">
                         {e.source_service}
                       </span>
                       {reason ? (
-                        <span className="text-[11.5px] text-cc-text-muted truncate">
+                        <span className="text-[11.5px] text-ink-400 truncate">
                           · {reason}
                         </span>
                       ) : null}
                     </div>
-                    <div className="flex items-center gap-3 mt-1 text-[11px] font-mono text-bone-500">
+                    <div className="flex items-center gap-3 mt-1 text-[11px] font-mono text-ink-400">
                       <span className="inline-flex items-center gap-1">
                         <Clock size={10} strokeWidth={1.5} />
                         {formatDistanceToNow(new Date(e.created_at), {
@@ -355,7 +363,7 @@ export default async function ErrorsPage() {
                       {e.correlation_id ? (
                         <Link
                           href={`/ops/events?correlation=${e.correlation_id}`}
-                          className="hover:text-ink-500 transition-opacity inline-flex items-center gap-1"
+                          className="hover:text-sage-600 transition-colors inline-flex items-center gap-1"
                         >
                           <Hash size={10} strokeWidth={1.5} />
                           {e.correlation_id.slice(0, 8)}
@@ -365,9 +373,10 @@ export default async function ErrorsPage() {
                   </div>
                   <Link
                     href={`/ops/events?type=${encodeURIComponent(e.event_type)}`}
-                    className="text-[11px] font-mono text-bone-500 hover:text-ink-500 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="text-ink-300 hover:text-ink-700 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-mh-fast"
+                    aria-label={`Filtrar por ${e.event_type}`}
                   >
-                    →
+                    <ArrowRight size={14} strokeWidth={1.5} />
                   </Link>
                 </li>
               )

@@ -1,12 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, X, ChevronLeft, ChevronRight, HelpCircle, TrendingDown } from 'lucide-react'
+import { Check, X, ChevronLeft, ChevronRight, HelpCircle, TrendingDown, Loader2 } from 'lucide-react'
 import { Modal } from '@/components/shared/Modal'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useLocalizedFormatters } from '@/lib/useLocalizedFormatters'
 import { cn, formatCurrency, expenseCategoryKey } from '@/lib/utils'
 import type { PurchaseApproval } from '@/lib/types'
+import { CountUp } from '@/components/fx/Motion'
 
 interface ApprovalModalProps {
   open: boolean
@@ -64,58 +65,63 @@ export function ApprovalModal({ open, approval, onClose, onApprove, onReject, on
 
   return (
     <Modal open={open} onClose={handleClose} size="md">
-      <div className="space-y-4">
+      <div className="space-y-5">
         {/* Header: category + amount */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-2 flex-wrap">
-              <span className="text-xs font-medium text-clay-400 bg-status-attention-soft border border-status-attention-border px-2 py-0.5 rounded-full">
+            <div className="flex items-center gap-2 mb-3 flex-wrap">
+              <span className="cc-badge-meta">
                 {t(expenseCategoryKey(approval.category))}
               </span>
               {isCapex && (
-                <span className="text-xs font-medium text-sage-700 bg-sage-50 border border-sage-200 px-2 py-0.5 rounded-full">
+                <span className="cc-badge-passive">
                   {t('financial.capex')}
                 </span>
               )}
             </div>
-            <h2 className="font-display text-xl text-ink-700 leading-snug">{approval.item}</h2>
-            <p className="font-display text-3xl text-ink-700 mt-2">{formatCurrency(approval.amount)}</p>
-            <p className="text-xs text-ink-400 mt-1">
-              {t('approval.requestedBy')} {approval.requestedBy === 'fernanda' ? 'Fernanda' : approval.requestedBy} · {formatRelative(approval.requestedAt)}
+            <h2 className="font-display text-[22px] text-ink-700 leading-snug tracking-[-0.015em]">{approval.item}</h2>
+            <p className="font-display text-[40px] leading-none tracking-[-0.025em] text-ink-700 mt-3 tabular-nums">
+              <CountUp value={approval.amount} format={formatCurrency} />
+            </p>
+            <p className="text-xs text-ink-400 mt-2">
+              {t('approval.requestedBy')} {approval.requestedBy === 'fernanda' ? 'Fernanda' : approval.requestedBy}
+              <span className="font-mono text-[11px] text-ink-300"> · {formatRelative(approval.requestedAt)}</span>
             </p>
           </div>
         </div>
 
         {/* Photos carousel */}
         {photos.length > 0 && (
-          <div className="relative rounded-xl overflow-hidden bg-bone-50 aspect-[4/3]">
+          <div className="relative rounded-[18px] overflow-hidden bg-bone-100 aspect-[4/3] border border-bone-200">
             <img
               key={photoIdx}
               src={photos[photoIdx]}
               alt={`${approval.item} ${photoIdx + 1}/${photos.length}`}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover animate-fade-in"
             />
             {photos.length > 1 && (
               <>
                 <button
+                  type="button"
                   onClick={() => setPhotoIdx(i => (i - 1 + photos.length) % photos.length)}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 rounded-full p-1.5 shadow-luxury hover:bg-white"
-                  aria-label="Previous photo"
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bone-50/85 dark:bg-ink-700/80 backdrop-blur-md border border-white/40 dark:border-bone-100/15 text-ink-600 shadow-glass transition hover:bg-bone-50 dark:hover:bg-ink-700"
+                  aria-label="Foto anterior"
                 >
-                  <ChevronLeft size={16} strokeWidth={1.5} className="text-ink-600" />
+                  <ChevronLeft size={16} strokeWidth={1.5} />
                 </button>
                 <button
+                  type="button"
                   onClick={() => setPhotoIdx(i => (i + 1) % photos.length)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 rounded-full p-1.5 shadow-luxury hover:bg-white"
-                  aria-label="Next photo"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bone-50/85 dark:bg-ink-700/80 backdrop-blur-md border border-white/40 dark:border-bone-100/15 text-ink-600 shadow-glass transition hover:bg-bone-50 dark:hover:bg-ink-700"
+                  aria-label="Próxima foto"
                 >
-                  <ChevronRight size={16} strokeWidth={1.5} className="text-ink-600" />
+                  <ChevronRight size={16} strokeWidth={1.5} />
                 </button>
-                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1">
+                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex gap-1.5 rounded-full bg-ink-900/35 px-2 py-1 backdrop-blur-sm">
                   {photos.map((_, i) => (
                     <span
                       key={i}
-                      className={cn('w-1.5 h-1.5 rounded-full', i === photoIdx ? 'bg-white' : 'bg-white/50')}
+                      className={cn('h-1.5 rounded-full transition-all duration-mh-base ease-mh', i === photoIdx ? 'w-4 bg-bone-50' : 'w-1.5 bg-bone-50/50')}
                     />
                   ))}
                 </div>
@@ -125,32 +131,32 @@ export function ApprovalModal({ open, approval, onClose, onApprove, onReject, on
         )}
 
         {/* Business case / justification */}
-        <div className="bg-bone-50 rounded-xl p-4">
-          <p className="text-[10px] uppercase tracking-wide text-ink-400 font-medium mb-1.5">
+        <div className="bg-bone-100 rounded-[16px] p-4">
+          <p className="mono-label mb-2">
             {t('approval.justification')}
           </p>
-          <p className="text-sm text-ink-500 leading-relaxed">{approval.justification}</p>
+          <p className="text-sm text-ink-600 leading-relaxed">{approval.justification}</p>
         </div>
 
         {/* Financial comparison (if available) */}
         {(approval.projectedSavings || approval.paybackMonths) && (
           <div className="grid grid-cols-2 gap-3">
             {approval.projectedSavings !== undefined && (
-              <div className="card-luxury p-3">
-                <p className="text-[10px] uppercase tracking-wide text-ink-400 font-medium">
+              <div className="card-luxury p-4">
+                <p className="mono-label">
                   {t('approval.projectedSavings')}
                 </p>
-                <p className="font-display text-lg text-sage-700 mt-1 flex items-center gap-1">
-                  <TrendingDown size={14} strokeWidth={1.5} /> {formatCurrency(approval.projectedSavings)}
+                <p className="font-display text-[22px] leading-none text-sage-600 mt-2 flex items-center gap-1.5 tabular-nums">
+                  <TrendingDown size={15} strokeWidth={1.5} /> {formatCurrency(approval.projectedSavings)}
                 </p>
               </div>
             )}
             {approval.paybackMonths !== undefined && (
-              <div className="card-luxury p-3">
-                <p className="text-[10px] uppercase tracking-wide text-ink-400 font-medium">
+              <div className="card-luxury p-4">
+                <p className="mono-label">
                   {t('approval.paybackMonths')}
                 </p>
-                <p className="font-display text-lg text-ink-700 mt-1">
+                <p className="font-display text-[22px] leading-none text-ink-700 mt-2 tabular-nums">
                   {approval.paybackMonths} <span className="text-xs font-sans text-ink-400">{t('approval.months')}</span>
                 </p>
               </div>
@@ -167,12 +173,13 @@ export function ApprovalModal({ open, approval, onClose, onApprove, onReject, on
 
         {/* Comment textarea (shown when action selected) */}
         {pending && (
-          <div className="animate-[fadeIn_0.15s_ease-out]">
-            <label className="text-[10px] uppercase tracking-wide text-ink-400 font-medium mb-1.5 block">
+          <div className="animate-slide-up">
+            <label htmlFor="approval-comment" className="cc-label">
               {pending === 'requestInfo' ? t('approval.whatInfo') : t('approval.commentOptional')}
-              {commentRequired && <span className="text-status-alert-dot ml-1">*</span>}
+              {commentRequired && <span className="text-status-alert ml-1">*</span>}
             </label>
             <textarea
+              id="approval-comment"
               value={comment}
               onChange={e => setComment(e.target.value)}
               rows={3}
@@ -183,7 +190,7 @@ export function ApprovalModal({ open, approval, onClose, onApprove, onReject, on
                     ? t('approval.rejectReason')
                     : t('approval.requestInfoPlaceholder')
               }
-              className="w-full px-3 py-2 border border-bone-200 rounded-lg text-sm bg-white focus:outline-none focus:border-sage-400 resize-none"
+              className="input resize-none"
               autoFocus
             />
           </div>
@@ -191,29 +198,32 @@ export function ApprovalModal({ open, approval, onClose, onApprove, onReject, on
       </div>
 
       {/* Footer actions */}
-      <div className="mt-4">
+      <div className="mt-6">
         {!pending ? (
           <div className="flex gap-2 flex-col md:flex-row md:flex-wrap">
             <button
+              type="button"
               onClick={() => setPending('approve')}
               disabled={approval.status !== 'pending'}
-              className="cc-btn-primary md:flex-1 w-full justify-center disabled:opacity-40"
+              className="cc-btn-primary md:flex-1 w-full !py-3"
             >
               <Check size={16} strokeWidth={1.5} />
               {t('approvals.approve')}
             </button>
             <button
+              type="button"
               onClick={() => setPending('requestInfo')}
               disabled={approval.status !== 'pending'}
-              className="md:flex-1 w-full py-3 rounded-xl border border-bone-200 text-ink-500 hover:bg-bone-50 text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2"
+              className="cc-btn-secondary md:flex-1 w-full !py-3"
             >
               <HelpCircle size={16} strokeWidth={1.5} />
               {t('approval.requestInfo')}
             </button>
             <button
+              type="button"
               onClick={() => setPending('reject')}
               disabled={approval.status !== 'pending'}
-              className="md:flex-1 w-full py-3 rounded-xl border border-status-alert-border text-status-alert hover:bg-status-alert-soft text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2"
+              className="cc-btn-secondary md:flex-1 w-full !py-3 text-status-alert-text hover:!border-status-alert-border"
             >
               <X size={16} strokeWidth={1.5} />
               {t('approvals.reject')}
@@ -222,22 +232,26 @@ export function ApprovalModal({ open, approval, onClose, onApprove, onReject, on
         ) : (
           <div className="flex gap-2">
             <button
+              type="button"
               onClick={() => { setPending(null); setComment('') }}
               disabled={loading}
-              className="flex-1 py-3 rounded-xl border border-bone-200 text-ink-500 hover:bg-bone-50 text-sm font-medium transition-colors disabled:opacity-40"
+              className="cc-btn-ghost flex-1 !py-3"
             >
               {t('cancel')}
             </button>
             <button
+              type="button"
               onClick={submit}
               disabled={loading || (commentRequired && !comment.trim())}
+              aria-busy={loading}
               className={cn(
-                'flex-1 py-3 rounded-xl text-white text-sm font-medium transition-colors disabled:opacity-40 flex items-center justify-center gap-2',
-                pending === 'approve' ? 'bg-sage-500 hover:bg-sage-600' :
-                pending === 'reject' ? 'bg-status-alert-soft0 hover:bg-red-600' :
-                'bg-ink-600 hover:bg-ink-700',
+                'flex-1 !py-3',
+                pending === 'approve' ? 'cc-btn-primary' :
+                pending === 'reject' ? 'cc-btn-attention' :
+                'cc-btn-secondary',
               )}
             >
+              {loading ? <Loader2 size={15} strokeWidth={1.5} className="animate-spin" /> : null}
               {loading ? t('approval.approving') : t('approval.confirm')}
             </button>
           </div>

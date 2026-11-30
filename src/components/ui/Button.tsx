@@ -1,15 +1,16 @@
-// DOMUS — Button primitive.
-// Brand Book §7.1. Uma ação única por tela.
-//   - primary   (clay-400)        : CTA principal — aprovar, confirmar, criar
-//   - secondary (bone + rule)     : ação reversível ou alternativa
-//   - ghost     (transparent)     : utilitário, nunca destrutivo
-//   - attention (alert-critical)  : destrutivo/crítico (cancelar, no-show)
+// Mobius Hotel — Button primitive · Design System v3 "Liquid Glass".
+// Uma ação primária por tela.
+//   - primary   (ember líquido)      : CTA — aprovar, confirmar, criar.
+//                                      Brilho varre no hover, press scale(.97).
+//   - secondary (pílula de vidro)    : ação reversível ou alternativa
+//   - ghost     (transparente)       : utilitário, nunca destrutivo
+//   - attention (brick)              : destrutivo/crítico (cancelar, no-show)
 //
-// Sizes: sm | md (default) | lg. Variam padding/font-size apenas.
-// Radius: pill (999px) em todos — §9.2 --radius-control.
+// Sizes: sm | md (default) | lg — variam padding/font-size apenas.
+// Forma: pílula (--radius-control, 999px) em todas.
 //
-// Wrapper sobre as classes `cc-btn-*` de globals.css; mudanças visuais
-// são todas feitas lá, este arquivo só expõe a API React.
+// Wrapper sobre as classes `cc-btn-*` de globals.css; o visual mora lá,
+// este arquivo só expõe a API React.
 
 import { forwardRef } from 'react'
 import { cn } from '@/lib/utils'

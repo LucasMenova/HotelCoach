@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { LogIn, LogOut, BedDouble, Clock, AlertTriangle, ChevronRight, UserX } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { Reveal, CountUp } from '@/components/fx/Motion'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -254,18 +255,18 @@ export default function TodayPage() {
   }
 
   return (
-    <div className="page-enter">
+    <div className="min-h-screen">
       <Header title={t('today.title')} />
-      <div className="mx-auto max-w-5xl px-6 md:px-10 py-6 space-y-6">
-        <div>
-          <h1 className="font-display text-3xl text-ink-700">{t('today.title')}</h1>
-          <p className="text-sm text-ink-500 mt-1">
+      <div className="mx-auto max-w-5xl px-4 sm:px-6 md:px-10 py-6 md:py-8 space-y-7">
+        <Reveal>
+          <p className="kicker">
             {new Date().toLocaleDateString(getBcpLocaleNow(), { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
           </p>
-        </div>
+          <h1 className="font-display text-[34px] md:text-mh-display-l leading-[1.02] tracking-[-0.025em] text-ink-700 mt-2">{t('today.title')}</h1>
+        </Reveal>
 
         {/* Counters */}
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
           <Counter
             icon={<LogIn size={18} strokeWidth={1.5} />}
             label={t('today.arrivals')}
@@ -288,7 +289,26 @@ export default function TodayPage() {
         </div>
 
         {loading ? (
-          <div className="py-10 text-center text-sm text-ink-400">{t('common.loading')}</div>
+          <div className="space-y-6" aria-busy="true">
+            <span className="sr-only">{t('common.loading')}</span>
+            {[0, 1, 2].map(s => (
+              <div key={s} className="space-y-3">
+                <div className="h-3 w-36 rounded-full skeleton-shimmer bg-bone-200" />
+                <div className="card-luxury overflow-hidden divide-y divide-bone-200">
+                  {[0, 1].map(r => (
+                    <div key={r} className="p-3.5 flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-[12px] skeleton-shimmer bg-bone-200" />
+                      <div className="flex-1 space-y-2">
+                        <div className="h-3 w-40 rounded-full skeleton-shimmer bg-bone-200" />
+                        <div className="h-2.5 w-24 rounded-full skeleton-shimmer bg-bone-200" />
+                      </div>
+                      <div className="h-8 w-24 rounded-full skeleton-shimmer bg-bone-200" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <>
             <Section
@@ -296,11 +316,12 @@ export default function TodayPage() {
               title={t('today.arrivals')}
               count={arrivals.length}
               empty={t('today.emptyArrivals')}
+              delay={0.05}
               headerAction={lateArrivals.length > 0 ? (
                 <button
                   onClick={doBulkNoShow}
                   disabled={busyId === 'bulk'}
-                  className="text-xs text-status-alert hover:underline inline-flex items-center gap-1"
+                  className="tap-press text-xs text-status-alert-text inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-status-alert-border bg-status-alert-soft hover:brightness-[0.97] transition-[filter] duration-mh-fast disabled:opacity-50"
                 >
                   <UserX size={12} strokeWidth={1.5} />
                   {busyId === 'bulk'
@@ -339,7 +360,7 @@ export default function TodayPage() {
                     </div>
                   }
                   badge={row.isLate ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-status-alert-soft text-status-alert">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border border-status-alert-border bg-status-alert-soft text-status-alert-text">
                       <AlertTriangle size={10} strokeWidth={1.5} />
                       {t('today.late')}
                     </span>
@@ -353,6 +374,7 @@ export default function TodayPage() {
               title={t('today.inHouse')}
               count={inHouse.length}
               empty={t('today.emptyInHouse')}
+              delay={0.1}
             >
               {inHouse.map(row => (
                 <Row
@@ -378,6 +400,7 @@ export default function TodayPage() {
               title={t('today.departures')}
               count={departures.length}
               empty={t('today.emptyDepartures')}
+              delay={0.15}
             >
               {departures.map(row => (
                 <Row
@@ -396,7 +419,7 @@ export default function TodayPage() {
                     </button>
                   }
                   badge={row.hasUnpaidBalance ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-status-attention-soft text-status-attention">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium font-mono tabular-nums border border-status-attention-border bg-status-attention-soft text-status-attention-text">
                       R$ {row.balance!.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })} {t('today.unpaid')}
                     </span>
                   ) : null}
@@ -421,24 +444,34 @@ function Counter({
   hintTone?: 'alert' | 'attention'
 }) {
   const hintClass = hintTone === 'alert'
-    ? 'text-status-alert'
+    ? 'text-status-alert-text'
     : hintTone === 'attention'
-      ? 'text-status-attention'
+      ? 'text-status-attention-text'
       : 'text-ink-400'
+  const dotClass = hintTone === 'alert' ? 'bg-status-alert' : 'bg-status-attention-dot'
   return (
-    <div className="card-luxury p-4">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-cc-text-muted">
-        {icon}
-        <span>{label}</span>
+    <div className="card-luxury p-3.5 sm:p-4">
+      <div className="flex items-center gap-2">
+        <span className="hidden sm:inline-flex w-7 h-7 rounded-full items-center justify-center bg-sage-500/[0.08] text-sage-600">
+          {icon}
+        </span>
+        <span className="kicker !text-[10px] sm:!text-[10.5px] truncate">{label}</span>
       </div>
-      <div className="font-display text-3xl text-ink-700 mt-1">{value}</div>
-      {hint && <div className={cn('text-[11px] mt-0.5', hintClass)}>{hint}</div>}
+      <div className="font-display text-[30px] sm:text-[36px] leading-none tracking-[-0.02em] tabular-nums text-ink-700 mt-2.5">
+        <CountUp value={value} />
+      </div>
+      {hint && (
+        <div className={cn('text-[11px] mt-1.5 flex items-center gap-1.5', hintClass)}>
+          <span className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0', dotClass)} aria-hidden />
+          <span className="truncate">{hint}</span>
+        </div>
+      )}
     </div>
   )
 }
 
 function Section({
-  icon, title, count, empty, children, headerAction,
+  icon, title, count, empty, children, headerAction, delay = 0,
 }: {
   icon: React.ReactNode
   title: string
@@ -446,26 +479,33 @@ function Section({
   empty: string
   children: React.ReactNode
   headerAction?: React.ReactNode
+  delay?: number
 }) {
   return (
-    <section>
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <span className="text-ink-400">{icon}</span>
-          <h2 className="text-[11px] uppercase tracking-wider text-cc-text-muted">
-            {title} · {count}
-          </h2>
+    <Reveal delay={delay}>
+      <section>
+        <div className="flex items-center justify-between gap-3 mb-3 min-h-[32px]">
+          <div className="flex items-center gap-2">
+            <span className="text-sage-600">{icon}</span>
+            <h2 className="kicker !text-ink-500">{title}</h2>
+            <span className="mono-label !text-[10.5px] px-2 py-0.5 rounded-full glass-subtle tabular-nums">{count}</span>
+          </div>
+          {headerAction}
         </div>
-        {headerAction}
-      </div>
-      {count === 0 ? (
-        <div className="card-luxury p-6 text-center text-sm text-ink-400">{empty}</div>
-      ) : (
-        <div className="card-luxury divide-y divide-cc-border overflow-hidden">
-          {children}
-        </div>
-      )}
-    </section>
+        {count === 0 ? (
+          <div className="card-luxury px-6 py-7 flex items-center justify-center gap-3 text-center">
+            <span className="w-8 h-8 rounded-full bg-bone-100 flex items-center justify-center text-ink-300 flex-shrink-0">
+              {icon}
+            </span>
+            <span className="font-display text-[17px] text-ink-500">{empty}</span>
+          </div>
+        ) : (
+          <div className="card-luxury divide-y divide-bone-200 overflow-hidden">
+            {children}
+          </div>
+        )}
+      </section>
+    </Reveal>
   )
 }
 
@@ -479,28 +519,39 @@ function Row({
   t: (k: string) => string
 }) {
   return (
-    <div className={cn('p-3 flex items-center gap-3 flex-wrap', busy && 'opacity-50')}>
+    <div className={cn(
+      'px-3 py-3 sm:px-4 flex items-center gap-3 flex-wrap transition-[background-color,opacity] duration-mh-fast ease-mh hover:bg-sage-500/[0.05]',
+      busy && 'opacity-50 pointer-events-none',
+    )}>
+      {/* Quarto em destaque — a recepção lê primeiro o número */}
+      <div className={cn(
+        'w-11 h-11 rounded-[12px] flex flex-col items-center justify-center flex-shrink-0 border',
+        row.room
+          ? 'bg-bone-100 border-bone-200 text-ink-700'
+          : 'border-dashed border-status-attention-border bg-status-attention-soft text-status-attention-text',
+      )}>
+        {row.room ? (
+          <span className="font-mono text-[14px] font-medium tabular-nums leading-none">{row.room.number}</span>
+        ) : (
+          <BedDouble size={16} strokeWidth={1.5} />
+        )}
+      </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <Link
             href={`/manager/reservations/${row.reservation.id}`}
-            className="text-ink-700 hover:text-sage-600 font-medium truncate"
+            className="text-[15px] text-ink-700 hover:text-sage-600 transition-colors duration-mh-fast font-medium truncate"
           >
             {row.guestName}
           </Link>
-          <span className="text-[10px] font-mono text-ink-400">{row.reservation.confirmationCode}</span>
+          <span className="mono-label !text-[10px]">{row.reservation.confirmationCode}</span>
           {badge}
         </div>
-        <div className="text-[11px] text-ink-500 mt-0.5 flex items-center gap-2 flex-wrap">
-          {row.room && (
-            <span className="inline-flex items-center gap-1">
-              <BedDouble size={11} strokeWidth={1.5} />#{row.room.number}
-            </span>
-          )}
+        <div className="text-[11.5px] text-ink-400 mt-0.5 flex items-center gap-2 flex-wrap">
           {!row.room && (
-            <span className="text-status-attention">{t('today.noRoom')}</span>
+            <span className="text-status-attention-text">{t('today.noRoom')}</span>
           )}
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1 font-mono tabular-nums">
             <Clock size={11} strokeWidth={1.5} />
             {row.item.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })}
             {' → '}

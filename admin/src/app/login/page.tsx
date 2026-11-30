@@ -109,7 +109,7 @@ export default function LoginPage() {
         <div className="cc-card p-8">
           <p className="cc-kicker mb-2">Acesso restrito</p>
           <h1 className="font-display text-cc-display-sm text-ink-700 mb-6 leading-tight">
-            Bem-vindo<em className="text-clay-300 not-italic">.</em>
+            Bem-vindo<em className="text-clay-400 not-italic">.</em>
           </h1>
 
           <Suspense fallback={<div className="h-52" />}>

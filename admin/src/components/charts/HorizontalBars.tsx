@@ -27,9 +27,7 @@ export function HorizontalBars({
 }) {
   if (data.length === 0) {
     return (
-      <p className={clsx('text-[12px] text-cc-text-muted italic py-6 text-center', className)}>
-        sem dados
-      </p>
+      <p className={clsx('mono-label py-6 text-center', className)}>sem dados</p>
     )
   }
 
@@ -44,15 +42,15 @@ export function HorizontalBars({
         return (
           <li key={`${d.label}-${i}`} className="group">
             <div className="flex items-baseline gap-3 text-[12px] mb-1">
-              <span className="text-ink-500 truncate flex-1">{d.label}</span>
+              <span className="font-mono text-[11.5px] text-ink-600 truncate flex-1">{d.label}</span>
               {d.secondary !== undefined ? (
-                <span className="text-[10.5px] font-mono text-bone-500">{d.secondary}</span>
+                <span className="text-[10.5px] font-mono text-ink-300">{d.secondary}</span>
               ) : null}
               <span className="font-mono tabular-nums text-ink-700">{fmt(d.value)}</span>
             </div>
-            <div className="h-1.5 rounded-full bg-bone-100 overflow-hidden">
+            <div className="h-1.5 rounded-full mh-track overflow-hidden">
               <div
-                className={clsx('h-full rounded-full transition-[width] duration-500', color)}
+                className={clsx('h-full rounded-full transition-[width] duration-mh-slow ease-mh opacity-90 group-hover:opacity-100', color)}
                 style={{ width: `${pct}%` }}
               />
             </div>

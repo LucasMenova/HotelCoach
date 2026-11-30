@@ -121,13 +121,13 @@ export default async function UsersPage() {
             {roleEntries.map(([role, count]) => (
               <span
                 key={role}
-                className={`text-[11px] font-mono px-2 py-0.5 rounded border ${roleClass(role)}`}
+                className={`mh-chip ${roleClass(role)}`}
               >
                 {role} · {count}
               </span>
             ))}
             {roleEntries.length === 0 ? (
-              <span className="text-[12px] text-cc-text-muted italic">sem perfis</span>
+              <span className="text-[12px] text-ink-400">sem perfis</span>
             ) : null}
           </div>
         </div>
@@ -135,7 +135,7 @@ export default async function UsersPage() {
 
       <UsersGrid profiles={profiles} />
 
-      <p className="mt-8 text-[11.5px] text-cc-text-muted max-w-xl">
+      <p className="mt-8 text-[11.5px] text-ink-400 max-w-xl">
         Sem perfil do <em>owner</em>? O perfil é criado automaticamente quando o usuário faz login
         pela primeira vez no Mobius Hotel (trigger{' '}
         <span className="font-mono">handle_new_auth_user</span>).
@@ -159,9 +159,9 @@ function StatCell({
 }) {
   const toneClass =
     tone === 'alert'
-      ? 'text-clay-400'
+      ? 'text-alert-soft'
       : tone === 'attention'
-      ? 'text-clay-300'
+      ? 'text-clay-500'
       : tone === 'passive'
       ? 'text-sage-500'
       : 'text-ink-700'

@@ -167,7 +167,7 @@ export default function MobiusDriversPage() {
                   <div className="flex items-center justify-between pt-2 border-t border-mob-soot">
                     <div className="text-xs flex items-center gap-3 text-mob-marfim-muted">
                       <span className="inline-flex items-center gap-1">
-                        <Star size={11} strokeWidth={1.5} fill="#D9621C" className="text-mob-ember" />
+                        <Star size={11} strokeWidth={1.5} fill="currentColor" className="text-mob-ember" />
                         <span className="mob-mono">{Number(d.rating).toFixed(2)}</span>
                       </span>
                       <span className="mob-mono">{d.total_rides} corridas</span>

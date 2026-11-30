@@ -133,11 +133,11 @@ export default async function EntitiesPage() {
           return (
             <section key={domain}>
               <div className="flex items-baseline gap-3 mb-5">
-                <span className={`w-2 h-2 rounded-full ${DOMAIN_DOT[domain]}`} aria-hidden />
-                <h2 className={`font-display text-[22px] italic ${DOMAIN_ACCENT[domain]}`}>
+                <span className={`w-2 h-2 rounded-full self-center ${DOMAIN_DOT[domain]}`} aria-hidden />
+                <h2 className={`font-display text-[22px] tracking-[-0.015em] ${DOMAIN_ACCENT[domain]}`}>
                   {DOMAIN_LABELS[domain]}
                 </h2>
-                <span className="cc-kicker text-bone-500">{items.length} {items.length === 1 ? 'tabela' : 'tabelas'}</span>
+                <span className="cc-kicker">{items.length} {items.length === 1 ? 'tabela' : 'tabelas'}</span>
               </div>
 
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -152,13 +152,13 @@ export default async function EntitiesPage() {
         {grouped.has('outros') ? (
           <section>
             <div className="flex items-baseline gap-3 mb-5">
-              <span className="w-2 h-2 rounded-full bg-bone-300" aria-hidden />
-              <h2 className="font-display text-[22px] italic text-bone-500">Sem domínio</h2>
-              <span className="cc-kicker text-bone-500">
+              <span className="w-2 h-2 rounded-full self-center bg-bone-300" aria-hidden />
+              <h2 className="font-display text-[22px] tracking-[-0.015em] text-ink-700">Sem domínio</h2>
+              <span className="cc-kicker">
                 {(grouped.get('outros') ?? []).length} tabelas
               </span>
             </div>
-            <p className="text-[12px] text-cc-text-muted mb-4 max-w-xl">
+            <p className="text-[12px] text-ink-400 mb-4 max-w-xl">
               Tabelas com COMMENT mas sem campo <span className="font-mono">domain</span>. Adicione{' '}
               <span className="font-mono">{'"domain":"finance"'}</span> (ou outro) no JSON pra organizar.
             </p>
@@ -173,8 +173,8 @@ export default async function EntitiesPage() {
 
       {entities.length === 0 ? (
         <div className="cc-card p-12 text-center">
-          <p className="font-display text-[22px] text-ink-500 italic mb-2">Nenhuma tabela anotada.</p>
-          <p className="text-[13px] text-cc-text-muted">
+          <p className="font-display text-[22px] text-ink-700 mb-2">Nenhuma tabela anotada.</p>
+          <p className="text-[13px] text-ink-400">
             Aplique a migration 013 no Supabase SQL Editor pra anotar as tabelas com metadata.
           </p>
         </div>
@@ -195,14 +195,14 @@ function SummaryCell({
   tooltip?: React.ReactNode
 }) {
   const toneClass =
-    tone === 'attention' ? 'text-clay-300' : tone === 'passive' ? 'text-sage-500' : 'text-ink-700'
+    tone === 'attention' ? 'text-clay-500' : tone === 'passive' ? 'text-sage-500' : 'text-ink-700'
   return (
     <div className="cc-card p-5">
       <p className="cc-kicker mb-2">
         {label}
         {tooltip ? <InfoTip text={tooltip} /> : null}
       </p>
-      <p className={`font-display text-[32px] leading-none ${toneClass}`}>{value}</p>
+      <p className={`num text-[34px] leading-none tracking-[-0.02em] ${toneClass}`}>{value}</p>
     </div>
   )
 }
@@ -213,36 +213,36 @@ function EntityCard({ entity }: { entity: EntitySummary }) {
   return (
     <Link
       href={`/entities/${encodeURIComponent(entity.table_name)}`}
-      className="cc-card p-5 group hover:shadow-cc-sm hover:border-bone-300 transition duration-cc-base ease-cc-out flex flex-col"
+      className="cc-card p-5 group flex flex-col"
     >
       <div className="flex items-start justify-between mb-3">
-        <div className="flex items-center gap-2 text-ink-400">
-          <Icon size={15} strokeWidth={1.5} />
-          <span className="font-display text-[15px] text-ink-700">{label}</span>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Icon size={16} strokeWidth={1.5} className="text-sage-500 shrink-0" />
+          <span className="font-display text-[16px] text-ink-700 truncate">{label}</span>
         </div>
         <ArrowUpRight
           size={14}
           strokeWidth={1.5}
-          className="text-bone-400 group-hover:text-ink-400 transition duration-cc-fast"
+          className="text-ink-300 group-hover:text-ink-700 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 transition duration-mh-fast ease-mh shrink-0"
         />
       </div>
 
-      <div className="font-mono text-[11px] text-bone-500 mb-3">{entity.table_name}</div>
+      <div className="font-mono text-[11px] text-ink-300 mb-3">{entity.table_name}</div>
 
       {entity.metadata?.description ? (
-        <p className="text-[12.5px] text-cc-text-muted leading-relaxed mb-4 line-clamp-2">
+        <p className="text-[12.5px] text-ink-400 leading-relaxed mb-4 line-clamp-2">
           {entity.metadata.description}
         </p>
       ) : null}
 
-      <div className="mt-auto flex items-center gap-4 text-[11px] font-mono text-bone-500">
+      <div className="mt-auto pt-3 border-t border-cc-border flex items-center gap-3 text-[11px] font-mono text-ink-400">
         <span>
-          <span className="text-ink-500">{prettyCount(entity.row_count_estimate)}</span> linhas
+          <span className="text-ink-700 tabular-nums">{prettyCount(entity.row_count_estimate)}</span> linhas
         </span>
-        <span>·</span>
-        <span>{prettyBytes(entity.total_bytes)}</span>
+        <span className="text-ink-200">·</span>
+        <span className="tabular-nums">{prettyBytes(entity.total_bytes)}</span>
         {entity.metadata?.pii ? (
-          <span className="ml-auto inline-flex items-center gap-1 text-clay-300">
+          <span className="ml-auto mh-chip mh-chip-warn">
             <ShieldAlert size={11} strokeWidth={1.5} />
             PII
           </span>

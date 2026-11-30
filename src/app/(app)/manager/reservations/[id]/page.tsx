@@ -17,6 +17,7 @@ import { translateRpcError as translateRpc } from '@/lib/rpc-errors'
 import { downloadFolioPdf, downloadVoucherPdf } from '@/lib/folio-pdf'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { Reveal } from '@/components/fx/Motion'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -112,12 +113,30 @@ function eventLabel(evType: string): string {
 function eventTone(evType: string): string {
   const tone = RES_EVENT_LABELS[evType]?.tone ?? 'neutral'
   return {
-    sage: 'bg-sage-100 text-sage-800 border-sage-300',
-    clay: 'bg-clay-50 text-clay-700 border-clay-200',
+    sage: 'bg-status-ready-soft text-status-ready-text border-status-ready-border',
+    clay: 'bg-clay-50 text-clay-600 border-clay-200',
     alert: 'bg-status-alert-soft text-status-alert-text border-status-alert-border',
     attention: 'bg-status-attention-soft text-status-attention-text border-status-attention-border',
-    neutral: 'bg-bone-100 text-ink-600 border-bone-300',
+    neutral: 'bg-bone-100 text-ink-500 border-bone-300',
   }[tone]
+}
+
+// Chip de status da reserva — paleta status-* (mesma da lista)
+const RES_STATUS_CHIP: Record<Reservation['status'], string> = {
+  tentative:   'bg-status-attention-soft text-status-attention-text border-status-attention-border',
+  confirmed:   'bg-status-progress-soft text-status-progress-text border-status-progress-border',
+  checked_in:  'bg-status-ready text-bone-50 border-status-ready',
+  checked_out: 'bg-bone-200 text-ink-400 border-bone-300',
+  cancelled:   'bg-status-alert-soft text-status-alert-text border-status-alert-border',
+  no_show:     'bg-clay-50 text-clay-600 border-clay-200',
+}
+
+// Tom do tipo de lançamento no folio
+function folioKindTone(kind: FolioItemKind): string {
+  if (kind === 'payment') return 'bg-status-ready-soft text-status-ready-text border-status-ready-border'
+  if (kind === 'refund' || kind === 'discount') return 'bg-clay-50 text-clay-600 border-clay-200'
+  if (kind === 'adjustment') return 'bg-status-attention-soft text-status-attention-text border-status-attention-border'
+  return 'bg-bone-100 text-ink-500 border-bone-300'
 }
 
 type ChargeForm = {
@@ -213,7 +232,7 @@ export default function ReservationDetailPage() {
   const [checkinUrl, setCheckinUrl] = useState<string | null>(null)
   // Sprint 11 — histórico (event_log) da reserva
   const [history, setHistory] = useState<HistoryEvent[]>([])
-  const [historyOpen, setHistoryOpen] = useState(true)
+  const [infoTab, setInfoTab] = useState<'history' | 'attachments' | 'comms'>('history')
   const [historyExpandedId, setHistoryExpandedId] = useState<string | null>(null)
   // Round A1 — anexos (gap Sprint 9)
   const [attachments, setAttachments] = useState<AttachmentRow[]>([])
@@ -222,7 +241,6 @@ export default function ReservationDetailPage() {
   const [uploading, setUploading] = useState(false)
   // Round B2 — comunicações (gap Sprint 10)
   const [communications, setCommunications] = useState<CommunicationRow[]>([])
-  const [commsOpen, setCommsOpen] = useState(false)
   // Sprint 12 — promo code + cancellation fee preview + source detail
   const [promoCode, setPromoCode] = useState('')
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; name: string; discount: number } | null>(null)
@@ -1223,13 +1241,41 @@ export default function ReservationDetailPage() {
 
   if (loading) {
     return (
-      <div className="page-enter">
+      <div className="min-h-screen">
         <Header title={t('res.title')} />
-        <div className="p-8 text-center text-sm text-ink-500">{t('common.loading')}</div>
+        <div className="px-4 sm:px-6 md:px-10 py-6 md:py-8 max-w-4xl mx-auto space-y-6" aria-busy="true">
+          <span className="sr-only">{t('common.loading')}</span>
+          <div className="space-y-3">
+            <div className="h-3 w-28 rounded-full skeleton-shimmer bg-bone-200" />
+            <div className="h-10 w-72 max-w-full rounded-full skeleton-shimmer bg-bone-200" />
+            <div className="h-3 w-56 rounded-full skeleton-shimmer bg-bone-200" />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[0, 1, 2].map(i => <div key={i} className="h-32 rounded-[20px] skeleton-shimmer bg-bone-200" />)}
+          </div>
+          <div className="h-64 rounded-[20px] skeleton-shimmer bg-bone-200" />
+        </div>
       </div>
     )
   }
-  if (!res) return null
+  if (!res) {
+    return (
+      <div className="min-h-screen">
+        <Header title={t('res.title')} />
+        <div className="px-4 sm:px-6 md:px-10 py-16 max-w-xl mx-auto text-center">
+          <Reveal className="card-luxury px-6 py-12">
+            <p className="kicker">{t('res.title')}</p>
+            <h1 className="font-display text-[28px] text-ink-700 mt-2">Reserva não encontrada.</h1>
+            <p className="text-sm text-ink-400 mt-2">Ela pode ter sido removida ou pertencer a outro hotel.</p>
+            <Link href="/manager/reservations" className="cc-btn-secondary mt-6 inline-flex items-center gap-1.5">
+              <ArrowLeft size={14} strokeWidth={1.5} />
+              {t('res.backToList')}
+            </Link>
+          </Reveal>
+        </div>
+      </div>
+    )
+  }
 
   const item = items[0]
   const roomType = item ? roomTypeById.get(item.roomTypeId) : null
@@ -1255,30 +1301,38 @@ export default function ReservationDetailPage() {
   // atrás, marcação por engano, late check-in)
   const canRevert = res.status === 'cancelled' || res.status === 'no_show'
 
+  const secondaryBtn = 'cc-btn-secondary !px-3.5 !py-2 !text-[13px] inline-flex items-center gap-1.5'
+  const dangerBtn = 'cc-btn-ghost !px-3.5 !py-2 !text-[13px] inline-flex items-center gap-1.5 !text-status-alert-text hover:!bg-status-alert-soft'
+
   return (
-    <div className="page-enter">
+    <div className="min-h-screen">
       <Header title={t('res.title')} />
 
-      <div className="px-6 md:px-10 py-6 max-w-4xl mx-auto">
-        <Link href="/manager/reservations" className="text-xs text-ink-500 hover:text-ink-700 inline-flex items-center gap-1 mb-4">
-          <ArrowLeft size={12} strokeWidth={1.5} />
+      <div className="px-4 sm:px-6 md:px-10 py-6 md:py-8 max-w-4xl mx-auto">
+        <Link href="/manager/reservations" className="group text-xs text-ink-400 hover:text-ink-700 inline-flex items-center gap-1.5 mb-5 transition-colors duration-mh-fast">
+          <ArrowLeft size={12} strokeWidth={1.5} className="transition-transform duration-mh-fast ease-mh group-hover:-translate-x-0.5" />
           {t('res.backToList')}
         </Link>
 
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs text-ink-400 font-mono">{res.confirmationCode}</div>
-            <h1 className="font-display text-3xl text-ink-700">
-              {guest?.fullName ?? t('res.noGuest')}
-            </h1>
-            <div className="text-sm text-ink-500 mt-1">
-              {res.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'long', year: 'numeric' })}
-              {' → '}
-              {res.checkOutDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'long', year: 'numeric' })}
-              {' · '}{res.nights} {res.nights === 1 ? 'noite' : 'noites'}
-            </div>
+        <Reveal className="mb-7">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="kicker">{res.confirmationCode}</span>
+            <span className={cn('text-[10.5px] font-medium px-2.5 py-0.5 rounded-full border', RES_STATUS_CHIP[res.status])}>
+              {t(`res.status.${res.status}`)}
+            </span>
           </div>
-          <div className="flex gap-2 flex-wrap">
+          <h1 className="font-display text-[34px] md:text-mh-display-l leading-[1.02] tracking-[-0.025em] text-ink-700 mt-2">
+            {guest?.fullName ?? t('res.noGuest')}
+          </h1>
+          <div className="mono-label !normal-case !tracking-[0.03em] !text-[12.5px] mt-3 flex items-center gap-2 flex-wrap">
+            <span>{res.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'long', year: 'numeric' })}</span>
+            <span className="text-clay-400" aria-hidden>→</span>
+            <span>{res.checkOutDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'long', year: 'numeric' })}</span>
+            <span aria-hidden>·</span>
+            <span>{res.nights} {res.nights === 1 ? 'noite' : 'noites'}</span>
+          </div>
+
+          <div className="flex gap-2 flex-wrap mt-5">
             {canCheckIn && (
               <button onClick={checkIn} disabled={busy} className="cc-btn-primary inline-flex items-center gap-1.5">
                 <LogIn size={14} strokeWidth={1.5} />
@@ -1291,41 +1345,29 @@ export default function ReservationDetailPage() {
                 {t('res.doCheckOut')}
               </button>
             )}
-            {canEdit && (
-              <button onClick={openEdit} disabled={busy} className="cc-btn-ghost inline-flex items-center gap-1.5">
-                <Pencil size={14} strokeWidth={1.5} />
-                {t('res.edit')}
-              </button>
-            )}
-            {canMove && item?.roomId && (
-              <button onClick={openMoveRoom} disabled={busy} className="cc-btn-ghost inline-flex items-center gap-1.5">
-                <Move size={14} strokeWidth={1.5} />
-                {t('res.moveRoom')}
-              </button>
-            )}
-            {canNoShow && (
-              <button onClick={openNoShow} disabled={busy} className="cc-btn-ghost inline-flex items-center gap-1.5 text-status-alert">
-                <UserX size={14} strokeWidth={1.5} />
-                {t('res.doNoShow')}
-              </button>
-            )}
-            {canCancel && (
-              <button onClick={openCancel} disabled={busy} className="cc-btn-ghost inline-flex items-center gap-1.5 text-status-alert">
-                <Ban size={14} strokeWidth={1.5} />
-                {t('res.doCancel')}
-              </button>
-            )}
             {canRevert && (
               <button onClick={openRevert} disabled={busy} className="cc-btn-primary inline-flex items-center gap-1.5">
                 <RotateCcw size={14} strokeWidth={1.5} />
                 {t('res.revert')}
               </button>
             )}
+            {canEdit && (
+              <button onClick={openEdit} disabled={busy} className={secondaryBtn}>
+                <Pencil size={14} strokeWidth={1.5} />
+                {t('res.edit')}
+              </button>
+            )}
+            {canMove && item?.roomId && (
+              <button onClick={openMoveRoom} disabled={busy} className={secondaryBtn}>
+                <Move size={14} strokeWidth={1.5} />
+                {t('res.moveRoom')}
+              </button>
+            )}
             {(res.status === 'tentative' || res.status === 'confirmed') && (
               <button
                 onClick={generateCheckinLink}
                 disabled={busy}
-                className="cc-btn-ghost inline-flex items-center gap-1.5"
+                className={secondaryBtn}
                 title="Gerar link de pré-check-in"
               >
                 <LinkIcon size={14} strokeWidth={1.5} />
@@ -1336,7 +1378,7 @@ export default function ReservationDetailPage() {
               <button
                 onClick={printVoucher}
                 disabled={busy}
-                className="cc-btn-ghost inline-flex items-center gap-1.5"
+                className={secondaryBtn}
                 title="Gerar voucher (PDF) pra apresentar na chegada"
               >
                 <Ticket size={14} strokeWidth={1.5} />
@@ -1347,21 +1389,38 @@ export default function ReservationDetailPage() {
               <button
                 onClick={generateSurvey}
                 disabled={busy}
-                className="cc-btn-ghost inline-flex items-center gap-1.5"
+                className={secondaryBtn}
                 title="Enviar pesquisa pós-stay (NPS)"
               >
                 <Star size={14} strokeWidth={1.5} />
                 Enviar pesquisa
               </button>
             )}
+            {canNoShow && (
+              <button onClick={openNoShow} disabled={busy} className={dangerBtn}>
+                <UserX size={14} strokeWidth={1.5} />
+                {t('res.doNoShow')}
+              </button>
+            )}
+            {canCancel && (
+              <button onClick={openCancel} disabled={busy} className={dangerBtn}>
+                <Ban size={14} strokeWidth={1.5} />
+                {t('res.doCancel')}
+              </button>
+            )}
           </div>
-        </div>
+        </Reveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 mb-6">
           <InfoCard title={t('res.guest')} icon={UserIcon}>
             {guest ? (
               <>
-                <div className="font-medium text-ink-700">{guest.fullName}</div>
+                <Link
+                  href={`/manager/guests/${guest.id}`}
+                  className="font-medium text-ink-700 hover:text-sage-600 transition-colors duration-mh-fast"
+                >
+                  {guest.fullName}
+                </Link>
                 {guest.email && (
                   <div className="text-xs text-ink-600 flex items-center gap-1 mt-1.5">
                     <Mail size={11} strokeWidth={1.5} className="text-ink-400" />
@@ -1392,8 +1451,8 @@ export default function ReservationDetailPage() {
                   </div>
                 )}
                 {guest.documentNumber && (
-                  <div className="text-xs text-ink-500 mt-1.5">
-                    {guest.documentType?.toUpperCase()} {guest.documentNumber}
+                  <div className="mono-label !text-[10.5px] mt-2">
+                    {guest.documentType?.toUpperCase()} · {guest.documentNumber}
                   </div>
                 )}
               </>
@@ -1403,14 +1462,17 @@ export default function ReservationDetailPage() {
           <InfoCard title={t('res.room')} icon={BedDouble}>
             {assignedRoom ? (
               <>
-                <div className="font-medium text-ink-700">#{assignedRoom.number}</div>
-                <div className="text-xs text-ink-500">{roomType?.name}</div>
-                <div className="text-[10px] text-ink-400 mt-0.5 uppercase">{assignedRoom.status}</div>
+                <div className="font-display text-[28px] leading-none text-ink-700 tabular-nums">{assignedRoom.number}</div>
+                <div className="text-xs text-ink-500 mt-1.5">{roomType?.name}</div>
+                <div className="mono-label !text-[10px] mt-1">{assignedRoom.status}</div>
               </>
             ) : (
               <>
                 <div className="text-sm text-ink-500">{roomType?.name ?? '—'}</div>
-                <div className="text-[10px] text-ink-400 mt-0.5">{t('res.roomNotAssigned')}</div>
+                <div className="text-[11px] text-status-attention-text mt-1 inline-flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-status-attention-dot" aria-hidden />
+                  {t('res.roomNotAssigned')}
+                </div>
                 {res.status !== 'cancelled' && res.status !== 'checked_out' && availableRooms.length > 0 && (
                   <select
                     onChange={(e) => e.target.value && assignRoom(e.target.value)}
@@ -1429,10 +1491,13 @@ export default function ReservationDetailPage() {
           </InfoCard>
 
           <InfoCard title={t('res.total')} icon={DollarSign}>
-            <div className="font-medium text-ink-700 text-lg tabular-nums">
+            <div className="font-display text-[28px] leading-none text-ink-700 tabular-nums tracking-[-0.02em]">
               R$ {res.totalAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
             </div>
-            <div className="text-xs text-ink-500 mt-0.5">
+            <div className={cn(
+              'text-xs mt-1.5',
+              res.paymentStatus === 'paid' ? 'text-sage-600' : res.paymentStatus === 'unpaid' ? 'text-clay-500' : 'text-ink-500',
+            )}>
               {res.paymentStatus === 'unpaid' ? 'Não pago'
                 : res.paymentStatus === 'partial' ? 'Parcial'
                 : res.paymentStatus === 'paid' ? 'Pago'
@@ -1440,8 +1505,8 @@ export default function ReservationDetailPage() {
                 : res.paymentStatus}
             </div>
             {folio && (
-              <div className="text-[10px] text-ink-400 mt-0.5">
-                {t('res.balance')}: R$ {folio.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
+              <div className="mono-label !text-[10px] mt-1">
+                {t('res.balance')} · R$ {folio.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
               </div>
             )}
           </InfoCard>
@@ -1451,15 +1516,18 @@ export default function ReservationDetailPage() {
         {res && (
           <div className="card-luxury mb-6 p-5">
             <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
-              <h3 className="font-display text-lg text-ink-700 inline-flex items-center gap-2">
-                <Ticket size={18} strokeWidth={1.5} />
-                Pricing & origem
-              </h3>
+              <div>
+                <p className="kicker">Pricing</p>
+                <h3 className="font-display text-[20px] text-ink-700 inline-flex items-center gap-2 mt-0.5">
+                  <Ticket size={16} strokeWidth={1.5} className="text-sage-600" />
+                  Pricing & origem
+                </h3>
+              </div>
               <div className="flex gap-2 flex-wrap">
                 {!appliedPromo && ['tentative', 'confirmed'].includes(res.status) && (
                   <button
                     onClick={() => setShowPromoForm(true)}
-                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                    className="cc-btn-ghost !px-3 !py-1.5 inline-flex items-center gap-1.5 !text-xs"
                   >
                     <Ticket size={12} strokeWidth={1.5} />
                     Aplicar código
@@ -1467,7 +1535,7 @@ export default function ReservationDetailPage() {
                 )}
                 <button
                   onClick={() => setShowSourceEdit(true)}
-                  className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                  className="cc-btn-ghost !px-3 !py-1.5 inline-flex items-center gap-1.5 !text-xs"
                 >
                   <Pencil size={12} strokeWidth={1.5} />
                   Editar origem
@@ -1478,11 +1546,11 @@ export default function ReservationDetailPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {/* Promo code aplicado */}
               {appliedPromo && (
-                <div className="bg-sage-100/40 border border-sage-300/60 rounded-lg p-3">
-                  <div className="text-[10px] uppercase tracking-wide text-sage-700 font-medium mb-1">
+                <div className="bg-sage-500/[0.07] border border-sage-500/20 rounded-[14px] p-3.5">
+                  <div className="kicker !text-[10px] !text-sage-600 mb-1">
                     Código aplicado
                   </div>
-                  <div className="font-mono text-sm font-bold tracking-wider text-sage-800">
+                  <div className="font-mono text-sm font-semibold tracking-wider text-sage-700">
                     {appliedPromo.code}
                   </div>
                   <div className="text-xs text-ink-500 mb-2">{appliedPromo.name}</div>
@@ -1493,7 +1561,7 @@ export default function ReservationDetailPage() {
                     <button
                       onClick={removePromoCode}
                       disabled={busy}
-                      className="mt-2 text-[11px] text-status-alert hover:underline"
+                      className="mt-2 text-[11px] text-status-alert-text hover:underline"
                     >
                       Remover código
                     </button>
@@ -1502,8 +1570,8 @@ export default function ReservationDetailPage() {
               )}
 
               {/* Source/origem */}
-              <div className="bg-bone-100/40 border border-bone-300/60 rounded-lg p-3">
-                <div className="text-[10px] uppercase tracking-wide text-ink-500 font-medium mb-1">
+              <div className="bg-bone-100 border border-bone-200 rounded-[14px] p-3.5">
+                <div className="kicker !text-[10px] mb-1">
                   Origem da reserva
                 </div>
                 <div className="text-sm text-ink-700 capitalize">
@@ -1516,7 +1584,7 @@ export default function ReservationDetailPage() {
                   Canal: <span className="font-medium">{res.channel}</span>
                 </div>
                 {res.commissionPct != null && res.commissionPct > 0 && (
-                  <div className="text-xs text-clay-700 tabular-nums mt-1">
+                  <div className="text-xs text-clay-600 tabular-nums mt-1">
                     Comissão: {res.commissionPct.toFixed(1)}% · R$ {(res.commissionAmount ?? 0).toFixed(2)}
                   </div>
                 )}
@@ -1525,20 +1593,20 @@ export default function ReservationDetailPage() {
               {/* Preview taxa de cancelamento */}
               {cancelFeePreview && (
                 <div className={cn(
-                  'border rounded-lg p-3',
+                  'border rounded-[14px] p-3.5',
                   cancelFeePreview.feeKind === 'free'
-                    ? 'bg-sage-100/40 border-sage-300/60'
+                    ? 'bg-sage-500/[0.07] border-sage-500/20'
                     : cancelFeePreview.feeKind === 'no_show'
                     ? 'bg-status-alert/10 border-status-alert/30'
-                    : 'bg-clay-100/40 border-clay-300/60',
+                    : 'bg-clay-400/[0.08] border-clay-400/25',
                 )}>
-                  <div className="text-[10px] uppercase tracking-wide text-ink-500 font-medium mb-1">
+                  <div className="kicker !text-[10px] mb-1">
                     Taxa se cancelar agora
                   </div>
                   <div className={cn(
                     'font-display text-xl tabular-nums',
-                    cancelFeePreview.feeKind === 'free' ? 'text-sage-700' :
-                    cancelFeePreview.feeKind === 'no_show' ? 'text-status-alert' : 'text-clay-700',
+                    cancelFeePreview.feeKind === 'free' ? 'text-sage-600' :
+                    cancelFeePreview.feeKind === 'no_show' ? 'text-status-alert-text' : 'text-clay-600',
                   )}>
                     {cancelFeePreview.feeKind === 'free' ? 'Grátis'
                       : `R$ ${cancelFeePreview.feeAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}`}
@@ -1558,7 +1626,7 @@ export default function ReservationDetailPage() {
                     )}
                   </div>
                   {cancelFeePreview.freeWindowHours != null && cancelFeePreview.feeKind !== 'free' && (
-                    <div className="text-[10px] text-ink-400 mt-1">
+                    <div className="mono-label !text-[10px] mt-1.5">
                       Janela grátis: {cancelFeePreview.freeWindowHours}h antes
                     </div>
                   )}
@@ -1570,28 +1638,28 @@ export default function ReservationDetailPage() {
 
         {/* Folio */}
         {folio && (
-          <div className="card-luxury mb-6">
-            <div className="p-4 border-b border-cc-border flex items-center justify-between gap-2 flex-wrap">
+          <div className="card-luxury mb-6 overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-bone-200 flex items-center justify-between gap-3 flex-wrap">
               <div>
-                <h3 className="font-display text-lg text-ink-700">
+                <p className="kicker">
+                  {folio.status}
+                  {guest && ` · ${guest.fullName}`}
+                </p>
+                <h3 className="font-display text-[22px] text-ink-700 mt-0.5">
                   {t('res.folio')}
                   {folios.length > 1 && (
-                    <span className="text-xs text-ink-400 font-sans font-normal ml-2">
-                      (1 de {folios.length})
+                    <span className="mono-label !text-[11px] ml-2 align-middle">
+                      1 de {folios.length}
                     </span>
                   )}
                 </h3>
-                <div className="text-[10px] text-ink-400 uppercase">
-                  {folio.status}
-                  {guest && ` · ${guest.fullName}`}
-                </div>
               </div>
               <div className="flex gap-2 flex-wrap">
                 {folio.status === 'open' && folioItems.length > 1 && (
                   <button
                     onClick={openSplit}
                     disabled={busy}
-                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                    className="cc-btn-ghost !px-3 !py-1.5 inline-flex items-center gap-1.5 !text-xs"
                   >
                     <Split size={12} strokeWidth={1.5} />
                     {t('res.split')}
@@ -1601,7 +1669,7 @@ export default function ReservationDetailPage() {
                   <button
                     onClick={createOnlinePayment}
                     disabled={busy}
-                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                    className="cc-btn-ghost !px-3 !py-1.5 inline-flex items-center gap-1.5 !text-xs"
                   >
                     <CreditCard size={12} strokeWidth={1.5} />
                     Cobrar online
@@ -1611,7 +1679,7 @@ export default function ReservationDetailPage() {
                   <button
                     onClick={emitInvoice}
                     disabled={busy}
-                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                    className="cc-btn-ghost !px-3 !py-1.5 inline-flex items-center gap-1.5 !text-xs"
                   >
                     <Receipt size={12} strokeWidth={1.5} />
                     Emitir NF
@@ -1621,7 +1689,7 @@ export default function ReservationDetailPage() {
                   <button
                     onClick={() => setShowProforma(true)}
                     disabled={busy}
-                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                    className="cc-btn-ghost !px-3 !py-1.5 inline-flex items-center gap-1.5 !text-xs"
                     title="Enviar pré-fatura ao hóspede"
                   >
                     <Send size={12} strokeWidth={1.5} />
@@ -1631,7 +1699,7 @@ export default function ReservationDetailPage() {
                 {folioItems.length > 0 && (
                   <button
                     onClick={() => printExtrato('extrato')}
-                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                    className="cc-btn-ghost !px-3 !py-1.5 inline-flex items-center gap-1.5 !text-xs"
                     title="Baixar extrato em PDF"
                   >
                     <Printer size={12} strokeWidth={1.5} />
@@ -1641,7 +1709,7 @@ export default function ReservationDetailPage() {
                 {folio.status === 'open' && (
                   <button
                     onClick={() => setShowCharge(true)}
-                    className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+                    className="cc-btn-ghost !px-3 !py-1.5 inline-flex items-center gap-1.5 !text-xs"
                   >
                     <Plus size={12} strokeWidth={1.5} />
                     {t('res.addCharge')}
@@ -1649,10 +1717,37 @@ export default function ReservationDetailPage() {
                 )}
               </div>
             </div>
+            {/* Resumo do folio — lançamentos · pagamentos · saldo */}
+            <div className="grid grid-cols-3 divide-x divide-bone-200 border-b border-bone-200 bg-bone-100">
+              <div className="px-4 sm:px-5 py-3">
+                <div className="kicker !text-[10px]">Lançamentos</div>
+                <div className="font-mono text-[14px] tabular-nums text-ink-700 mt-1">
+                  R$ {folio.totalCharges.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
+                </div>
+              </div>
+              <div className="px-4 sm:px-5 py-3">
+                <div className="kicker !text-[10px]">Pagamentos</div>
+                <div className="font-mono text-[14px] tabular-nums text-sage-600 mt-1">
+                  R$ {folio.totalPayments.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
+                </div>
+              </div>
+              <div className="px-4 sm:px-5 py-3">
+                <div className="kicker !text-[10px]">{t('res.balance')}</div>
+                <div className={cn(
+                  'font-mono text-[14px] tabular-nums font-medium mt-1',
+                  folio.balance > 0 ? 'text-clay-500' : 'text-sage-600',
+                )}>
+                  R$ {folio.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
+                </div>
+              </div>
+            </div>
             {folioItems.length === 0 ? (
-              <div className="p-6 text-center text-sm text-ink-400">{t('res.noCharges')}</div>
+              <div className="px-6 py-10 text-center">
+                <Receipt size={20} strokeWidth={1.5} className="mx-auto text-ink-300 mb-2" />
+                <p className="font-display text-[17px] text-ink-500">{t('res.noCharges')}</p>
+              </div>
             ) : (
-              <div className="divide-y divide-cc-border">
+              <div className="divide-y divide-bone-200">
                 {folioItems.map(fi => {
                   // @ts-expect-error voided not in mapper yet
                   const isVoided = Boolean(fi.voided)
@@ -1660,18 +1755,24 @@ export default function ReservationDetailPage() {
                     <div
                       key={fi.id}
                       className={cn(
-                        'group p-3 flex items-center justify-between gap-2 text-sm transition',
-                        isVoided ? 'opacity-50' : 'hover:bg-bone-100/40',
+                        'group px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-sm transition-colors duration-mh-fast ease-mh',
+                        isVoided ? 'opacity-50' : 'hover:bg-sage-500/[0.04]',
                       )}
                     >
+                      <span className="hidden sm:block mono-label !text-[10.5px] tabular-nums w-[74px] flex-shrink-0">
+                        {fi.postedAt.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit', year: '2-digit' })}
+                      </span>
                       <div className="flex-1 min-w-0">
-                        <div className={cn('text-ink-700', isVoided && 'line-through')}>
+                        <div className={cn('text-ink-700 truncate', isVoided && 'line-through')}>
                           {fi.description}
                         </div>
-                        <div className="text-[10px] text-ink-400 uppercase mt-0.5">
-                          {fi.kind}{fi.paymentMethod && ` · ${fi.paymentMethod}`}
-                          {' · '}{fi.postedAt.toLocaleDateString(getBcpLocaleNow())}
-                          {isVoided && ' · estornado'}
+                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                          <span className={cn('text-[10px] px-2 py-px rounded-full border font-mono uppercase tracking-[0.06em]', folioKindTone(fi.kind))}>
+                            {fi.kind}
+                          </span>
+                          {fi.paymentMethod && <span className="mono-label !text-[10px]">{fi.paymentMethod}</span>}
+                          <span className="sm:hidden mono-label !text-[10px]">{fi.postedAt.toLocaleDateString(getBcpLocaleNow())}</span>
+                          {isVoided && <span className="mono-label !text-[10px] !text-status-alert-text">estornado</span>}
                         </div>
                       </div>
                       {/* Hover actions — só em folio aberto e item não-estornado */}
@@ -1681,7 +1782,7 @@ export default function ReservationDetailPage() {
                             <button
                               onClick={() => { setTransferTarget(fi); setTransferToFolio(''); setTransferReason('') }}
                               disabled={busy}
-                              className="p-1.5 rounded-full hover:bg-sage-100 text-ink-500 hover:text-sage-700 transition"
+                              className="p-1.5 rounded-full hover:bg-sage-500/[0.1] text-ink-500 hover:text-sage-600 transition-colors duration-mh-fast"
                               title="Transferir lançamento"
                             >
                               <ArrowRightLeft size={12} strokeWidth={1.5} />
@@ -1690,7 +1791,7 @@ export default function ReservationDetailPage() {
                           <button
                             onClick={() => { setVoidTarget(fi); setVoidReason('') }}
                             disabled={busy}
-                            className="p-1.5 rounded-full hover:bg-status-alert-soft text-ink-500 hover:text-status-alert-text transition"
+                            className="p-1.5 rounded-full hover:bg-status-alert-soft text-ink-500 hover:text-status-alert-text transition-colors duration-mh-fast"
                             title="Estornar lançamento"
                           >
                             <RotateCw size={12} strokeWidth={1.5} />
@@ -1698,17 +1799,20 @@ export default function ReservationDetailPage() {
                         </div>
                       )}
                       <div className={cn(
-                        'tabular-nums font-medium flex-shrink-0',
-                        fi.amount < 0 ? 'text-sage-700' : 'text-ink-700',
+                        'font-mono text-[13.5px] tabular-nums font-medium flex-shrink-0 text-right min-w-[96px]',
+                        fi.amount < 0 ? 'text-sage-600' : 'text-ink-700',
                       )}>
                         R$ {fi.amount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                       </div>
                     </div>
                   )
                 })}
-                <div className="p-3 bg-sand-50 flex items-center justify-between text-sm font-medium">
-                  <span>{t('res.balance')}</span>
-                  <span className="tabular-nums">
+                <div className="px-4 sm:px-5 py-4 flex items-center justify-between gap-3">
+                  <span className="kicker !text-ink-500">{t('res.balance')}</span>
+                  <span className={cn(
+                    'font-display text-[26px] leading-none tabular-nums tracking-[-0.02em]',
+                    folio.balance > 0 ? 'text-clay-500' : 'text-sage-600',
+                  )}>
                     R$ {folio.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                   </span>
                 </div>
@@ -1721,19 +1825,19 @@ export default function ReservationDetailPage() {
             detalhe completo vem em feature futura. Os splits herdam a
             mesma reservation_id, então recarregam junto no load(). */}
         {folios.length > 1 && (
-          <div className="card-luxury mb-6">
-            <div className="p-4 border-b border-cc-border">
-              <h3 className="font-display text-lg text-ink-700">
+          <div className="card-luxury mb-6 overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-bone-200">
+              <p className="kicker">Splits</p>
+              <h3 className="font-display text-[20px] text-ink-700 mt-0.5">
                 {t('res.folio')} · {folios.length - 1} {folios.length - 1 === 1 ? 'adicional' : 'adicionais'}
               </h3>
-              <div className="text-[10px] text-ink-400 uppercase">Splits</div>
             </div>
-            <div className="divide-y divide-cc-border">
+            <div className="divide-y divide-bone-200">
               {folios.slice(1).map((f, idx) => (
-                <div key={f.id} className="p-3 flex items-center justify-between text-sm">
+                <div key={f.id} className="px-4 sm:px-5 py-3 flex items-center justify-between text-sm hover:bg-sage-500/[0.04] transition-colors duration-mh-fast">
                   <div>
                     <div className="text-ink-700 font-mono text-xs">{f.id}</div>
-                    <div className="text-[10px] text-ink-400 uppercase mt-0.5">
+                    <div className="mono-label !text-[10px] mt-0.5">
                       {f.status}
                       {f.primaryGuestId
                         ? ` · guest ${f.primaryGuestId}`
@@ -1741,7 +1845,7 @@ export default function ReservationDetailPage() {
                       {' · folio #'}{idx + 2}
                     </div>
                   </div>
-                  <div className="tabular-nums font-medium text-ink-700">
+                  <div className="font-mono text-[13.5px] tabular-nums font-medium text-ink-700">
                     R$ {f.balance.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                   </div>
                 </div>
@@ -1751,223 +1855,219 @@ export default function ReservationDetailPage() {
         )}
 
         {res.specialRequests && (
-          <div className="card-luxury p-4 mb-6">
-            <div className="text-xs text-ink-500 mb-1">{t('res.specialRequests')}</div>
-            <div className="text-sm text-ink-700 whitespace-pre-wrap">{res.specialRequests}</div>
+          <div className="card-luxury p-4 sm:p-5 mb-6">
+            <div className="kicker mb-1.5">{t('res.specialRequests')}</div>
+            <div className="text-sm text-ink-700 whitespace-pre-wrap leading-relaxed">{res.specialRequests}</div>
           </div>
         )}
 
-        {/* Round A1 — Anexos da reserva (Storage + metadata) */}
-        <section className="card-glass mb-4">
-          <div className="p-4 flex items-center justify-between border-b border-cc-border flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <Paperclip size={14} strokeWidth={1.5} className="text-ink-400" />
-              <h3 className="font-display text-lg text-ink-700">Anexos</h3>
-              <span className="text-[11px] font-mono text-ink-400">
-                {attachments.length} {attachments.length === 1 ? 'arquivo' : 'arquivos'}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <select
-                value={uploadKind}
-                onChange={(e) => setUploadKind(e.target.value as AttachmentRow['kind'])}
-                className="input !w-auto !text-xs !py-1.5"
-                disabled={uploading}
-              >
-                <option value="document">Documento</option>
-                <option value="contract">Contrato</option>
-                <option value="payment_proof">Comprovante</option>
-                <option value="voucher">Voucher</option>
-                <option value="email">E-mail</option>
-                <option value="other">Outro</option>
-              </select>
-              <label className={cn(
-                'cc-btn-ghost inline-flex items-center gap-1.5 text-xs cursor-pointer',
-                uploading && 'opacity-50 pointer-events-none',
-              )}>
-                <Upload size={12} strokeWidth={1.5} />
-                {uploading ? 'Enviando…' : 'Adicionar arquivo'}
-                <input
-                  type="file"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) uploadAttachment(f)
-                    e.target.value = ''
-                  }}
-                />
-              </label>
-            </div>
-          </div>
-          {attachments.length === 0 ? (
-            <div className="p-6 text-center text-sm text-ink-500">
-              Sem anexos. Use "Adicionar arquivo" pra subir contrato, comprovante, voucher etc.
-            </div>
-          ) : (
-            <div className="divide-y divide-cc-border">
-              {attachments.map(att => (
-                <div key={att.id} className="p-3 flex items-center gap-3 group hover:bg-bone-100/40 transition">
-                  <FileText size={16} strokeWidth={1.5} className="text-ink-400 flex-shrink-0" />
+        {/* Histórico · Anexos · Comunicações — abas em pílula (Sprint 11 + Round A1 + B2).
+            Histórico cobre o fluxo do Felipe (Totvs): "abrir reserva e ver o
+            log do que aconteceu, quem mexeu" — eventos da reserva + folios/items
+            relacionados, ordem cronológica reversa. */}
+        <Reveal className="mb-6">
+          <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+            <div className="inline-flex gap-1 p-1 rounded-full glass-subtle" role="tablist" aria-label="Registros da reserva">
+              {([
+                { id: 'history' as const, label: 'Histórico', icon: History, count: history.length },
+                { id: 'attachments' as const, label: 'Anexos', icon: Paperclip, count: attachments.length },
+                { id: 'comms' as const, label: 'Comunicações', icon: MessageSquare, count: communications.length },
+              ]).map(tab => {
+                const active = infoTab === tab.id
+                const TabIcon = tab.icon
+                return (
                   <button
-                    onClick={() => downloadAttachment(att)}
-                    className="flex-1 min-w-0 text-left"
-                  >
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm text-ink-700 truncate hover:underline">{att.file_name}</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-600 border border-bone-300">
-                        {ATTACHMENT_KIND_LABEL[att.kind]}
-                      </span>
-                    </div>
-                    {att.description && (
-                      <p className="text-[11px] text-ink-500 mt-0.5 italic">{att.description}</p>
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setInfoTab(tab.id)}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs transition-colors duration-mh-fast ease-mh',
+                      active ? 'mh-nav-pill text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
                     )}
-                    <p className="text-[10px] text-ink-400 mt-0.5">
-                      {new Date(att.uploaded_at).toLocaleString(getBcpLocaleNow())}
-                      {att.size_bytes && ` · ${(att.size_bytes / 1024).toFixed(1)} KB`}
-                    </p>
-                  </button>
-                  <button
-                    onClick={() => deleteAttachment(att)}
-                    disabled={busy}
-                    className="opacity-0 group-hover:opacity-100 p-1.5 rounded-full text-ink-500 hover:text-status-alert-text hover:bg-status-alert-soft transition"
-                    title="Remover anexo"
                   >
-                    <Trash2 size={13} strokeWidth={1.5} />
+                    <TabIcon size={13} strokeWidth={1.5} />
+                    {tab.label}
+                    <span className={cn('font-mono text-[10px] tabular-nums', active ? 'text-sage-600' : 'text-ink-300')}>{tab.count}</span>
                   </button>
+                )
+              })}
+            </div>
+            {infoTab === 'attachments' && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <select
+                  value={uploadKind}
+                  onChange={(e) => setUploadKind(e.target.value as AttachmentRow['kind'])}
+                  className="input !w-auto !text-xs !py-1.5 !rounded-full"
+                  disabled={uploading}
+                >
+                  <option value="document">Documento</option>
+                  <option value="contract">Contrato</option>
+                  <option value="payment_proof">Comprovante</option>
+                  <option value="voucher">Voucher</option>
+                  <option value="email">E-mail</option>
+                  <option value="other">Outro</option>
+                </select>
+                <label className={cn(
+                  'cc-btn-secondary !px-3.5 !py-1.5 inline-flex items-center gap-1.5 !text-xs cursor-pointer',
+                  uploading && 'opacity-50 pointer-events-none',
+                )}>
+                  <Upload size={12} strokeWidth={1.5} />
+                  {uploading ? 'Enviando…' : 'Adicionar arquivo'}
+                  <input
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) uploadAttachment(f)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
+          <section className="card-glass overflow-hidden" role="tabpanel">
+            {infoTab === 'attachments' && (
+              attachments.length === 0 ? (
+                <div className="px-6 py-10 text-center">
+                  <Paperclip size={20} strokeWidth={1.5} className="mx-auto text-ink-300 mb-2" />
+                  <p className="font-display text-[17px] text-ink-500">Sem anexos.</p>
+                  <p className="text-[12px] text-ink-400 mt-1">Contrato, comprovante ou voucher entram por "Adicionar arquivo".</p>
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Round B2 — Comunicações enviadas (WhatsApp / e-mail / SMS) */}
-        <section className="card-glass mb-4">
-          <button
-            onClick={() => setCommsOpen(s => !s)}
-            className="w-full p-4 flex items-center justify-between hover:bg-bone-100/40 transition rounded-t-[14px]"
-          >
-            <div className="flex items-center gap-2">
-              <MessageSquare size={14} strokeWidth={1.5} className="text-ink-400" />
-              <h3 className="font-display text-lg text-ink-700">Comunicações</h3>
-              <span className="text-[11px] font-mono text-ink-400">
-                {communications.length}
-              </span>
-            </div>
-            {commsOpen
-              ? <ChevronUp size={14} strokeWidth={1.5} className="text-ink-400" />
-              : <ChevronDown size={14} strokeWidth={1.5} className="text-ink-400" />}
-          </button>
-          {commsOpen && (
-            communications.length === 0 ? (
-              <div className="p-6 pt-0 text-center text-sm text-ink-500">
-                Nenhuma mensagem enviada ainda.
-              </div>
-            ) : (
-              <div className="divide-y divide-cc-border border-t border-cc-border">
-                {communications.map(c => (
-                  <div key={c.id} className="p-3 text-sm">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-600 border border-bone-300 font-medium">
-                        {c.kind.replace(/_/g, ' ')}
+              ) : (
+                <div className="divide-y divide-bone-200">
+                  {attachments.map(att => (
+                    <div key={att.id} className="px-4 py-3 flex items-center gap-3 group hover:bg-sage-500/[0.04] transition-colors duration-mh-fast">
+                      <span className="w-8 h-8 rounded-[10px] bg-bone-100 flex items-center justify-center flex-shrink-0 text-ink-400">
+                        <FileText size={15} strokeWidth={1.5} />
                       </span>
-                      <span className="text-[10px] text-ink-500 uppercase">{c.channel}</span>
-                      <span className="text-[10px] text-ink-400 font-mono">{c.recipient}</span>
-                      <span className={cn(
-                        'text-[10px] px-1.5 py-0.5 rounded-full',
-                        c.status === 'sent' ? 'bg-sage-100 text-sage-800' :
-                        c.status === 'failed' ? 'bg-status-alert-soft text-status-alert-text' :
-                        c.status === 'delivered' || c.status === 'read' ? 'bg-sage-100 text-sage-800' :
-                        'bg-bone-100 text-ink-500',
-                      )}>
-                        {c.status}
-                      </span>
-                      <span className="ml-auto text-[10px] text-ink-400">
-                        {new Date(c.created_at).toLocaleString(getBcpLocaleNow())}
-                      </span>
-                    </div>
-                    {c.subject && <div className="text-[11px] text-ink-700 mt-1 font-medium">{c.subject}</div>}
-                    <p className="text-[11px] text-ink-600 mt-1 whitespace-pre-wrap line-clamp-3">{c.content}</p>
-                  </div>
-                ))}
-              </div>
-            )
-          )}
-        </section>
-
-        {/* Sprint 11 — Histórico (audit log) desta reserva.
-            Cobre o fluxo do Felipe (Totvs): "abrir reserva e ver o
-            log do que aconteceu, quem mexeu". Eventos da reserva +
-            folios/items relacionados, ordem cronológica reversa. */}
-        <section className="card-glass mb-6">
-          <button
-            onClick={() => setHistoryOpen(s => !s)}
-            className="w-full p-4 flex items-center justify-between hover:bg-bone-100/40 transition rounded-t-[14px]"
-          >
-            <div className="flex items-center gap-2">
-              <History size={14} strokeWidth={1.5} className="text-ink-400" />
-              <h3 className="font-display text-lg text-ink-700">Histórico</h3>
-              <span className="text-[11px] font-mono text-ink-400">
-                {history.length} {history.length === 1 ? 'evento' : 'eventos'}
-              </span>
-            </div>
-            {historyOpen
-              ? <ChevronUp size={14} strokeWidth={1.5} className="text-ink-400" />
-              : <ChevronDown size={14} strokeWidth={1.5} className="text-ink-400" />}
-          </button>
-          {historyOpen && (
-            history.length === 0 ? (
-              <div className="p-6 pt-0 text-sm text-ink-500 text-center">
-                Sem eventos registrados ainda.
-              </div>
-            ) : (
-              <div className="divide-y divide-cc-border border-t border-cc-border">
-                {history.map(ev => {
-                  const expanded = historyExpandedId === ev.id
-                  return (
-                    <div
-                      key={ev.id}
-                      className="p-3 hover:bg-bone-100/40 transition cursor-pointer"
-                      onClick={() => setHistoryExpandedId(expanded ? null : ev.id)}
-                    >
-                      <div className="flex items-center gap-3 flex-wrap">
-                        <span className="text-[10px] font-mono text-ink-400 w-24 flex-shrink-0">
-                          {new Date(ev.created_at).toLocaleString(getBcpLocaleNow(), {
-                            day: '2-digit', month: '2-digit',
-                            hour: '2-digit', minute: '2-digit',
-                          })}
-                        </span>
-                        <span className={cn('text-[10px] px-2 py-0.5 rounded-full border font-medium', eventTone(ev.event_type))}>
-                          {eventLabel(ev.event_type)}
-                        </span>
-                        <span className="text-xs text-ink-600 inline-flex items-center gap-1">
-                          <UserIcon size={11} strokeWidth={1.5} className="text-ink-400" />
-                          {ev.actor_name ?? <em className="text-ink-400">sistema</em>}
-                        </span>
-                        {ev.entity_type !== 'reservation' && (
-                          <span className="text-[10px] font-mono text-ink-400">
-                            {ev.entity_type}/{ev.entity_id}
+                      <button
+                        onClick={() => downloadAttachment(att)}
+                        className="flex-1 min-w-0 text-left"
+                      >
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm text-ink-700 truncate group-hover:text-sage-600 transition-colors duration-mh-fast">{att.file_name}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-500 border border-bone-300">
+                            {ATTACHMENT_KIND_LABEL[att.kind]}
                           </span>
+                        </div>
+                        {att.description && (
+                          <p className="text-[11.5px] text-ink-500 mt-0.5">{att.description}</p>
                         )}
-                        <span className="ml-auto">
-                          {expanded
-                            ? <ChevronUp size={11} strokeWidth={1.5} className="text-ink-400" />
-                            : <ChevronDown size={11} strokeWidth={1.5} className="text-ink-400" />}
+                        <p className="mono-label !text-[10px] mt-0.5">
+                          {new Date(att.uploaded_at).toLocaleString(getBcpLocaleNow())}
+                          {att.size_bytes && ` · ${(att.size_bytes / 1024).toFixed(1)} KB`}
+                        </p>
+                      </button>
+                      <button
+                        onClick={() => deleteAttachment(att)}
+                        disabled={busy}
+                        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1.5 rounded-full text-ink-500 hover:text-status-alert-text hover:bg-status-alert-soft transition"
+                        title="Remover anexo"
+                      >
+                        <Trash2 size={13} strokeWidth={1.5} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )
+            )}
+
+            {infoTab === 'comms' && (
+              communications.length === 0 ? (
+                <div className="px-6 py-10 text-center">
+                  <MessageSquare size={20} strokeWidth={1.5} className="mx-auto text-ink-300 mb-2" />
+                  <p className="font-display text-[17px] text-ink-500">Nenhuma mensagem enviada.</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-bone-200">
+                  {communications.map(c => (
+                    <div key={c.id} className="px-4 py-3 text-sm hover:bg-sage-500/[0.04] transition-colors duration-mh-fast">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-500 border border-bone-300 font-medium">
+                          {c.kind.replace(/_/g, ' ')}
+                        </span>
+                        <span className="mono-label !text-[10px]">{c.channel}</span>
+                        <span className="text-[10px] text-ink-400 font-mono">{c.recipient}</span>
+                        <span className={cn(
+                          'text-[10px] px-2 py-0.5 rounded-full border',
+                          c.status === 'sent' ? 'bg-status-ready-soft text-status-ready-text border-status-ready-border' :
+                          c.status === 'failed' ? 'bg-status-alert-soft text-status-alert-text border-status-alert-border' :
+                          c.status === 'delivered' || c.status === 'read' ? 'bg-status-ready-soft text-status-ready-text border-status-ready-border' :
+                          'bg-bone-100 text-ink-500 border-bone-300',
+                        )}>
+                          {c.status}
+                        </span>
+                        <span className="ml-auto mono-label !text-[10px] tabular-nums">
+                          {new Date(c.created_at).toLocaleString(getBcpLocaleNow())}
                         </span>
                       </div>
-                      {expanded && (
-                        <pre className="mt-2 text-[10px] text-ink-600 bg-bone-50/50 border border-bone-300/40 rounded-[8px] p-2.5 overflow-x-auto">
-{JSON.stringify(ev.payload, null, 2)}
-                        </pre>
-                      )}
+                      {c.subject && <div className="text-[12px] text-ink-700 mt-1.5 font-medium">{c.subject}</div>}
+                      <p className="text-[12px] text-ink-500 mt-1 whitespace-pre-wrap line-clamp-3">{c.content}</p>
                     </div>
-                  )
-                })}
-              </div>
-            )
-          )}
-        </section>
+                  ))}
+                </div>
+              )
+            )}
 
-        <div className="text-[10px] text-ink-400 space-y-0.5">
+            {infoTab === 'history' && (
+              history.length === 0 ? (
+                <div className="px-6 py-10 text-center">
+                  <History size={20} strokeWidth={1.5} className="mx-auto text-ink-300 mb-2" />
+                  <p className="font-display text-[17px] text-ink-500">Sem eventos registrados.</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-bone-200">
+                  {history.map(ev => {
+                    const expanded = historyExpandedId === ev.id
+                    return (
+                      <div
+                        key={ev.id}
+                        className="px-4 py-3 hover:bg-sage-500/[0.04] transition-colors duration-mh-fast cursor-pointer"
+                        onClick={() => setHistoryExpandedId(expanded ? null : ev.id)}
+                      >
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <span className="mono-label !text-[10.5px] tabular-nums w-24 flex-shrink-0">
+                            {new Date(ev.created_at).toLocaleString(getBcpLocaleNow(), {
+                              day: '2-digit', month: '2-digit',
+                              hour: '2-digit', minute: '2-digit',
+                            })}
+                          </span>
+                          <span className={cn('text-[10px] px-2 py-0.5 rounded-full border font-medium', eventTone(ev.event_type))}>
+                            {eventLabel(ev.event_type)}
+                          </span>
+                          <span className="text-xs text-ink-500 inline-flex items-center gap-1">
+                            <UserIcon size={11} strokeWidth={1.5} className="text-ink-400" />
+                            {ev.actor_name ?? <span className="text-ink-400">sistema</span>}
+                          </span>
+                          {ev.entity_type !== 'reservation' && (
+                            <span className="text-[10px] font-mono text-ink-400">
+                              {ev.entity_type}/{ev.entity_id}
+                            </span>
+                          )}
+                          <span className="ml-auto">
+                            {expanded
+                              ? <ChevronUp size={12} strokeWidth={1.5} className="text-ink-400" />
+                              : <ChevronDown size={12} strokeWidth={1.5} className="text-ink-400" />}
+                          </span>
+                        </div>
+                        {expanded && (
+                          <pre className="mt-2 text-[10.5px] font-mono text-ink-600 bg-bone-100 border border-bone-200 rounded-[12px] p-3 overflow-x-auto animate-fade-in">
+{JSON.stringify(ev.payload, null, 2)}
+                          </pre>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            )}
+          </section>
+        </Reveal>
+
+        <div className="mono-label !text-[10px] !normal-case !tracking-[0.04em] space-y-0.5">
           <div>{t('res.createdAt')}: {res.createdAt.toLocaleString(getBcpLocaleNow())}</div>
           {res.confirmedAt && <div>{t('res.confirmedAt')}: {res.confirmedAt.toLocaleString(getBcpLocaleNow())}</div>}
           {res.checkedInAt && <div>{t('res.checkedInAt')}: {res.checkedInAt.toLocaleString(getBcpLocaleNow())}</div>}
@@ -1978,32 +2078,29 @@ export default function ReservationDetailPage() {
 
       {showCheckinLink && checkinUrl && (
         <div
-          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-ink-900/55 animate-fade-in"
           onClick={() => setShowCheckinLink(false)}
         >
           <div
-            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
-                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">Link de pré-check-in</h2>
-              <button onClick={() => setShowCheckinLink(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">Link de pré-check-in</h2>
+              <button onClick={() => setShowCheckinLink(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-xs text-ink-500 mb-4">
               Hóspede preenche dados antes de chegar. Link expira em 7 dias.
             </p>
-            <div className="bg-bone-50/70 border border-bone-300/60 rounded-[10px] p-3 mb-4 break-all">
-              <code className="text-[11px] text-ink-700">{checkinUrl}</code>
+            <div className="bg-bone-100 border border-bone-200 rounded-[14px] p-3 mb-4 break-all">
+              <code className="text-[11px] font-mono text-ink-700">{checkinUrl}</code>
             </div>
             <div className="space-y-2">
               <button
                 onClick={copyCheckinLink}
-                className="w-full px-4 py-3 rounded-[10px] text-sm text-ink-700
-                           bg-bone-50/70 border border-bone-300/60
-                           hover:bg-bone-100 inline-flex items-center justify-center gap-2"
+                className="tap-press w-full px-4 py-3 rounded-[14px] text-sm text-ink-700 bg-bone-100 border border-bone-200 hover:border-sage-300 transition-colors duration-mh-fast inline-flex items-center justify-center gap-2"
               >
                 <LinkIcon size={14} strokeWidth={1.5} />
                 Copiar link
@@ -2011,8 +2108,7 @@ export default function ReservationDetailPage() {
               {guest?.phone && (
                 <button
                   onClick={sendCheckinViaWhatsApp}
-                  className="w-full px-4 py-3 rounded-[10px] text-sm text-bone-50
-                             bg-sage-700 hover:bg-sage-800 inline-flex items-center justify-center gap-2"
+                  className="tap-press w-full px-4 py-3 rounded-[14px] text-sm text-bone-50 bg-sage-500 hover:bg-sage-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-colors duration-mh-fast inline-flex items-center justify-center gap-2"
                 >
                   <Send size={14} strokeWidth={1.5} />
                   Enviar via WhatsApp
@@ -2025,18 +2121,17 @@ export default function ReservationDetailPage() {
 
       {voidTarget && (
         <div
-          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-ink-900/55 animate-fade-in"
           onClick={() => setVoidTarget(null)}
         >
           <div
-            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
-                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">Estornar lançamento</h2>
-              <button onClick={() => setVoidTarget(null)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">Estornar lançamento</h2>
+              <button onClick={() => setVoidTarget(null)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-sm text-ink-600 mb-3">
@@ -2045,26 +2140,23 @@ export default function ReservationDetailPage() {
             <p className="text-xs text-ink-500 mb-4">
               O lançamento original fica visível no histórico, marcado como estornado, e um contra-lançamento neutraliza o saldo. Não há perda de auditoria.
             </p>
-            <label className="text-xs text-ink-600 mb-1 block">Motivo do estorno *</label>
+            <label className="cc-label">Motivo do estorno *</label>
             <textarea
               value={voidReason}
               onChange={(e) => setVoidReason(e.target.value)}
               rows={3}
               autoFocus
               placeholder="Ex: cobrança duplicada, item devolvido, erro de digitação…"
-              className="w-full px-3 py-2.5 text-sm rounded-[10px] resize-none
-                         bg-bone-50/70 border border-bone-300/60 backdrop-blur-sm
-                         text-ink-700 placeholder:text-ink-400
-                         focus:outline-none focus:border-sage-400 focus:bg-bone-50"
+              className="input resize-none"
             />
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setVoidTarget(null)} className="cc-btn-ghost flex-1" disabled={busy}>
+              <button onClick={() => setVoidTarget(null)} className="cc-btn-secondary flex-1" disabled={busy}>
                 Cancelar
               </button>
               <button
                 onClick={confirmVoidItem}
                 disabled={busy || voidReason.trim().length < 3}
-                className="cc-btn-primary flex-1 inline-flex items-center justify-center gap-1.5 !bg-status-alert hover:!bg-status-alert/90"
+                className="cc-btn-attention flex-1 inline-flex items-center justify-center gap-1.5"
               >
                 <RotateCw size={13} strokeWidth={1.5} />
                 {busy ? 'Estornando…' : 'Estornar'}
@@ -2076,18 +2168,17 @@ export default function ReservationDetailPage() {
 
       {transferTarget && (
         <div
-          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-ink-900/55 animate-fade-in"
           onClick={() => setTransferTarget(null)}
         >
           <div
-            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
-                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">Transferir lançamento</h2>
-              <button onClick={() => setTransferTarget(null)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">Transferir lançamento</h2>
+              <button onClick={() => setTransferTarget(null)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-sm text-ink-600 mb-3">
@@ -2096,14 +2187,11 @@ export default function ReservationDetailPage() {
             <p className="text-xs text-ink-500 mb-4">
               Move este lançamento pra outro folio da mesma reserva. Os totais dos dois folios são recalculados automaticamente.
             </p>
-            <label className="text-xs text-ink-600 mb-1 block">Folio de destino *</label>
+            <label className="cc-label">Folio de destino *</label>
             <select
               value={transferToFolio}
               onChange={(e) => setTransferToFolio(e.target.value)}
-              className="w-full px-3 py-2.5 text-sm rounded-[10px]
-                         bg-bone-50/70 border border-bone-300/60 backdrop-blur-sm
-                         text-ink-700
-                         focus:outline-none focus:border-sage-400 focus:bg-bone-50"
+              className="input"
             >
               <option value="">— escolha —</option>
               {folios.filter(f => f.id !== transferTarget.folioId && f.status === 'open').map(f => (
@@ -2117,18 +2205,15 @@ export default function ReservationDetailPage() {
                 Não há outros folios abertos. Use "Dividir folio" no header pra criar um.
               </p>
             )}
-            <label className="text-xs text-ink-600 mb-1 mt-3 block">Motivo (opcional)</label>
+            <label className="cc-label mt-3">Motivo (opcional)</label>
             <input
               value={transferReason}
               onChange={(e) => setTransferReason(e.target.value)}
               placeholder="Ex: cobrar empresa, separar A&B…"
-              className="w-full px-3 py-2.5 text-sm rounded-[10px]
-                         bg-bone-50/70 border border-bone-300/60 backdrop-blur-sm
-                         text-ink-700 placeholder:text-ink-400
-                         focus:outline-none focus:border-sage-400 focus:bg-bone-50"
+              className="input"
             />
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setTransferTarget(null)} className="cc-btn-ghost flex-1" disabled={busy}>
+              <button onClick={() => setTransferTarget(null)} className="cc-btn-secondary flex-1" disabled={busy}>
                 Cancelar
               </button>
               <button
@@ -2147,21 +2232,20 @@ export default function ReservationDetailPage() {
       {/* Sprint 12 — Modal: aplicar código promocional */}
       {showPromoForm && res && (
         <div
-          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-ink-900/55 animate-fade-in"
           onClick={() => setShowPromoForm(false)}
         >
           <div
-            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
-                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700 inline-flex items-center gap-2">
+              <h2 className="font-display text-[22px] leading-tight text-ink-700 inline-flex items-center gap-2">
                 <Ticket size={18} strokeWidth={1.5} />
                 Aplicar código promocional
               </h2>
-              <button onClick={() => setShowPromoForm(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <button onClick={() => setShowPromoForm(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-xs text-ink-500 mb-3">
@@ -2173,12 +2257,12 @@ export default function ReservationDetailPage() {
               onChange={e => setPromoCode(e.target.value.toUpperCase())}
               onKeyDown={e => { if (e.key === 'Enter') applyPromoCode() }}
               placeholder="VERAO20"
-              className="input font-mono text-lg tracking-widest text-center mb-4"
+              className="input font-mono !text-lg tracking-[0.2em] text-center mb-4"
             />
             <div className="flex gap-2">
               <button
                 onClick={() => setShowPromoForm(false)}
-                className="cc-btn-ghost flex-1"
+                className="cc-btn-secondary flex-1"
                 disabled={busy}
               >
                 Cancelar
@@ -2198,24 +2282,23 @@ export default function ReservationDetailPage() {
       {/* Sprint 12 — Modal: editar origem da reserva */}
       {showSourceEdit && res && (
         <div
-          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-ink-900/55 animate-fade-in"
           onClick={() => setShowSourceEdit(false)}
         >
           <div
-            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
-                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60 max-h-[92vh] overflow-y-auto"
+            className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">Editar origem</h2>
-              <button onClick={() => setShowSourceEdit(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">Editar origem</h2>
+              <button onClick={() => setShowSourceEdit(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">Categoria</label>
+                <label className="cc-label">Categoria</label>
                 <select
                   value={sourceForm.sourceCategory}
                   onChange={e => setSourceForm(f => ({ ...f, sourceCategory: e.target.value as typeof f.sourceCategory }))}
@@ -2233,7 +2316,7 @@ export default function ReservationDetailPage() {
                 </select>
               </div>
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">Sub-categoria (opcional)</label>
+                <label className="cc-label">Sub-categoria (opcional)</label>
                 <input
                   value={sourceForm.sourceSubcategory}
                   onChange={e => setSourceForm(f => ({ ...f, sourceSubcategory: e.target.value }))}
@@ -2245,7 +2328,7 @@ export default function ReservationDetailPage() {
                 </p>
               </div>
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">Comissão %</label>
+                <label className="cc-label">Comissão %</label>
                 <input
                   type="number" min="0" max="100" step="0.1"
                   value={sourceForm.commissionPct}
@@ -2254,7 +2337,7 @@ export default function ReservationDetailPage() {
                   className="input max-w-[160px]"
                 />
                 {sourceForm.commissionPct && parseFloat(sourceForm.commissionPct) > 0 && (
-                  <p className="text-xs text-clay-700 mt-1 tabular-nums">
+                  <p className="text-xs text-clay-600 mt-1 tabular-nums">
                     Valor: R$ {(res.totalAmount * parseFloat(sourceForm.commissionPct) / 100).toFixed(2)}
                   </p>
                 )}
@@ -2264,7 +2347,7 @@ export default function ReservationDetailPage() {
             <div className="flex gap-2 mt-6">
               <button
                 onClick={() => setShowSourceEdit(false)}
-                className="cc-btn-ghost flex-1"
+                className="cc-btn-secondary flex-1"
                 disabled={busy}
               >
                 Cancelar
@@ -2283,18 +2366,17 @@ export default function ReservationDetailPage() {
 
       {showProforma && folio && guest && (
         <div
-          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-ink-900/55 animate-fade-in"
           onClick={() => setShowProforma(false)}
         >
           <div
-            className="w-full md:max-w-md md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
-                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60"
+            className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">Pré-fatura</h2>
-              <button onClick={() => setShowProforma(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">Pré-fatura</h2>
+              <button onClick={() => setShowProforma(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-sm text-ink-600 mb-3">
@@ -2306,9 +2388,7 @@ export default function ReservationDetailPage() {
             <div className="space-y-2">
               <button
                 onClick={() => { printExtrato('proforma'); setShowProforma(false) }}
-                className="w-full px-4 py-3 rounded-[10px] text-sm text-ink-700
-                           bg-bone-50/70 border border-bone-300/60
-                           hover:bg-bone-100 inline-flex items-center justify-between"
+                className="tap-press w-full px-4 py-3 rounded-[14px] text-sm text-ink-700 bg-bone-100 border border-bone-200 hover:border-sage-300 transition-colors duration-mh-fast inline-flex items-center justify-between"
               >
                 <span className="inline-flex items-center gap-2">
                   <Printer size={14} strokeWidth={1.5} />
@@ -2320,8 +2400,7 @@ export default function ReservationDetailPage() {
                 <button
                   onClick={sendProformaWhatsapp}
                   disabled={busy}
-                  className="w-full px-4 py-3 rounded-[10px] text-sm text-bone-50
-                             bg-sage-700 hover:bg-sage-800 inline-flex items-center justify-between"
+                  className="tap-press w-full px-4 py-3 rounded-[14px] text-sm text-bone-50 bg-sage-500 hover:bg-sage-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-colors duration-mh-fast inline-flex items-center justify-between"
                 >
                   <span className="inline-flex items-center gap-2">
                     <Send size={14} strokeWidth={1.5} />
@@ -2347,12 +2426,12 @@ export default function ReservationDetailPage() {
       )}
 
       {showRevert && (
-        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+        <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+          <div className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">{t('res.revertTitle')}</h2>
-              <button onClick={() => setShowRevert(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">{t('res.revertTitle')}</h2>
+              <button onClick={() => setShowRevert(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-sm text-ink-500 mb-3">
@@ -2360,7 +2439,7 @@ export default function ReservationDetailPage() {
             </p>
             <p className="text-sm text-ink-600 mb-5">{t('res.revertDesc')}</p>
             <div className="flex gap-2">
-              <button onClick={() => setShowRevert(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+              <button onClick={() => setShowRevert(false)} className="cc-btn-secondary flex-1" disabled={busy}>
                 {t('common.cancel')}
               </button>
               <button
@@ -2377,18 +2456,18 @@ export default function ReservationDetailPage() {
       )}
 
       {showCharge && folio && (
-        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+        <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+          <div className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
             <div className="flex items-center justify-between mb-5">
-              <h2 className="font-display text-xl text-ink-700">{t('res.addCharge')}</h2>
-              <button onClick={() => setShowCharge(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">{t('res.addCharge')}</h2>
+              <button onClick={() => setShowCharge(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.chargeKind')}</label>
+                <label className="cc-label">{t('res.chargeKind')}</label>
                 <select
                   value={chargeForm.kind}
                   onChange={(e) => setChargeForm(p => ({ ...p, kind: e.target.value as FolioItemKind }))}
@@ -2407,7 +2486,7 @@ export default function ReservationDetailPage() {
               </div>
 
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.description')}</label>
+                <label className="cc-label">{t('res.description')}</label>
                 <input
                   value={chargeForm.description}
                   onChange={(e) => setChargeForm(p => ({ ...p, description: e.target.value }))}
@@ -2416,7 +2495,7 @@ export default function ReservationDetailPage() {
               </div>
 
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.amount')} (R$)</label>
+                <label className="cc-label">{t('res.amount')} (R$)</label>
                 <input
                   type="number"
                   step="0.01"
@@ -2438,7 +2517,7 @@ export default function ReservationDetailPage() {
 
               {(chargeForm.kind === 'payment' || chargeForm.kind === 'refund') && (
                 <div>
-                  <label className="text-xs text-ink-500 mb-1 block">{t('res.paymentMethod')}</label>
+                  <label className="cc-label">{t('res.paymentMethod')}</label>
                   <select
                     value={chargeForm.paymentMethod}
                     onChange={(e) => setChargeForm(p => ({ ...p, paymentMethod: e.target.value as FolioPaymentMethod | '' }))}
@@ -2457,7 +2536,7 @@ export default function ReservationDetailPage() {
             </div>
 
             <div className="flex gap-2 mt-6">
-              <button onClick={() => setShowCharge(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+              <button onClick={() => setShowCharge(false)} className="cc-btn-secondary flex-1" disabled={busy}>
                 {t('common.cancel')}
               </button>
               <button onClick={postCharge} className="cc-btn-primary flex-1" disabled={busy}>
@@ -2469,18 +2548,18 @@ export default function ReservationDetailPage() {
       )}
 
       {showCancel && (
-        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+        <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+          <div className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">{t('res.cancelTitle')}</h2>
-              <button onClick={() => setShowCancel(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">{t('res.cancelTitle')}</h2>
+              <button onClick={() => setShowCancel(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-sm text-ink-500 mb-3">
               {res?.confirmationCode} · {guest?.fullName ?? t('res.noGuest')}
             </p>
-            <label className="text-xs text-ink-500 mb-1 block">
+            <label className="cc-label">
               {t('res.cancelReason')} <span className="text-ink-400">({t('common.optional')})</span>
             </label>
             <textarea
@@ -2492,12 +2571,12 @@ export default function ReservationDetailPage() {
               autoFocus
             />
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setShowCancel(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+              <button onClick={() => setShowCancel(false)} className="cc-btn-secondary flex-1" disabled={busy}>
                 {t('common.cancel')}
               </button>
               <button
                 onClick={confirmCancel}
-                className="cc-btn-primary flex-1 !bg-status-alert hover:!bg-status-alert/90"
+                className="cc-btn-attention flex-1"
                 disabled={busy}
               >
                 {busy ? t('common.saving') : t('res.cancelConfirm')}
@@ -2508,12 +2587,12 @@ export default function ReservationDetailPage() {
       )}
 
       {showNoShow && (
-        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+        <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+          <div className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">{t('res.noShowTitle')}</h2>
-              <button onClick={() => setShowNoShow(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">{t('res.noShowTitle')}</h2>
+              <button onClick={() => setShowNoShow(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-sm text-ink-500 mb-3">
@@ -2521,12 +2600,12 @@ export default function ReservationDetailPage() {
             </p>
             <p className="text-sm text-ink-600 mb-5">{t('res.noShowDesc')}</p>
             <div className="flex gap-2">
-              <button onClick={() => setShowNoShow(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+              <button onClick={() => setShowNoShow(false)} className="cc-btn-secondary flex-1" disabled={busy}>
                 {t('common.cancel')}
               </button>
               <button
                 onClick={confirmNoShow}
-                className="cc-btn-primary flex-1 !bg-status-alert hover:!bg-status-alert/90"
+                className="cc-btn-attention flex-1"
                 disabled={busy}
               >
                 {busy ? t('common.saving') : t('res.noShowConfirm')}
@@ -2537,19 +2616,19 @@ export default function ReservationDetailPage() {
       )}
 
       {showMoveRoom && (
-        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+        <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+          <div className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">{t('res.moveRoomTitle')}</h2>
-              <button onClick={() => setShowMoveRoom(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">{t('res.moveRoomTitle')}</h2>
+              <button onClick={() => setShowMoveRoom(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-sm text-ink-500 mb-3">
               {res?.confirmationCode} · {guest?.fullName ?? t('res.noGuest')}
             </p>
             <p className="text-xs text-ink-500 mb-3">{t('res.moveRoomDesc')}</p>
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.pickRoom')}</label>
+            <label className="cc-label">{t('res.pickRoom')}</label>
             <select
               value={moveRoomTarget}
               onChange={(e) => setMoveRoomTarget(e.target.value)}
@@ -2566,7 +2645,7 @@ export default function ReservationDetailPage() {
                 ))}
             </select>
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setShowMoveRoom(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+              <button onClick={() => setShowMoveRoom(false)} className="cc-btn-secondary flex-1" disabled={busy}>
                 {t('common.cancel')}
               </button>
               <button
@@ -2582,12 +2661,12 @@ export default function ReservationDetailPage() {
       )}
 
       {showEdit && res && (
-        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone-50 w-full md:max-w-md md:rounded-2xl rounded-t-2xl p-6 shadow-xl">
+        <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+          <div className="glass-strong w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">{t('res.editTitle')}</h2>
-              <button onClick={() => setShowEdit(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">{t('res.editTitle')}</h2>
+              <button onClick={() => setShowEdit(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-sm text-ink-500 mb-3">
@@ -2597,7 +2676,7 @@ export default function ReservationDetailPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editCheckIn')}</label>
+                <label className="cc-label">{t('res.editCheckIn')}</label>
                 <input
                   type="date"
                   value={editForm.checkInDate}
@@ -2606,7 +2685,7 @@ export default function ReservationDetailPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editCheckOut')}</label>
+                <label className="cc-label">{t('res.editCheckOut')}</label>
                 <input
                   type="date"
                   value={editForm.checkOutDate}
@@ -2615,7 +2694,7 @@ export default function ReservationDetailPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editAdults')}</label>
+                <label className="cc-label">{t('res.editAdults')}</label>
                 <input
                   type="number"
                   min="1"
@@ -2629,7 +2708,7 @@ export default function ReservationDetailPage() {
                 )}
               </div>
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editChildren')}</label>
+                <label className="cc-label">{t('res.editChildren')}</label>
                 <input
                   type="number"
                   min="0"
@@ -2645,7 +2724,7 @@ export default function ReservationDetailPage() {
             </div>
 
             <div className="flex gap-2 mt-6">
-              <button onClick={() => setShowEdit(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+              <button onClick={() => setShowEdit(false)} className="cc-btn-secondary flex-1" disabled={busy}>
                 {t('common.cancel')}
               </button>
               <button
@@ -2661,12 +2740,12 @@ export default function ReservationDetailPage() {
       )}
 
       {showSplit && folio && (
-        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+          <div className="glass-strong w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-6 max-h-[90vh] flex flex-col animate-slide-up">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">{t('res.splitTitle')}</h2>
-              <button onClick={() => setShowSplit(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+              <h2 className="font-display text-[22px] leading-tight text-ink-700">{t('res.splitTitle')}</h2>
+              <button onClick={() => setShowSplit(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <p className="text-sm text-ink-500 mb-2">
@@ -2675,7 +2754,7 @@ export default function ReservationDetailPage() {
             <p className="text-xs text-ink-500 mb-4">{t('res.splitDesc')}</p>
 
             <div className="mb-4">
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.splitTargetGuest')}</label>
+              <label className="cc-label">{t('res.splitTargetGuest')}</label>
               <select
                 value={splitTargetGuestId}
                 onChange={(e) => setSplitTargetGuestId(e.target.value)}
@@ -2691,34 +2770,34 @@ export default function ReservationDetailPage() {
               )}
             </div>
 
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.splitItemsToMove')}</label>
-            <div className="border border-cc-border rounded-lg overflow-y-auto flex-1 divide-y divide-cc-border min-h-[200px]">
+            <label className="cc-label">{t('res.splitItemsToMove')}</label>
+            <div className="border border-bone-200 rounded-[14px] overflow-y-auto flex-1 divide-y divide-bone-200 min-h-[200px]">
               {folioItems.map(fi => {
                 const checked = splitSelectedItems.has(fi.id)
                 return (
                   <label
                     key={fi.id}
                     className={cn(
-                      'flex items-center gap-3 p-3 text-sm cursor-pointer hover:bg-sand-50',
-                      checked && 'bg-sand-100',
+                      'flex items-center gap-3 p-3 text-sm cursor-pointer transition-colors duration-mh-fast hover:bg-sage-500/[0.05]',
+                      checked && 'bg-sage-500/[0.09]',
                     )}
                   >
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleSplitItem(fi.id)}
-                      className="flex-shrink-0"
+                      className="flex-shrink-0 accent-sage-500"
                     />
                     <div className="flex-1 min-w-0">
                       <div className="text-ink-700 truncate">{fi.description}</div>
-                      <div className="text-[10px] text-ink-400 uppercase mt-0.5">
+                      <div className="mono-label !text-[10px] mt-0.5">
                         {fi.kind}{fi.paymentMethod && ` · ${fi.paymentMethod}`}
                         {' · '}{fi.postedAt.toLocaleDateString(getBcpLocaleNow())}
                       </div>
                     </div>
                     <div className={cn(
-                      'tabular-nums text-sm flex-shrink-0',
-                      fi.amount < 0 ? 'text-sage-700' : 'text-ink-700',
+                      'font-mono tabular-nums text-[13px] flex-shrink-0',
+                      fi.amount < 0 ? 'text-sage-600' : 'text-ink-700',
                     )}>
                       R$ {fi.amount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                     </div>
@@ -2728,11 +2807,11 @@ export default function ReservationDetailPage() {
             </div>
 
             {splitSelectedItems.size > 0 && (
-              <div className="mt-3 p-3 bg-sand-50 rounded-lg flex justify-between text-sm">
+              <div className="mt-3 p-3 bg-sage-500/[0.07] border border-sage-500/20 rounded-[14px] flex justify-between text-sm">
                 <span className="text-ink-500">
                   {splitSelectedItems.size} {splitSelectedItems.size === 1 ? 'item' : 'items'} selecionado{splitSelectedItems.size === 1 ? '' : 's'}
                 </span>
-                <span className="tabular-nums font-medium">
+                <span className="font-mono tabular-nums font-medium text-ink-700">
                   R$ {folioItems
                     .filter(fi => splitSelectedItems.has(fi.id))
                     .reduce((s, fi) => s + fi.amount, 0)
@@ -2742,7 +2821,7 @@ export default function ReservationDetailPage() {
             )}
 
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setShowSplit(false)} className="cc-btn-ghost flex-1" disabled={busy}>
+              <button onClick={() => setShowSplit(false)} className="cc-btn-secondary flex-1" disabled={busy}>
                 {t('common.cancel')}
               </button>
               <button
@@ -2768,10 +2847,10 @@ function InfoCard({
   children: React.ReactNode
 }) {
   return (
-    <div className="card-luxury p-4">
-      <div className="flex items-center gap-2 mb-2">
-        <Icon size={14} strokeWidth={1.5} className="text-ink-400" />
-        <div className="text-xs text-ink-500 uppercase tracking-wide">{title}</div>
+    <div className="card-luxury p-4 sm:p-5">
+      <div className="flex items-center gap-2 mb-3">
+        <Icon size={14} strokeWidth={1.5} className="text-sage-600" />
+        <div className="kicker !text-[10.5px]">{title}</div>
       </div>
       <div>{children}</div>
     </div>

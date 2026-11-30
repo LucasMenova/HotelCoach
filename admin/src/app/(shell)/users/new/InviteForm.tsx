@@ -174,7 +174,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
             <p className="cc-kicker mb-1">Usuário criado</p>
             <h2 className="font-display text-[22px] text-ink-700 leading-tight">
               {result.user.name}
-              <em className="text-clay-300 not-italic">.</em>
+              <em className="text-clay-400 not-italic">.</em>
             </h2>
           </div>
         </div>
@@ -189,7 +189,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
             <dd className="text-ink-600 flex-1">
               {result.user.role}
               {result.user.staffRole ? (
-                <span className="text-cc-text-muted">
+                <span className="text-ink-400">
                   {' '}
                   ·{' '}
                   {STAFF_ROLE_OPTIONS.find((o) => o.value === result.user.staffRole)?.label ??
@@ -267,7 +267,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
         <div className="bg-ink-700 text-bone-50 rounded-cc-md p-5 mb-6">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
-              <p className="cc-kicker text-bone-400 mb-1">Senha temporária</p>
+              <p className="cc-kicker text-ink-300 mb-1">Senha temporária</p>
               <code className="font-mono text-[15px] text-bone-50 break-all">
                 {result.tempPassword}
               </code>
@@ -281,7 +281,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
               {copied ? 'copiado' : 'copiar'}
             </button>
           </div>
-          <p className="text-[10.5px] text-bone-400 mt-3 leading-relaxed font-mono">
+          <p className="text-[10.5px] text-ink-300 mt-3 leading-relaxed font-mono">
             Mostrada só uma vez. Depois que você sair dessa tela, não tem como recuperar —
             só resetar de novo. Recomendação: o usuário troca no primeiro login.
           </p>
@@ -324,7 +324,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
             placeholder="novo.usuario@casa-coach.com"
             autoComplete="off"
           />
-          <p className="text-[11px] text-cc-text-muted mt-1.5 leading-relaxed">
+          <p className="text-[11px] text-ink-400 mt-1.5 leading-relaxed">
             Usado pra login e pro email de definição de senha.
           </p>
         </div>
@@ -342,7 +342,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
             className="cc-input"
             placeholder="Maria Silva"
           />
-          <p className="text-[11px] text-cc-text-muted mt-1.5 leading-relaxed">
+          <p className="text-[11px] text-ink-400 mt-1.5 leading-relaxed">
             Exibido no app. Vai direto pra{' '}
             <code className="font-mono text-[11px]">profiles.name</code>.
           </p>
@@ -374,7 +374,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
                     <Check size={12} strokeWidth={1.5} className="text-sage-600" />
                   ) : null}
                 </div>
-                <p className="text-[11px] text-cc-text-muted leading-snug">{opt.hint}</p>
+                <p className="text-[11px] text-ink-400 leading-snug">{opt.hint}</p>
               </label>
             ))}
           </div>
@@ -400,7 +400,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
                 </option>
               ))}
             </select>
-            <p className="text-[11px] text-cc-text-muted mt-1.5 leading-relaxed">
+            <p className="text-[11px] text-ink-400 mt-1.5 leading-relaxed">
               Vai pra <code className="font-mono text-[11px]">profiles.staff_role</code>. Define
               quais tarefas aparecem pra essa pessoa no app de staff.
             </p>
@@ -461,7 +461,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
               })}
             </div>
           )}
-          <p className="text-[11px] text-cc-text-muted mt-2 leading-relaxed">
+          <p className="text-[11px] text-ink-400 mt-2 leading-relaxed">
             Cria uma linha em{' '}
             <code className="font-mono text-[11px]">property_memberships</code> por propriedade
             selecionada, todas com o papel acima.{' '}
@@ -505,7 +505,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
       {/* Side panel with what the button actually does */}
       <aside className="cc-card p-5">
         <p className="cc-kicker mb-3">O que acontece ao criar</p>
-        <ol className="space-y-2.5 text-[12px] text-cc-text-muted leading-relaxed">
+        <ol className="space-y-2.5 text-[12px] text-ink-400 leading-relaxed">
           <li>
             <span className="font-mono text-ink-400 mr-1.5">01</span>
             <code className="font-mono text-[11px] text-ink-500">auth.admin.createUser</code>{' '}
@@ -545,7 +545,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
 
         <div className="mt-5 pt-4 border-t border-bone-200">
           <p className="cc-kicker mb-2">SMTP</p>
-          <p className="text-[11.5px] text-cc-text-muted leading-relaxed">
+          <p className="text-[11.5px] text-ink-400 leading-relaxed">
             Configure em Supabase → Settings → Authentication → SMTP (URL format:{' '}
             <code className="font-mono text-[10.5px] text-ink-500">
               https://supabase.com/dashboard/project/&lt;your-project-ref&gt;/settings/auth

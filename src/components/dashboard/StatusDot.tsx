@@ -1,8 +1,7 @@
-// Small colored dot — compact status indicator for inline use (hero row,
-// summary row badges, audit timeline, etc).
-//
-// 8px default with a 3px soft shadow ring, mapped from the 4 semantic
-// tones. Brand v2 palette: sage / clay-400 / clay-500 / bone.
+// Ponto de status compacto (linha do hero, badges de SummaryRow, timeline
+// de auditoria…). 8px com halo de 3px, quatro tons semânticos da paleta
+// Möbius: verdigris (pronto) · ember (atenção) · brick (alerta) · marfim
+// (neutro). No escuro o verdigris clareia pra manter leitura.
 
 import clsx from 'clsx'
 
@@ -16,10 +15,10 @@ interface Props {
 }
 
 const TONE_CLASS: Record<StatusTone, string> = {
-  ready: 'bg-sage-500 shadow-[0_0_0_3px_rgba(31, 92, 94,0.14)]',
-  attention: 'bg-clay-300 shadow-[0_0_0_3px_rgba(217, 98, 28,0.18)]',
-  alert: 'bg-clay-500 shadow-[0_0_0_3px_rgba(176,107,67,0.22)]',
-  neutral: 'bg-bone-300 shadow-[0_0_0_3px_rgba(217,206,184,0.30)]',
+  ready: 'bg-mh-brand shadow-[0_0_0_3px_rgba(31,92,94,0.16)]',
+  attention: 'bg-clay-400 shadow-[0_0_0_3px_rgba(217,98,28,0.18)]',
+  alert: 'bg-mh-alert-critical shadow-[0_0_0_3px_rgba(178,58,72,0.2)]',
+  neutral: 'bg-bone-300 shadow-[0_0_0_3px_rgba(210,196,168,0.3)]',
 }
 
 const SIZE_CLASS: Record<'sm' | 'md', string> = {

@@ -14,6 +14,9 @@ import {
   UtensilsCrossed, ChefHat, BarChart2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { motion } from 'framer-motion'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -100,11 +103,18 @@ function statusLabel(s: Table['status']) {
 }
 
 function statusClass(s: Table['status']) {
-  return s === 'free' ? 'bg-bone-50 border-bone-200 text-ink-500' :
-         s === 'occupied' ? 'bg-sage-50 border-sage-200 text-sage-700' :
-         s === 'reserved' ? 'bg-clay-50 border-clay-200 text-clay-700' :
-         s === 'dirty' ? 'bg-bone-100 border-bone-300 text-ink-400' :
-         'bg-bone-200 border-bone-300 text-ink-300'
+  return s === 'free' ? 'text-ink-500' :
+         s === 'occupied' ? '!bg-sage-500/10 !border-sage-300/60 text-sage-700' :
+         s === 'reserved' ? '!bg-clay-400/10 !border-clay-300/60 text-clay-600' :
+         s === 'dirty' ? '!bg-ink-300/10 !border-dashed text-ink-400' :
+         '!border-dashed text-ink-300 opacity-60'
+}
+
+function statusDot(s: Table['status']) {
+  return s === 'free' ? 'bg-bone-400' :
+         s === 'occupied' ? 'status-dot-green' :
+         s === 'reserved' ? 'bg-clay-400' :
+         s === 'dirty' ? 'status-dot-yellow' : 'bg-ink-300'
 }
 
 export default function OutletDetailPage() {
@@ -188,80 +198,102 @@ export default function OutletDetailPage() {
   }
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter">
       <Header title={outletName || 'F&B'} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <Link href="/manager/fb"
-          className="inline-flex items-center gap-1.5 text-xs text-ink-400 hover:text-ink-700 transition-colors">
-          <ArrowLeft size={12} strokeWidth={1.5} /> Outlets
+          className="cc-btn-ghost !px-3 !py-1.5 !text-xs -ml-3">
+          <ArrowLeft size={13} strokeWidth={1.5} /> Pontos de venda
         </Link>
 
-        <div className="flex items-end justify-between flex-wrap gap-3">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
           <div>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
-            {outletName}
-          </h1>
-          {dashboard && (
-            <p className="text-sm text-ink-400">
-              {dashboard.tables_occupied}/{dashboard.tables_total} mesas · {dashboard.open_orders} comandas abertas ·{' '}
-              {fmtBRL(dashboard.revenue_today)} hoje · ticket médio {fmtBRL(dashboard.avg_ticket_today)}
-            </p>
-          )}
+            <p className="kicker">Restaurante & Bar · ponto de venda</p>
+            <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[34px] md:text-[44px] mt-2">
+              {outletName || <span className="inline-block h-10 w-64 rounded-full skeleton-shimmer align-middle" />}
+            </h1>
+            {dashboard && (
+              <p className="text-sm text-ink-400 mt-2">
+                <span className="font-mono tabular-nums">{dashboard.tables_occupied}/{dashboard.tables_total}</span> mesas
+                {' · '}<span className="font-mono tabular-nums">{dashboard.open_orders}</span> comandas abertas
+                {' · '}<span className="font-mono tabular-nums">{fmtBRL(dashboard.revenue_today)}</span> hoje
+              </p>
+            )}
           </div>
-          <Link href={`/manager/fb/${outletId}/reports`}
-            className="px-3 py-2 text-sm border border-bone-300 text-ink-500 hover:text-ink-700 hover:border-ink-300 rounded-full inline-flex items-center gap-1.5">
+          <Link href={`/manager/fb/${outletId}/reports`} className="cc-btn-secondary">
             <BarChart2 size={14} strokeWidth={1.5} />Relatórios
           </Link>
-        </div>
+        </Reveal>
 
         {loading ? (
-          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+          <div className="space-y-4" aria-busy="true">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {[0, 1, 2, 3].map(i => <div key={i} className="h-28 rounded-[20px] skeleton-shimmer" />)}
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+              {Array.from({ length: 12 }).map((_, i) => <div key={i} className="h-28 rounded-[20px] skeleton-shimmer" />)}
+            </div>
+            <p className="mono-label text-center">Carregando…</p>
+          </div>
         ) : (
           <>
             {/* KPIs */}
             {dashboard && (
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <KPI icon={<BedDouble size={14} strokeWidth={1.5} />}
-                  label="Ocupação" value={`${dashboard.occupancy_pct}%`}
+                  label="Ocupação" value={Number(dashboard.occupancy_pct) || 0} format={(n) => `${Math.round(n)}%`}
                   tone={dashboard.occupancy_pct >= 70 ? 'success' : dashboard.occupancy_pct >= 40 ? 'attention' : undefined}
                   hint={`${dashboard.tables_occupied}/${dashboard.tables_total} mesas`} />
                 <KPI icon={<ClipboardList size={14} strokeWidth={1.5} />}
                   label="Abertas" value={dashboard.open_orders}
                   hint="comandas em curso" />
                 <KPI icon={<Wallet size={14} strokeWidth={1.5} />}
-                  label="Receita hoje" value={fmtBRL(dashboard.revenue_today)} tone="success"
+                  label="Receita hoje" value={Number(dashboard.revenue_today) || 0} format={fmtBRL} tone="success"
                   hint={`${dashboard.orders_today} fechadas`} />
                 <KPI icon={<Activity size={14} strokeWidth={1.5} />}
-                  label="Ticket médio" value={fmtBRL(dashboard.avg_ticket_today)}
+                  label="Ticket médio" value={Number(dashboard.avg_ticket_today) || 0} format={fmtBRL}
                   hint="hoje" />
               </div>
             )}
 
             {/* Tabs */}
-            <div className="flex gap-2 border-b border-bone-200">
+            <div className="glass-subtle !rounded-full p-1 inline-flex gap-1 max-w-full overflow-x-auto" role="tablist">
               {[
-                { id: 'salao' as Tab, label: 'Salão' },
-                { id: 'comandas' as Tab, label: `Comandas (${orders.length})` },
-                { id: 'cardapio' as Tab, label: 'Cardápio' },
-              ].map(b => (
-                <button key={b.id} onClick={() => setTab(b.id)}
-                  className={cn(
-                    'px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors',
-                    tab === b.id
-                      ? 'border-clay-400 text-ink-700'
-                      : 'border-transparent text-ink-400 hover:text-ink-700'
-                  )}>
-                  {b.label}
-                </button>
-              ))}
+                { id: 'salao' as Tab, label: 'Salão', icon: <UtensilsCrossed size={14} strokeWidth={1.5} />, count: tables.length },
+                { id: 'comandas' as Tab, label: 'Comandas', icon: <ClipboardList size={14} strokeWidth={1.5} />, count: orders.length },
+                { id: 'cardapio' as Tab, label: 'Cardápio', icon: <ChefHat size={14} strokeWidth={1.5} />, count: menu.reduce((n, c) => n + c.items.length, 0) },
+              ].map(b => {
+                const active = tab === b.id
+                return (
+                  <button key={b.id} onClick={() => setTab(b.id)} role="tab" aria-selected={active}
+                    className={cn(
+                      'relative px-4 py-2 text-sm rounded-full whitespace-nowrap transition-colors duration-mh-fast ease-mh',
+                      active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700'
+                    )}>
+                    {active && (
+                      <motion.span layoutId="fb-outlet-tab" className="absolute inset-0 rounded-full mh-nav-pill"
+                        transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                    )}
+                    <span className="relative inline-flex items-center gap-1.5">
+                      {b.icon}{b.label}
+                      <span className="font-mono text-[10px] tabular-nums text-ink-400">{b.count}</span>
+                    </span>
+                  </button>
+                )
+              })}
             </div>
 
             {/* Aba Salão — mapa de mesas */}
-            {tab === 'salao' && (
-              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            {tab === 'salao' && (tables.length === 0 ? (
+              <div className="card-luxury">
+                <EmptyState icon={<UtensilsCrossed size={28} strokeWidth={1.5} />} title="Nenhuma mesa cadastrada." />
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 animate-fade-in">
                 {tables.map(t => (
                   <div key={t.id} className={cn(
-                    'card-luxury p-4 text-left transition-all',
+                    'card-luxury p-4 text-left',
+                    (t.status === 'free' || t.open_order) && 'cursor-pointer',
                     statusClass(t.status),
                   )}>
                     <button onClick={() => {
@@ -277,20 +309,23 @@ export default function OutletDetailPage() {
                         (t.status !== 'free' && !t.open_order) && 'cursor-default'
                       )}>
                       <div className="flex items-baseline justify-between mb-2">
-                        <div className="font-display text-2xl">{t.number}</div>
-                        <div className="text-[10px] uppercase tracking-wider opacity-70">{statusLabel(t.status)}</div>
+                        <div className="font-display text-[28px] leading-none tabular-nums">{t.number}</div>
+                        <div className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] opacity-80">
+                          <span className={cn('h-1.5 w-1.5 rounded-full', statusDot(t.status))} />
+                          {statusLabel(t.status)}
+                        </div>
                       </div>
-                      <div className="text-[11px] mb-2 flex items-center gap-1">
+                      <div className="font-mono text-[11px] mb-2 flex items-center gap-1 opacity-80">
                         <Users size={10} strokeWidth={1.5} />{t.capacity} pax
                         {t.location && <span className="opacity-70">· {t.location}</span>}
                       </div>
                       {t.open_order && (
-                        <div className="pt-2 border-t border-current/10 text-[11px] space-y-0.5">
-                          <div className="font-medium truncate">{t.open_order.guest_name}</div>
+                        <div className="pt-2 border-t border-sage-300/40 text-[11px] space-y-0.5">
+                          <div className="font-medium truncate text-ink-700">{t.open_order.guest_name}</div>
                           <div className="opacity-70">
                             {t.open_order.guests_count} pax · {t.open_order.server_name || '—'}
                           </div>
-                          <div className="font-display text-base">{fmtBRL(Number(t.open_order.total || 0))}</div>
+                          <div className="font-mono text-[13px] font-medium tabular-nums text-ink-700">{fmtBRL(Number(t.open_order.total || 0))}</div>
                         </div>
                       )}
                     </button>
@@ -301,53 +336,53 @@ export default function OutletDetailPage() {
                         const r = data as { ok: boolean }
                         if (r.ok) { toast.success(`Mesa ${t.number} liberada`); load() }
                       }}
-                        className="mt-2 w-full text-[10px] uppercase tracking-wider px-2 py-1 rounded bg-current/10 hover:bg-current/20">
+                        className="mt-3 w-full font-mono text-[10px] uppercase tracking-[0.08em] px-2 py-1.5 rounded-full border border-cc-border text-ink-500 hover:text-ink-700 hover:bg-sage-500/10 tap-press transition-colors duration-mh-fast ease-mh">
                         Liberar
                       </button>
                     )}
                   </div>
                 ))}
               </div>
-            )}
+            ))}
 
             {/* Aba Comandas */}
             {tab === 'comandas' && (
-              <div className="card-luxury overflow-x-auto">
+              <div className="card-luxury overflow-x-auto animate-fade-in">
                 {orders.length === 0 ? (
-                  <div className="py-10 text-center text-sm text-ink-400">Nenhuma comanda aberta.</div>
+                  <EmptyState icon={<ClipboardList size={28} strokeWidth={1.5} />} title="Nenhuma comanda aberta." meta="o salão está tranquilo" className="py-12" />
                 ) : (
                   <table className="w-full text-sm">
-                    <thead className="bg-bone-50 border-b border-bone-200">
+                    <thead className="border-b border-cc-border">
                       <tr>
-                        <th className="text-left px-4 py-2 text-[11px] uppercase tracking-wider text-ink-400">Comanda</th>
-                        <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Mesa</th>
-                        <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Hóspede</th>
-                        <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Garçom</th>
-                        <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Itens</th>
-                        <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Aberta há</th>
-                        <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Status</th>
-                        <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Total</th>
+                        <th className="text-left px-4 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Comanda</th>
+                        <th className="text-left px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Mesa</th>
+                        <th className="text-left px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Hóspede</th>
+                        <th className="text-left px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Garçom</th>
+                        <th className="text-center px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Itens</th>
+                        <th className="text-center px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Aberta há</th>
+                        <th className="text-center px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Status</th>
+                        <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Total</th>
                         <th className="px-3 py-2"></th>
                       </tr>
                     </thead>
                     <tbody>
                       {orders.map(o => (
-                        <tr key={o.id} className="border-b border-bone-100 last:border-0 hover:bg-bone-50">
+                        <tr key={o.id} className={cn('border-b border-cc-border last:border-0', o.minutes_open > 90 && 'bg-status-attention-soft')}>
                           <td className="px-4 py-3 font-mono text-xs text-ink-700">{o.number}</td>
                           <td className="px-3 py-3 text-ink-700">{o.table_number || '—'}</td>
                           <td className="px-3 py-3 text-ink-700">{o.guest_name || '—'}</td>
                           <td className="px-3 py-3 text-ink-500">{o.server_name || '—'}</td>
-                          <td className="px-3 py-3 text-center text-ink-500">{o.items_count}</td>
-                          <td className="px-3 py-3 text-center text-ink-500 text-xs">
+                          <td className="px-3 py-3 text-center font-mono text-[12px] text-ink-500 tabular-nums">{o.items_count}</td>
+                          <td className={cn('px-3 py-3 text-center font-mono text-[12px] tabular-nums', o.minutes_open > 90 ? 'text-status-attention-text' : 'text-ink-500')}>
                             {Math.round(o.minutes_open)} min
                           </td>
                           <td className="px-3 py-3 text-center">
                             <OrderStatusPill status={o.status} />
                           </td>
-                          <td className="px-3 py-3 text-right font-medium text-ink-700">{fmtBRL(Number(o.total || 0))}</td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums font-medium text-ink-700 whitespace-nowrap">{fmtBRL(Number(o.total || 0))}</td>
                           <td className="px-3 py-3 text-right">
                             <Link href={`/manager/fb/${outletId}/order/${o.id}`}
-                              className="inline-flex items-center gap-1 text-xs text-clay-600 hover:text-clay-700">
+                              className="cc-btn-ghost !px-2.5 !py-1 !text-xs">
                               Abrir <ChevronRight size={12} strokeWidth={1.5} />
                             </Link>
                           </td>
@@ -361,14 +396,19 @@ export default function OutletDetailPage() {
 
             {/* Aba Cardápio */}
             {tab === 'cardapio' && (
-              <div className="space-y-6">
+              <div className="space-y-6 animate-fade-in">
                 {menu.length === 0 ? (
-                  <div className="card-luxury p-10 text-center text-sm text-ink-400">Cardápio vazio.</div>
+                  <div className="card-luxury">
+                    <EmptyState icon={<ChefHat size={28} strokeWidth={1.5} />} title="Cardápio vazio." />
+                  </div>
                 ) : menu.map(c => (
                   <div key={c.id}>
-                    <h2 className="font-display text-base text-ink-700 mb-3">{c.name}</h2>
+                    <div className="flex items-baseline justify-between mb-3">
+                      <h2 className="font-display text-xl text-ink-700">{c.name}</h2>
+                      <span className="mono-label">{c.items.length} itens</span>
+                    </div>
                     <div className="card-luxury overflow-hidden">
-                      <div className="divide-y divide-bone-100">
+                      <div className="divide-y divide-cc-border">
                         {c.items.map(item => (
                           <div key={item.id} className={cn(
                             'p-4 flex items-start justify-between gap-4',
@@ -378,13 +418,13 @@ export default function OutletDetailPage() {
                               <div className="flex items-center gap-2 mb-0.5">
                                 <span className="font-medium text-ink-700">{item.name}</span>
                                 {item.is_signature && (
-                                  <Star size={12} strokeWidth={1.5} fill="#D9621C" className="text-clay-400" />
+                                  <Star size={12} strokeWidth={1.5} fill="currentColor" className="text-clay-400" />
                                 )}
                               </div>
                               {item.description && (
                                 <p className="text-xs text-ink-500 mb-1">{item.description}</p>
                               )}
-                              <div className="flex items-center gap-3 text-[10px] text-ink-400 uppercase tracking-wider">
+                              <div className="flex items-center gap-3 font-mono text-[10px] text-ink-400 uppercase tracking-[0.08em] flex-wrap">
                                 <span className="inline-flex items-center gap-1">
                                   <ChefHat size={10} strokeWidth={1.5} />
                                   {item.station === 'bar' ? 'Bar' :
@@ -402,7 +442,7 @@ export default function OutletDetailPage() {
                                 )}
                               </div>
                             </div>
-                            <div className="font-display text-lg text-ink-700 whitespace-nowrap">
+                            <div className="font-mono text-[14px] font-medium tabular-nums text-ink-700 whitespace-nowrap">
                               {fmtBRL(Number(item.price))}
                             </div>
                           </div>
@@ -419,43 +459,46 @@ export default function OutletDetailPage() {
 
       {/* Modal abrir comanda */}
       {openTableModal && (
-        <div className="fixed inset-0 z-50 bg-ink-700/30 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setOpenTableModal(null)}>
-          <div className="card-luxury p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-display text-lg text-ink-700">
-                Abrir comanda · mesa {openTableModal.number}
-              </h3>
-              <button onClick={() => setOpenTableModal(null)} className="text-ink-400 hover:text-ink-700">
+        <div className="fixed inset-0 z-50 bg-ink-900/55 flex items-end md:items-center justify-center p-0 md:p-4"
+          onClick={() => setOpenTableModal(null)} role="dialog" aria-modal="true" aria-labelledby="open-order-title">
+          <div className="glass-strong liquid-edge rounded-t-[28px] md:rounded-[28px] p-6 max-w-md w-full animate-scale-in" onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between mb-5">
+              <div>
+                <p className="kicker">Mesa {openTableModal.number}</p>
+                <h3 id="open-order-title" className="font-display text-[26px] leading-tight text-ink-700 mt-1">
+                  Abrir comanda
+                </h3>
+              </div>
+              <button onClick={() => setOpenTableModal(null)} className="cc-btn-ghost !p-2" aria-label="Fechar">
                 <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <div className="space-y-3">
               <div>
-                <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">
+                <label className="cc-label" htmlFor="fb-guests">
                   Número de pessoas
                 </label>
-                <input type="number" min="1" max={openTableModal.capacity} value={form.guests_count}
+                <input id="fb-guests" type="number" min="1" max={openTableModal.capacity} value={form.guests_count}
                   onChange={e => setForm({ ...form, guests_count: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-                <div className="text-[10px] text-ink-400 mt-0.5">capacidade da mesa: {openTableModal.capacity}</div>
+                  className="input !py-2.5 !text-sm font-mono tabular-nums" />
+                <div className="mono-label mt-1.5">capacidade · {openTableModal.capacity}</div>
               </div>
               <div>
-                <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">
+                <label className="cc-label" htmlFor="fb-guest-name">
                   Hóspede / quarto
                 </label>
-                <input type="text" value={form.guest_name}
+                <input id="fb-guest-name" type="text" value={form.guest_name}
                   onChange={e => setForm({ ...form, guest_name: e.target.value })}
                   placeholder="Nome ou nº do quarto"
-                  className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                  className="input !py-2.5 !text-sm" />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button onClick={() => setOpenTableModal(null)}
-                  className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+                  className="cc-btn-ghost">
                   Cancelar
                 </button>
                 <button onClick={handleOpenOrder} disabled={busy}
-                  className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50">
+                  className="cc-btn-primary">
                   {busy ? 'Abrindo…' : 'Abrir comanda'}
                 </button>
               </div>
@@ -468,38 +511,38 @@ export default function OutletDetailPage() {
 }
 
 function KPI({
-  icon, label, value, hint, tone,
+  icon, label, value, format, hint, tone,
 }: {
-  icon: React.ReactNode; label: string; value: number | string; hint?: string;
+  icon: React.ReactNode; label: string; value: number; format?: (n: number) => string; hint?: string;
   tone?: 'success' | 'attention' | 'alert'
 }) {
   const cls = tone === 'success' ? 'text-sage-700' :
               tone === 'attention' ? 'text-clay-500' :
-              tone === 'alert' ? 'text-clay-700' : 'text-ink-700'
+              tone === 'alert' ? 'text-status-alert-text' : 'text-ink-700'
   return (
-    <div className="card-luxury p-4">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-ink-400">
-        {icon}<span>{label}</span>
+    <div className="card-luxury p-4 md:p-5">
+      <div className="flex items-center gap-1.5 kicker !text-[10px]">
+        <span className="text-ink-400">{icon}</span><span>{label}</span>
       </div>
-      <div className={cn('font-display text-3xl mt-1', cls)}>{value}</div>
-      {hint && <div className="text-[10px] text-ink-400 mt-0.5">{hint}</div>}
+      <CountUp value={value} format={format} className={cn('block font-display text-[28px] md:text-[32px] leading-none mt-2.5 tabular-nums tracking-[-0.015em]', cls)} />
+      {hint && <div className="font-mono text-[11px] text-ink-400 mt-2">{hint}</div>}
     </div>
   )
 }
 
 function OrderStatusPill({ status }: { status: string }) {
   const cls =
-    status === 'open'              ? 'bg-bone-100 text-ink-500' :
-    status === 'sent_to_kitchen'   ? 'bg-clay-50 text-clay-700' :
-    status === 'partially_served'  ? 'bg-clay-50 text-clay-600' :
-    status === 'served'            ? 'bg-sage-50 text-sage-700' :
-    status === 'closed'            ? 'bg-bone-50 text-ink-400' :
-    'bg-bone-100 text-ink-400'
+    status === 'open'              ? 'bg-bone-100 text-ink-500 border-cc-border' :
+    status === 'sent_to_kitchen'   ? 'bg-clay-50 text-clay-600 border-clay-200' :
+    status === 'partially_served'  ? 'bg-clay-50 text-clay-600 border-clay-200' :
+    status === 'served'            ? 'bg-sage-50 text-sage-700 border-sage-200' :
+    status === 'closed'            ? 'bg-bone-100 text-ink-400 border-cc-border' :
+    'bg-bone-100 text-ink-400 border-cc-border'
   const label =
     status === 'open' ? 'Aberta' :
     status === 'sent_to_kitchen' ? 'Cozinha' :
     status === 'partially_served' ? 'Parcial' :
     status === 'served' ? 'Servida' :
     status === 'closed' ? 'Fechada' : 'Cancelada'
-  return <span className={cn('inline-block text-[10px] px-2 py-0.5 rounded-full', cls)}>{label}</span>
+  return <span className={cn('inline-block text-[10.5px] px-2 py-0.5 rounded-full border whitespace-nowrap', cls)}>{label}</span>
 }

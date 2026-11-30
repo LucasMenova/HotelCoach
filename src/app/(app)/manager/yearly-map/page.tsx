@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { Reveal, CountUp } from '@/components/fx/Motion'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
@@ -56,18 +57,19 @@ const STATUS_LABEL: Record<CellStatus, string> = {
   blocked: 'Bloqueado',
 }
 
+// Tinta translúcida da paleta — a aurora atravessa as células livres.
 const STATUS_BG: Record<CellStatus, string> = {
   available: 'bg-bone-100',
-  reserved:  'bg-sage-300',
-  occupied:  'bg-sage-700',
-  blocked:   'bg-clay-300',
+  reserved:  'bg-sage-400/45 dark:bg-sage-400/40',
+  occupied:  'bg-sage-500/90 dark:bg-sage-300/75',
+  blocked:   'bg-clay-400/45 dark:bg-clay-400/40',
 }
 
 const STATUS_TEXT_TONE: Record<CellStatus, string> = {
   available: 'text-ink-400',
   reserved:  'text-sage-700',
   occupied:  'text-sage-700',
-  blocked:   'text-clay-700',
+  blocked:   'text-clay-600',
 }
 
 export default function YearlyMapPage() {
@@ -273,51 +275,51 @@ export default function YearlyMapPage() {
   }, [year, viewMode, windowIdx])
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="min-h-screen">
       <Header title={tt('yearly.title', 'Mapa anual')} />
-      <div className="mx-auto max-w-[1600px] px-6 md:px-10 py-6 space-y-5">
+      <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-10 py-6 md:py-8 space-y-5">
         {/* Header */}
-        <div className="flex items-end justify-between flex-wrap gap-4 animate-fade-in">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
           <div>
-            <h1 className="font-display text-3xl md:text-4xl text-ink-700 tracking-[-0.015em]">
-              {tt('yearly.title', 'Mapa anual')}
-            </h1>
-            <p className="text-sm text-ink-500 mt-1">
+            <p className="kicker tabular-nums">
               {rooms.length} {rooms.length === 1 ? tt('yearly.room', 'quarto') : tt('yearly.rooms', 'quartos')}
               {' · '}
               {tt('yearly.occupancy', 'ocupação')} {stats.total > 0 ? ((stats.occupied / stats.total) * 100).toFixed(1) : '0'}%
             </p>
+            <h1 className="font-display text-[34px] md:text-mh-display-l leading-[1.02] tracking-[-0.025em] text-ink-700 mt-2">
+              {tt('yearly.title', 'Mapa anual')}
+            </h1>
           </div>
 
           {/* Window navigator */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 p-1 rounded-full glass-subtle">
             <button
               onClick={navigatePrev}
-              className="p-2 rounded-full hover:bg-bone-100 text-ink-500 transition-colors tap-press"
+              className="p-2 rounded-full hover:bg-sage-500/[0.08] text-ink-500 hover:text-ink-700 transition-colors duration-mh-fast tap-press"
               aria-label="Anterior"
             >
               <ChevronLeft size={16} strokeWidth={1.5} />
             </button>
-            <div className="font-display text-xl text-ink-700 tabular-nums min-w-[180px] text-center">
+            <div className="font-display text-[19px] text-ink-700 tabular-nums min-w-[180px] text-center">
               {windowTitle}
             </div>
             <button
               onClick={navigateNext}
-              className="p-2 rounded-full hover:bg-bone-100 text-ink-500 transition-colors tap-press"
+              className="p-2 rounded-full hover:bg-sage-500/[0.08] text-ink-500 hover:text-ink-700 transition-colors duration-mh-fast tap-press"
               aria-label="Próximo"
             >
               <ChevronRight size={16} strokeWidth={1.5} />
             </button>
             <button
               onClick={goToday}
-              className="ml-2 inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border border-bone-200 hover:border-sage-300 text-ink-600 transition-colors tap-press"
+              className="ml-1 inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full text-clay-500 hover:bg-clay-400/[0.1] transition-colors duration-mh-fast tap-press"
               title="Ir pra hoje"
             >
               <Locate size={12} strokeWidth={1.5} />
               {tt('yearly.today', 'Hoje')}
             </button>
           </div>
-        </div>
+        </Reveal>
 
         {/* KPIs */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 stagger-in">
@@ -345,33 +347,33 @@ export default function YearlyMapPage() {
 
         {/* Sparkline ocupação mês a mês — stacked bars (occupied + reserved + blocked) */}
         {stats.total > 0 && (
-          <div className="card-luxury p-5 animate-slide-up">
+          <div className="card-luxury p-5">
             <div className="flex items-end justify-between mb-4 flex-wrap gap-3">
               <div>
-                <div className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+                <div className="kicker">
                   {tt('yearly.spark.title', 'Atividade mensal')} · {year}
                 </div>
-                <div className="font-display text-2xl text-ink-700 mt-1 tabular-nums">
-                  {annualOccupancyAvg.toFixed(1)}%
-                  <span className="text-[11px] text-ink-400 font-sans ml-2 normal-case tracking-normal">
+                <div className="font-display text-[32px] leading-none text-ink-700 mt-2 tabular-nums tracking-[-0.02em]">
+                  <CountUp value={annualOccupancyAvg} format={(n) => `${n.toFixed(1)}%`} />
+                  <span className="text-[12px] text-ink-400 font-sans ml-2 normal-case tracking-normal">
                     {tt('yearly.spark.annualAvg', 'ocupação anual média')}
                   </span>
                 </div>
               </div>
-              <div className="flex items-center gap-4 text-[10px] text-ink-500">
+              <div className="flex items-center gap-4 text-[11px] text-ink-500 flex-wrap">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-sm bg-sage-700" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-sage-500 dark:bg-sage-300" />
                   {tt('yearly.kpi.occupied', 'Ocupado')}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-sm bg-sage-300" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-sage-300 dark:bg-sage-400" />
                   {tt('yearly.kpi.reserved', 'Reservado')}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-sm bg-clay-300" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-clay-300" />
                   {tt('yearly.kpi.blocked', 'Bloqueado')}
                 </span>
-                <span className="text-ink-400">
+                <span className="mono-label !text-[10.5px]">
                   {tt('yearly.spark.peak', 'pico')} <strong className="text-ink-700 tabular-nums">{peakMonth.pct.toFixed(0)}%</strong> {tt('common.in', 'em')} {MONTHS[peakMonth.idx]}
                 </span>
               </div>
@@ -381,12 +383,12 @@ export default function YearlyMapPage() {
               {/* Linhas de referência 50% e 100% */}
               <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
                 <div className="border-t border-dashed border-bone-200 relative">
-                  <span className="absolute -top-2.5 -left-1 text-[9px] text-ink-300 tabular-nums bg-bone-50 px-1">100%</span>
+                  <span className="absolute -top-2 left-0 text-[9px] font-mono text-ink-300 tabular-nums">100%</span>
                 </div>
                 <div className="border-t border-dashed border-bone-200 relative">
-                  <span className="absolute -top-2.5 -left-1 text-[9px] text-ink-300 tabular-nums bg-bone-50 px-1">50%</span>
+                  <span className="absolute -top-2 left-0 text-[9px] font-mono text-ink-300 tabular-nums">50%</span>
                 </div>
-                <div className="border-t border-bone-300" />
+                <div className="border-t border-bone-200" />
               </div>
 
               {/* Barras (12 meses, stacked) */}
@@ -402,20 +404,20 @@ export default function YearlyMapPage() {
                       title={`${MONTHS[i]} ${year} · ${b.totalUsedPct.toFixed(1)}% usado`}
                     >
                       {/* Track sutil de fundo */}
-                      <div className="absolute inset-x-0 inset-y-0 rounded-t-sm bg-bone-100/40 group-hover:bg-bone-100" />
+                      <div className="absolute inset-x-0 inset-y-0 rounded-t-[6px] bg-sage-500/[0.04] group-hover:bg-sage-500/[0.1] transition-colors duration-mh-fast" />
 
                       {/* Barra real (stacked) */}
-                      <div className="relative flex flex-col-reverse rounded-t-sm overflow-hidden transition-all">
+                      <div className="relative flex flex-col-reverse rounded-t-[6px] overflow-hidden transition-all duration-mh-base ease-mh">
                         {b.occupiedPct > 0 && (
                           <div
-                            className={cn('w-full transition-colors', isCurrent ? 'bg-sage-700' : 'bg-sage-700 group-hover:bg-sage-700')}
+                            className={cn('w-full transition-colors', isCurrent ? 'bg-sage-500 dark:bg-sage-300' : 'bg-sage-500/90 dark:bg-sage-300/80 group-hover:bg-sage-500')}
                             style={{ height: `${Math.max(b.occupiedPct, b.occupiedPct > 0 ? 2 : 0)}%` }}
                             title={`Ocupado · ${b.occupied} dias-quarto`}
                           />
                         )}
                         {b.reservedPct > 0 && (
                           <div
-                            className="w-full bg-sage-300 transition-colors"
+                            className="w-full bg-sage-300 dark:bg-sage-400 transition-colors"
                             style={{ height: `${Math.max(b.reservedPct, 2)}%` }}
                             title={`Reservado · ${b.reserved} dias-quarto`}
                           />
@@ -435,7 +437,7 @@ export default function YearlyMapPage() {
                       )}
 
                       {/* Tooltip valor no hover */}
-                      <div className="absolute left-1/2 -translate-x-1/2 -top-7 opacity-0 group-hover:opacity-100 transition-opacity bg-ink-700 text-bone-50 text-[10px] px-2 py-0.5 rounded-md tabular-nums pointer-events-none whitespace-nowrap z-10">
+                      <div className="absolute left-1/2 -translate-x-1/2 -top-7 opacity-0 group-hover:opacity-100 transition-opacity duration-mh-fast bg-ink-700 text-bone-50 dark:bg-bone-100 dark:text-ink-700 text-[10px] font-mono px-2 py-0.5 rounded-full tabular-nums pointer-events-none whitespace-nowrap z-10">
                         {b.totalUsedPct.toFixed(0)}%
                       </div>
                     </button>
@@ -452,8 +454,8 @@ export default function YearlyMapPage() {
                   <div
                     key={i}
                     className={cn(
-                      'flex-1 text-center text-[10px] tabular-nums',
-                      isCurrent ? 'text-clay-700 font-semibold' : 'text-ink-400',
+                      'flex-1 text-center text-[10px] font-mono tabular-nums',
+                      isCurrent ? 'text-clay-500 font-semibold' : 'text-ink-400',
                     )}
                   >
                     {MONTHS[i]}
@@ -466,7 +468,7 @@ export default function YearlyMapPage() {
 
         {/* Toolbar: view mode + zoom + type filter */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-1 p-1 bg-bone-100 rounded-full">
+          <div className="flex items-center gap-1 p-1 glass-subtle rounded-full" role="tablist">
             {([
               { id: 'year' as ViewMode, label: tt('yearly.view.year', 'Ano') },
               { id: 'quarter' as ViewMode, label: tt('yearly.view.quarter', 'Trimestre') },
@@ -479,11 +481,13 @@ export default function YearlyMapPage() {
                   if (v.id === 'quarter') setWindowIdx(Math.floor(today.getMonth() / 3))
                   else if (v.id === 'month') setWindowIdx(today.getMonth())
                 }}
+                role="tab"
+                aria-selected={viewMode === v.id}
                 className={cn(
-                  'px-3 py-1.5 text-xs rounded-full transition-all',
+                  'px-3.5 py-1.5 text-xs rounded-full transition-colors duration-mh-fast ease-mh',
                   viewMode === v.id
-                    ? 'bg-white shadow-sm text-ink-700 font-medium'
-                    : 'text-ink-500 hover:text-ink-700',
+                    ? 'mh-nav-pill text-ink-700 font-medium'
+                    : 'text-ink-400 hover:text-ink-700',
                 )}
               >
                 {v.label}
@@ -498,7 +502,7 @@ export default function YearlyMapPage() {
                 <select
                   value={typeFilter}
                   onChange={e => setTypeFilter(e.target.value)}
-                  className="text-xs bg-bone-50 border border-bone-200 rounded-full px-3 py-1.5 text-ink-600 hover:border-bone-300 transition-colors cursor-pointer"
+                  className="input !w-auto !text-xs !py-1.5 !rounded-full"
                 >
                   <option value="all">{tt('yearly.allTypes', 'Todos os tipos')}</option>
                   {types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -506,17 +510,17 @@ export default function YearlyMapPage() {
               </div>
             )}
 
-            <div className="flex items-center gap-1 p-1 bg-bone-100 rounded-full">
+            <div className="flex items-center gap-1 p-1 glass-subtle rounded-full">
               <button
                 onClick={() => setCellSize(s => s === 'lg' ? 'md' : 'sm')}
-                className="p-1.5 rounded-full hover:bg-white text-ink-500 transition-colors"
+                className="p-1.5 rounded-full hover:bg-sage-500/[0.08] text-ink-500 hover:text-ink-700 transition-colors duration-mh-fast tap-press"
                 aria-label="Diminuir"
               >
                 <ZoomOut size={12} strokeWidth={1.5} />
               </button>
               <button
                 onClick={() => setCellSize(s => s === 'sm' ? 'md' : 'lg')}
-                className="p-1.5 rounded-full hover:bg-white text-ink-500 transition-colors"
+                className="p-1.5 rounded-full hover:bg-sage-500/[0.08] text-ink-500 hover:text-ink-700 transition-colors duration-mh-fast tap-press"
                 aria-label="Aumentar"
               >
                 <ZoomIn size={12} strokeWidth={1.5} />
@@ -526,29 +530,36 @@ export default function YearlyMapPage() {
         </div>
 
         {loading ? (
-          <div className="card-luxury p-12 text-center text-sm text-ink-500">
-            <Calendar size={24} strokeWidth={1.5} className="mx-auto mb-2 text-ink-300" />
-            {tt('yearly.loading', 'Carregando mapa…')}
+          <div className="card-luxury p-4 space-y-2" aria-busy="true">
+            <span className="sr-only">{tt('yearly.loading', 'Carregando mapa…')}</span>
+            <div className="flex items-center gap-2 mb-3 text-ink-300">
+              <Calendar size={16} strokeWidth={1.5} />
+              <div className="h-3 w-40 rounded-full skeleton-shimmer bg-bone-200" />
+            </div>
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="h-6 rounded-full skeleton-shimmer bg-bone-200" style={{ opacity: 1 - i * 0.08 }} />
+            ))}
           </div>
         ) : groupedRooms.length === 0 ? (
-          <div className="card-luxury p-12 text-center">
-            <p className="font-display text-lg text-ink-700 mb-1">
+          <div className="card-luxury px-6 py-14 text-center">
+            <p className="font-display text-[24px] text-ink-700 mb-1">
               {tt('yearly.empty.title', 'Sem quartos pra exibir.')}
             </p>
-            <p className="text-sm text-ink-500">
+            <p className="text-sm text-ink-400">
               {typeFilter === 'all'
                 ? tt('yearly.empty.descNoRooms', 'Cadastre quartos em Quartos primeiro.')
                 : tt('yearly.empty.descFilter', 'Limpe o filtro de tipo pra ver os outros.')}
             </p>
           </div>
         ) : (
+          <>
           <div ref={scrollerRef} className="card-luxury p-0 overflow-x-auto overflow-y-visible relative">
             <table className="text-[10px] border-collapse w-max">
-              <thead className="sticky top-0 z-20 bg-bone-50/95 backdrop-blur-md">
+              <thead className="sticky top-0 z-20 bg-[color:var(--glass-bg-strong)]">
                 {/* Linha de meses */}
-                <tr>
-                  <th className="sticky left-0 z-30 bg-bone-50 px-3 py-2 text-left font-medium text-ink-500 border-r border-bone-300/60 min-w-[140px]">
-                    {tt('yearly.col.room', 'Quarto')}
+                <tr className="border-b border-bone-200">
+                  <th className="sticky left-0 z-30 bg-mh-surface px-3 py-2 text-left border-r border-bone-200 min-w-[140px]">
+                    <span className="kicker !text-[10px]">{tt('yearly.col.room', 'Quarto')}</span>
                   </th>
                   {visibleMonths.map(monthIdx => {
                     const days = daysInMonth(year, monthIdx)
@@ -556,7 +567,7 @@ export default function YearlyMapPage() {
                       <th
                         key={monthIdx}
                         colSpan={days}
-                        className="px-1 py-2 text-center font-display text-[12px] text-ink-700 border-r border-bone-300/60 last:border-r-0"
+                        className="px-1 py-2 text-center font-display text-[13px] text-ink-700 border-r border-bone-200 last:border-r-0"
                       >
                         {MONTHS[monthIdx]}
                       </th>
@@ -566,7 +577,7 @@ export default function YearlyMapPage() {
                 {/* Linha de dia (DD) — só em mês/trimestre OU zoom md/lg */}
                 {showWeekdayHeader && (
                   <tr>
-                    <th className="sticky left-0 z-30 bg-bone-50 px-3 py-1 text-left font-medium text-ink-400 border-r border-bone-300/60" />
+                    <th className="sticky left-0 z-30 bg-mh-surface px-3 py-1 text-left font-medium text-ink-400 border-r border-bone-200" />
                     {visibleMonths.map(monthIdx => {
                       const days = daysInMonth(year, monthIdx)
                       return Array.from({ length: days }, (_, i) => {
@@ -582,13 +593,13 @@ export default function YearlyMapPage() {
                             className={cn(
                               cellW,
                               'py-1 text-center font-mono tabular-nums',
-                              isToday ? 'text-clay-700 font-bold' : isWeekend ? 'text-ink-400' : 'text-ink-500',
-                              i === days - 1 && 'border-r border-bone-300/60',
+                              isToday ? 'text-clay-500 font-semibold shadow-[inset_0_-2px_0_rgba(217,98,28,1)]' : isWeekend ? 'text-ink-400 bg-bone-100' : 'text-ink-500',
+                              i === days - 1 && 'border-r border-bone-200',
                             )}
                           >
                             <div className="leading-none">{d}</div>
                             <div className={cn('text-[8px] mt-0.5 leading-none', isWeekend ? 'text-ink-300' : 'text-ink-400')}>
-                              {WEEKDAYS[wd]}
+                              {isToday ? '•' : WEEKDAYS[wd]}
                             </div>
                           </th>
                         )
@@ -601,26 +612,27 @@ export default function YearlyMapPage() {
                 {groupedRooms.map((group, gi) => (
                   <Fragment key={`g-${gi}`}>
                     {/* Group header */}
-                    <tr className="bg-bone-100/50">
+                    <tr className="bg-bone-100">
                       <td
                         colSpan={1 + visibleMonths.reduce((sum, m) => sum + daysInMonth(year, m), 0)}
-                        className="sticky left-0 px-3 py-1.5 text-[10px] uppercase tracking-[0.14em] text-ink-500 font-medium border-y border-bone-200"
+                        className="sticky left-0 px-3 py-1.5 border-y border-bone-200"
                       >
-                        {group.name} · {group.rooms.length}
+                        <span className="kicker !text-[10px] !text-ink-500">{group.name}</span>
+                        <span className="mono-label !text-[10px] ml-2 tabular-nums">{group.rooms.length}</span>
                       </td>
                     </tr>
                     {group.rooms.map((r, ri) => (
                       <tr
                         key={r.room_id}
                         className={cn(
-                          'border-t border-bone-200/40 hover:bg-bone-50/40',
+                          'border-t border-bone-200',
                           'animate-fade-in',
                         )}
                         style={{ animationDelay: `${Math.min(ri * 20, 200)}ms` }}
                       >
-                        <td className="sticky left-0 z-10 bg-bone-50/95 backdrop-blur-md px-3 py-1 text-ink-700 border-r border-bone-300/60">
-                          <div className="font-mono text-[11px] font-medium">#{r.room_number}</div>
-                          <div className="text-[9px] text-ink-400 truncate max-w-[110px]">
+                        <td className="sticky left-0 z-10 bg-mh-surface px-3 py-1 text-ink-700 border-r border-bone-200">
+                          <div className="font-mono text-[12px] font-medium tabular-nums">{r.room_number}</div>
+                          <div className="text-[9.5px] text-ink-400 truncate max-w-[110px]">
                             {roomMeta[r.room_id]?.type_name ?? '—'}
                           </div>
                         </td>
@@ -633,9 +645,9 @@ export default function YearlyMapPage() {
                               className={cn(
                                 cellW, cellH,
                                 STATUS_BG[c.s],
-                                'border-r border-bone-50/60 transition-all',
-                                'cursor-pointer hover:opacity-80 hover:scale-110',
-                                isToday && 'ring-2 ring-clay-400 ring-inset relative z-[5]',
+                                'border-r border-bone-200 transition-[opacity,filter] duration-mh-fast',
+                                'cursor-pointer hover:opacity-75 hover:saturate-150',
+                                isToday && 'shadow-[inset_2px_0_0_rgba(217,98,28,0.95),inset_-2px_0_0_rgba(217,98,28,0.95)]',
                               )}
                               onMouseEnter={(e) => {
                                 const rect = (e.target as HTMLElement).getBoundingClientRect()
@@ -656,20 +668,22 @@ export default function YearlyMapPage() {
                 ))}
               </tbody>
             </table>
+          </div>
 
-            {/* Tooltip rico no hover */}
+            {/* Tooltip rico no hover — fora do card de vidro (position: fixed
+                não pode ficar dentro de superfície com backdrop-filter). */}
             {hovered && (
               <div
-                className="fixed z-50 pointer-events-none animate-fade-in"
+                className="fixed z-50 !mt-0 pointer-events-none animate-fade-in"
                 style={{
                   left: `${hovered.x}px`,
                   top: `${hovered.y}px`,
                   transform: 'translate(-50%, -100%)',
                 }}
               >
-                <div className="bg-ink-700 text-bone-50 px-3 py-2 rounded-lg shadow-lg text-[11px] whitespace-nowrap">
-                  <div className="font-mono">#{hovered.roomNum}</div>
-                  <div className="opacity-70 mt-0.5">
+                <div className="glass-strong !rounded-[12px] shadow-glass-lg px-3 py-2 text-[11px] text-ink-700 whitespace-nowrap">
+                  <div className="font-mono font-medium">{hovered.roomNum}</div>
+                  <div className="text-ink-400 mt-0.5">
                     {fmtBRWeekday(new Date(hovered.cell.d + 'T00:00:00'))}
                   </div>
                   <div className={cn('mt-1 font-medium inline-flex items-center gap-1.5', STATUS_TEXT_TONE[hovered.cell.s])}>
@@ -679,15 +693,15 @@ export default function YearlyMapPage() {
                 </div>
                 {/* Caret */}
                 <div
-                  className="absolute left-1/2 -translate-x-1/2 -bottom-1 w-2 h-2 bg-ink-700 rotate-45"
+                  className="absolute left-1/2 -translate-x-1/2 -bottom-1 w-2 h-2 bg-[color:var(--glass-bg-strong)] border-r border-b border-[color:var(--glass-border)] rotate-45"
                   aria-hidden
                 />
               </div>
             )}
-          </div>
+          </>
         )}
 
-        <p className="text-[10px] text-ink-400 text-center pt-2">
+        <p className="mono-label !text-[10px] !normal-case !tracking-[0.03em] text-center pt-2">
           {tt('yearly.hint', 'Hover na célula pra ver detalhes · clique na barra do mês pra zoom · use as setas pra navegar.')}
         </p>
       </div>
@@ -706,22 +720,23 @@ function KpiCard({
   value: number
   tone: 'mute' | 'reserved' | 'occupied' | 'blocked'
 }) {
-  const dotColor = tone === 'reserved' ? 'bg-sage-300'
-    : tone === 'occupied' ? 'bg-sage-700'
+  const dotColor = tone === 'reserved' ? 'bg-sage-300 dark:bg-sage-400'
+    : tone === 'occupied' ? 'bg-sage-500 dark:bg-sage-300'
     : tone === 'blocked' ? 'bg-clay-300'
     : 'bg-bone-300'
 
   return (
     <div className="card-luxury p-4 hover-lift">
-      <div className="flex items-center gap-2 mb-1">
-        <span className={cn('w-2.5 h-2.5 rounded-sm', dotColor)} />
-        <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+      <div className="flex items-center gap-2 mb-2">
+        <span className={cn('w-2.5 h-2.5 rounded-full', dotColor)} />
+        <span className="kicker !text-[10.5px]">
           {label}
         </span>
       </div>
-      <div className="font-display text-2xl text-ink-700 tabular-nums">
-        {value.toLocaleString(getBcpLocaleNow())}
+      <div className="font-display text-[30px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums">
+        <CountUp value={value} format={(n) => Math.round(n).toLocaleString(getBcpLocaleNow())} />
       </div>
+      <div className="mono-label !text-[10px] mt-1.5">dias-quarto</div>
     </div>
   )
 }

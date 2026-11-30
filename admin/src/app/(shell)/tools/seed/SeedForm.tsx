@@ -87,7 +87,7 @@ export function SeedForm({ properties }: { properties: Property[] }) {
             onChange={(e) => setDaysBack(Number(e.target.value))}
             className="cc-input max-w-[120px]"
           />
-          <p className="text-[11px] text-cc-text-muted mt-2">
+          <p className="text-[11px] text-ink-400 mt-2">
             Entre 1 e 90 dias. Cada dia gera ~3 eventos + 1 despesa. A cada 3 dias, 1 ticket.
           </p>
         </div>
@@ -130,7 +130,7 @@ export function SeedForm({ properties }: { properties: Property[] }) {
         ) : result ? (
           <ResultView result={result} />
         ) : (
-          <p className="text-[11.5px] text-cc-text-muted italic leading-relaxed">
+          <p className="text-[11.5px] text-ink-400 leading-relaxed">
             Dry-run mostra o que seria inserido. Aplicar seed insere de verdade (bloqueado
             em propriedades com <code>status=prod</code>). Apagar seed remove tudo que tem
             <code> &apos;seed&apos; </code> no ID.
@@ -165,19 +165,19 @@ function ResultView({ result }: { result: SeedResult }) {
         <span className="font-display text-[32px] text-ink-700 leading-none">
           {counts.events}
         </span>
-        <span className="text-[12px] text-cc-text-muted">eventos</span>
+        <span className="text-[12px] text-ink-400">eventos</span>
       </div>
       <div className="flex items-baseline gap-3">
         <span className="font-display text-[22px] text-ink-500 leading-none">
           {counts.expenses}
         </span>
-        <span className="text-[12px] text-cc-text-muted">despesas</span>
+        <span className="text-[12px] text-ink-400">despesas</span>
       </div>
       <div className="flex items-baseline gap-3">
         <span className="font-display text-[22px] text-ink-500 leading-none">
           {counts.tickets}
         </span>
-        <span className="text-[12px] text-cc-text-muted">chamados</span>
+        <span className="text-[12px] text-ink-400">chamados</span>
       </div>
       <p className="text-[10.5px] font-mono text-bone-500 mt-3">
         propriedade: {result.property_id}

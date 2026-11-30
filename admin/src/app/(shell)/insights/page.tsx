@@ -41,26 +41,34 @@ async function loadInsights(): Promise<Insight[]> {
   return data as Insight[]
 }
 
+// Severidade → tons Möbius: brick (crítico), ember (atenção), verdigris
+// (observação). Sempre com ícone + rótulo — cor nunca sozinha.
 const SEVERITY_META: Record<
   Severity,
-  { icon: LucideIcon; badge: string; bar: string; label: string }
+  { icon: LucideIcon; badge: string; bar: string; edge: string; iconTone: string; label: string }
 > = {
   critical: {
     icon: AlertOctagon,
-    badge: 'bg-clay-500 text-bone-50',
-    bar: 'bg-clay-500',
+    badge: 'mh-chip mh-chip-alert',
+    bar: 'bg-alert-soft',
+    edge: 'mh-edge-alert',
+    iconTone: 'text-alert-soft',
     label: 'crítico',
   },
   attention: {
     icon: AlertTriangle,
-    badge: 'bg-clay-100 text-clay-500 border border-clay-200',
+    badge: 'mh-chip mh-chip-warn',
     bar: 'bg-clay-400',
+    edge: 'mh-edge-warn',
+    iconTone: 'text-clay-500',
     label: 'atenção',
   },
   observation: {
     icon: Info,
-    badge: 'bg-sage-50 text-sage-600 border border-sage-100',
+    badge: 'mh-chip mh-chip-ok',
     bar: 'bg-sage-500',
+    edge: 'mh-edge-ok',
+    iconTone: 'text-sage-500',
     label: 'observação',
   },
 }
@@ -154,11 +162,11 @@ export default async function InsightsPage() {
       {insights.length === 0 ? (
         <div className="cc-card p-12 text-center">
           <Sparkles size={24} strokeWidth={1.5} className="text-sage-500 mx-auto mb-3" />
-          <p className="font-display text-[22px] italic text-ink-700 mb-2">
-            Tudo tranquilo<em className="text-clay-300 not-italic">.</em>
+          <p className="font-display text-[24px] text-ink-700 tracking-[-0.015em] mb-2">
+            Nada pede atenção<em className="text-clay-400 not-italic">.</em>
           </p>
-          <p className="text-[13px] text-cc-text-muted max-w-md mx-auto">
-            Nenhum sinal detectado nos checks automáticos agora. Se houver problema, vai aparecer aqui primeiro.
+          <p className="text-[13px] text-ink-400 max-w-md mx-auto">
+            Nenhum sinal nos checks automáticos. Se algo quebrar, aparece aqui primeiro.
           </p>
         </div>
       ) : (
@@ -170,11 +178,11 @@ export default async function InsightsPage() {
             return (
               <section key={sev}>
                 <div className="flex items-baseline gap-3 mb-4">
-                  <span className={`w-2 h-2 rounded-full ${meta.bar}`} />
-                  <h2 className="font-display text-[22px] italic text-ink-700">
+                  <span className={`w-2 h-2 rounded-full self-center ${meta.bar}`} />
+                  <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
                     {meta.label[0].toUpperCase() + meta.label.slice(1)}
                   </h2>
-                  <span className="cc-kicker text-bone-500">{list.length}</span>
+                  <span className="cc-kicker">{list.length}</span>
                 </div>
                 <div className="space-y-3">
                   {list.map((i) => (
@@ -187,7 +195,7 @@ export default async function InsightsPage() {
         </div>
       )}
 
-      <p className="mt-12 text-[11px] font-mono text-bone-500 max-w-xl">
+      <p className="mt-12 text-[11px] font-mono text-ink-400 max-w-xl">
         <BellRing size={11} strokeWidth={1.5} className="inline -mt-0.5 mr-1" />
         Envio automático por email/WhatsApp fica pra fase 5.5. Por enquanto é pull — abre a página pra ver.
       </p>
@@ -199,21 +207,19 @@ function InsightCard({ insight }: { insight: Insight }) {
   const meta = SEVERITY_META[insight.severity] ?? SEVERITY_META.observation
   const Icon = meta.icon
   return (
-    <div className="cc-card p-5 flex gap-4">
-      <div className={`w-1 rounded-full self-stretch shrink-0 ${meta.bar}`} aria-hidden />
-      <div className="flex-1 min-w-0">
-        <div className="flex items-baseline gap-2 flex-wrap mb-1">
-          <Icon size={14} strokeWidth={1.5} className="shrink-0 text-ink-500" />
-          <h3 className="font-display text-[16.5px] text-ink-700 leading-tight">
+    <div className={`cc-card p-5 pl-6 ${meta.edge}`}>
+      <div className="min-w-0">
+        <div className="flex items-center gap-2 flex-wrap mb-1.5">
+          <Icon size={15} strokeWidth={1.5} className={`shrink-0 ${meta.iconTone}`} />
+          <h3 className="font-display text-[17px] text-ink-700 leading-tight">
             {insight.title}
           </h3>
-          <span
-            className={`text-[10px] font-mono px-1.5 py-0.5 rounded border border-bone-200 text-bone-500 bg-bone-50 ml-2`}
-          >
+          <span className={meta.badge}>{meta.label}</span>
+          <span className="mh-chip mh-chip-muted">
             {TYPE_LABEL[insight.type] ?? insight.type}
           </span>
           <span
-            className="text-[10.5px] font-mono text-bone-500 ml-auto"
+            className="text-[10.5px] font-mono text-ink-300 ml-auto"
             title={format(new Date(insight.detected_at), 'PPpp', { locale: ptBR })}
           >
             detectado{' '}
@@ -223,25 +229,25 @@ function InsightCard({ insight }: { insight: Insight }) {
             })}
           </span>
         </div>
-        <p className="text-[13px] text-cc-text-muted leading-relaxed mb-3">
+        <p className="text-[13px] text-ink-400 leading-relaxed mb-3">
           {insight.detail}
         </p>
         {Object.keys(insight.evidence ?? {}).length > 0 ? (
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono mb-3">
             {Object.entries(insight.evidence).map(([k, v]) => (
-              <span key={k} className="text-bone-500">
+              <span key={k} className="text-ink-300">
                 <span className="text-ink-400">{k}:</span>{' '}
-                <span className="text-ink-500">{formatEvidence(v)}</span>
+                <span className="text-ink-700">{formatEvidence(v)}</span>
               </span>
             ))}
           </div>
         ) : null}
         <Link
           href={insight.link}
-          className="inline-flex items-center gap-1 text-[11.5px] font-mono text-sage-600 hover:text-sage-500 transition"
+          className="cc-btn-ghost !px-3 !py-1 !text-[12px] -ml-3 !text-sage-600"
         >
-          investigar
-          <ArrowUpRight size={12} strokeWidth={1.5} />
+          Investigar
+          <ArrowUpRight size={13} strokeWidth={1.5} />
         </Link>
       </div>
     </div>
@@ -263,9 +269,9 @@ function SummaryCard({
 }) {
   const toneClass =
     tone === 'alert'
-      ? 'text-clay-500'
+      ? 'text-alert-soft'
       : tone === 'attention'
-      ? 'text-clay-400'
+      ? 'text-clay-500'
       : 'text-sage-500'
   return (
     <div className="cc-card p-5">
@@ -276,7 +282,7 @@ function SummaryCard({
           {tooltip ? <InfoTip text={tooltip} /> : null}
         </span>
       </div>
-      <p className={`font-display text-[36px] leading-none ${toneClass}`}>{value}</p>
+      <p className={`num text-[38px] leading-none tracking-[-0.02em] ${value === 0 ? 'text-ink-300' : toneClass}`}>{value}</p>
     </div>
   )
 }

@@ -220,10 +220,10 @@ export function SqlConsole({ initialQueries }: { initialQueries: SavedQuery[] })
         {result ? (
           result.rows.length === 0 ? (
             <div className="cc-card p-6 text-center">
-              <p className="font-display text-[20px] italic text-ink-500 mb-1">
+              <p className="font-display text-[20px] text-ink-700 mb-1">
                 Zero linhas.
               </p>
-              <p className="text-[12px] text-cc-text-muted">
+              <p className="text-[12px] text-ink-400">
                 Query rodou com sucesso mas não retornou dados.
               </p>
             </div>
@@ -232,7 +232,7 @@ export function SqlConsole({ initialQueries }: { initialQueries: SavedQuery[] })
               <div className="overflow-x-auto">
                 <table className="w-full text-[12px]">
                   <thead>
-                    <tr className="border-b border-cc-border bg-bone-50">
+                    <tr className="mh-thead">
                       {Object.keys(result.rows[0]).map((col) => (
                         <th
                           key={col}
@@ -245,7 +245,7 @@ export function SqlConsole({ initialQueries }: { initialQueries: SavedQuery[] })
                   </thead>
                   <tbody className="divide-y divide-cc-border">
                     {result.rows.map((row, i) => (
-                      <tr key={i} className="hover:bg-bone-50/60">
+                      <tr key={i} className="mh-row">
                         {Object.entries(row).map(([col, v]) => (
                           <td
                             key={col}
@@ -275,7 +275,7 @@ export function SqlConsole({ initialQueries }: { initialQueries: SavedQuery[] })
           </span>
         </div>
         {savedQueries.length === 0 ? (
-          <p className="text-[11.5px] text-cc-text-muted italic leading-relaxed">
+          <p className="text-[11.5px] text-ink-400 leading-relaxed">
             Salva uma query útil aqui — fica disponível pra todo admin.
           </p>
         ) : (
@@ -290,7 +290,7 @@ export function SqlConsole({ initialQueries }: { initialQueries: SavedQuery[] })
                     {q.name}
                   </div>
                   {q.description ? (
-                    <div className="text-[10.5px] text-cc-text-muted mt-0.5 truncate">
+                    <div className="text-[10.5px] text-ink-400 mt-0.5 truncate">
                       {q.description}
                     </div>
                   ) : null}
@@ -303,7 +303,7 @@ export function SqlConsole({ initialQueries }: { initialQueries: SavedQuery[] })
                 </button>
                 <button
                   onClick={() => deleteQuery(q.id)}
-                  className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 text-bone-400 hover:text-clay-500 transition"
+                  className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 text-ink-300 hover:text-clay-500 transition"
                   title="Apagar"
                 >
                   <Trash2 size={12} strokeWidth={1.5} />
@@ -317,20 +317,20 @@ export function SqlConsole({ initialQueries }: { initialQueries: SavedQuery[] })
       {/* Save modal */}
       {saveOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-700/40 backdrop-blur-[2px] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/55 animate-fade-in p-4"
           onClick={() => setSaveOpen(false)}
         >
           <div className="cc-card p-6 max-w-md w-full" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between mb-4">
               <div>
                 <p className="cc-kicker mb-2">salvar query</p>
-                <h2 className="font-display text-[22px] italic text-ink-700">
+                <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
                   Biblioteca da equipe.
                 </h2>
               </div>
               <button
                 onClick={() => setSaveOpen(false)}
-                className="text-bone-400 hover:text-ink-500"
+                className="text-ink-300 hover:text-ink-500"
               >
                 <X size={18} strokeWidth={1.5} />
               </button>

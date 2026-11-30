@@ -173,7 +173,7 @@ export default async function ProductDashboardPage() {
                 }
               />
             </p>
-            <h2 className="font-display text-[22px] italic text-sage-600">
+            <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
               Atores únicos por dia.
             </h2>
           </div>
@@ -320,7 +320,7 @@ export default async function ProductDashboardPage() {
                 align="right"
               />
             </p>
-            <h2 className="font-display text-[22px] italic text-clay-500">
+            <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
               Quem fica depois da 1ª semana.
             </h2>
           </div>
@@ -338,10 +338,10 @@ export default async function ProductDashboardPage() {
       <section>
         <div className="flex items-baseline gap-3 mb-4">
           <Activity size={14} strokeWidth={1.5} className="text-ink-300" />
-          <h2 className="font-display text-[22px] italic text-sage-600">
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
             Adoção de features · 7d vs. 7d anteriores
           </h2>
-          <span className="cc-kicker text-bone-500">
+          <span className="cc-kicker">
             {d.feature_adoption.length} tipos de evento
           </span>
           <InfoTip
@@ -359,13 +359,13 @@ export default async function ProductDashboardPage() {
         </div>
         {d.feature_adoption.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">Sem atividade ainda.</p>
+            <p className="text-[13px] text-ink-400">Sem atividade ainda.</p>
           </div>
         ) : (
           <div className="cc-card overflow-hidden">
             <table className="w-full text-[12.5px]">
               <thead>
-                <tr className="border-b border-cc-border bg-bone-50">
+                <tr className="mh-thead">
                   <th className="text-left px-4 py-2.5 cc-kicker">event_type</th>
                   <th className="text-left px-3 py-2.5 cc-kicker">serviço</th>
                   <th className="text-right px-3 py-2.5 cc-kicker">7d</th>
@@ -391,7 +391,7 @@ export default async function ProductDashboardPage() {
                       ? 'text-clay-400'
                       : 'text-bone-500'
                   return (
-                    <tr key={`${f.event_type}-${f.source_service}`} className="hover:bg-bone-50/60">
+                    <tr key={`${f.event_type}-${f.source_service}`} className="mh-row">
                       <td className="px-4 py-2 font-mono text-[11.5px] text-ink-500">
                         {f.event_type}
                       </td>

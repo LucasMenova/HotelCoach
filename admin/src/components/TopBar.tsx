@@ -1,12 +1,19 @@
 'use client'
 
-// Top bar — global search trigger, env indicator, user menu.
-// Renders inside the app shell; /login and /forbidden don't use it.
+// Top bar — busca global, indicador de ambiente, menu do usuário.
+// Vidro fosco (mh-topbar) colado no topo; o menu abre em glass-strong.
+// /login e /forbidden não usam.
 
 import { useState } from 'react'
-import { Search, ChevronDown } from 'lucide-react'
+import { Search, ChevronDown, LogOut } from 'lucide-react'
 import { CommandPalette } from '@/components/CommandPalette'
 import clsx from 'clsx'
+
+const ENV_LABEL: Record<'prod' | 'staging' | 'local', string> = {
+  prod: 'prod',
+  staging: 'staging',
+  local: 'local',
+}
 
 export function TopBar({
   email,
@@ -25,67 +32,69 @@ export function TopBar({
       ? 'cc-env-pill-staging'
       : 'cc-env-pill-local'
 
+  const initial = (email?.trim()[0] ?? '·').toUpperCase()
+
   return (
     <>
-      <header className="h-14 sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-cc-border flex items-center px-6 gap-4">
-        {/* Search trigger */}
+      <header className="h-14 sticky top-0 z-30 mh-topbar flex items-center px-6 gap-4">
+        {/* Busca */}
         <button
           onClick={() => setPaletteOpen(true)}
-          className="flex items-center gap-2.5 h-9 px-3 rounded-cc-md border border-cc-border bg-bone-50 text-[12.5px] text-bone-500 hover:border-bone-300 transition duration-cc-fast ease-cc-out w-full max-w-md"
+          className="flex items-center gap-2.5 h-9 pl-3.5 pr-2 rounded-full glass-subtle text-[12.5px] text-ink-400 hover:text-ink-700 transition-colors duration-mh-fast ease-mh w-full max-w-md"
           aria-label="Buscar"
         >
           <Search size={14} strokeWidth={1.5} />
-          <span className="flex-1 text-left">Buscar…</span>
-          <kbd className="font-mono text-[10px] text-ink-300 bg-white border border-bone-200 rounded px-1.5 py-0.5">
-            ⌘K
-          </kbd>
+          <span className="flex-1 text-left">Buscar páginas…</span>
+          <kbd className="mh-kbd">⌘K</kbd>
         </button>
 
-        <div className="ml-auto flex items-center gap-4">
-          <span className={envClass} title={`Environment: ${env}`}>
-            {env}
+        <div className="ml-auto flex items-center gap-3">
+          <span className={envClass} title={`Ambiente: ${env}`}>
+            {ENV_LABEL[env]}
           </span>
 
-          {/* User menu */}
+          {/* Menu do usuário */}
           <div className="relative">
             <button
               onClick={() => setMenuOpen((v) => !v)}
-              className="flex items-center gap-2 h-9 px-3 rounded-cc-md hover:bg-bone-100 transition duration-cc-fast ease-cc-out"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              className="flex items-center gap-2 h-9 pl-1 pr-2.5 rounded-full mh-nav-hover transition-colors duration-mh-fast ease-mh"
             >
-              <div className="w-6 h-6 rounded-full bg-sage-500 flex items-center justify-center">
-                <span className="cc-logo-monogram text-white text-[9px] leading-none pt-[1px]">
-                  cc
-                </span>
-              </div>
-              <span className="text-[13px] text-ink-500 hidden sm:inline max-w-[180px] truncate">
+              <span className="w-7 h-7 rounded-full mh-avatar flex items-center justify-center font-display text-[13px] leading-none">
+                {initial}
+              </span>
+              <span className="text-[12.5px] text-ink-500 hidden sm:inline max-w-[200px] truncate">
                 {email ?? '—'}
               </span>
-              <ChevronDown size={12} strokeWidth={1.5} className="text-ink-300" />
+              <ChevronDown
+                size={12}
+                strokeWidth={1.5}
+                className={clsx('text-ink-300 transition-transform duration-mh-fast', menuOpen && 'rotate-180')}
+              />
             </button>
 
             {menuOpen ? (
               <>
-                {/* Backdrop to close */}
+                {/* Backdrop pra fechar */}
+                <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
                 <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setMenuOpen(false)}
-                />
-                <div
-                  className={clsx(
-                    'absolute right-0 mt-2 w-56 cc-card p-1.5 z-50',
-                    'animate-in fade-in duration-cc-base',
-                  )}
+                  role="menu"
+                  className="absolute right-0 mt-2 w-60 glass-strong !rounded-[18px] p-1.5 z-50 animate-scale-in"
                 >
-                  <div className="px-3 py-2 border-b border-cc-border">
-                    <p className="cc-kicker mb-1">Logado como</p>
-                    <p className="text-[13px] text-ink-500 truncate">{email ?? '—'}</p>
+                  <div className="px-3 pt-2 pb-2.5">
+                    <p className="cc-kicker mb-1">Conectado como</p>
+                    <p className="text-[12.5px] text-ink-700 truncate font-mono">{email ?? '—'}</p>
                   </div>
+                  <div className="mx-2 cc-rule" />
                   <form action="/auth/sign-out" method="post" className="pt-1">
                     <button
-                      className="w-full text-left px-3 py-2 rounded-cc-sm text-[13px] text-ink-500 hover:bg-bone-100 transition"
+                      className="w-full flex items-center gap-2 text-left px-3 py-2 rounded-full text-[13px] text-ink-500 hover:text-ink-700 mh-hover"
                       type="submit"
+                      role="menuitem"
                     >
-                      Sair da conta
+                      <LogOut size={14} strokeWidth={1.5} />
+                      Sair
                     </button>
                   </form>
                 </div>

@@ -28,12 +28,12 @@ export function PropertyPicker({ options }: { options: PropertyOption[] }) {
 
   return (
     <label className="inline-flex items-center gap-2 text-[12px] text-ink-500">
-      <Building2 size={12} strokeWidth={1.5} className="text-bone-400" />
+      <Building2 size={14} strokeWidth={1.5} className="text-ink-300" />
       <span className="cc-kicker">propriedade</span>
       <select
         value={current}
         onChange={(e) => onChange(e.target.value)}
-        className="cc-input !py-1.5 !text-[12px] max-w-[220px]"
+        className="cc-input !py-1.5 !text-[12px] !rounded-full max-w-[220px]"
       >
         <option value="">Todas</option>
         {options.map((o) => (

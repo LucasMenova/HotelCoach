@@ -1,13 +1,14 @@
-// PageShell — single source of truth for page canvas.
-// Every page in DOMUS renders its content inside a <PageShell>.
-// Three tiers handle the full range:
+// PageShell — canvas único das páginas do Mobius Hotel.
+// Sem fundo próprio: a aurora do body aparece por trás e o vidro das
+// superfícies refrata ela. Nada de transform aqui (modais `fixed` inline
+// dependem disso). Três larguras:
 //
-//   tier="wide"    — dashboards, lists, reports        · 1440px  · px-6 → px-16
-//   tier="read"    — detail pages, forms, staff agora  · 768px   · px-4 → px-8
-//   tier="narrow"  — auth, landing, access denied      · 448px   · px-4
+//   tier="wide"    — painéis, listas, relatórios        · 1440px · px-6 → px-16
+//   tier="read"    — detalhe, formulários, staff agora  · 768px  · px-4 → px-8
+//   tier="narrow"  — auth, landing, acesso negado       · 448px  · px-4
 //
-// Migrating a page = wrap its content and delete the old
-// `<div className="px-... max-w-... mx-auto space-y-...">` boilerplate.
+// Migrar uma página = envolver o conteúdo e apagar o boilerplate
+// `<div className="px-... max-w-... mx-auto space-y-...">`.
 
 import clsx from 'clsx'
 
@@ -52,7 +53,7 @@ export function PageShell({
   return (
     <div
       className={clsx(
-        'mx-auto',
+        'relative mx-auto',
         TIER_CLASS[tier],
         !flush && 'py-8 md:py-10',
         SPACING_CLASS[spacingKey],

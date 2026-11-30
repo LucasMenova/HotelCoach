@@ -3,15 +3,22 @@
 /**
  * Inventário · estoque do hotel.
  * Refatorado: useData() mock → supabase.from('inventory_items').
+ *
+ * Visual (Design System v3): KPIs com CountUp, filtros em pílula de
+ * vidro, tabela com cabeçalho fosco e régua de nível por item.
  */
 import { useCallback, useState } from 'react'
-import { Plus, Package, X } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { Plus, Minus, Package, X, PackageX, AlertTriangle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { cn } from '@/lib/utils'
 
 type Item = {
@@ -28,9 +35,14 @@ const CAT_LABELS: Record<string, string> = {
   pool: 'Piscina', garden: 'Jardim', office: 'Escritório', other: 'Outro',
 }
 
+const CHIP = 'inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-0.5 rounded-full border whitespace-nowrap'
+const EASE = [0.2, 0.8, 0.2, 1] as const
+
 export default function InventoryPage() {
   const { currentProperty } = useProperty()
   const { tt } = useTheme()
+  const { mode: fxMode } = useFx()
+  const lite = fxMode === 'lite'
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -93,86 +105,145 @@ export default function InventoryPage() {
   })
 
   const lowCount = items.filter(i => i.status !== 'ok').length
+  const outCount = items.filter(i => i.status === 'out_of_stock').length
+
+  const filters = [
+    { id: 'all' as const,      label: 'Todos',         count: items.length as number | null },
+    { id: 'low' as const,      label: 'Repor',         count: lowCount as number | null, alert: true },
+    { id: 'category' as const, label: 'Por categoria', count: null },
+  ]
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title={tt('nav.inventory', 'Inventário')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
-        <div className="flex items-end justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
+          <div className="min-w-0">
+            <p className="kicker mb-2">Suprimentos · Estoque</p>
+            <h1 className="font-display text-ink-700 text-[30px] md:text-[40px] leading-[1.02] tracking-[-0.025em]">
               Inventário
             </h1>
-            <p className="text-sm text-ink-400">
+            <p className="mono-label mt-2.5 tabular-nums">
               {items.length} {items.length === 1 ? 'item' : 'itens'} cadastrados
               {lowCount > 0 && (
-                <> · <span className="text-clay-700">{lowCount} {lowCount === 1 ? 'precisa' : 'precisam'} repor</span></>
+                <> · <span className="text-clay-600">{lowCount} {lowCount === 1 ? 'precisa' : 'precisam'} repor</span></>
               )}
             </p>
           </div>
-          <button onClick={() => setShowForm(true)}
-            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full inline-flex items-center gap-1.5">
-            <Plus size={14} strokeWidth={1.5} />Novo item
-          </button>
+          {!showForm && (
+            <button onClick={() => setShowForm(true)} className="cc-btn-primary">
+              <Plus size={15} strokeWidth={1.5} />Novo item
+            </button>
+          )}
+        </Reveal>
+
+        {/* KPIs */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Kpi icon={<Package size={14} strokeWidth={1.5} />} label="Itens" value={items.length} tone="text-ink-400" />
+          <Kpi icon={<AlertTriangle size={14} strokeWidth={1.5} />} label="Abaixo do mínimo" value={lowCount - outCount} tone="text-clay-600" />
+          <Kpi icon={<PackageX size={14} strokeWidth={1.5} />} label="Esgotados" value={outCount} tone="text-status-alert-text" />
         </div>
 
+        {/* Filtros */}
         <div className="flex flex-wrap gap-2 items-center">
-          <div className="flex gap-1 p-1 bg-bone-100 rounded-full text-xs">
-            <button onClick={() => setFilter('all')}
-              className={cn('px-3 py-1.5 rounded-full', filter === 'all' ? 'bg-white shadow-sm text-ink-700' : 'text-ink-500')}>
-              Todos ({items.length})
-            </button>
-            <button onClick={() => setFilter('low')}
-              className={cn('px-3 py-1.5 rounded-full', filter === 'low' ? 'bg-white shadow-sm text-clay-700' : 'text-ink-500')}>
-              Repor ({lowCount})
-            </button>
-            <button onClick={() => setFilter('category')}
-              className={cn('px-3 py-1.5 rounded-full', filter === 'category' ? 'bg-white shadow-sm text-ink-700' : 'text-ink-500')}>
-              Por categoria
-            </button>
+          <div role="tablist" aria-label="Filtrar estoque"
+            className="glass-subtle rounded-full p-1 inline-flex items-center gap-0.5 max-w-full overflow-x-auto">
+            {filters.map(f => {
+              const active = filter === f.id
+              return (
+                <button
+                  key={f.id}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFilter(f.id)}
+                  className={cn(
+                    'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
+                    'transition-colors duration-mh-fast ease-mh tap-press',
+                    active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="inventory-filter-pill"
+                      aria-hidden
+                      className="absolute inset-0 rounded-full mh-nav-pill"
+                      transition={lite ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 }}
+                    />
+                  )}
+                  <span className="relative">{f.label}</span>
+                  {f.count !== null && (
+                    <span className={cn(
+                      'relative font-mono text-[10px] tabular-nums px-1.5 py-px rounded-full',
+                      f.alert && f.count > 0 ? 'bg-clay-50 text-clay-600' :
+                      active ? 'bg-sage-100 text-sage-700' : 'text-ink-300',
+                    )}>{f.count}</span>
+                  )}
+                </button>
+              )
+            })}
           </div>
           {filter === 'category' && (
             <select value={catFilter} onChange={e => setCatFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-full bg-bone-100 text-xs">
+              className="input !w-auto !rounded-full !py-2 !text-xs animate-scale-in" aria-label="Categoria">
               {CATEGORIES.map(c => <option key={c} value={c}>{CAT_LABELS[c]}</option>)}
             </select>
           )}
         </div>
 
         {showForm && (
-          <div className="card-luxury p-5">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-display text-base text-ink-700">Novo item</h3>
-              <button onClick={() => setShowForm(false)} className="text-ink-400 hover:text-ink-700">
-                <X size={18} strokeWidth={1.5} />
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 animate-scale-in">
+            <div className="flex items-start justify-between mb-5 gap-3">
+              <div>
+                <p className="kicker mb-1">Estoque</p>
+                <h3 className="font-display text-[22px] leading-tight text-ink-700">Novo item</h3>
+              </div>
+              <button onClick={() => setShowForm(false)} className="cc-btn-ghost !p-2" aria-label="Fechar">
+                <X size={16} strokeWidth={1.5} />
               </button>
             </div>
-            <div className="space-y-3">
-              <input type="text" placeholder="Nome do item · ex: Toalha de banho"
-                value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+            <div className="space-y-4">
+              <label className="block">
+                <span className="cc-label">Nome</span>
+                <input type="text" placeholder="Toalha de banho" autoFocus
+                  value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
+                  className="input" />
+              </label>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}
-                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm">
-                  {CATEGORIES.map(c => <option key={c} value={c}>{CAT_LABELS[c]}</option>)}
-                </select>
-                <input type="number" placeholder="Qtd atual" value={form.current_quantity}
-                  onChange={e => setForm({ ...form, current_quantity: e.target.value })}
-                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-                <input type="number" placeholder="Mínimo" value={form.minimum_threshold}
-                  onChange={e => setForm({ ...form, minimum_threshold: e.target.value })}
-                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-                <input type="text" placeholder="Unidade · un, pct, kg" value={form.unit}
-                  onChange={e => setForm({ ...form, unit: e.target.value })}
-                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                <label className="block">
+                  <span className="cc-label">Categoria</span>
+                  <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}
+                    className="input">
+                    {CATEGORIES.map(c => <option key={c} value={c}>{CAT_LABELS[c]}</option>)}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="cc-label">Qtd atual</span>
+                  <input type="number" placeholder="0" value={form.current_quantity}
+                    onChange={e => setForm({ ...form, current_quantity: e.target.value })}
+                    className="input font-mono tabular-nums" />
+                </label>
+                <label className="block">
+                  <span className="cc-label">Mínimo</span>
+                  <input type="number" placeholder="5" value={form.minimum_threshold}
+                    onChange={e => setForm({ ...form, minimum_threshold: e.target.value })}
+                    className="input font-mono tabular-nums" />
+                </label>
+                <label className="block">
+                  <span className="cc-label">Unidade</span>
+                  <input type="text" placeholder="un, pct, kg" value={form.unit}
+                    onChange={e => setForm({ ...form, unit: e.target.value })}
+                    className="input" />
+                </label>
               </div>
-              <input type="text" placeholder="Marca preferida (opc)" value={form.preferred_brand}
-                onChange={e => setForm({ ...form, preferred_brand: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              <label className="block">
+                <span className="cc-label">Marca preferida (opcional)</span>
+                <input type="text" placeholder="Trussardi" value={form.preferred_brand}
+                  onChange={e => setForm({ ...form, preferred_brand: e.target.value })}
+                  className="input" />
+              </label>
               <div className="flex justify-end gap-2 pt-2">
-                <button onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">Cancelar</button>
-                <button onClick={handleCreate} disabled={busy}
-                  className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50">
+                <button onClick={() => setShowForm(false)} className="cc-btn-ghost">Cancelar</button>
+                <button onClick={handleCreate} disabled={busy} className="cc-btn-primary">
                   {busy ? 'Adicionando…' : 'Adicionar'}
                 </button>
               </div>
@@ -180,60 +251,109 @@ export default function InventoryPage() {
           </div>
         )}
 
-        {loading ? (
-          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+        {loading && items.length === 0 ? (
+          <div className="card-luxury p-4 space-y-2" aria-busy="true">
+            <div className="h-9 rounded-[14px] bg-bone-100 skeleton-shimmer" />
+            {[0, 1, 2, 3, 4].map(i => (
+              <div key={i} className="h-14 rounded-[14px] bg-bone-100 skeleton-shimmer" />
+            ))}
+          </div>
         ) : filtered.length === 0 ? (
-          <div className="card-luxury p-10 text-center text-sm text-ink-400">Nenhum item.</div>
+          <div className="card-luxury">
+            <EmptyState
+              icon={<Package size={28} strokeWidth={1.5} />}
+              title={filter === 'low' ? 'Estoque em dia.' : items.length === 0 ? 'Nenhum item no estoque.' : 'Nada nesta categoria.'}
+              description={items.length === 0 ? 'Cadastre o primeiro item para acompanhar reposições.' : undefined}
+              meta={`${items.length} itens cadastrados`}
+            />
+          </div>
         ) : (
-          <div className="card-luxury overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-bone-50 border-b border-bone-200">
-                <tr>
-                  <th className="text-left px-4 py-2 text-[11px] uppercase tracking-wider text-ink-400">Item</th>
-                  <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Categoria</th>
-                  <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Atual</th>
-                  <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Mín</th>
-                  <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Status</th>
-                  <th className="px-3 py-2"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(it => (
-                  <tr key={it.id} className="border-b border-bone-100 last:border-0 hover:bg-bone-50">
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-ink-700">{it.name}</div>
-                      {it.preferred_brand && <div className="text-[10px] text-ink-400">{it.preferred_brand}</div>}
-                    </td>
-                    <td className="px-3 py-3 text-ink-500 text-xs">{CAT_LABELS[it.category] || it.category}</td>
-                    <td className="px-3 py-3 text-center">
-                      <span className={cn('font-medium', it.status === 'out_of_stock' ? 'text-clay-700' : it.status === 'low' ? 'text-clay-500' : 'text-ink-700')}>
-                        {it.current_quantity} {it.unit}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 text-center text-ink-500 text-xs">{it.minimum_threshold} {it.unit}</td>
-                    <td className="px-3 py-3 text-center">
-                      <span className={cn('inline-block text-[10px] px-2 py-0.5 rounded-full',
-                        it.status === 'out_of_stock' ? 'bg-clay-100 text-clay-700' :
-                        it.status === 'low' ? 'bg-clay-50 text-clay-600' :
-                        'bg-sage-50 text-sage-700')}>
-                        {it.status === 'out_of_stock' ? 'Esgotado' : it.status === 'low' ? 'Baixo' : 'OK'}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button onClick={() => adjustQty(it, -1)}
-                          className="w-6 h-6 rounded text-ink-400 hover:bg-bone-100">−</button>
-                        <button onClick={() => adjustQty(it, 1)}
-                          className="w-6 h-6 rounded text-ink-700 hover:bg-bone-100">+</button>
-                      </div>
-                    </td>
+          <div className="card-luxury overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[640px]">
+                <thead className="bg-bone-100 border-b border-bone-200">
+                  <tr>
+                    <th scope="col" className="text-left px-5 py-3 mono-label !text-[10px] font-medium">Item</th>
+                    <th scope="col" className="text-left px-3 py-3 mono-label !text-[10px] font-medium">Categoria</th>
+                    <th scope="col" className="text-left px-3 py-3 mono-label !text-[10px] font-medium">Nível</th>
+                    <th scope="col" className="text-right px-3 py-3 mono-label !text-[10px] font-medium">Mín</th>
+                    <th scope="col" className="text-center px-3 py-3 mono-label !text-[10px] font-medium">Status</th>
+                    <th scope="col" className="px-5 py-3"><span className="sr-only">Ajustar</span></th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {filtered.map(it => {
+                    const ref = Math.max(it.minimum_threshold * 2, 1)
+                    const level = Math.min(100, Math.round((it.current_quantity / ref) * 100))
+                    const out = it.status === 'out_of_stock'
+                    const low = it.status === 'low'
+                    return (
+                      <tr key={it.id} className="border-b border-bone-100 last:border-0">
+                        <td className="px-5 py-3.5">
+                          <div className="font-medium text-ink-700">{it.name}</div>
+                          {it.preferred_brand && <div className="mono-label !text-[10px] mt-0.5">{it.preferred_brand}</div>}
+                        </td>
+                        <td className="px-3 py-3.5 text-ink-400 text-xs">{CAT_LABELS[it.category] || it.category}</td>
+                        <td className="px-3 py-3.5">
+                          <div className="flex items-center gap-3 min-w-[160px]">
+                            <span className={cn(
+                              'font-mono tabular-nums text-[13px] w-16 flex-shrink-0',
+                              out ? 'text-status-alert-text' : low ? 'text-clay-600' : 'text-ink-700',
+                            )}>
+                              {it.current_quantity} {it.unit}
+                            </span>
+                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-bone-200">
+                              <motion.div
+                                className={cn('h-full rounded-full', out ? 'bg-alert-soft' : low ? 'bg-clay-400' : 'bg-sage-400')}
+                                initial={lite ? false : { width: 0 }}
+                                animate={{ width: `${level}%` }}
+                                transition={{ duration: lite ? 0 : 0.6, ease: EASE }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3.5 text-right text-ink-400 text-xs font-mono tabular-nums">{it.minimum_threshold} {it.unit}</td>
+                        <td className="px-3 py-3.5 text-center">
+                          <span className={cn(CHIP,
+                            out ? 'bg-status-alert-soft text-status-alert-text border-status-alert-border' :
+                            low ? 'bg-clay-50 text-clay-600 border-clay-200' :
+                            'bg-status-ready-soft text-status-ready-text border-status-ready-border')}>
+                            {out ? 'Esgotado' : low ? 'Baixo' : 'Em dia'}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <button onClick={() => adjustQty(it, -1)} aria-label={`Remover 1 ${it.unit}`}
+                              className="w-7 h-7 rounded-full border border-bone-200 text-ink-400 inline-flex items-center justify-center tap-press transition-colors duration-mh-fast ease-mh hover:text-ink-700 hover:border-bone-300 hover:bg-sage-500/[0.06]">
+                              <Minus size={13} strokeWidth={1.5} />
+                            </button>
+                            <button onClick={() => adjustQty(it, 1)} aria-label={`Adicionar 1 ${it.unit}`}
+                              className="w-7 h-7 rounded-full border border-bone-200 text-ink-700 inline-flex items-center justify-center tap-press transition-colors duration-mh-fast ease-mh hover:border-sage-300 hover:bg-sage-500/[0.08]">
+                              <Plus size={13} strokeWidth={1.5} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+function Kpi({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: number; tone: string }) {
+  return (
+    <div className="card-luxury p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="kicker">{label}</span>
+        <span className={tone}>{icon}</span>
+      </div>
+      <CountUp value={value} className="block mt-3 font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
     </div>
   )
 }

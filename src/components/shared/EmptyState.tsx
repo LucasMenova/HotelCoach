@@ -1,12 +1,14 @@
 import { cn } from '@/lib/utils'
 import { ReactNode } from 'react'
+import { MobiusMark } from '@/components/brand/MobiusMark'
 
 /**
- * DOMUS EmptyState — §8.2 do brand book.
+ * Mobius Hotel — EmptyState.
  *
- * Vazio é conteúdo. O copy principal é editorial (Fraunces 32px, sem
- * itálico obrigatório — o ícone some quando a frase já basta). A mono
- * abaixo traz a metadata fria (próxima janela, número, carimbo).
+ * Vazio é conteúdo. Uma frase editorial em Fraunces, metadata fria em
+ * mono embaixo. Sem ícone, o selo é o monograma Möbius desenhado na
+ * entrada (halo de vidro verdigris); com `icon`, o ícone ocupa o halo.
+ * Nada de rosto triste, nada de "!".
  *
  * Uso canônico:
  *   <EmptyState
@@ -23,7 +25,7 @@ import { ReactNode } from 'react'
  */
 
 interface EmptyStateProps {
-  /** Opcional — DOMUS prefere vazio sem ícone (§5.2). */
+  /** Opcional — sem ícone, aparece o monograma Möbius. */
   icon?: ReactNode
   /** Título editorial em Fraunces. Curto, uma frase. */
   title: string
@@ -40,17 +42,25 @@ export function EmptyState({ icon, title, description, meta, action, className }
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center py-16 px-4 text-center',
+        'flex flex-col items-center justify-center py-16 px-4 text-center animate-slide-up',
         className,
       )}
     >
-      {icon ? (
-        <div className="w-14 h-14 mb-5 flex items-center justify-center text-ink-300 opacity-70">
-          {icon}
-        </div>
-      ) : null}
+      <div className="relative mb-6 flex h-16 w-16 items-center justify-center" aria-hidden>
+        <span
+          className="absolute inset-[-14px] rounded-full opacity-70 blur-2xl"
+          style={{ background: 'radial-gradient(circle, rgba(31,92,94,0.22), rgba(134,175,168,0.10) 55%, transparent 72%)' }}
+        />
+        <span className="glass-subtle relative flex h-16 w-16 items-center justify-center !rounded-full text-ink-400">
+          {icon ? (
+            <span className="flex items-center justify-center opacity-80">{icon}</span>
+          ) : (
+            <MobiusMark size={30} animated title="" className="text-ink-500" />
+          )}
+        </span>
+      </div>
 
-      <h3 className="display text-[28px] md:text-[32px] text-ink-700 max-w-md">
+      <h3 className="display text-[26px] md:text-[32px] text-ink-700 max-w-md">
         {title}
       </h3>
 

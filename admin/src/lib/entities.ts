@@ -151,22 +151,22 @@ export const DOMAIN_LABELS: Record<EntityDomain, string> = {
   platform: 'Platform',
 }
 
-// Accent color per domain — matches the sage/clay brand. Used for dots,
-// badges and the entity card kicker tint.
+// Accent per domain — paleta Möbius. O ponto carrega a identidade; o
+// texto fica em tinta de texto (petróleo), nunca na cor da série.
 export const DOMAIN_ACCENT: Record<EntityDomain, string> = {
-  finance: 'text-sage-600',
-  operations: 'text-clay-600',
-  wellness: 'text-sage-500',
-  people: 'text-ink-500',
-  platform: 'text-ink-400',
+  finance: 'text-ink-700',
+  operations: 'text-ink-700',
+  wellness: 'text-ink-700',
+  people: 'text-ink-700',
+  platform: 'text-ink-700',
 }
 
 export const DOMAIN_DOT: Record<EntityDomain, string> = {
   finance: 'bg-sage-500',
-  operations: 'bg-clay-500',
-  wellness: 'bg-sage-400',
+  operations: 'bg-clay-400',
+  wellness: 'bg-sage-300',
   people: 'bg-ink-400',
-  platform: 'bg-ink-300',
+  platform: 'bg-bone-400',
 }
 
 export function prettyBytes(bytes: number): string {

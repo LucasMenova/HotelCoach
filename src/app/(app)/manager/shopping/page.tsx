@@ -2,14 +2,21 @@
 
 /**
  * Lista de compras. Refatorado pra supabase.
+ *
+ * Visual (Design System v3): KPIs com CountUp, filtros em pílula de
+ * vidro, check animado (traço desenhado) ao marcar como comprado.
  */
 import { useCallback, useState } from 'react'
-import { Plus, X, ShoppingCart, CheckCircle2 } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Plus, X, ShoppingCart, Store, Tag } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Item = {
@@ -18,12 +25,16 @@ type Item = {
   category: string | null; created_at: string;
 }
 
+const EASE = [0.2, 0.8, 0.2, 1] as const
+
 function fmtBRL(v: number) {
   return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 
 export default function ShoppingPage() {
   const { currentProperty } = useProperty()
+  const { mode: fxMode } = useFx()
+  const lite = fxMode === 'lite'
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -78,69 +89,132 @@ export default function ShoppingPage() {
   const pendingCount = items.filter(i => !i.purchased).length
   const totalSpent = items.filter(i => i.purchased).reduce((s, i) => s + Number(i.price || 0), 0)
 
+  const filters = [
+    { id: 'pending' as const,   label: 'Pendentes', count: pendingCount },
+    { id: 'purchased' as const, label: 'Comprados', count: items.length - pendingCount },
+    { id: 'all' as const,       label: 'Todos',     count: items.length },
+  ]
+
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title="Lista de compras" />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
-        <div className="flex items-end justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
+          <div className="min-w-0">
+            <p className="kicker mb-2">Suprimentos · Compras</p>
+            <h1 className="font-display text-ink-700 text-[30px] md:text-[40px] leading-[1.02] tracking-[-0.025em]">
               Lista de compras
             </h1>
-            <p className="text-sm text-ink-400">
+            <p className="mono-label mt-2.5 tabular-nums">
               {pendingCount} {pendingCount === 1 ? 'item pendente' : 'itens pendentes'}
-              {totalSpent > 0 && <> · gasto: {fmtBRL(totalSpent)}</>}
+              {totalSpent > 0 && <> · gasto {fmtBRL(totalSpent)}</>}
             </p>
           </div>
-          <button onClick={() => setShowForm(true)}
-            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full inline-flex items-center gap-1.5">
-            <Plus size={14} strokeWidth={1.5} />Adicionar
-          </button>
+          {!showForm && (
+            <button onClick={() => setShowForm(true)} className="cc-btn-primary">
+              <Plus size={15} strokeWidth={1.5} />Adicionar
+            </button>
+          )}
+        </Reveal>
+
+        {/* KPIs */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="card-luxury p-4">
+            <span className="kicker">Pendentes</span>
+            <CountUp value={pendingCount} className="block mt-3 font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
+          </div>
+          <div className="card-luxury p-4">
+            <span className="kicker">Comprados</span>
+            <CountUp value={items.length - pendingCount} className="block mt-3 font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
+          </div>
+          <div className="card-luxury p-4">
+            <span className="kicker">Gasto</span>
+            <CountUp value={totalSpent} format={fmtBRL} className="block mt-3 font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
+          </div>
         </div>
 
-        <div className="flex gap-1 p-1 bg-bone-100 rounded-full text-xs w-max">
-          {[
-            { id: 'pending' as const, label: `Pendentes (${pendingCount})` },
-            { id: 'purchased' as const, label: `Comprados (${items.length - pendingCount})` },
-            { id: 'all' as const, label: `Todos (${items.length})` },
-          ].map(f => (
-            <button key={f.id} onClick={() => setFilter(f.id)}
-              className={cn('px-3 py-1.5 rounded-full', filter === f.id ? 'bg-white shadow-sm text-ink-700' : 'text-ink-500')}>
-              {f.label}
-            </button>
-          ))}
+        {/* Filtros */}
+        <div role="tablist" aria-label="Filtrar lista"
+          className="glass-subtle rounded-full p-1 inline-flex items-center gap-0.5 max-w-full overflow-x-auto">
+          {filters.map(f => {
+            const active = filter === f.id
+            return (
+              <button
+                key={f.id}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(f.id)}
+                className={cn(
+                  'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
+                  'transition-colors duration-mh-fast ease-mh tap-press',
+                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                )}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="shopping-filter-pill"
+                    aria-hidden
+                    className="absolute inset-0 rounded-full mh-nav-pill"
+                    transition={lite ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 }}
+                  />
+                )}
+                <span className="relative">{f.label}</span>
+                <span className={cn(
+                  'relative font-mono text-[10px] tabular-nums px-1.5 py-px rounded-full',
+                  active ? 'bg-sage-100 text-sage-700' : 'text-ink-300',
+                )}>{f.count}</span>
+              </button>
+            )
+          })}
         </div>
 
         {showForm && (
-          <div className="card-luxury p-5">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-display text-base text-ink-700">Novo item</h3>
-              <button onClick={() => setShowForm(false)} className="text-ink-400 hover:text-ink-700">
-                <X size={18} strokeWidth={1.5} />
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 animate-scale-in">
+            <div className="flex items-start justify-between mb-5 gap-3">
+              <div>
+                <p className="kicker mb-1">Compras</p>
+                <h3 className="font-display text-[22px] leading-tight text-ink-700">Novo item</h3>
+              </div>
+              <button onClick={() => setShowForm(false)} className="cc-btn-ghost !p-2" aria-label="Fechar">
+                <X size={16} strokeWidth={1.5} />
               </button>
             </div>
-            <div className="space-y-3">
-              <input type="text" placeholder="Nome do item"
-                value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+            <div className="space-y-4">
+              <label className="block">
+                <span className="cc-label">Nome</span>
+                <input type="text" placeholder="Café em grãos" autoFocus
+                  value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
+                  className="input" />
+              </label>
               <div className="grid grid-cols-3 gap-3">
-                <input type="number" placeholder="Qtd" value={form.quantity}
-                  onChange={e => setForm({ ...form, quantity: e.target.value })}
-                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-                <input type="text" placeholder="Unidade" value={form.unit}
-                  onChange={e => setForm({ ...form, unit: e.target.value })}
-                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
-                <input type="text" placeholder="Categoria" value={form.category}
-                  onChange={e => setForm({ ...form, category: e.target.value })}
-                  className="px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                <label className="block">
+                  <span className="cc-label">Qtd</span>
+                  <input type="number" placeholder="1" value={form.quantity}
+                    onChange={e => setForm({ ...form, quantity: e.target.value })}
+                    className="input font-mono tabular-nums" />
+                </label>
+                <label className="block">
+                  <span className="cc-label">Unidade</span>
+                  <input type="text" placeholder="un" value={form.unit}
+                    onChange={e => setForm({ ...form, unit: e.target.value })}
+                    className="input" />
+                </label>
+                <label className="block">
+                  <span className="cc-label">Categoria</span>
+                  <input type="text" placeholder="Café da manhã" value={form.category}
+                    onChange={e => setForm({ ...form, category: e.target.value })}
+                    className="input" />
+                </label>
               </div>
-              <input type="text" placeholder="Loja preferida (opc)" value={form.store}
-                onChange={e => setForm({ ...form, store: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              <label className="block">
+                <span className="cc-label">Loja preferida (opcional)</span>
+                <input type="text" placeholder="Atacadão" value={form.store}
+                  onChange={e => setForm({ ...form, store: e.target.value })}
+                  className="input" />
+              </label>
               <div className="flex justify-end gap-2 pt-2">
-                <button onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">Cancelar</button>
-                <button onClick={handleCreate} disabled={busy}
-                  className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50">
+                <button onClick={() => setShowForm(false)} className="cc-btn-ghost">Cancelar</button>
+                <button onClick={handleCreate} disabled={busy} className="cc-btn-primary">
                   {busy ? 'Adicionando…' : 'Adicionar'}
                 </button>
               </div>
@@ -148,36 +222,94 @@ export default function ShoppingPage() {
           </div>
         )}
 
-        {loading ? (
-          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+        {loading && items.length === 0 ? (
+          <div className="card-luxury p-4 space-y-2" aria-busy="true">
+            {[0, 1, 2, 3].map(i => (
+              <div key={i} className="h-14 rounded-[14px] bg-bone-100 skeleton-shimmer" />
+            ))}
+          </div>
         ) : filtered.length === 0 ? (
-          <div className="card-luxury p-10 text-center">
-            <ShoppingCart size={32} strokeWidth={1.5} className="mx-auto mb-3 text-ink-300" />
-            <p className="text-sm text-ink-400">
-              {filter === 'pending' ? 'Sem pendências · tudo comprado' :
-               filter === 'purchased' ? 'Nada comprado ainda' : 'Lista vazia'}
-            </p>
+          <div className="card-luxury">
+            <EmptyState
+              icon={<ShoppingCart size={28} strokeWidth={1.5} />}
+              title={filter === 'pending' ? 'Tudo comprado.' :
+                filter === 'purchased' ? 'Nada comprado ainda.' : 'Lista vazia.'}
+              meta={`${items.length} itens na lista`}
+            />
           </div>
         ) : (
-          <div className="card-luxury divide-y divide-bone-100">
+          <div className="card-luxury divide-y divide-bone-100 overflow-hidden stagger-in">
             {filtered.map(it => (
-              <div key={it.id} className={cn('p-4 flex items-center gap-3', it.purchased && 'opacity-50')}>
-                <button onClick={() => togglePurchased(it)}
-                  className={cn('w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors',
-                    it.purchased ? 'border-sage-500 bg-sage-500 text-white' : 'border-bone-300 hover:border-sage-300')}>
-                  {it.purchased && <CheckCircle2 size={14} strokeWidth={1.5} />}
+              <div key={it.id} className={cn(
+                'px-4 md:px-5 py-4 flex items-center gap-3.5 transition-opacity duration-mh-base ease-mh',
+                it.purchased && 'opacity-60',
+              )}>
+                <button
+                  onClick={() => togglePurchased(it)}
+                  aria-pressed={it.purchased}
+                  aria-label={it.purchased ? `Desmarcar ${it.name}` : `Marcar ${it.name} como comprado`}
+                  className={cn(
+                    'group relative flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border tap-press',
+                    'transition-[background-color,border-color,box-shadow] duration-mh-base ease-mh',
+                    it.purchased
+                      ? 'bg-sage-500 border-sage-500 text-bone-50 shadow-[0_0_0_4px_rgba(31,92,94,0.12)]'
+                      : 'border-ink-200 hover:border-sage-400',
+                  )}
+                >
+                  <AnimatePresence initial={false}>
+                    {it.purchased && (
+                      <motion.svg
+                        key="check"
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        initial={lite ? false : { scale: 0.5, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.5, opacity: 0 }}
+                        transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+                        aria-hidden
+                      >
+                        <motion.path
+                          d="M5 12.5l4.5 4.5L19 7.5"
+                          initial={lite ? false : { pathLength: 0 }}
+                          animate={{ pathLength: 1 }}
+                          transition={{ duration: 0.35, ease: EASE, delay: 0.05 }}
+                        />
+                      </motion.svg>
+                    )}
+                  </AnimatePresence>
                 </button>
                 <div className="flex-1 min-w-0">
-                  <div className={cn('font-medium', it.purchased ? 'line-through text-ink-400' : 'text-ink-700')}>
+                  <div className={cn(
+                    'font-medium transition-colors duration-mh-base ease-mh',
+                    it.purchased ? 'line-through decoration-ink-200 text-ink-400' : 'text-ink-700',
+                  )}>
                     {it.name}
                   </div>
-                  <div className="text-[11px] text-ink-400 flex items-center gap-2 mt-0.5">
-                    <span>{it.quantity} {it.unit || 'un'}</span>
-                    {it.store && <span>· {it.store}</span>}
-                    {it.category && <span>· {it.category}</span>}
-                    {it.price && <span className="font-medium text-ink-700">· {fmtBRL(Number(it.price))}</span>}
+                  <div className="text-[11px] text-ink-400 flex items-center gap-3 mt-1 flex-wrap">
+                    <span className="font-mono tabular-nums">{it.quantity} {it.unit || 'un'}</span>
+                    {it.store && (
+                      <span className="inline-flex items-center gap-1">
+                        <Store size={12} strokeWidth={1.5} />{it.store}
+                      </span>
+                    )}
+                    {it.category && (
+                      <span className="inline-flex items-center gap-1">
+                        <Tag size={12} strokeWidth={1.5} />{it.category}
+                      </span>
+                    )}
                   </div>
                 </div>
+                {it.price ? (
+                  <span className="font-mono text-[13px] tabular-nums text-ink-700 flex-shrink-0">
+                    {fmtBRL(Number(it.price))}
+                  </span>
+                ) : null}
               </div>
             ))}
           </div>

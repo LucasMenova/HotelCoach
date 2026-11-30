@@ -9,14 +9,17 @@
  *   - Ações que persistem: in_progress, resolved (com nota opcional)
  *   - Atribuição de fornecedor real via modal
  *   - Phone/WhatsApp links reais (tel:, wa.me)
- *   - Histórico de eventos do ticket via event_log
+ *
+ * Visual (Design System v3): hero em vidro, linha do tempo derivada dos
+ * campos do próprio ticket (abertura → fornecedor → andamento →
+ * resolução), chips status-*. O skeleton só aparece na primeira carga.
  */
 
 import { useCallback, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import {
   ArrowLeft, Phone, MessageSquare, User, MapPin, Clock, AlertTriangle,
-  Wrench, CheckCircle2, X, Star,
+  Wrench, CheckCircle2, X, Star, Plus, Search, Activity, Truck, XCircle,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -26,6 +29,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { Modal } from '@/components/shared/Modal'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
+import { EmptyState } from '@/components/shared/EmptyState'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Ticket = {
@@ -62,12 +66,14 @@ const STATUS_LABEL: Record<string, string> = {
   resolved: 'Resolvido', cancelled: 'Cancelado', completed: 'Concluído',
 }
 
+const CHIP = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border whitespace-nowrap'
+
 const STATUS_TONE: Record<string, string> = {
-  open:        'bg-clay-50 text-clay-700 border-clay-200',
-  pending:     'bg-bone-100 text-ink-600 border-bone-200',
-  in_progress: 'bg-clay-100 text-clay-800 border-clay-300',
-  resolved:    'bg-sage-50 text-sage-700 border-sage-200',
-  completed:   'bg-sage-50 text-sage-700 border-sage-200',
+  open:        'bg-clay-50 text-clay-600 border-clay-200',
+  pending:     'bg-bone-100 text-ink-500 border-bone-200',
+  in_progress: 'bg-status-progress-soft text-status-progress-text border-status-progress-border',
+  resolved:    'bg-status-ready-soft text-status-ready-text border-status-ready-border',
+  completed:   'bg-status-ready-soft text-status-ready-text border-status-ready-border',
   cancelled:   'bg-bone-100 text-ink-400 border-bone-200',
 }
 
@@ -76,10 +82,20 @@ const PRIORITY_LABEL: Record<string, string> = {
 }
 
 const PRIORITY_TONE: Record<string, string> = {
-  low:    'bg-bone-100 text-ink-500',
-  medium: 'bg-bone-100 text-ink-600',
-  high:   'bg-clay-100 text-clay-700',
-  urgent: 'bg-clay-100 text-clay-800 ring-1 ring-clay-300',
+  low:    'bg-bone-100 text-ink-500 border-bone-200',
+  medium: 'bg-status-progress-soft text-status-progress-text border-status-progress-border',
+  high:   'bg-status-attention-soft text-status-attention-text border-status-attention-border',
+  urgent: 'bg-status-alert-soft text-status-alert-text border-status-alert-border',
+}
+
+type TimelineState = 'done' | 'current' | 'todo' | 'cancelled'
+type TimelineStep = {
+  key: string
+  label: string
+  meta?: string
+  detail?: string
+  state: TimelineState
+  icon: React.ReactNode
 }
 
 function fmtDateTime(iso: string | null): string {
@@ -207,12 +223,21 @@ export default function MaintenanceDetailPage() {
     await load()
   }
 
-  if (loading) {
+
+  if (loading && !ticket) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="page-enter min-h-screen">
         <Header />
-        <div className="px-6 py-12 max-w-3xl mx-auto text-center text-sm text-ink-400">
-          {tt('common.loading', 'Carregando…')}
+        <div className="px-4 md:px-8 py-8 max-w-3xl mx-auto space-y-4" aria-busy="true">
+          <div className="h-5 w-20 rounded-full bg-bone-100 skeleton-shimmer" />
+          <div className="card-luxury p-6 space-y-4">
+            <div className="h-8 w-3/4 rounded-full bg-bone-100 skeleton-shimmer" />
+            <div className="h-5 w-40 rounded-full bg-bone-100 skeleton-shimmer" />
+            <div className="h-16 w-full rounded-[14px] bg-bone-100 skeleton-shimmer" />
+          </div>
+          <div className="card-luxury p-6 space-y-3">
+            {[0, 1, 2].map(i => <div key={i} className="h-10 rounded-[14px] bg-bone-100 skeleton-shimmer" />)}
+          </div>
         </div>
       </div>
     )
@@ -220,20 +245,22 @@ export default function MaintenanceDetailPage() {
 
   if (!ticket) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="page-enter min-h-screen">
         <Header />
-        <div className="px-6 py-12 max-w-3xl mx-auto text-center">
-          <Wrench size={32} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
-          <p className="font-display text-lg text-ink-700 mb-1">
-            {tt('maint.notFound', 'Chamado não encontrado.')}
-          </p>
-          <button
-            onClick={() => router.back()}
-            className="mt-4 inline-flex items-center gap-1.5 text-sm text-ink-500 hover:text-ink-700"
-          >
-            <ArrowLeft size={14} strokeWidth={1.5} />
-            {tt('common.back', 'Voltar')}
-          </button>
+        <div className="px-4 md:px-8 py-10 max-w-3xl mx-auto">
+          <div className="card-luxury">
+            <EmptyState
+              icon={<Wrench size={28} strokeWidth={1.5} />}
+              title={tt('maint.notFound', 'Chamado não encontrado.')}
+              meta={`id · ${id}`}
+              action={
+                <button onClick={() => router.back()} className="cc-btn-secondary">
+                  <ArrowLeft size={14} strokeWidth={1.5} />
+                  {tt('common.back', 'Voltar')}
+                </button>
+              }
+            />
+          </div>
         </div>
       </div>
     )
@@ -242,81 +269,168 @@ export default function MaintenanceDetailPage() {
   const isResolved = ticket.status === 'resolved' || ticket.status === 'completed'
   const isCancelled = ticket.status === 'cancelled'
 
+  // Linha do tempo derivada dos campos do ticket (sem consulta extra)
+  const timeline: TimelineStep[] = [
+    {
+      key: 'open',
+      label: 'Chamado aberto',
+      meta: fmtDateTime(ticket.created_at),
+      detail: ticket.reported_by_name ? `por ${ticket.reported_by_name.split(' ')[0]}` : undefined,
+      state: 'done',
+      icon: <Wrench size={12} strokeWidth={1.5} />,
+    },
+  ]
+  if (ticket.supplier_id || (!isResolved && !isCancelled)) {
+    timeline.push({
+      key: 'supplier',
+      label: ticket.supplier_name ? 'Fornecedor atribuído' : 'Fornecedor',
+      detail: ticket.supplier_name ?? 'Aguardando atribuição',
+      state: ticket.supplier_id ? 'done' : 'todo',
+      icon: <Truck size={12} strokeWidth={1.5} />,
+    })
+  }
+  if (!isCancelled) {
+    timeline.push({
+      key: 'progress',
+      label: 'Em andamento',
+      state: ticket.status === 'in_progress' ? 'current' : isResolved ? 'done' : 'todo',
+      icon: <Activity size={12} strokeWidth={1.5} />,
+    })
+    timeline.push({
+      key: 'resolved',
+      label: 'Resolvido',
+      meta: ticket.resolved_at ? fmtDateTime(ticket.resolved_at) : undefined,
+      state: isResolved ? 'done' : 'todo',
+      icon: <CheckCircle2 size={12} strokeWidth={1.5} />,
+    })
+  } else {
+    timeline.push({
+      key: 'cancelled',
+      label: 'Cancelado',
+      state: 'cancelled',
+      icon: <XCircle size={12} strokeWidth={1.5} />,
+    })
+  }
+  const nextTodo = timeline.findIndex(s => s.state === 'todo')
+
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header />
-      <div className="px-4 md:px-8 py-6 max-w-3xl mx-auto space-y-4 animate-fade-in">
+      <div className="px-4 md:px-8 py-8 max-w-3xl mx-auto space-y-5">
         <button
           onClick={() => router.back()}
-          className="inline-flex items-center gap-2 text-sm text-ink-500 hover:text-ink-700 transition-colors"
+          className="cc-btn-ghost !px-3 !py-1.5 !text-xs -ml-2"
         >
           <ArrowLeft size={14} strokeWidth={1.5} />
           {tt('common.back', 'Voltar')}
         </button>
 
         {/* Hero */}
-        <div className="card-luxury p-5">
-          <div className="flex items-start justify-between gap-3 mb-3 flex-wrap">
-            <div className="flex-1 min-w-0">
-              <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[24px] md:text-[28px] mb-2">
-                {ticket.title}
-              </h1>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className={cn(
-                  'text-[11px] px-2.5 py-1 rounded-full border tabular-nums',
-                  STATUS_TONE[ticket.status] ?? STATUS_TONE.pending,
-                )}>
-                  {STATUS_LABEL[ticket.status] ?? ticket.status}
-                </span>
-                <span className={cn(
-                  'text-[11px] px-2.5 py-1 rounded-full inline-flex items-center gap-1',
-                  PRIORITY_TONE[ticket.priority] ?? PRIORITY_TONE.medium,
-                )}>
-                  {ticket.priority === 'urgent' && <AlertTriangle size={10} strokeWidth={1.5} />}
-                  {PRIORITY_LABEL[ticket.priority] ?? ticket.priority}
-                </span>
-              </div>
-            </div>
+        <div className="card-luxury liquid-edge p-6">
+          <p className="kicker mb-2">Chamado{ticket.area ? ` · ${ticket.area}` : ''}</p>
+          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.02em] text-[26px] md:text-[34px] mb-3">
+            {ticket.title}
+          </h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={cn(CHIP, STATUS_TONE[ticket.status] ?? STATUS_TONE.pending)}>
+              {STATUS_LABEL[ticket.status] ?? ticket.status}
+            </span>
+            <span className={cn(CHIP, PRIORITY_TONE[ticket.priority] ?? PRIORITY_TONE.medium)}>
+              {ticket.priority === 'urgent' && <AlertTriangle size={11} strokeWidth={1.5} />}
+              {PRIORITY_LABEL[ticket.priority] ?? ticket.priority}
+            </span>
           </div>
 
           {ticket.photo_url && (
             <img
               src={ticket.photo_url}
               alt={ticket.title}
-              className="w-full h-56 object-cover rounded-xl mb-4"
+              className="w-full h-56 object-cover rounded-[14px] mt-5 border border-bone-200"
               onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
             />
           )}
 
           {ticket.description && (
-            <p className="text-sm text-ink-500 leading-relaxed">{ticket.description}</p>
+            <p className="text-[15px] text-ink-500 leading-relaxed mt-4">{ticket.description}</p>
           )}
 
-          <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-bone-100">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5 pt-5 border-t border-bone-200">
             {ticket.area && (
-              <InfoRow icon={<MapPin size={13} strokeWidth={1.5} />} text={ticket.area} />
+              <InfoRow icon={<MapPin size={14} strokeWidth={1.5} />} label="Área" text={ticket.area} />
             )}
             {ticket.reported_by_name && (
-              <InfoRow icon={<User size={13} strokeWidth={1.5} />} text={ticket.reported_by_name} />
+              <InfoRow icon={<User size={14} strokeWidth={1.5} />} label="Aberto por" text={ticket.reported_by_name} />
             )}
-            <InfoRow icon={<Clock size={13} strokeWidth={1.5} />} text={fmtDateTime(ticket.created_at)} />
+            <InfoRow icon={<Clock size={14} strokeWidth={1.5} />} label="Abertura" text={fmtDateTime(ticket.created_at)} mono />
             {ticket.resolved_at && (
               <InfoRow
-                icon={<CheckCircle2 size={13} strokeWidth={1.5} />}
-                text={`Resolvido · ${fmtDateTime(ticket.resolved_at)}`}
+                icon={<CheckCircle2 size={14} strokeWidth={1.5} />}
+                label="Resolvido"
+                text={fmtDateTime(ticket.resolved_at)}
                 tone="success"
+                mono
               />
             )}
           </div>
         </div>
 
+        {/* Linha do tempo */}
+        <section className="card-luxury p-6">
+          <p className="kicker mb-1">Histórico</p>
+          <h2 className="font-display text-[20px] leading-tight text-ink-700 mb-5">Linha do tempo</h2>
+          <ol className="relative">
+            {timeline.map((step, i) => {
+              const isLast = i === timeline.length - 1
+              const isNext = i === nextTodo
+              return (
+                <li key={step.key} className="relative flex gap-4 pb-6 last:pb-0">
+                  {!isLast && (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'absolute left-[13px] top-7 bottom-0 w-px',
+                        step.state === 'done' ? 'bg-sage-300' : 'bg-bone-300',
+                      )}
+                    />
+                  )}
+                  <span className={cn(
+                    'relative z-[1] flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border',
+                    'transition-colors duration-mh-base ease-mh',
+                    step.state === 'done' && 'bg-sage-500 border-sage-500 text-bone-50',
+                    step.state === 'current' && 'bg-clay-50 border-clay-400 text-clay-600 shadow-[0_0_0_4px_rgba(217,98,28,0.14)]',
+                    step.state === 'cancelled' && 'bg-bone-100 border-bone-300 text-ink-400',
+                    step.state === 'todo' && (isNext
+                      ? 'border-dashed border-clay-300 text-clay-500'
+                      : 'border-bone-300 text-ink-300'),
+                  )}>
+                    {step.icon}
+                    {step.state === 'current' && (
+                      <span aria-hidden className="absolute inset-0 rounded-full border border-clay-400 animate-ping opacity-30 [html[data-fx=lite]_&]:hidden" />
+                    )}
+                  </span>
+                  <div className="min-w-0 pt-0.5">
+                    <p className={cn(
+                      'text-sm',
+                      step.state === 'todo' ? 'text-ink-400' : 'text-ink-700 font-medium',
+                    )}>
+                      {step.label}
+                      {step.state === 'current' && <span className="ml-2 mono-label !text-clay-600">agora</span>}
+                      {isNext && <span className="ml-2 mono-label">próximo</span>}
+                    </p>
+                    {step.detail && <p className="text-[13px] text-ink-400 mt-0.5">{step.detail}</p>}
+                    {step.meta && <p className="mono-label !text-[10px] mt-1 tabular-nums">{step.meta}</p>}
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        </section>
+
         {/* Resolution notes */}
         {ticket.resolution_notes && (
-          <div className="card-luxury p-5 bg-sage-50 border-sage-200 animate-slide-up">
-            <h2 className="font-display text-base text-sage-700 mb-2">
-              {tt('maint.resolutionTitle', 'Resolução')}
-            </h2>
-            <p className="text-sm text-sage-800 leading-relaxed whitespace-pre-wrap">
+          <div className="cc-card-agora p-5">
+            <p className="kicker mb-1 !text-sage-700">{tt('maint.resolutionTitle', 'Resolução')}</p>
+            <p className="text-sm text-ink-700 leading-relaxed whitespace-pre-wrap">
               {ticket.resolution_notes}
             </p>
           </div>
@@ -324,35 +438,38 @@ export default function MaintenanceDetailPage() {
 
         {/* Supplier */}
         {supplier ? (
-          <div className="card-luxury p-5 animate-slide-up">
-            <div className="flex items-start justify-between gap-3 mb-3 flex-wrap">
-              <h2 className="font-display text-base text-ink-700">
-                {tt('maint.supplierTitle', 'Fornecedor atribuído')}
-              </h2>
+          <div className="card-luxury p-6">
+            <div className="flex items-start justify-between gap-3 mb-4 flex-wrap">
+              <div>
+                <p className="kicker mb-1">Fornecedor</p>
+                <h2 className="font-display text-[20px] leading-tight text-ink-700">
+                  {tt('maint.supplierTitle', 'Fornecedor atribuído')}
+                </h2>
+              </div>
               <button
                 onClick={handleUnassign}
                 disabled={busy || isResolved}
-                className="text-[11px] text-ink-400 hover:text-clay-700 disabled:opacity-40 transition-colors"
+                className="cc-btn-ghost !px-3 !py-1.5 !text-xs hover:!text-status-alert-text"
               >
+                <X size={12} strokeWidth={1.5} />
                 {tt('maint.unassign', 'Remover')}
               </button>
             </div>
             <div className="flex items-start gap-4 flex-wrap">
-              <div className="w-10 h-10 rounded-full flex items-center justify-center text-sage-700 font-medium flex-shrink-0"
-                style={{ background: 'var(--color-surface-raised, #EDE4D3)' }}>
+              <div className="w-11 h-11 rounded-full flex items-center justify-center font-display text-[18px] text-sage-700 bg-sage-50 border border-sage-200 flex-shrink-0">
                 {supplier.name.charAt(0).toUpperCase()}
               </div>
               <div className="flex-1 min-w-[200px]">
                 <p className="font-medium text-ink-700">{supplier.name}</p>
                 {supplier.service_type && (
-                  <p className="text-xs text-ink-500 mt-0.5">{supplier.service_type}</p>
+                  <p className="text-[13px] text-ink-400 mt-0.5">{supplier.service_type}</p>
                 )}
                 {(supplier.rating ?? 0) > 0 && (
-                  <div className="flex items-center gap-0.5 mt-1">
+                  <div className="flex items-center gap-0.5 mt-1.5" aria-label={`${supplier.rating} de 5`}>
                     {[...Array(5)].map((_, i) => (
                       <Star
                         key={i}
-                        size={11}
+                        size={12}
                         strokeWidth={1.5}
                         className={cn(
                           i < (supplier.rating ?? 0) ? 'text-clay-400' : 'text-ink-200',
@@ -366,10 +483,7 @@ export default function MaintenanceDetailPage() {
               <div className="flex flex-wrap gap-2">
                 {supplier.phone && (
                   <>
-                    <a
-                      href={telLink(supplier.phone)}
-                      className="inline-flex items-center gap-1.5 text-xs bg-bone-100 text-ink-600 px-3 py-1.5 rounded-full hover:bg-bone-200 transition-colors tap-press"
-                    >
+                    <a href={telLink(supplier.phone)} className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs">
                       <Phone size={12} strokeWidth={1.5} />
                       {tt('maint.call', 'Ligar')}
                     </a>
@@ -377,7 +491,7 @@ export default function MaintenanceDetailPage() {
                       href={waLink(supplier.phone)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs bg-sage-50 text-sage-700 border border-sage-200 px-3 py-1.5 rounded-full hover:bg-sage-100 transition-colors tap-press"
+                      className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs !text-sage-700 dark:!text-sage-300"
                     >
                       <MessageSquare size={12} strokeWidth={1.5} />
                       WhatsApp
@@ -388,38 +502,45 @@ export default function MaintenanceDetailPage() {
             </div>
           </div>
         ) : !isResolved && !isCancelled && (
-          <div className="card-luxury p-5 animate-slide-up">
-            <h2 className="font-display text-base text-ink-700 mb-1">
+          <div className="card-luxury p-6">
+            <p className="kicker mb-1">Fornecedor</p>
+            <h2 className="font-display text-[20px] leading-tight text-ink-700 mb-1">
               {tt('maint.assignTitle', 'Atribuir fornecedor')}
             </h2>
-            <p className="text-sm text-ink-500 mb-3">
+            <p className="text-sm text-ink-400 mb-4">
               {tt('maint.assignSubtitle', 'Selecione um fornecedor pra esse chamado.')}
             </p>
             <button
               onClick={() => setShowAssign(true)}
-              className="w-full py-2.5 border-2 border-dashed border-bone-200 text-ink-600 rounded-xl text-sm font-medium hover:border-sage-300 hover:bg-sage-50/40 hover:text-sage-700 transition-colors tap-press"
+              className={cn(
+                'w-full py-3 rounded-[14px] border border-dashed border-bone-300 text-sm font-medium text-ink-500',
+                'inline-flex items-center justify-center gap-2 tap-press',
+                'transition-colors duration-mh-fast ease-mh hover:border-sage-400 hover:text-sage-700 hover:bg-sage-500/[0.05]',
+              )}
             >
-              + {tt('maint.assignBtn', 'Atribuir fornecedor')}
+              <Plus size={14} strokeWidth={1.5} />
+              {tt('maint.assignBtn', 'Atribuir fornecedor')}
             </button>
           </div>
         )}
 
         {/* Actions */}
         {!isResolved && !isCancelled && (
-          <div className="flex flex-col sm:flex-row gap-3 animate-slide-up">
+          <div className="flex flex-col sm:flex-row gap-3">
             {ticket.status !== 'in_progress' && (
               <button
                 onClick={() => setStatus('in_progress')}
                 disabled={busy}
-                className="flex-1 py-3 border border-bone-200 text-ink-700 rounded-xl text-sm font-medium hover:border-sage-300 hover:bg-sage-50/40 transition-colors disabled:opacity-50 tap-press"
+                className="cc-btn-secondary flex-1 !py-3"
               >
+                <Activity size={14} strokeWidth={1.5} />
                 {tt('maint.markInProgress', 'Marcar em andamento')}
               </button>
             )}
             <button
               onClick={() => { setResolveNotes(''); setShowResolve(true) }}
               disabled={busy}
-              className="flex-1 py-3 bg-sage-500 text-white rounded-xl text-sm font-medium hover:bg-sage-600 transition-colors disabled:opacity-50 tap-press inline-flex items-center justify-center gap-2"
+              className="cc-btn-primary flex-1 !py-3"
             >
               <CheckCircle2 size={14} strokeWidth={1.5} />
               {tt('maint.markResolved', 'Marcar como resolvido')}
@@ -447,7 +568,7 @@ export default function MaintenanceDetailPage() {
               <button
                 onClick={() => setShowResolve(false)}
                 disabled={busy}
-                className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700 disabled:opacity-50 transition-colors"
+                className="cc-btn-ghost"
               >
                 {tt('common.cancel', 'Cancelar')}
               </button>
@@ -457,7 +578,7 @@ export default function MaintenanceDetailPage() {
                   setShowResolve(false)
                 }}
                 disabled={busy}
-                className="px-4 py-2 text-sm bg-sage-500 hover:bg-sage-600 text-white rounded-full disabled:opacity-50 transition-colors inline-flex items-center gap-2"
+                className="cc-btn-primary"
               >
                 <CheckCircle2 size={14} strokeWidth={1.5} />
                 {busy
@@ -468,16 +589,19 @@ export default function MaintenanceDetailPage() {
           }
         >
           <div className="space-y-3">
-            <p className="text-sm text-ink-500">
+            <p className="text-sm text-ink-500 leading-relaxed">
               {tt('maint.resolveDesc', 'Adicione uma nota pra registrar como o problema foi resolvido. Opcional, mas ajuda quem voltar pra revisar depois.')}
             </p>
-            <textarea
-              value={resolveNotes}
-              onChange={(e) => setResolveNotes(e.target.value)}
-              placeholder={tt('maint.resolvePlaceholder', 'Ex: Trocada a hélice do AC, ruído cessou. Sem cobrança extra ao hóspede.')}
-              rows={4}
-              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors resize-none"
-            />
+            <label className="block">
+              <span className="cc-label">Nota de resolução</span>
+              <textarea
+                value={resolveNotes}
+                onChange={(e) => setResolveNotes(e.target.value)}
+                placeholder={tt('maint.resolvePlaceholder', 'Ex: Trocada a hélice do AC, ruído cessou. Sem cobrança extra ao hóspede.')}
+                rows={4}
+                className="input resize-none"
+              />
+            </label>
           </div>
         </Modal>
 
@@ -492,17 +616,23 @@ export default function MaintenanceDetailPage() {
 // ─────────────────────────────────────────────────────────────────
 
 function InfoRow({
-  icon, text, tone = 'default',
-}: { icon: React.ReactNode; text: string; tone?: 'default' | 'success' }) {
+  icon, label, text, tone = 'default', mono = false,
+}: { icon: React.ReactNode; label: string; text: string; tone?: 'default' | 'success'; mono?: boolean }) {
   return (
-    <div className={cn(
-      'flex items-center gap-2 text-xs',
-      tone === 'success' ? 'text-sage-700' : 'text-ink-500',
-    )}>
-      <span className={cn('flex-shrink-0', tone === 'success' ? 'text-sage-600' : 'text-ink-300')}>
+    <div className="flex items-start gap-2.5 min-w-0">
+      <span className={cn('flex-shrink-0 mt-0.5', tone === 'success' ? 'text-sage-600' : 'text-ink-300')}>
         {icon}
       </span>
-      <span className="truncate">{text}</span>
+      <div className="min-w-0">
+        <p className="mono-label !text-[10px]">{label}</p>
+        <p className={cn(
+          'text-[13px] truncate',
+          tone === 'success' ? 'text-sage-700' : 'text-ink-700',
+          mono && 'font-mono tabular-nums',
+        )}>
+          {text}
+        </p>
+      </div>
     </div>
   )
 }
@@ -548,6 +678,7 @@ function AssignSupplierModal({
            (s.service_type ?? '').toLowerCase().includes(q)
   })
 
+
   return (
     <Modal
       open={open}
@@ -556,22 +687,30 @@ function AssignSupplierModal({
       size="md"
     >
       <div className="space-y-3">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={tt('maint.searchPlaceholder', 'Buscar fornecedor por nome ou serviço…')}
-          className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
-        />
+        <div className="relative">
+          <Search size={14} strokeWidth={1.5} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none z-10" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={tt('maint.searchPlaceholder', 'Buscar fornecedor por nome ou serviço…')}
+            className="input !pl-10"
+          />
+        </div>
         {loading ? (
-          <div className="py-8 text-center text-sm text-ink-400">
-            {tt('common.loading', 'Carregando…')}
+          <div className="space-y-2" aria-busy="true">
+            {[0, 1, 2].map(i => <div key={i} className="h-16 rounded-[14px] bg-bone-100 skeleton-shimmer" />)}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="py-8 text-center text-sm text-ink-400">
-            {suppliers.length === 0
-              ? tt('maint.noSuppliers', 'Nenhum fornecedor cadastrado. Cadastre em "Fornecedores".')
-              : tt('maint.noMatch', 'Nenhum fornecedor bate com a busca.')}
+          <div className="py-10 text-center">
+            <p className="font-display text-[18px] text-ink-700">
+              {suppliers.length === 0 ? 'Nenhum fornecedor cadastrado.' : 'Nada encontrado.'}
+            </p>
+            <p className="mono-label mt-2">
+              {suppliers.length === 0
+                ? tt('maint.noSuppliers', 'Nenhum fornecedor cadastrado. Cadastre em "Fornecedores".')
+                : tt('maint.noMatch', 'Nenhum fornecedor bate com a busca.')}
+            </p>
           </div>
         ) : (
           <div className="space-y-2 max-h-[50vh] overflow-y-auto -mx-1 px-1">
@@ -580,10 +719,13 @@ function AssignSupplierModal({
                 key={s.id}
                 onClick={() => onPick(s)}
                 disabled={busy}
-                className="w-full text-left p-3 rounded-xl border border-bone-200 hover:border-sage-300 hover:bg-sage-50/40 disabled:opacity-50 transition-colors tap-press"
+                className={cn(
+                  'w-full text-left p-3 rounded-[14px] border border-bone-200 disabled:opacity-50 tap-press',
+                  'transition-colors duration-mh-fast ease-mh hover:border-sage-300 hover:bg-sage-500/[0.05]',
+                )}
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-full bg-bone-100 flex items-center justify-center text-sage-700 font-medium flex-shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-sage-50 border border-sage-200 flex items-center justify-center font-display text-sage-700 flex-shrink-0">
                     {s.name.charAt(0).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -594,7 +736,7 @@ function AssignSupplierModal({
                           {[...Array(5)].map((_, i) => (
                             <Star
                               key={i}
-                              size={10}
+                              size={11}
                               strokeWidth={1.5}
                               className={i < (s.rating ?? 0) ? 'text-clay-400' : 'text-ink-200'}
                               fill={i < (s.rating ?? 0) ? 'currentColor' : 'none'}
@@ -604,10 +746,10 @@ function AssignSupplierModal({
                       )}
                     </div>
                     {s.service_type && (
-                      <div className="text-xs text-ink-500 mt-0.5">{s.service_type}</div>
+                      <div className="text-[12px] text-ink-400 mt-0.5">{s.service_type}</div>
                     )}
                     {s.phone && (
-                      <div className="text-[11px] text-ink-400 mt-1 font-mono">{s.phone}</div>
+                      <div className="mono-label !text-[10px] mt-1">{s.phone}</div>
                     )}
                   </div>
                 </div>

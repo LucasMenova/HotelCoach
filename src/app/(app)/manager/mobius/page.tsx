@@ -163,7 +163,7 @@ export default function MobiusHubPage() {
               <KPI kicker="Receita 30d" value={fmtBRLshort(Number(dashboard.revenue_30d))}
                 hint={`${dashboard.rides_30d} corridas`} tone="default" />
               <KPI kicker="NPS" value={`${Number(dashboard.avg_rating).toFixed(2)}`}
-                hint="estrelas · histórico" tone="default" suffix={<Star size={14} strokeWidth={1.5} fill="#D9621C" className="text-mob-ember inline ml-1" />} />
+                hint="estrelas · histórico" tone="default" suffix={<Star size={14} strokeWidth={1.5} fill="currentColor" className="text-mob-ember inline ml-1" />} />
             </div>
 
             {/* Splits financeiros 30d */}
@@ -247,7 +247,7 @@ export default function MobiusHubPage() {
                           <td className="px-3 py-3 text-center">
                             {r.rating ? (
                               <span className="inline-flex items-center gap-0.5 text-mob-ember">
-                                <Star size={11} strokeWidth={1.5} fill="#D9621C" />
+                                <Star size={11} strokeWidth={1.5} fill="currentColor" />
                                 <span className="mob-mono text-xs">{r.rating}</span>
                               </span>
                             ) : <span className="text-mob-marfim-soft text-xs">—</span>}

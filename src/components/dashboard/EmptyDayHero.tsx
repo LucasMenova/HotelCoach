@@ -1,17 +1,17 @@
-// EmptyDayHero — the "nothing needs you" variant of the owner home.
+// EmptyDayHero — a variante "nada requer você" da home do dono.
 //
-// Shown when: zero pending approvals AND every semaphore area is green.
-// Target session time: <15 seconds. The owner opens the app, sees
-// there's nothing, closes. That's the design.
+// Aparece quando: zero aprovações pendentes E todas as áreas verdes.
+// Sessão alvo: < 15 segundos. O dono abre, vê que não há nada, fecha.
+// Esse é o desenho.
 //
-// Two text links at the bottom (Agenda / Financeiro) for when the
-// calm owner still wants to peek at something out of curiosity —
-// they don't feel like "navigation", they feel like options offered,
-// in line with brand voice.
+// Monograma Möbius desenhado na entrada, frase editorial em Fraunces e
+// dois links de texto (Agenda / Financeiro) — opções oferecidas, não
+// navegação.
 
 import Link from 'next/link'
 import { StatusDot } from './StatusDot'
 import { useTheme } from '@/contexts/ThemeContext'
+import { MobiusMark } from '@/components/brand/MobiusMark'
 
 interface Props {
   firstName: string
@@ -29,26 +29,27 @@ export function EmptyDayHero({ firstName, managerName }: Props) {
     : t('owner.empty.subtitleNoManager')
 
   return (
-    <section className="max-w-xl mx-auto text-center py-12 md:py-20 space-y-8">
-      <div>
-        <p className="cc-kicker mb-4">
+    <section className="max-w-xl mx-auto text-center py-12 md:py-20 space-y-8 animate-slide-up">
+      <div className="flex flex-col items-center">
+        <MobiusMark size={44} animated title="" className="text-ink-500 mb-6" />
+        <p className="kicker mb-4">
           {greeting}, {firstName}
         </p>
-        <h1 className="font-display italic text-ink-700 text-cc-display-md md:text-cc-display-lg leading-[1.05] tracking-[-0.015em]">
+        <h1 className="font-display text-ink-700 text-[36px] md:text-mh-display-l lg:text-mh-display-xl leading-[1.02] tracking-[-0.03em]">
           {t('owner.empty.title')}
         </h1>
       </div>
 
-      <div className="flex items-center justify-center gap-2.5 text-[14px] text-cc-text-muted">
+      <div className="inline-flex items-center justify-center gap-2.5 text-[14px] text-ink-400 glass-subtle !rounded-full px-4 py-2">
         <StatusDot tone="ready" aria-label="ready" />
         <span>{subtitle}</span>
       </div>
 
-      <nav className="flex items-center justify-center gap-6 text-[13.5px] pt-4">
-        <Link href="/owner/schedule" className="text-ink-500 underline decoration-bone-300 underline-offset-4 hover:decoration-ink-500 transition-colors">
+      <nav className="flex items-center justify-center gap-6 text-[13.5px] pt-2">
+        <Link href="/owner/schedule" className="text-ink-500 underline decoration-bone-300 underline-offset-4 hover:text-ink-700 hover:decoration-clay-400 transition-colors duration-mh-fast ease-mh">
           {t('owner.section.today')}
         </Link>
-        <Link href="/owner/financial" className="text-ink-500 underline decoration-bone-300 underline-offset-4 hover:decoration-ink-500 transition-colors">
+        <Link href="/owner/financial" className="text-ink-500 underline decoration-bone-300 underline-offset-4 hover:text-ink-700 hover:decoration-clay-400 transition-colors duration-mh-fast ease-mh">
           {t('owner.section.financial')}
         </Link>
       </nav>

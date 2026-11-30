@@ -1,14 +1,15 @@
 'use client'
 
-// Command palette — Cmd+K or clicked from the topbar search trigger.
-// For Phase 1 it surfaces the static navigation items. Phase 2 will
-// add dynamic entries from the entity browser (tables, users, properties).
+// Command palette — Cmd+K ou clique na busca do topbar.
+// Fase 1: navegação estática. Fase 2 soma entradas dinâmicas do browser
+// de entidades (tabelas, pessoas, propriedades).
+// Scrim petróleo desfocado + painel glass-strong.
 
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Command } from 'cmdk'
 import { NAV } from '@/lib/nav'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Search } from 'lucide-react'
 
 export function CommandPalette({
   open,
@@ -19,7 +20,7 @@ export function CommandPalette({
 }) {
   const router = useRouter()
 
-  // Global Cmd+K / Ctrl+K shortcut
+  // Atalho global Cmd+K / Ctrl+K
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -36,33 +37,31 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh] px-4 bg-ink-700/40 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-start justify-center pt-[14vh] px-4 bg-ink-900/55 animate-fade-in"
       onClick={() => onOpenChange(false)}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg cc-card shadow-cc-lg overflow-hidden animate-in fade-in slide-in-from-top-4 duration-cc-base"
+        className="w-full max-w-xl glass-strong liquid-edge !rounded-[24px] overflow-hidden animate-scale-in"
       >
-        <Command label="Command palette" className="w-full">
-          <div className="border-b border-cc-border px-4">
+        <Command label="Busca" className="w-full">
+          <div className="flex items-center gap-3 px-5 border-b border-cc-border">
+            <Search size={16} strokeWidth={1.5} className="text-ink-300 shrink-0" />
             <Command.Input
               placeholder="Buscar páginas, entidades, pessoas…"
-              className="w-full bg-transparent py-4 text-[14px] text-ink-500 placeholder:text-bone-500 focus:outline-none"
+              className="w-full bg-transparent py-4 text-[14.5px] text-ink-700 placeholder:text-ink-300 focus:outline-none"
               autoFocus
             />
           </div>
 
           <Command.List className="max-h-[420px] overflow-y-auto p-2">
-            <Command.Empty className="py-8 text-center text-[13px] text-cc-text-muted">
-              Nada encontrado.
+            <Command.Empty className="py-10 text-center">
+              <p className="font-display text-[18px] text-ink-700">Nada encontrado.</p>
+              <p className="mono-label mt-1">tente outro termo</p>
             </Command.Empty>
 
             {NAV.map((section) => (
-              <Command.Group
-                key={section.label}
-                heading={section.label}
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-2 [&_[cmdk-group-heading]]:cc-kicker"
-              >
+              <Command.Group key={section.label} heading={section.label}>
                 {section.items.map((item) => {
                   const Icon = item.icon
                   return (
@@ -73,26 +72,35 @@ export function CommandPalette({
                         onOpenChange(false)
                         router.push(item.href)
                       }}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-cc-sm cursor-pointer data-[selected=true]:bg-sage-50 data-[selected=true]:text-sage-600 transition duration-cc-fast"
+                      className="group flex items-center gap-3 px-3 py-2.5 rounded-[14px] cursor-pointer"
                     >
-                      <Icon size={15} strokeWidth={1.5} className="shrink-0 text-ink-400" />
+                      <Icon
+                        size={16}
+                        strokeWidth={1.5}
+                        className="shrink-0 text-ink-300 group-data-[selected=true]:text-sage-500"
+                      />
                       <div className="flex-1 min-w-0">
-                        <div className="text-[13px] text-ink-500 truncate">
+                        <div className="flex items-center gap-2 text-[13px] text-ink-700 truncate">
                           {item.label}
                           {item.live ? (
-                            <span className="ml-2 text-[10px] text-clay-300 font-mono uppercase">live</span>
+                            <span className="inline-flex items-center gap-1 mono-label !text-[9.5px]">
+                              <span className="w-1.5 h-1.5 rounded-full status-dot-green" aria-hidden />
+                              ao vivo
+                            </span>
                           ) : null}
                           {item.placeholder ? (
-                            <span className="ml-2 text-[10px] text-bone-500 font-mono uppercase">em breve</span>
+                            <span className="mono-label !text-[9.5px]">em breve</span>
                           ) : null}
                         </div>
                         {item.description ? (
-                          <div className="text-[11.5px] text-cc-text-muted truncate">
-                            {item.description}
-                          </div>
+                          <div className="text-[11.5px] text-ink-400 truncate">{item.description}</div>
                         ) : null}
                       </div>
-                      <ArrowRight size={12} strokeWidth={1.5} className="text-bone-400 shrink-0" />
+                      <ArrowRight
+                        size={13}
+                        strokeWidth={1.5}
+                        className="text-ink-300 shrink-0 opacity-0 group-data-[selected=true]:opacity-100 transition-opacity duration-mh-fast"
+                      />
                     </Command.Item>
                   )
                 })}
@@ -100,22 +108,22 @@ export function CommandPalette({
             ))}
           </Command.List>
 
-          <div className="border-t border-cc-border bg-bone-50 px-4 py-2.5 flex items-center justify-between text-[11px] text-bone-500">
+          <div className="border-t border-cc-border px-5 py-2.5 flex items-center justify-between text-[11px] text-ink-400">
             <div className="flex items-center gap-4">
               <span className="flex items-center gap-1.5">
-                <kbd className="font-mono bg-white border border-bone-200 rounded px-1 py-0.5 text-[10px]">↑↓</kbd>
+                <kbd className="mh-kbd">↑↓</kbd>
                 navegar
               </span>
               <span className="flex items-center gap-1.5">
-                <kbd className="font-mono bg-white border border-bone-200 rounded px-1 py-0.5 text-[10px]">↵</kbd>
+                <kbd className="mh-kbd">↵</kbd>
                 abrir
               </span>
               <span className="flex items-center gap-1.5">
-                <kbd className="font-mono bg-white border border-bone-200 rounded px-1 py-0.5 text-[10px]">esc</kbd>
+                <kbd className="mh-kbd">esc</kbd>
                 fechar
               </span>
             </div>
-            <span className="font-mono">cmd palette</span>
+            <span className="mono-label !text-[9.5px]">Mobius Hotel · admin</span>
           </div>
         </Command>
       </div>

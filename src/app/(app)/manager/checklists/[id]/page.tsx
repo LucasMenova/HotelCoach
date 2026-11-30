@@ -10,14 +10,18 @@
  *      + checklist_item_executions (status real de cada item)
  *   2. Toggle por item → UPDATE/INSERT em checklist_item_executions
  *   3. Recalcula completion_percentage e UPDATE em checklist_executions
+ *
+ * Visual: o skeleton só aparece na primeira carga — recarregar após um
+ * toggle mantém a lista montada pra que o check desenhe e a barra avance.
  */
 
 import { useCallback, useMemo, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ArrowLeft, CheckCircle2, Circle, Clock, User, MapPin, ClipboardList,
-  AlertCircle,
+  ArrowLeft, CheckCircle2, Clock, User, MapPin, ClipboardList,
+  AlertCircle, Loader2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -25,6 +29,9 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { CountUp } from '@/components/fx/Motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Execution = {
@@ -52,11 +59,15 @@ type ItemExec = {
   notes: string | null
 }
 
+const EASE = [0.2, 0.8, 0.2, 1] as const
+
 export default function ChecklistDetailPage() {
   const { id } = useParams() as { id: string }
   const router = useRouter()
   const { tt } = useTheme()
   const { currentProperty } = useProperty()
+  const { mode: fxMode } = useFx()
+  const lite = fxMode === 'lite'
   const propertyId = currentProperty?.id
 
   const [exec, setExec] = useState<Execution | null>(null)
@@ -160,26 +171,43 @@ export default function ChecklistDetailPage() {
     await load()
   }
 
-  if (loading) {
+  if (loading && !exec) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="page-enter min-h-screen">
         <Header />
-        <div className="px-6 py-12 max-w-3xl mx-auto text-center text-sm text-ink-400">Carregando…</div>
+        <div className="mx-auto max-w-3xl px-4 md:px-8 py-8 space-y-4" aria-busy="true">
+          <div className="h-5 w-20 rounded-full bg-bone-100 skeleton-shimmer" />
+          <div className="card-luxury p-6 space-y-4">
+            <div className="h-8 w-2/3 rounded-full bg-bone-100 skeleton-shimmer" />
+            <div className="h-3 w-1/2 rounded-full bg-bone-100 skeleton-shimmer" />
+            <div className="h-2 w-full rounded-full bg-bone-100 skeleton-shimmer" />
+          </div>
+          <div className="card-luxury p-4 space-y-2">
+            {[0, 1, 2, 3].map(i => <div key={i} className="h-12 rounded-[14px] bg-bone-100 skeleton-shimmer" />)}
+          </div>
+        </div>
       </div>
     )
   }
 
   if (!exec) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="page-enter min-h-screen">
         <Header />
-        <div className="px-6 py-12 max-w-3xl mx-auto text-center">
-          <ClipboardList size={32} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
-          <p className="font-display text-lg text-ink-700 mb-4">Checklist não encontrado.</p>
-          <Link href="/manager/checklists" className="inline-flex items-center gap-1.5 text-sm text-ink-500 hover:text-ink-700">
-            <ArrowLeft size={14} strokeWidth={1.5} />
-            Voltar
-          </Link>
+        <div className="mx-auto max-w-3xl px-4 md:px-8 py-10">
+          <div className="card-luxury">
+            <EmptyState
+              icon={<ClipboardList size={28} strokeWidth={1.5} />}
+              title="Checklist não encontrado."
+              meta={`id · ${id}`}
+              action={
+                <Link href="/manager/checklists" className="cc-btn-secondary">
+                  <ArrowLeft size={14} strokeWidth={1.5} />
+                  Voltar aos checklists
+                </Link>
+              }
+            />
+          </div>
         </div>
       </div>
     )
@@ -187,110 +215,116 @@ export default function ChecklistDetailPage() {
 
   const isOverdue = new Date(exec.due_date) < new Date() && exec.status !== 'completed'
   const pct = exec.completion_percentage
+  const doneCount = items.filter(i => itemExecMap.get(i.id)?.completed).length
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header />
-      <div className="mx-auto max-w-3xl px-4 md:px-8 py-6 space-y-4 animate-fade-in">
+      <div className="mx-auto max-w-3xl px-4 md:px-8 py-8 space-y-5">
         <Link
           href="/manager/checklists"
-          className="inline-flex items-center gap-2 text-sm text-ink-500 hover:text-ink-700 transition-colors"
+          className="cc-btn-ghost !px-3 !py-1.5 !text-xs -ml-2"
         >
           <ArrowLeft size={14} strokeWidth={1.5} />
           {tt('common.back', 'Voltar')}
         </Link>
 
         {/* Hero */}
-        <div className="card-luxury p-5">
-          <h1 className="font-display text-ink-700 text-[24px] tracking-[-0.015em]">
+        <div className="card-luxury liquid-edge p-6">
+          <p className="kicker mb-2">Checklist{exec.area ? ` · ${exec.area}` : ''}</p>
+          <h1 className="font-display text-ink-700 text-[28px] md:text-[34px] leading-[1.05] tracking-[-0.02em]">
             {template?.name ?? exec.template_id}
           </h1>
-          <div className="flex items-center gap-3 mt-2 text-[11px] text-ink-500 flex-wrap">
-            <span className="inline-flex items-center gap-1">
-              <Clock size={11} strokeWidth={1.5} />
+          <div className="flex items-center gap-3 mt-3 text-[11px] text-ink-400 flex-wrap">
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+              <Clock size={12} strokeWidth={1.5} />
               {new Date(exec.due_date).toLocaleString(getBcpLocaleNow(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
             </span>
             {exec.area && (
               <span className="inline-flex items-center gap-1">
-                <MapPin size={11} strokeWidth={1.5} />
+                <MapPin size={12} strokeWidth={1.5} />
                 {exec.area}
               </span>
             )}
             {exec.assigned_to_name && (
               <span className="inline-flex items-center gap-1">
-                <User size={11} strokeWidth={1.5} />
+                <User size={12} strokeWidth={1.5} />
                 {exec.assigned_to_name}
               </span>
             )}
             {isOverdue && (
-              <span className="inline-flex items-center gap-1 text-clay-700 font-medium">
+              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-0.5 rounded-full border bg-status-alert-soft text-status-alert-text border-status-alert-border">
                 <AlertCircle size={11} strokeWidth={1.5} />
                 Atrasado
               </span>
             )}
           </div>
 
-          {/* Progress */}
-          <div className="mt-4 pt-4 border-t border-bone-100">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
-                Progresso
-              </span>
-              <span className="font-mono tabular-nums text-sm text-ink-700">
-                {items.filter(i => itemExecMap.get(i.id)?.completed).length}/{items.length}
-                <span className="text-ink-400 ml-1">· {pct}%</span>
+          {/* Progresso */}
+          <div className="mt-5 pt-5 border-t border-bone-200">
+            <div className="flex items-end justify-between mb-3 gap-3">
+              <div>
+                <span className="kicker">Progresso</span>
+                <p className="flex items-baseline gap-1.5 mt-1">
+                  <CountUp value={doneCount} className="font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
+                  <span className="text-sm text-ink-400">de {items.length} itens</span>
+                </p>
+              </div>
+              <span className={cn('font-mono text-sm tabular-nums', pct === 100 ? 'text-sage-600' : 'text-clay-600')}>
+                {pct}%
               </span>
             </div>
-            <div className="h-2 bg-bone-100 rounded-full overflow-hidden">
-              <div
-                className={cn(
-                  'h-full transition-all duration-500',
-                  pct === 100 ? 'bg-sage-500' : pct > 0 ? 'bg-sage-300' : 'bg-bone-200',
-                )}
-                style={{ width: `${pct}%` }}
+            <div className="h-2 w-full overflow-hidden rounded-full bg-bone-200">
+              <motion.div
+                className={cn('h-full rounded-full', pct === 100 ? 'bg-sage-500' : 'bg-gradient-to-r from-clay-400 to-clay-300')}
+                initial={lite ? false : { width: 0 }}
+                animate={{ width: `${pct}%` }}
+                transition={{ duration: lite ? 0 : 0.7, ease: EASE }}
               />
             </div>
           </div>
         </div>
 
-        {/* Items */}
+        {/* Itens */}
         {items.length === 0 ? (
-          <div className="card-luxury p-12 text-center">
-            <p className="text-sm text-ink-500">Esse checklist não tem itens cadastrados.</p>
+          <div className="card-luxury">
+            <EmptyState
+              title="Sem itens cadastrados."
+              description="Adicione itens ao template para executar este checklist."
+            />
           </div>
         ) : (
-          <div className="card-luxury divide-y divide-bone-100 stagger-in">
+          <div className="card-luxury divide-y divide-bone-100 overflow-hidden stagger-in">
             {items.map(item => {
               const ie = itemExecMap.get(item.id)
               const checked = ie?.completed ?? false
+              const isBusy = busyItem === item.id
               return (
                 <button
                   key={item.id}
                   onClick={() => toggleItem(item)}
-                  disabled={busyItem === item.id || exec.status === 'completed'}
+                  disabled={isBusy || exec.status === 'completed'}
+                  aria-pressed={checked}
                   className={cn(
-                    'w-full p-4 flex items-start gap-3 text-left hover:bg-bone-50/40 transition-colors',
-                    busyItem === item.id && 'opacity-50',
-                    checked && 'bg-sage-50/40',
+                    'group w-full px-4 md:px-5 py-4 flex items-start gap-3.5 text-left',
+                    'transition-colors duration-mh-base ease-mh',
+                    'hover:bg-sage-500/[0.06] disabled:cursor-default',
+                    checked && 'bg-sage-500/[0.05]',
                   )}
                 >
-                  {checked ? (
-                    <CheckCircle2 size={18} strokeWidth={1.5} className="text-sage-600 flex-shrink-0 mt-0.5" />
-                  ) : (
-                    <Circle size={18} strokeWidth={1.5} className="text-ink-300 flex-shrink-0 mt-0.5" />
-                  )}
-                  <div className="flex-1 min-w-0">
+                  <CheckDot checked={checked} busy={isBusy} lite={lite} />
+                  <div className="flex-1 min-w-0 pt-0.5">
                     <p className={cn(
-                      'text-sm',
-                      checked ? 'text-ink-400 line-through' : 'text-ink-700',
+                      'text-sm transition-colors duration-mh-base ease-mh',
+                      checked ? 'text-ink-400 line-through decoration-ink-200' : 'text-ink-700',
                     )}>
                       {item.description}
                       {item.required && !checked && (
-                        <span className="text-clay-700 ml-1">*</span>
+                        <span className="text-clay-600 ml-1" aria-label="obrigatório">*</span>
                       )}
                     </p>
                     {ie?.completed_at && (
-                      <p className="text-[10px] text-ink-400 font-mono mt-0.5">
+                      <p className="mono-label !text-[10px] mt-1 tabular-nums">
                         {new Date(ie.completed_at).toLocaleString(getBcpLocaleNow(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                       </p>
                     )}
@@ -301,16 +335,74 @@ export default function ChecklistDetailPage() {
           </div>
         )}
 
-        {pct === 100 && exec.completed_at && (
-          <div className="card-luxury p-5 bg-sage-50 border-sage-200 text-center">
-            <CheckCircle2 size={28} strokeWidth={1.5} className="mx-auto text-sage-600 mb-2" />
-            <p className="font-medium text-sage-700">Checklist concluído</p>
-            <p className="text-[11px] text-sage-700/80 mt-1 font-mono">
-              {new Date(exec.completed_at).toLocaleString(getBcpLocaleNow())}
-            </p>
-          </div>
-        )}
+        <AnimatePresence>
+          {pct === 100 && exec.completed_at && (
+            <motion.div
+              key="done"
+              initial={lite ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0, transitionEnd: { transform: 'none' } }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.5, ease: EASE }}
+              className="cc-card-agora p-5 flex items-center gap-4"
+            >
+              <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-sage-500 text-bone-50">
+                <CheckCircle2 size={20} strokeWidth={1.5} />
+              </span>
+              <div>
+                <p className="font-display text-[18px] text-ink-700 leading-tight">Checklist concluído.</p>
+                <p className="mono-label mt-1 tabular-nums">
+                  {new Date(exec.completed_at).toLocaleString(getBcpLocaleNow())}
+                </p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
+  )
+}
+
+/** Bolinha de check: preenche em verdigris e desenha o traço ao marcar. */
+function CheckDot({ checked, busy, lite }: { checked: boolean; busy: boolean; lite: boolean }) {
+  return (
+    <span className={cn(
+      'relative flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border',
+      'transition-[background-color,border-color,box-shadow] duration-mh-base ease-mh',
+      checked
+        ? 'bg-sage-500 border-sage-500 text-bone-50 shadow-[0_0_0_4px_rgba(31,92,94,0.12)]'
+        : 'border-ink-200 text-ink-300 group-hover:border-sage-400',
+    )}>
+      {busy ? (
+        <Loader2 size={13} strokeWidth={1.5} className="animate-spin" />
+      ) : (
+        <AnimatePresence initial={false}>
+          {checked && (
+            <motion.svg
+              key="check"
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={lite ? false : { scale: 0.5, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.5, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+              aria-hidden
+            >
+              <motion.path
+                d="M5 12.5l4.5 4.5L19 7.5"
+                initial={lite ? false : { pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 0.35, ease: EASE, delay: 0.05 }}
+              />
+            </motion.svg>
+          )}
+        </AnimatePresence>
+      )}
+    </span>
   )
 }

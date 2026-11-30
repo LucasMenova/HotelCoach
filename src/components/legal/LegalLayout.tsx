@@ -3,17 +3,21 @@
 /**
  * LegalLayout — wrapper editorial pras páginas /privacy e /terms.
  *
- * Aplica brand Mobius Hotel (Fraunces + Inter + bone/ink/sage), oferece
- * navegação por seções, e helpers pra renderizar copy estruturada
- * (LegalSection, LegalParagraph, LegalCallout, LegalTable, LegalList).
+ * Mobius Hotel · Design System v3: wrapper transparente (a aurora do fundo
+ * aparece), topbar de vidro com o lockup Möbius, sumário em vidro e
+ * tipografia do sistema (Fraunces nos títulos, Inter no corpo, JetBrains
+ * Mono em metadata). Helpers pra copy estruturada: LegalSection,
+ * LegalParagraph, LegalCallout, LegalTable, LegalList.
  *
  * Não usa nada do (app)/layout — é página pública, sem sidebar/header
- * de operação. Tom editorial UHNW, sem flashy.
+ * de operação. Tom editorial, sem flashy. O corpo do texto fica direto
+ * sobre a aurora (sem blur em superfícies longas — custo de GPU).
  */
 import Link from 'next/link'
 import { ReactNode } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight } from 'lucide-react'
 import { Logo } from '@/components/layout/Logo'
+import { Reveal } from '@/components/fx/Motion'
 
 export function LegalLayout({
   title,
@@ -31,71 +35,80 @@ export function LegalLayout({
   children: ReactNode
 }) {
   return (
-    <div className="min-h-screen bg-bone-50">
-      {/* Header editorial — Fraunces wordmark + back link */}
-      <header className="border-b border-bone-200 bg-bone-50/95 backdrop-blur-[2px] sticky top-0 z-10">
-        <div className="max-w-3xl mx-auto px-6 md:px-10 py-4 flex items-center justify-between">
-          <Link href="/" className="opacity-90 hover:opacity-100 transition-opacity">
-            <Logo size="sm" />
+    <div className="relative min-h-screen">
+      {/* Topbar de vidro — lockup Möbius + voltar */}
+      <header className="mh-topbar sticky top-0 z-20">
+        <div className="max-w-3xl mx-auto px-5 md:px-10 py-3.5 flex items-center justify-between gap-4">
+          <Link href="/" className="opacity-90 hover:opacity-100 transition-opacity duration-mh-fast" aria-label="Mobius Hotel · início">
+            <Logo size="sm" animated />
           </Link>
-          <Link
-            href="/"
-            className="text-xs text-ink-500 hover:text-ink-700 transition-colors inline-flex items-center gap-1.5"
-          >
-            <ArrowLeft size={12} strokeWidth={1.5} />
-            voltar
+          <Link href="/" className="cc-btn-ghost !px-3 !py-1.5 !text-xs">
+            <ArrowLeft size={14} strokeWidth={1.5} />
+            Voltar
           </Link>
         </div>
       </header>
 
-      <article className="max-w-3xl mx-auto px-6 md:px-10 py-10 md:py-16">
+      <article className="max-w-3xl mx-auto px-5 md:px-10 py-12 md:py-20">
         {/* Hero */}
-        <header className="mb-12 md:mb-16">
-          <p className="text-[11px] uppercase tracking-[0.16em] text-ink-400 font-mono mb-3">
-            Documento legal · v{version}
-          </p>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.02em] text-[36px] md:text-[44px] mb-2">
-            {title}
-          </h1>
-          {subtitle && (
-            <p className="text-sm md:text-base text-ink-500 italic">{subtitle}</p>
-          )}
-          <p className="text-[11px] text-ink-400 font-mono mt-4">
-            vigente a partir de {effectiveDate}
-          </p>
-        </header>
+        <Reveal>
+          <header className="mb-12 md:mb-16">
+            <p className="kicker mb-4">Documento legal · v{version}</p>
+            <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[38px] md:text-[56px]">
+              {title}
+            </h1>
+            {subtitle && <p className="mt-4 max-w-xl text-[15px] md:text-mh-body-l text-ink-400">{subtitle}</p>}
+            <div className="mt-6 flex flex-wrap items-center gap-2">
+              <span className="cc-badge-meta font-mono uppercase tracking-[0.08em]">vigente desde {effectiveDate}</span>
+              <span className="cc-badge-meta font-mono uppercase tracking-[0.08em]">versão {version}</span>
+            </div>
+          </header>
+        </Reveal>
 
-        {/* Table of contents */}
+        {/* Sumário */}
         {toc && toc.length > 0 && (
-          <nav className="card-luxury p-5 mb-12">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-3">
-              Sumário
-            </p>
-            <ol className="space-y-1.5">
-              {toc.map((item, i) => (
-                <li key={item.id} className="text-sm">
-                  <a
-                    href={`#${item.id}`}
-                    className="text-ink-600 hover:text-sage-700 transition-colors inline-flex items-baseline gap-3"
-                  >
-                    <span className="font-mono text-[11px] text-ink-400 tabular-nums">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    {item.label}
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </nav>
+          <Reveal delay={0.1}>
+            <nav aria-label="Sumário" className="card-luxury p-5 md:p-6 mb-14">
+              <p className="kicker mb-4">Sumário</p>
+              <ol className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                {toc.map((item, i) => (
+                  <li key={item.id}>
+                    <a
+                      href={`#${item.id}`}
+                      className="group -mx-2 flex items-baseline gap-3 rounded-[10px] px-2 py-1.5 text-sm text-ink-600 transition-colors duration-mh-fast hover:bg-sage-500/[0.07] hover:text-sage-600"
+                    >
+                      <span className="font-mono text-[11px] text-ink-300 tabular-nums group-hover:text-sage-500">
+                        {String(i + 1).padStart(2, '0')}
+                      </span>
+                      <span className="flex-1">{item.label}</span>
+                      <ArrowUpRight
+                        size={12}
+                        strokeWidth={1.5}
+                        className="shrink-0 self-center opacity-0 transition-opacity duration-mh-fast group-hover:opacity-100"
+                      />
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          </Reveal>
         )}
 
-        {/* Body */}
-        <div className="prose-domus space-y-8">{children}</div>
+        {/* Corpo */}
+        <div className="prose-domus space-y-12">{children}</div>
 
-        {/* Footer */}
-        <footer className="mt-16 pt-8 border-t border-bone-200 text-[11px] text-ink-400 font-mono space-y-1">
-          <p>versão {version} · documento controlado</p>
-          <p>responsável: encarregado de dados · dpo@menova.tech</p>
+        {/* Rodapé */}
+        <footer className="mt-20">
+          <div className="cc-rule mb-8" />
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div className="space-y-1.5">
+              <p className="mono-label">versão {version} · documento controlado</p>
+              <p className="font-mono text-[11px] tracking-[0.04em] text-ink-300">
+                responsável: encarregado de dados · dpo@menova.tech
+              </p>
+            </div>
+            <Logo size="sm" />
+          </div>
         </footer>
       </article>
     </div>
@@ -116,13 +129,11 @@ export function LegalSection({
   children: ReactNode
 }) {
   return (
-    <section id={id} className="scroll-mt-20">
-      <h2 className="font-display text-ink-700 leading-[1.1] tracking-[-0.015em] text-[22px] md:text-[28px] mb-4">
+    <section id={id} className="scroll-mt-24">
+      <h2 className="font-display text-ink-700 leading-[1.08] tracking-[-0.02em] text-[24px] md:text-mh-display-m mb-5">
         {title}
       </h2>
-      <div className="space-y-3 text-[15px] text-ink-600 leading-[1.65]">
-        {children}
-      </div>
+      <div className="space-y-4 text-[15px] text-ink-600 leading-[1.7]">{children}</div>
     </section>
   )
 }
@@ -138,11 +149,12 @@ export function LegalList({
   items: ReactNode[]
   ordered?: boolean
 }) {
-  const cls = 'space-y-1.5 pl-6 ' + (ordered ? 'list-decimal' : 'list-disc')
+  const cls =
+    'space-y-2 pl-6 marker:text-ink-300 ' + (ordered ? 'list-decimal marker:font-mono marker:text-[12px]' : 'list-disc')
   return ordered ? (
-    <ol className={cls}>{items.map((it, i) => <li key={i}>{it}</li>)}</ol>
+    <ol className={cls}>{items.map((it, i) => <li key={i} className="pl-1">{it}</li>)}</ol>
   ) : (
-    <ul className={cls}>{items.map((it, i) => <li key={i}>{it}</li>)}</ul>
+    <ul className={cls}>{items.map((it, i) => <li key={i} className="pl-1">{it}</li>)}</ul>
   )
 }
 
@@ -153,12 +165,11 @@ export function LegalCallout({
   kind?: 'note' | 'warning'
   children: ReactNode
 }) {
-  const cls =
-    kind === 'warning'
-      ? 'border-l-4 border-l-clay-400 bg-clay-50/40'
-      : 'border-l-4 border-l-sage-400 bg-sage-50/40'
+  const rule = kind === 'warning' ? 'border-l-clay-400' : 'border-l-sage-500'
   return (
-    <div className={`${cls} px-4 py-3 my-4 text-[14px] text-ink-600 italic rounded-r-md`}>
+    <div
+      className={`glass-subtle my-5 rounded-[14px] border-l-2 ${rule} px-5 py-4 text-[14px] leading-relaxed text-ink-600`}
+    >
       {children}
     </div>
   )
@@ -172,32 +183,31 @@ export function LegalTable({
   rows: ReactNode[][]
 }) {
   return (
-    <div className="overflow-x-auto my-6">
-      <table className="w-full text-sm border-collapse">
-        <thead>
-          <tr className="border-b border-bone-300">
-            {columns.map((c, i) => (
-              <th
-                key={i}
-                className="text-left text-[11px] uppercase tracking-[0.12em] text-ink-500 font-medium px-3 py-2.5"
-              >
-                {c}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, ri) => (
-            <tr key={ri} className="border-b border-bone-100">
-              {row.map((cell, ci) => (
-                <td key={ci} className="px-3 py-3 align-top text-ink-600">
-                  {cell}
-                </td>
+    <div className="card-luxury my-6 overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm border-collapse">
+          <thead>
+            <tr className="border-b border-bone-200">
+              {columns.map((c, i) => (
+                <th key={i} className="mono-label text-left font-medium px-4 py-3 whitespace-nowrap">
+                  {c}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row, ri) => (
+              <tr key={ri} className="border-b border-bone-200 last:border-b-0">
+                {row.map((cell, ci) => (
+                  <td key={ci} className="px-4 py-3 align-top text-ink-600 leading-relaxed">
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

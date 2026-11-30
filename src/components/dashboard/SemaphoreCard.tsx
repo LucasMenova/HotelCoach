@@ -39,14 +39,12 @@ const iconMap: Record<string, React.ReactNode> = {
   package: <Package size={20} strokeWidth={1.5} />,
 }
 
+// Ícone no tom mais escuro da família de status, sobre o vidro tingido
+// (semaphore-*). Todos remapeiam no modo escuro.
 const iconColorMap: Record<string, string> = {
-  // Sprint 7: icon tones match the flat Option A ramp — each icon uses
-  // the darkest tone of its status family so it pulls equal weight
-  // against the fill. Yellow stays outside the palette (goldenrod-brown
-  // #8E6A30) because sage/ink/clay all wash out on the goldenrod fill.
   green: 'text-sage-600',
-  yellow: 'text-[#8E6A30]',
-  red: 'text-clay-500',
+  yellow: 'text-status-attention-text',
+  red: 'text-status-alert-text',
 }
 
 interface SemaphoreCardProps {
@@ -66,20 +64,20 @@ export function SemaphoreCard({ area, className }: SemaphoreCardProps) {
   return (
     <div
       className={cn(
-        'card-luxury border transition-all duration-200 hover:shadow-luxury-md',
+        'card-luxury border',
         bgClass,
         className
       )}
     >
       <div className="p-4">
-        <div className="flex items-start justify-between mb-3">
-          <span className={cn('opacity-80', iconColorMap[area.status])}>
-            {icon || <Home size={20} strokeWidth={1.5} />}
+        <div className="flex items-start justify-between mb-4">
+          <span className={cn('inline-flex h-9 w-9 items-center justify-center rounded-full bg-bone-100', iconColorMap[area.status])}>
+            {icon || <Home size={18} strokeWidth={1.5} />}
           </span>
           <SemaphoreDot status={area.status} size="md" />
         </div>
-        <h3 className="font-medium text-ink-600 text-sm">{area.name}</h3>
-        <p className="text-xs text-ink-500 mt-0.5">{area.summary}</p>
+        <h3 className="font-medium text-ink-700 text-sm">{area.name}</h3>
+        <p className="text-xs text-ink-400 mt-1 leading-relaxed">{area.summary}</p>
       </div>
     </div>
   )

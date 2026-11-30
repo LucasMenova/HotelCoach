@@ -16,6 +16,9 @@ import {
   ArrowLeft, Wallet, Activity, Users, ChefHat, TrendingUp,
   AlertTriangle, Award, Clock,
 } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
@@ -47,7 +50,19 @@ type Payments = {
   methods: Array<{ method: string; amount: number; count: number; pct: number }>;
 }
 
-const PIE_COLORS = ['#1F5C5E', '#D9621C', '#AC9E83', '#7A8866', '#B23A48', '#D4B896']
+// Paleta Möbius (verdigris, ember, marfim) — legível em claro e escuro
+const PIE_COLORS = ['#1F5C5E', '#D9621C', '#86AFA8', '#AC9E83', '#EA9864', '#4E8580']
+const CHART_GRID = 'var(--color-rule)'
+const CHART_TICK = { fontSize: 10, fill: 'var(--color-ink-muted)', fontFamily: 'JetBrains Mono, ui-monospace, monospace' }
+const CHART_TOOLTIP = {
+  borderRadius: 14,
+  border: '1px solid var(--glass-border)',
+  backgroundColor: 'var(--glass-bg-strong)',
+  backdropFilter: 'blur(16px)',
+  boxShadow: 'var(--glass-shadow)',
+  color: 'var(--color-ink-primary)',
+  fontSize: 12,
+}
 
 function fmtBRL(v: number): string {
   return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
@@ -106,79 +121,102 @@ export default function FBReportsPage() {
   usePageBootstrap(load, setLoading)
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter">
       <Header title={`Relatórios · ${outletName || 'F&B'}`} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <Link href={`/manager/fb/${outletId}`}
-          className="inline-flex items-center gap-1.5 text-xs text-ink-400 hover:text-ink-700">
-          <ArrowLeft size={12} strokeWidth={1.5} /> {outletName || 'Outlet'}
+          className="cc-btn-ghost !px-3 !py-1.5 !text-xs -ml-3">
+          <ArrowLeft size={13} strokeWidth={1.5} /> {outletName || 'Ponto de venda'}
         </Link>
 
-        <div className="flex items-end justify-between flex-wrap gap-4">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
           <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+            <p className="kicker">{outletName || 'F&B'} · relatórios</p>
+            <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[34px] md:text-[44px] mt-2">
               Relatórios F&amp;B
             </h1>
-            <p className="text-sm text-ink-400">
+            <p className="font-mono text-[12px] text-ink-400 mt-2 tabular-nums">
               {sales ? `${fmtDate(sales.from)} – ${fmtDate(sales.to)}` : `Últimos ${days} dias`}
             </p>
           </div>
-          <div className="flex gap-1 p-1 bg-bone-100 rounded-full text-xs">
+          <div className="flex gap-1 p-1 glass-subtle !rounded-full text-xs" role="tablist" aria-label="Período">
             {([7, 30, 90] as const).map(d => (
-              <button key={d} onClick={() => setDays(d)}
-                className={cn('px-3 py-1.5 rounded-full transition-colors',
-                  days === d ? 'bg-white shadow-sm text-ink-700' : 'text-ink-500')}>
-                {d}d
+              <button key={d} onClick={() => setDays(d)} role="tab" aria-selected={days === d}
+                className={cn('relative px-3.5 py-1.5 rounded-full font-mono tabular-nums transition-colors duration-mh-fast ease-mh',
+                  days === d ? 'text-ink-700' : 'text-ink-400 hover:text-ink-700')}>
+                {days === d && (
+                  <motion.span layoutId="fb-report-days" className="absolute inset-0 rounded-full mh-nav-pill"
+                    transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                )}
+                <span className="relative">{d}d</span>
               </button>
             ))}
           </div>
-        </div>
+        </Reveal>
 
         {loading ? (
-          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+          <div className="space-y-4" aria-busy="true">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {[0, 1, 2, 3].map(i => <div key={i} className="h-28 rounded-[20px] skeleton-shimmer" />)}
+            </div>
+            <div className="h-72 rounded-[20px] skeleton-shimmer" />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="h-64 rounded-[20px] skeleton-shimmer" />
+              <div className="h-64 rounded-[20px] skeleton-shimmer" />
+            </div>
+            <p className="mono-label text-center">Carregando…</p>
+          </div>
+        ) : !sales && !cmv && !servers && !payments ? (
+          <div className="card-luxury">
+            <EmptyState
+              icon={<Activity size={28} strokeWidth={1.5} />}
+              title="Não foi possível carregar os relatórios."
+              description="Tente de novo em um momento."
+              meta={`período · ${days}d`}
+            />
+          </div>
         ) : (
           <>
             {/* KPIs vendas */}
             {sales && (
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <KPI icon={<Wallet size={14} strokeWidth={1.5} />}
-                  label="Receita" value={fmtBRLshort(Number(sales.total_revenue))} tone="success" />
+                  label="Receita" value={Number(sales.total_revenue)} format={fmtBRLshort} tone="success" />
                 <KPI icon={<Activity size={14} strokeWidth={1.5} />}
-                  label="Ticket médio" value={fmtBRLshort(Number(sales.avg_ticket))} />
+                  label="Ticket médio" value={Number(sales.avg_ticket)} format={fmtBRLshort} />
                 <KPI icon={<Users size={14} strokeWidth={1.5} />}
-                  label="Por pessoa" value={fmtBRLshort(Number(sales.avg_per_person))}
+                  label="Por pessoa" value={Number(sales.avg_per_person)} format={fmtBRLshort}
                   hint={`${sales.total_pax} pax atendidos`} />
                 <KPI icon={<ChefHat size={14} strokeWidth={1.5} />}
-                  label="Comandas" value={sales.total_orders}
+                  label="Comandas" value={Number(sales.total_orders)}
                   hint={`${sales.total_items} itens`} />
               </div>
             )}
 
             {/* Vendas diárias chart */}
             {sales && sales.daily.length > 0 && (
-              <div className="card-luxury p-5">
-                <h2 className="font-display text-base text-ink-700 mb-4">Vendas diárias</h2>
+              <div className="card-luxury p-5 md:p-6">
+                <h2 className="font-display text-xl text-ink-700 mb-4">Vendas diárias</h2>
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={sales.daily} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
                       <defs>
                         <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#1F5C5E" stopOpacity={0.4} />
-                          <stop offset="95%" stopColor="#1F5C5E" stopOpacity={0} />
+                          <stop offset="5%" stopColor="#4E8580" stopOpacity={0.45} />
+                          <stop offset="95%" stopColor="#4E8580" stopOpacity={0} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" />
+                      <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} vertical={false} />
                       <XAxis dataKey="date" tickFormatter={fmtDate}
-                        tick={{ fontSize: 10, fill: '#AC9E83' }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 10, fill: '#AC9E83' }}
+                        tick={CHART_TICK} axisLine={false} tickLine={false} />
+                      <YAxis tick={CHART_TICK}
                         axisLine={false} tickLine={false}
                         tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
-                      <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3',
-                        backgroundColor: '#F7F2E8', fontSize: 12 }}
+                      <Tooltip contentStyle={CHART_TOOLTIP} cursor={{ fill: 'rgba(31,92,94,0.06)' }}
                         formatter={(v: number, n: string) =>
                           n === 'revenue' ? fmtBRL(v) : v}
                         labelFormatter={fmtDate} />
-                      <Area type="monotone" dataKey="revenue" stroke="#1F5C5E"
+                      <Area type="monotone" dataKey="revenue" stroke="#4E8580"
                         strokeWidth={2} fill="url(#rev)" />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -190,22 +228,22 @@ export default function FBReportsPage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {/* Top items */}
               {sales && sales.top_items.length > 0 && (
-                <div className="card-luxury p-5">
-                  <h2 className="font-display text-base text-ink-700 mb-4">Top 10 mais vendidos</h2>
+                <div className="card-luxury p-5 md:p-6">
+                  <h2 className="font-display text-xl text-ink-700 mb-4">Top 10 mais vendidos</h2>
                   <div className="space-y-2">
                     {sales.top_items.map((it, i) => (
                       <div key={it.name} className="flex items-center gap-3">
-                        <div className="w-6 text-[11px] text-ink-400 font-mono">{(i + 1).toString().padStart(2, '0')}</div>
+                        <div className="w-7 num text-[18px] text-ink-300">{(i + 1).toString().padStart(2, '0')}</div>
                         <div className="flex-1 min-w-0">
                           <div className="text-sm text-ink-700 truncate">{it.name}</div>
-                          <div className="h-1.5 mt-1 rounded-full bg-bone-100 overflow-hidden">
-                            <div className="h-full bg-sage-500 rounded-full"
+                          <div className="h-1.5 mt-1.5 rounded-full bg-bone-200 overflow-hidden">
+                            <div className="h-full bg-sage-400 rounded-full transition-[width] duration-mh-slow ease-mh"
                               style={{ width: `${(Number(it.revenue) / Number(sales.top_items[0].revenue)) * 100}%` }} />
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="text-sm text-ink-700 font-medium">{fmtBRLshort(Number(it.revenue))}</div>
-                          <div className="text-[10px] text-ink-400">{it.qty}× </div>
+                          <div className="font-mono text-[13px] text-ink-700 font-medium tabular-nums">{fmtBRLshort(Number(it.revenue))}</div>
+                          <div className="font-mono text-[10px] text-ink-400 tabular-nums">{it.qty}×</div>
                         </div>
                       </div>
                     ))}
@@ -215,33 +253,34 @@ export default function FBReportsPage() {
 
               {/* Payment methods */}
               {payments && payments.methods.length > 0 && (
-                <div className="card-luxury p-5">
-                  <h2 className="font-display text-base text-ink-700 mb-4">Métodos de pagamento</h2>
+                <div className="card-luxury p-5 md:p-6">
+                  <h2 className="font-display text-xl text-ink-700 mb-4">Métodos de pagamento</h2>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
                     <div className="h-48">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
                           <Pie data={payments.methods} dataKey="amount" nameKey="method"
-                            cx="50%" cy="50%" innerRadius={40} outerRadius={70}>
+                            cx="50%" cy="50%" innerRadius={44} outerRadius={72} paddingAngle={2}
+                            stroke="var(--color-surface)" strokeWidth={2}>
                             {payments.methods.map((_, i) => (
                               <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                             ))}
                           </Pie>
-                          <Tooltip formatter={(v: number) => fmtBRL(v)} />
+                          <Tooltip contentStyle={CHART_TOOLTIP} formatter={(v: number) => fmtBRL(v)} />
                         </PieChart>
                       </ResponsiveContainer>
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       {payments.methods.map((m, i) => (
                         <div key={m.method} className="flex items-center justify-between text-xs">
                           <div className="flex items-center gap-2">
-                            <div className="w-3 h-3 rounded-sm"
+                            <div className="w-2.5 h-2.5 rounded-full"
                               style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} />
                             <span className="text-ink-700">{methodLabel(m.method)}</span>
                           </div>
                           <div className="text-right">
-                            <span className="text-ink-700 font-medium">{m.pct}%</span>
-                            <span className="text-ink-400 ml-2">{fmtBRLshort(Number(m.amount))}</span>
+                            <span className="font-mono text-ink-700 font-medium tabular-nums">{m.pct}%</span>
+                            <span className="font-mono text-ink-400 ml-2 tabular-nums">{fmtBRLshort(Number(m.amount))}</span>
                           </div>
                         </div>
                       ))}
@@ -253,20 +292,20 @@ export default function FBReportsPage() {
 
             {/* CMV / Margem */}
             {cmv && (
-              <div className="card-luxury p-5">
+              <div className="card-luxury p-5 md:p-6">
                 <div className="flex items-end justify-between mb-4">
-                  <h2 className="font-display text-base text-ink-700">CMV &amp; margem</h2>
-                  <div className="text-xs text-ink-400">cost of goods sold</div>
+                  <h2 className="font-display text-xl text-ink-700">CMV &amp; margem</h2>
+                  <div className="mono-label">custo da mercadoria vendida</div>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
                   <KPI icon={<Wallet size={14} strokeWidth={1.5} />}
-                    label="Receita" value={fmtBRLshort(Number(cmv.revenue))} />
+                    label="Receita" value={Number(cmv.revenue)} format={fmtBRLshort} />
                   <KPI icon={<TrendingUp size={14} strokeWidth={1.5} />}
-                    label="CMV" value={fmtBRLshort(Number(cmv.cost))} hint="custo dos produtos" />
+                    label="CMV" value={Number(cmv.cost)} format={fmtBRLshort} hint="custo dos produtos" />
                   <KPI icon={<Award size={14} strokeWidth={1.5} />}
-                    label="Lucro bruto" value={fmtBRLshort(Number(cmv.gross_profit))} tone="success" />
+                    label="Lucro bruto" value={Number(cmv.gross_profit)} format={fmtBRLshort} tone="success" />
                   <KPI icon={<Activity size={14} strokeWidth={1.5} />}
-                    label="Margem" value={`${cmv.margin_pct}%`}
+                    label="Margem" value={Number(cmv.margin_pct)} format={(n) => `${n.toFixed(1).replace(/\.0$/, '')}%`}
                     tone={Number(cmv.margin_pct) >= 60 ? 'success' :
                           Number(cmv.margin_pct) >= 40 ? 'attention' : 'alert'} />
                 </div>
@@ -275,23 +314,23 @@ export default function FBReportsPage() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
-                        <tr className="border-b border-bone-200">
-                          <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Categoria</th>
-                          <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Receita</th>
-                          <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">CMV</th>
-                          <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Margem</th>
+                        <tr className="border-b border-cc-border">
+                          <th className="text-left px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Categoria</th>
+                          <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Receita</th>
+                          <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">CMV</th>
+                          <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Margem</th>
                         </tr>
                       </thead>
                       <tbody>
                         {cmv.by_category.map(c => (
-                          <tr key={c.category} className="border-b border-bone-100 last:border-0">
-                            <td className="px-3 py-2 text-ink-700">{c.category || 'Sem categoria'}</td>
-                            <td className="px-3 py-2 text-right text-ink-700">{fmtBRLshort(Number(c.revenue))}</td>
-                            <td className="px-3 py-2 text-right text-ink-500">{fmtBRLshort(Number(c.cost))}</td>
-                            <td className={cn('px-3 py-2 text-right font-medium',
+                          <tr key={c.category} className="border-b border-cc-border last:border-0">
+                            <td className="px-3 py-2.5 text-ink-700">{c.category || 'Sem categoria'}</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-700">{fmtBRLshort(Number(c.revenue))}</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-500">{fmtBRLshort(Number(c.cost))}</td>
+                            <td className={cn('px-3 py-2.5 text-right font-mono tabular-nums font-medium',
                               Number(c.margin_pct) >= 60 ? 'text-sage-700' :
-                              Number(c.margin_pct) >= 40 ? 'text-clay-500' :
-                              'text-clay-700')}>{c.margin_pct}%</td>
+                              Number(c.margin_pct) >= 40 ? 'text-status-attention-text' :
+                              'text-status-alert-text')}>{c.margin_pct}%</td>
                           </tr>
                         ))}
                       </tbody>
@@ -300,21 +339,21 @@ export default function FBReportsPage() {
                 )}
 
                 {cmv.low_margin_items.length > 0 && (
-                  <div className="mt-5 pt-5 border-t border-bone-200">
-                    <div className="text-[11px] uppercase tracking-wider text-clay-600 inline-flex items-center gap-1 mb-2">
-                      <AlertTriangle size={11} strokeWidth={1.5} />
+                  <div className="mt-5 rounded-[14px] border border-status-alert-border bg-status-alert-soft p-4">
+                    <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-status-alert-text inline-flex items-center gap-1.5 mb-2">
+                      <AlertTriangle size={12} strokeWidth={1.5} />
                       Itens com margem baixa
                     </div>
-                    <div className="space-y-1.5 text-xs">
+                    <div className="divide-y divide-status-alert-border/40 text-xs">
                       {cmv.low_margin_items.map(it => (
-                        <div key={it.name} className="flex items-center justify-between py-1">
+                        <div key={it.name} className="flex items-center justify-between py-1.5">
                           <div>
                             <span className="text-ink-700">{it.name}</span>
-                            <span className="text-ink-400 ml-2">{it.qty}× </span>
+                            <span className="font-mono text-ink-400 ml-2 tabular-nums">{it.qty}×</span>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className="text-ink-400">{fmtBRLshort(Number(it.revenue))}</span>
-                            <span className="text-clay-600 font-medium w-12 text-right">{it.margin_pct}%</span>
+                            <span className="font-mono text-ink-500 tabular-nums">{fmtBRLshort(Number(it.revenue))}</span>
+                            <span className="font-mono text-status-alert-text font-medium w-12 text-right tabular-nums">{it.margin_pct}%</span>
                           </div>
                         </div>
                       ))}
@@ -326,34 +365,34 @@ export default function FBReportsPage() {
 
             {/* Server performance */}
             {servers && servers.servers.length > 0 && (
-              <div className="card-luxury p-5">
-                <h2 className="font-display text-base text-ink-700 mb-4">Performance da equipe</h2>
+              <div className="card-luxury p-5 md:p-6">
+                <h2 className="font-display text-xl text-ink-700 mb-4">Performance da equipe</h2>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="border-b border-bone-200">
-                        <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Garçom</th>
-                        <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Comandas</th>
-                        <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Pax</th>
-                        <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Ticket médio</th>
-                        <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Receita</th>
-                        <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">% comissão</th>
-                        <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">A pagar</th>
+                      <tr className="border-b border-cc-border">
+                        <th className="text-left px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Garçom</th>
+                        <th className="text-center px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Comandas</th>
+                        <th className="text-center px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Pax</th>
+                        <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Ticket médio</th>
+                        <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Receita</th>
+                        <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">% comissão</th>
+                        <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">A pagar</th>
                       </tr>
                     </thead>
                     <tbody>
                       {servers.servers.map(s => (
-                        <tr key={s.id} className="border-b border-bone-100 last:border-0">
-                          <td className="px-3 py-2 text-ink-700 font-medium">
+                        <tr key={s.id} className="border-b border-cc-border last:border-0">
+                          <td className="px-3 py-2.5 text-ink-700 font-medium">
                             {s.name}
-                            <div className="text-[10px] text-ink-400 capitalize">{s.staff_role}</div>
+                            <div className="mono-label mt-0.5">{s.staff_role}</div>
                           </td>
-                          <td className="px-3 py-2 text-center text-ink-700">{s.orders}</td>
-                          <td className="px-3 py-2 text-center text-ink-500">{s.pax}</td>
-                          <td className="px-3 py-2 text-right text-ink-500">{fmtBRLshort(Number(s.avg_ticket))}</td>
-                          <td className="px-3 py-2 text-right text-ink-700 font-medium">{fmtBRLshort(Number(s.revenue))}</td>
-                          <td className="px-3 py-2 text-right text-ink-500">{s.commission_pct}%</td>
-                          <td className="px-3 py-2 text-right text-sage-700 font-medium">{fmtBRL(Number(s.commission_amount))}</td>
+                          <td className="px-3 py-2.5 text-center font-mono tabular-nums text-ink-700">{s.orders}</td>
+                          <td className="px-3 py-2.5 text-center font-mono tabular-nums text-ink-500">{s.pax}</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-500">{fmtBRLshort(Number(s.avg_ticket))}</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-700 font-medium">{fmtBRLshort(Number(s.revenue))}</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-500">{s.commission_pct}%</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-sage-700 font-medium whitespace-nowrap">{fmtBRL(Number(s.commission_amount))}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -364,22 +403,21 @@ export default function FBReportsPage() {
 
             {/* Receita por hora */}
             {sales && sales.hours.length > 0 && (
-              <div className="card-luxury p-5">
-                <h2 className="font-display text-base text-ink-700 mb-4">Receita por hora do dia</h2>
+              <div className="card-luxury p-5 md:p-6">
+                <h2 className="font-display text-xl text-ink-700 mb-4">Receita por hora do dia</h2>
                 <div className="h-48">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={sales.hours} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E3D8C3" />
-                      <XAxis dataKey="hour" tick={{ fontSize: 10, fill: '#AC9E83' }}
+                      <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} vertical={false} />
+                      <XAxis dataKey="hour" tick={CHART_TICK}
                         axisLine={false} tickLine={false}
                         tickFormatter={h => `${h}h`} />
-                      <YAxis tick={{ fontSize: 10, fill: '#AC9E83' }}
+                      <YAxis tick={CHART_TICK}
                         axisLine={false} tickLine={false}
                         tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
-                      <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #E3D8C3',
-                        backgroundColor: '#F7F2E8', fontSize: 12 }}
+                      <Tooltip contentStyle={CHART_TOOLTIP} cursor={{ fill: 'rgba(31,92,94,0.06)' }}
                         formatter={(v: number) => fmtBRL(v)} />
-                      <Bar dataKey="revenue" fill="#D9621C" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="revenue" fill="#86AFA8" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -393,21 +431,21 @@ export default function FBReportsPage() {
 }
 
 function KPI({
-  icon, label, value, hint, tone,
+  icon, label, value, format, hint, tone,
 }: {
-  icon: React.ReactNode; label: string; value: number | string; hint?: string;
+  icon: React.ReactNode; label: string; value: number; format?: (n: number) => string; hint?: string;
   tone?: 'success' | 'attention' | 'alert'
 }) {
   const cls = tone === 'success' ? 'text-sage-700' :
-              tone === 'attention' ? 'text-clay-500' :
-              tone === 'alert' ? 'text-clay-700' : 'text-ink-700'
+              tone === 'attention' ? 'text-status-attention-text' :
+              tone === 'alert' ? 'text-status-alert-text' : 'text-ink-700'
   return (
-    <div className="card-luxury p-4">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-ink-400">
-        {icon}<span>{label}</span>
+    <div className={cn('card-luxury p-4 md:p-5', tone === 'alert' && '!border-status-alert-border')}>
+      <div className="flex items-center gap-1.5 kicker !text-[10px]">
+        <span className="text-ink-400">{icon}</span><span>{label}</span>
       </div>
-      <div className={cn('font-display text-3xl mt-1', cls)}>{value}</div>
-      {hint && <div className="text-[10px] text-ink-400 mt-0.5">{hint}</div>}
+      <CountUp value={Number(value) || 0} format={format} className={cn('block font-display text-[28px] md:text-[32px] leading-none mt-2.5 tabular-nums tracking-[-0.015em]', cls)} />
+      {hint && <div className="font-mono text-[11px] text-ink-400 mt-2">{hint}</div>}
     </div>
   )
 }

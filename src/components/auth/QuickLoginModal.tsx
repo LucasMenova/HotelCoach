@@ -87,39 +87,57 @@ export default function QuickLoginModal({
 
   if (!open) return null
 
+  const inputClass = cn(
+    'w-full rounded-[14px] pl-11 pr-3 py-3 input text-base sm:text-sm',
+    'disabled:opacity-60 disabled:cursor-not-allowed',
+  )
+  const initial = userName.trim().charAt(0).toUpperCase() || 'M'
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="qlm-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink-700/40 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink-900/55 p-4 animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget && !submitting) onClose()
       }}
     >
-      <div className="w-full max-w-sm mx-4 card-luxury p-6 relative">
+      <div className="relative w-full max-w-sm glass-strong liquid-edge rounded-[28px] p-7 animate-scale-in">
         <button
           type="button"
           onClick={onClose}
           disabled={submitting}
-          className="absolute top-3 right-3 p-1.5 text-ink-400 hover:text-ink-500 disabled:opacity-40 transition-colors"
+          className="absolute top-4 right-4 z-10 flex h-8 w-8 items-center justify-center rounded-full text-ink-400 hover:text-ink-700 hover:bg-ink-700/5 dark:hover:bg-bone-100/10 disabled:opacity-40 transition-colors duration-mh-fast"
           aria-label="Fechar"
         >
           <X size={16} strokeWidth={1.5} />
         </button>
 
-        <div className="text-center mb-5">
-          <p className="text-[10px] text-ink-400 uppercase tracking-widest mb-1">Entrar como</p>
-          <p id="qlm-title" className="font-display text-2xl text-ink-600">{userName}</p>
+        <div className="mb-6 flex flex-col items-center text-center">
+          <span
+            aria-hidden
+            className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-ink-700 font-display text-[24px] text-bone-100 shadow-glass ring-1 ring-inset ring-bone-100/10"
+          >
+            {initial}
+          </span>
+          <p className="kicker mb-1.5">Entrar como</p>
+          <p id="qlm-title" className="font-display text-[26px] leading-tight tracking-[-0.02em] text-ink-700">
+            {userName}
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <div className="space-y-1">
-            <label htmlFor="qlm-email" className="block text-[10px] font-medium text-ink-500 uppercase tracking-wider">
+          <div className="space-y-1.5">
+            <label htmlFor="qlm-email" className="cc-label">
               Email
             </label>
             <div className="relative">
-              <Mail size={14} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none" />
+              <Mail
+                size={16}
+                strokeWidth={1.5}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none z-10"
+              />
               <input
                 id="qlm-email"
                 type="email"
@@ -128,22 +146,21 @@ export default function QuickLoginModal({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={submitting}
-                className={cn(
-                  'w-full rounded-lg border border-bone-300 bg-white pl-9 pr-3 py-2 text-sm',
-                  'text-ink-600 placeholder:text-ink-300',
-                  'focus:outline-none focus:ring-2 focus:ring-sage-400 focus:border-sage-400',
-                  'disabled:opacity-60 disabled:cursor-not-allowed',
-                )}
+                className={inputClass}
               />
             </div>
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="qlm-password" className="block text-[10px] font-medium text-ink-500 uppercase tracking-wider">
+          <div className="space-y-1.5">
+            <label htmlFor="qlm-password" className="cc-label">
               Senha
             </label>
             <div className="relative">
-              <Lock size={14} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none" />
+              <Lock
+                size={16}
+                strokeWidth={1.5}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none z-10"
+              />
               <input
                 id="qlm-password"
                 type={showPassword ? 'text' : 'password'}
@@ -154,21 +171,16 @@ export default function QuickLoginModal({
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={submitting}
                 placeholder="••••••••"
-                className={cn(
-                  'w-full rounded-lg border border-bone-300 bg-white pl-9 pr-9 py-2 text-sm',
-                  'text-ink-600 placeholder:text-ink-300',
-                  'focus:outline-none focus:ring-2 focus:ring-sage-400 focus:border-sage-400',
-                  'disabled:opacity-60 disabled:cursor-not-allowed',
-                )}
+                className={cn(inputClass, '!pr-11')}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((s) => !s)}
                 tabIndex={-1}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-ink-400 hover:text-ink-500"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-full text-ink-400 hover:text-ink-700 transition-colors"
                 aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
               >
-                {showPassword ? <EyeOff size={14} strokeWidth={1.5} /> : <Eye size={14} strokeWidth={1.5} />}
+                {showPassword ? <EyeOff size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
               </button>
             </div>
 
@@ -178,7 +190,7 @@ export default function QuickLoginModal({
                   type="button"
                   onClick={() => setPassword(DEMO_PASSWORD)}
                   disabled={submitting}
-                  className="text-[10px] text-ink-400 hover:text-sage-600 disabled:opacity-40 transition-colors"
+                  className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400 hover:text-clay-500 disabled:opacity-40 transition-colors"
                 >
                   Usar senha demo
                 </button>
@@ -187,30 +199,24 @@ export default function QuickLoginModal({
           </div>
 
           {error && (
-            <div className="rounded-md border border-status-alert-border bg-status-alert-soft px-3 py-2 text-xs text-status-alert-text">
+            <div
+              role="alert"
+              className="rounded-[14px] border border-status-alert-border bg-status-alert-soft px-3.5 py-2.5 text-xs text-status-alert-text animate-scale-in"
+            >
               {error}
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting || !password}
-            className={cn(
-              'w-full rounded-lg bg-sage-600 text-white py-2 text-sm font-medium',
-              'hover:bg-sage-700 active:bg-sage-800 transition-colors',
-              'disabled:opacity-60 disabled:cursor-not-allowed',
-              'flex items-center justify-center gap-2',
-            )}
-          >
+          <button type="submit" disabled={submitting || !password} className="cc-btn-primary w-full !py-3.5 !text-[15px]">
             {submitting ? (
               <>
-                <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />
+                <Loader2 size={16} strokeWidth={1.5} className="animate-spin" />
                 Entrando…
               </>
             ) : (
               <>
                 Entrar
-                <ArrowRight size={14} strokeWidth={1.5} />
+                <ArrowRight size={16} strokeWidth={1.5} />
               </>
             )}
           </button>

@@ -15,9 +15,9 @@ export default function ForbiddenPage() {
           </p>
           <h1 className="font-display text-cc-display-sm text-ink-700 mb-3 leading-tight">
             Apenas administradores
-            <em className="text-clay-300 not-italic">.</em>
+            <em className="text-clay-400 not-italic">.</em>
           </h1>
-          <p className="text-[13px] text-cc-text-muted leading-relaxed mb-6">
+          <p className="text-[13px] text-ink-400 leading-relaxed mb-6">
             Esta conta não está na lista de administradores. Peça a quem tem
             acesso pra adicionar seu email em{' '}
             <span className="font-mono text-[11.5px] text-ink-500">

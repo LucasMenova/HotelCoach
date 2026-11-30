@@ -67,7 +67,7 @@ export default async function ExportPage() {
           <p className="font-display text-[15px] text-ink-700 mb-0.5">
             Export customizado via SQL
           </p>
-          <p className="text-[12px] text-cc-text-muted">
+          <p className="text-[12px] text-ink-400">
             Escreva um <code>SELECT</code> com qualquer join ou agregação, rode, clique em{' '}
             <em>Export CSV</em>.
           </p>
@@ -80,8 +80,8 @@ export default async function ExportPage() {
 
       <div className="flex items-baseline gap-3 mb-4">
         <Database size={14} strokeWidth={1.5} className="text-ink-300" />
-        <h2 className="font-display text-[22px] italic text-sage-600">Por tabela</h2>
-        <span className="cc-kicker text-bone-500">{entities.length}</span>
+        <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">Por tabela</h2>
+        <span className="cc-kicker">{entities.length}</span>
       </div>
 
       <div className="cc-card overflow-hidden">
@@ -91,7 +91,7 @@ export default async function ExportPage() {
             const label = e.metadata?.label ?? e.table_name
             return (
               <li key={e.table_name} className="px-5 py-3 flex items-center gap-4">
-                <Icon size={13} strokeWidth={1.5} className="text-bone-400 shrink-0" />
+                <Icon size={13} strokeWidth={1.5} className="text-ink-300 shrink-0" />
                 <div className="flex-1 min-w-0">
                   <Link
                     href={`/entities/${encodeURIComponent(e.table_name)}`}

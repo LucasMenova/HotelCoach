@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { Reveal, CountUp } from '@/components/fx/Motion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
@@ -66,10 +67,10 @@ type PreCheckin = {
 }
 
 const STATUS_LABEL: Record<PreCheckin['status'], { label: string; cls: string; icon: React.ReactNode }> = {
-  submitted: { label: 'Aguardando review', cls: 'bg-clay-50 border-clay-200 text-clay-700', icon: <Inbox size={11} strokeWidth={1.5} /> },
-  approved:  { label: 'Aprovado',          cls: 'bg-sage-50 border-sage-200 text-sage-700', icon: <CheckCircle2 size={11} strokeWidth={1.5} /> },
-  rejected:  { label: 'Rejeitado',         cls: 'bg-clay-100 border-clay-300 text-clay-800', icon: <XCircle size={11} strokeWidth={1.5} /> },
-  amended:   { label: 'Corrigido',         cls: 'bg-bone-100 border-bone-200 text-ink-500',  icon: <RefreshCw size={11} strokeWidth={1.5} /> },
+  submitted: { label: 'Aguardando review', cls: 'bg-status-attention-soft border-status-attention-border text-status-attention-text', icon: <Inbox size={11} strokeWidth={1.5} /> },
+  approved:  { label: 'Aprovado',          cls: 'bg-status-ready-soft border-status-ready-border text-status-ready-text',             icon: <CheckCircle2 size={11} strokeWidth={1.5} /> },
+  rejected:  { label: 'Rejeitado',         cls: 'bg-status-alert-soft border-status-alert-border text-status-alert-text',             icon: <XCircle size={11} strokeWidth={1.5} /> },
+  amended:   { label: 'Corrigido',         cls: 'bg-status-progress-soft border-status-progress-border text-status-progress-text',    icon: <RefreshCw size={11} strokeWidth={1.5} /> },
 }
 
 function formatDateBR(d: string | null): string {
@@ -162,17 +163,18 @@ export default function PreCheckinsPage() {
   }
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="min-h-screen">
       <Header title={tt('nav.preCheckins', 'Pré-check-ins')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
-        <div>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-10 lg:px-16 py-6 md:py-10 space-y-6">
+        <Reveal>
+          <p className="kicker">Antes da chegada</p>
+          <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[34px] md:text-mh-display-l mt-2">
             Pré-check-ins
           </h1>
-          <p className="text-sm text-ink-400">
-            Hóspedes que preencheram dados antes da chegada. Aprove ou peça correção antes do dia.
+          <p className="text-sm text-ink-400 mt-2 max-w-xl">
+            Dados enviados pelos hóspedes. Aprove ou peça correção antes do dia.
           </p>
-        </div>
+        </Reveal>
 
         {/* KPIs */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -196,7 +198,7 @@ export default function PreCheckinsPage() {
         </div>
 
         {/* Filtros */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filtro">
           {([
             { id: 'submitted', label: 'Aguardando', count: dashboard?.pending_review ?? 0 },
             { id: 'approved',  label: 'Aprovados',  count: dashboard?.approved ?? 0 },
@@ -206,21 +208,26 @@ export default function PreCheckinsPage() {
           ] as const).map(c => (
             <button
               key={c.id} onClick={() => setFilter(c.id)}
+              aria-pressed={filter === c.id}
               className={cn(
-                'text-xs px-3 py-1.5 rounded-full border transition-colors',
+                'tap-press text-xs px-3 py-1.5 rounded-full border inline-flex items-center gap-1.5 transition-colors duration-mh-fast ease-mh',
                 filter === c.id
-                  ? 'bg-ink-700 text-bone-50 border-ink-700'
-                  : 'bg-bone-50 text-ink-500 border-bone-200 hover:border-ink-300'
+                  ? 'bg-ink-700 text-bone-50 border-ink-700 dark:bg-bone-100 dark:text-ink-700 dark:border-bone-100'
+                  : 'glass-subtle border-transparent text-ink-500 hover:text-ink-700'
               )}
             >
-              {c.label} · {c.count}
+              {c.label}
+              <span className={cn('font-mono text-[10px] tabular-nums', filter === c.id ? 'opacity-70' : 'text-ink-300')}>{c.count}</span>
             </button>
           ))}
         </div>
 
         {/* Lista */}
         {loading ? (
-          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+          <div className="space-y-3" aria-busy="true">
+            <span className="sr-only">Carregando…</span>
+            {[0, 1, 2].map(i => <div key={i} className="h-36 rounded-[20px] skeleton-shimmer bg-bone-200" />)}
+          </div>
         ) : items.length === 0 ? (
           <div className="card-luxury">
             <EmptyState
@@ -264,16 +271,18 @@ function KpiTile({
   tone?: 'attention' | 'alert' | 'success' | 'neutral'
 }) {
   const cls = tone === 'attention' ? 'text-clay-500' :
-              tone === 'alert' ? 'text-clay-700' :
+              tone === 'alert' ? 'text-status-alert-text' :
               tone === 'success' ? 'text-sage-600' :
               'text-ink-400'
   return (
     <div className="card-luxury p-4">
-      <div className={cn('flex items-center gap-1.5 text-[11px] uppercase tracking-wider', cls)}>
-        {icon}<span>{label}</span>
+      <div className={cn('flex items-center gap-1.5', cls)}>
+        {icon}<span className="kicker !text-[10px] !text-current truncate">{label}</span>
       </div>
-      <div className="font-display text-3xl text-ink-700 mt-1">{value}</div>
-      {hint && <div className="text-[10px] text-ink-400 mt-0.5">{hint}</div>}
+      <div className="font-display text-[32px] leading-none tracking-[-0.02em] tabular-nums text-ink-700 mt-2.5">
+        {typeof value === 'number' ? <CountUp value={value} /> : value}
+      </div>
+      {hint && <div className="text-[11px] text-ink-400 mt-1.5">{hint}</div>}
     </div>
   )
 }
@@ -297,17 +306,20 @@ function PreCheckinCard({
   const arrivalSoon = item.days_to_arrival !== null && item.days_to_arrival <= 1
 
   return (
-    <div className={cn('card-luxury p-4', arrivalSoon && item.status === 'submitted' && 'border-clay-300 border-l-4')}>
+    <div className={cn('card-luxury p-4 sm:p-5 overflow-hidden', arrivalSoon && item.status === 'submitted' && 'border-clay-300/70')}>
+      {arrivalSoon && item.status === 'submitted' && (
+        <span className="absolute left-0 top-4 bottom-4 w-[3px] rounded-full bg-clay-400" aria-hidden />
+      )}
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
-            <h3 className="font-medium text-ink-700 truncate">{item.full_name}</h3>
+            <h3 className="font-display text-[19px] text-ink-700 truncate">{item.full_name}</h3>
             <span className={cn('text-[10px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1', status.cls)}>
               {status.icon}
               {status.label}
             </span>
             {arrivalSoon && (
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-clay-100 border border-clay-300 text-clay-700 inline-flex items-center gap-1">
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-clay-50 border border-clay-200 text-clay-600 inline-flex items-center gap-1">
                 <Clock size={10} strokeWidth={1.5} />
                 {item.days_to_arrival === 0 ? 'chega hoje' : 'chega amanhã'}
               </span>
@@ -316,29 +328,29 @@ function PreCheckinCard({
           <div className="flex items-center gap-3 text-[11px] text-ink-500 flex-wrap">
             {item.confirmation_code && (
               <Link href={`/manager/reservations/${item.reservation_id}`}
-                className="font-mono hover:text-sage-600 hover:underline">
+                className="font-mono tracking-[0.04em] text-ink-600 hover:text-sage-600 transition-colors duration-mh-fast">
                 {item.confirmation_code}
               </Link>
             )}
             {item.check_in_date && (
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                 <Calendar size={10} strokeWidth={1.5} />
                 {formatDateBR(item.check_in_date)} → {formatDateBR(item.check_out_date)}
               </span>
             )}
-            <span>enviado {formatRelative(item.submitted_at)}</span>
+            <span className="mono-label !text-[10px]">enviado {formatRelative(item.submitted_at)}</span>
           </div>
         </div>
       </div>
 
       {/* Detalhes */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-bone-100 text-[11px] text-ink-500">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2.5 pt-3 border-t border-bone-200 text-[12px] text-ink-500">
         {item.document_number && (
           <div className="inline-flex items-center gap-1.5">
             <FileText size={11} strokeWidth={1.5} className="text-ink-400" />
             {item.document_type?.toUpperCase()} {item.document_number}
             {item.has_photo && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-sage-50 text-sage-700 border border-sage-200">
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-status-ready-soft text-status-ready-text border border-status-ready-border">
                 com foto
               </span>
             )}
@@ -388,38 +400,38 @@ function PreCheckinCard({
 
       {/* Rejection reason / approval audit */}
       {item.status === 'rejected' && item.rejection_reason && (
-        <div className="mt-3 p-2 rounded-lg bg-clay-50 border border-clay-200 text-[11px] text-clay-700">
-          <strong>Motivo da rejeição:</strong> {item.rejection_reason}
+        <div className="mt-3 px-3 py-2.5 rounded-[14px] bg-status-alert-soft border border-status-alert-border text-[12px] text-status-alert-text">
+          <span className="font-medium">Motivo da rejeição:</span> {item.rejection_reason}
         </div>
       )}
       {item.status === 'approved' && item.approved_by_name && (
-        <div className="mt-3 text-[11px] text-ink-400">
-          Aprovado por {item.approved_by_name} {formatRelative(item.approved_at)}
+        <div className="mt-3 mono-label !text-[10.5px] !normal-case !tracking-[0.03em]">
+          Aprovado por {item.approved_by_name} · {formatRelative(item.approved_at)}
         </div>
       )}
 
       {/* Actions */}
       {(item.status === 'submitted' || item.status === 'amended') && !isRejecting && (
-        <div className="mt-3 pt-3 border-t border-bone-100 flex items-center gap-2 justify-end flex-wrap">
+        <div className="mt-4 pt-3 border-t border-bone-200 flex items-center gap-2 justify-end flex-wrap">
           <button onClick={onResend} disabled={busy}
-            className="text-xs px-3 py-1.5 border border-bone-200 rounded-full text-ink-500 hover:border-ink-300 inline-flex items-center gap-1 disabled:opacity-50">
-            <Send size={11} strokeWidth={1.5} /> Reenviar link
+            className="cc-btn-ghost !px-3 !py-1.5 !text-xs inline-flex items-center gap-1">
+            <Send size={12} strokeWidth={1.5} /> Reenviar link
           </button>
           <button onClick={onStartReject} disabled={busy}
-            className="text-xs px-3 py-1.5 border border-clay-300 rounded-full text-clay-700 hover:bg-clay-50 inline-flex items-center gap-1 disabled:opacity-50">
-            <XCircle size={11} strokeWidth={1.5} /> Rejeitar
+            className="cc-btn-ghost !px-3 !py-1.5 !text-xs inline-flex items-center gap-1 !text-status-alert-text hover:!bg-status-alert-soft">
+            <XCircle size={12} strokeWidth={1.5} /> Rejeitar
           </button>
           <button onClick={onApprove} disabled={busy}
-            className="text-xs px-3 py-1.5 bg-ink-700 text-bone-50 rounded-full hover:bg-ink-800 inline-flex items-center gap-1 disabled:opacity-50">
-            <CheckCircle2 size={11} strokeWidth={1.5} /> Aprovar
+            className="cc-btn-primary !px-4 !py-1.5 !text-xs inline-flex items-center gap-1">
+            <CheckCircle2 size={12} strokeWidth={1.5} /> Aprovar
           </button>
         </div>
       )}
 
       {/* Reject inline form */}
       {isRejecting && (
-        <div className="mt-3 pt-3 border-t border-bone-100 space-y-2">
-          <label className="text-[11px] uppercase tracking-wider text-ink-400">Motivo da rejeição</label>
+        <div className="mt-4 pt-3 border-t border-bone-200 space-y-2 animate-fade-in">
+          <label className="cc-label">Motivo da rejeição</label>
           <textarea
             className="input min-h-[60px]"
             placeholder="Ex: Foto do documento ilegível. Por favor reenvie."
@@ -428,11 +440,11 @@ function PreCheckinCard({
             autoFocus />
           <div className="flex items-center justify-end gap-2">
             <button onClick={onCancelReject}
-              className="text-xs px-3 py-1.5 text-ink-500 hover:underline">Cancelar</button>
+              className="cc-btn-ghost !px-3 !py-1.5 !text-xs">Cancelar</button>
             <button onClick={onReject}
               disabled={busy || rejectionReason.trim().length < 3}
-              className="text-xs px-3 py-1.5 bg-clay-500 text-bone-50 rounded-full hover:bg-clay-600 inline-flex items-center gap-1 disabled:opacity-50">
-              <XCircle size={11} strokeWidth={1.5} />
+              className="cc-btn-attention !px-3.5 !py-1.5 !text-xs inline-flex items-center gap-1">
+              <XCircle size={12} strokeWidth={1.5} />
               Confirmar rejeição
             </button>
           </div>

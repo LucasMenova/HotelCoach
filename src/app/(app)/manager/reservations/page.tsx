@@ -10,6 +10,7 @@ import { displayPhone, defaultMessageFor } from '@/lib/whatsapp'
 import { translateRpcError } from '@/lib/rpc-errors'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { Reveal, CountUp } from '@/components/fx/Motion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
@@ -80,12 +81,12 @@ function diffDays(a: Date, b: Date): number {
 
 function statusBadge(status: Reservation['status']): { label: string; cls: string } {
   const map: Record<Reservation['status'], { label: string; cls: string }> = {
-    tentative:   { label: 'Pendente',   cls: 'bg-sand-100 text-ink-700 border border-sand-200' },
-    confirmed:   { label: 'Confirmada', cls: 'bg-sage-50 text-sage-800 border border-sage-200' },
-    checked_in:  { label: 'Hospedada',  cls: 'bg-sage-200 text-sage-900 border border-sage-300' },
-    checked_out: { label: 'Encerrada',  cls: 'bg-bone-100 text-ink-600 border border-bone-300' },
+    tentative:   { label: 'Pendente',   cls: 'bg-status-attention-soft text-status-attention-text border border-status-attention-border' },
+    confirmed:   { label: 'Confirmada', cls: 'bg-status-progress-soft text-status-progress-text border border-status-progress-border' },
+    checked_in:  { label: 'Hospedada',  cls: 'bg-status-ready text-bone-50 border border-status-ready' },
+    checked_out: { label: 'Encerrada',  cls: 'bg-bone-200 text-ink-400 border border-bone-300' },
     cancelled:   { label: 'Cancelada',  cls: 'bg-status-alert-soft text-status-alert-text border border-status-alert-border' },
-    no_show:     { label: 'No-show',    cls: 'bg-status-attention-soft text-status-attention-text border border-status-attention-border' },
+    no_show:     { label: 'No-show',    cls: 'bg-clay-50 text-clay-600 border border-clay-200' },
   }
   return map[status]
 }
@@ -560,17 +561,17 @@ export default function ReservationsPage() {
   }
 
   return (
-    <div className="page-enter">
+    <div className="min-h-screen">
       <Header title={t('res.title')} />
 
-      <div className="px-6 md:px-10 py-6 max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-6">
+      <div className="px-4 sm:px-6 md:px-10 py-6 md:py-8 max-w-7xl mx-auto">
+        <Reveal className="flex items-end justify-between gap-4 flex-wrap mb-7">
           <div>
-            <h1 className="font-display text-3xl text-ink-700">{t('res.title')}</h1>
-            <p className="text-sm text-ink-500 mt-1">{t('res.subtitle')}</p>
+            <p className="kicker">{t('res.subtitle')}</p>
+            <h1 className="font-display text-[34px] md:text-mh-display-l leading-[1.02] tracking-[-0.025em] text-ink-700 mt-2">{t('res.title')}</h1>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={openWalkIn} className="cc-btn-ghost inline-flex items-center gap-2">
+            <button onClick={openWalkIn} className="cc-btn-secondary inline-flex items-center gap-2" title="Walk-in">
               <Zap size={16} strokeWidth={1.5} />
               {t('res.walkIn')}
             </button>
@@ -579,47 +580,65 @@ export default function ReservationsPage() {
               {t('res.new')}
             </button>
           </div>
-        </div>
+        </Reveal>
 
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex gap-1 p-1 bg-sand-100 rounded-lg">
-            <button
-              onClick={() => setView('list')}
-              className={cn(
-                'px-3 py-1.5 text-xs rounded transition',
-                view === 'list' ? 'bg-bone-50 text-ink-700 shadow-sm' : 'text-ink-500',
-              )}
-            >
-              {t('res.viewList')}
-            </button>
-            <button
-              onClick={() => setView('timeline')}
-              className={cn(
-                'px-3 py-1.5 text-xs rounded transition',
-                view === 'timeline' ? 'bg-bone-50 text-ink-700 shadow-sm' : 'text-ink-500',
-              )}
-            >
-              {t('res.viewTimeline')}
-            </button>
+        <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <div className="inline-flex gap-1 p-1 rounded-full glass-subtle" role="tablist">
+            {(['list', 'timeline'] as const).map(v => (
+              <button
+                key={v}
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => setView(v)}
+                className={cn(
+                  'px-4 py-1.5 text-xs rounded-full transition-colors duration-mh-fast ease-mh',
+                  view === v ? 'mh-nav-pill text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                )}
+              >
+                {v === 'list' ? t('res.viewList') : t('res.viewTimeline')}
+              </button>
+            ))}
           </div>
           {view === 'list' && (
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as Reservation['status'] | 'all')}
-              className="cc-input !py-1.5 !text-xs"
-            >
-              <option value="all">{t('res.filterAll')}</option>
-              <option value="tentative">{t('res.status.tentative')}</option>
-              <option value="confirmed">{t('res.status.confirmed')}</option>
-              <option value="checked_in">{t('res.status.checked_in')}</option>
-              <option value="checked_out">{t('res.status.checked_out')}</option>
-              <option value="cancelled">{t('res.status.cancelled')}</option>
-            </select>
+            <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label={t('res.filterAll')}>
+              {(['all', 'tentative', 'confirmed', 'checked_in', 'checked_out', 'cancelled'] as const).map(st => {
+                const active = statusFilter === st
+                const count = st === 'all' ? reservations.length : reservations.filter(r => r.status === st).length
+                return (
+                  <button
+                    key={st}
+                    onClick={() => setStatusFilter(st)}
+                    aria-pressed={active}
+                    className={cn(
+                      'tap-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors duration-mh-fast ease-mh',
+                      active
+                        ? 'bg-ink-700 text-bone-50 border-ink-700 dark:bg-bone-100 dark:text-ink-700 dark:border-bone-100'
+                        : 'glass-subtle border-transparent text-ink-500 hover:text-ink-700',
+                    )}
+                  >
+                    {st === 'all' ? t('res.filterAll') : t(`res.status.${st}`)}
+                    <span className={cn('font-mono text-[10px] tabular-nums', active ? 'opacity-70' : 'text-ink-300')}>{count}</span>
+                  </button>
+                )
+              })}
+            </div>
           )}
         </div>
 
         {loading ? (
-          <div className="card-luxury p-10 text-center text-sm text-ink-500">{t('common.loading')}</div>
+          <div className="card-luxury divide-y divide-bone-200 overflow-hidden" aria-busy="true">
+            <span className="sr-only">{t('common.loading')}</span>
+            {[0, 1, 2, 3, 4].map(i => (
+              <div key={i} className="p-4 flex items-center gap-4">
+                <div className="w-11 h-11 rounded-full skeleton-shimmer bg-bone-200" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 w-48 rounded-full skeleton-shimmer bg-bone-200" />
+                  <div className="h-2.5 w-72 max-w-full rounded-full skeleton-shimmer bg-bone-200" />
+                </div>
+                <div className="h-4 w-20 rounded-full skeleton-shimmer bg-bone-200" />
+              </div>
+            ))}
+          </div>
         ) : view === 'list' ? (
           filtered.length === 0 ? (
             <EmptyState
@@ -628,7 +647,7 @@ export default function ReservationsPage() {
               description={t('res.emptyDesc')}
             />
           ) : (
-            <div className="card-luxury divide-y divide-cc-border">
+            <div className="card-luxury divide-y divide-bone-200 overflow-hidden">
               {filtered.map(r => {
                 const g = r.primaryGuestId ? guestById.get(r.primaryGuestId) : null
                 const its = itemsByRes.get(r.id) ?? []
@@ -644,17 +663,17 @@ export default function ReservationsPage() {
                   <Link
                     key={r.id}
                     href={`/manager/reservations/${r.id}`}
-                    className="block p-4 hover:bg-sand-50 transition"
+                    className="group block px-4 py-3.5 sm:px-5 hover:bg-sage-500/[0.05] transition-colors duration-mh-fast ease-mh"
                   >
                     <div className="flex items-start gap-4">
-                      {/* Avatar — gradient sage com inicial. Pra futuro:
+                      {/* Avatar — verdigris com inicial. Pra futuro:
                           se hotel_guests.photo_url existir, troca pra <img>. */}
-                      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-sage-200 to-sage-400 text-sage-900 flex items-center justify-center font-display text-lg shrink-0 shadow-sm">
+                      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-sage-400 to-sage-600 text-bone-50 flex items-center justify-center font-display text-lg shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] transition-transform duration-mh-base ease-mh-spring group-hover:scale-105">
                         {g ? g.fullName.charAt(0).toUpperCase() : '?'}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <p className="font-medium text-ink-700">
+                          <p className="font-medium text-ink-700 group-hover:text-sage-600 transition-colors duration-mh-fast">
                             {g?.isIncognito ? '— oculto —' : (g?.fullName ?? t('res.noGuest'))}
                           </p>
                           <span className={cn('text-[10px] px-2 py-0.5 rounded-full font-medium', badge.cls)}>
@@ -662,7 +681,7 @@ export default function ReservationsPage() {
                           </span>
                           {g?.isHabitue && (
                             <span
-                              className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700 border border-clay-200"
+                              className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-600 border border-clay-200"
                               title={g.habitueNotes ?? 'Hóspede frequente'}
                             >
                               <Heart size={9} strokeWidth={1.5} />
@@ -678,14 +697,14 @@ export default function ReservationsPage() {
                               Incógnito
                             </span>
                           )}
-                          <span className="text-xs text-ink-400 font-mono">{r.confirmationCode}</span>
+                          <span className="mono-label !text-[10.5px]">{r.confirmationCode}</span>
                         </div>
 
                         {/* Linha 1 — datas + ocupação + tipo de quarto + canal,
                             todos com ícones discretos pra ficar legível mesmo
                             sem hover. */}
                         <div className="text-xs text-ink-500 mt-1.5 flex items-center gap-x-4 gap-y-1 flex-wrap">
-                          <span className="inline-flex items-center gap-1">
+                          <span className="inline-flex items-center gap-1 tabular-nums">
                             <Calendar size={12} strokeWidth={1.5} className="text-ink-400" />
                             {r.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })}
                             <span className="text-ink-400">→</span>
@@ -743,11 +762,15 @@ export default function ReservationsPage() {
                             R$ •••
                           </div>
                         ) : (
-                          <div className="text-sm font-medium text-ink-700 tabular-nums">
+                          <div className="font-display text-[17px] text-ink-700 tabular-nums leading-tight">
                             R$ {r.totalAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                           </div>
                         )}
-                        <div className="text-[10px] text-ink-400">
+                        <div className={cn(
+                          'mono-label !text-[10px] mt-0.5',
+                          !r.confidentialRate && r.paymentStatus === 'paid' && '!text-sage-600',
+                          !r.confidentialRate && r.paymentStatus === 'unpaid' && '!text-clay-500',
+                        )}>
                           {r.confidentialRate && r.rateOwner
                             ? r.rateOwner
                             : (PAYMENT_STATUS_LABELS[r.paymentStatus] ?? r.paymentStatus)}
@@ -763,42 +786,73 @@ export default function ReservationsPage() {
           <div className="card-luxury overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-cc-border">
-                  <th className="text-left p-3 font-medium text-ink-500 sticky left-0 bg-bone-50 z-10 min-w-[120px]">
-                    {t('res.room')}
+                <tr className="border-b border-bone-200">
+                  <th className="text-left px-3 py-2.5 sticky left-0 bg-mh-surface z-10 min-w-[120px]">
+                    <span className="kicker !text-[10px]">{t('res.room')}</span>
                   </th>
-                  {days.map(d => (
-                    <th key={toYmd(d)} className="p-2 font-medium text-ink-500 whitespace-nowrap min-w-[44px]">
-                      <div className="text-[10px] text-ink-400">{d.toLocaleDateString(getBcpLocaleNow(), { weekday: 'narrow' })}</div>
-                      <div>{d.getDate()}</div>
-                    </th>
-                  ))}
+                  {days.map((d, di) => {
+                    const isToday = di === 0
+                    const isWeekend = d.getDay() === 0 || d.getDay() === 6
+                    return (
+                      <th
+                        key={toYmd(d)}
+                        className={cn(
+                          'px-1 py-2 font-normal whitespace-nowrap min-w-[44px]',
+                          isToday ? 'border-b-2 border-clay-400 text-clay-500' : 'text-ink-500',
+                          isWeekend && !isToday && 'bg-bone-100',
+                        )}
+                      >
+                        <div className={cn('mono-label !text-[9.5px]', isToday && '!text-clay-500')}>
+                          {d.toLocaleDateString(getBcpLocaleNow(), { weekday: 'narrow' })}
+                        </div>
+                        <div className={cn('font-mono tabular-nums text-[12px] mt-0.5', isToday && 'font-semibold')}>{d.getDate()}</div>
+                      </th>
+                    )
+                  })}
                 </tr>
               </thead>
               <tbody>
                 {timelineRows.map(row => (
-                  <tr key={row.room.id} className="border-b border-cc-border last:border-0 relative">
-                    <td className="p-2 sticky left-0 bg-bone-50 z-10">
-                      <div className="text-ink-700 font-medium">{row.room.number}</div>
-                      <div className="text-[10px] text-ink-400">
+                  <tr key={row.room.id} className="relative border-b border-bone-200 last:border-0">
+                    <td className="px-3 py-2 sticky left-0 bg-mh-surface z-10">
+                      <div className="font-mono text-[13px] text-ink-700 font-medium tabular-nums">{row.room.number}</div>
+                      <div className="mono-label !text-[9.5px]">
                         {roomTypes.find(rt => rt.id === row.room.roomTypeId)?.code}
                       </div>
                     </td>
                     {days.map((d, di) => {
+                      const isToday = di === 0
+                      const cellBorder = isToday ? 'border-l-2 border-clay-400/50' : 'border-l border-bone-200'
                       const occupying = row.items.find(({ item }) =>
                         d >= item.checkInDate && d < item.checkOutDate,
                       )
                       if (!occupying) {
-                        return <td key={toYmd(d)} className="h-10 border-l border-cc-border/50"></td>
+                        return (
+                          <td
+                            key={toYmd(d)}
+                            className={cn('h-11', cellBorder, isToday && 'bg-clay-400/[0.04]')}
+                          />
+                        )
                       }
                       const g = occupying.res.primaryGuestId ? guestById.get(occupying.res.primaryGuestId) : null
-                      const isStart = toYmd(d) === toYmd(occupying.item.checkInDate)
-                      const bg = occupying.res.status === 'checked_in' ? 'bg-sage-600' : 'bg-sage-400'
+                      const isStart = toYmd(d) === toYmd(occupying.item.checkInDate) || di === 0
+                      const isEnd = toYmd(addDays(d, 1)) === toYmd(occupying.item.checkOutDate) || di === days.length - 1
+                      const bg =
+                        occupying.res.status === 'checked_in'  ? 'bg-sage-500 text-bone-50' :
+                        occupying.res.status === 'tentative'   ? 'bg-clay-100 text-clay-600' :
+                        occupying.res.status === 'checked_out' ? 'bg-bone-200 text-ink-400' :
+                                                                 'bg-sage-200 text-sage-700'
                       return (
-                        <td key={toYmd(d)} className="h-10 border-l border-cc-border/50 p-0 relative">
+                        <td key={toYmd(d)} className={cn('h-11 p-0 relative', cellBorder)}>
                           <Link
                             href={`/manager/reservations/${occupying.res.id}`}
-                            className={cn('absolute inset-0.5 rounded text-[10px] text-bone-50 px-1 flex items-center overflow-hidden', bg)}
+                            className={cn(
+                              'absolute inset-y-1.5 text-[10.5px] font-medium px-2 flex items-center overflow-hidden whitespace-nowrap',
+                              'transition-[filter,box-shadow] duration-mh-fast ease-mh hover:brightness-105 hover:shadow-cc-sm',
+                              isStart ? 'left-1 rounded-l-full' : 'left-0',
+                              isEnd ? 'right-1 rounded-r-full' : 'right-0',
+                              bg,
+                            )}
                             title={`${g?.fullName ?? '?'} · ${occupying.res.confirmationCode}`}
                           >
                             {isStart && <span className="truncate">{g?.fullName ?? '?'}</span>}
@@ -810,8 +864,8 @@ export default function ReservationsPage() {
                 ))}
                 {timelineRows.length === 0 && (
                   <tr>
-                    <td colSpan={days.length + 1} className="p-8 text-center text-ink-500">
-                      {t('res.noRooms')}
+                    <td colSpan={days.length + 1} className="p-10 text-center">
+                      <span className="font-display text-[18px] text-ink-500">{t('res.noRooms')}</span>
                     </td>
                   </tr>
                 )}
@@ -845,19 +899,22 @@ export default function ReservationsPage() {
       )}
 
       {showWalkIn && (
-        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">{t('res.walkInTitle')}</h2>
-              <button onClick={() => setShowWalkIn(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+        <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+          <div className="glass-strong w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-6 max-h-[90vh] overflow-y-auto animate-slide-up">
+            <div className="flex items-start justify-between gap-3 mb-1">
+              <div>
+                <p className="kicker">Walk-in</p>
+                <h2 className="font-display text-[24px] leading-tight text-ink-700 mt-1">{t('res.walkInTitle')}</h2>
+              </div>
+              <button onClick={() => setShowWalkIn(false)} aria-label={t('common.cancel')} className="p-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
-            <p className="text-xs text-ink-500 mb-4">{t('res.walkInDesc')}</p>
+            <p className="text-[13px] text-ink-400 mb-5">{t('res.walkInDesc')}</p>
 
             {/* Guest picker — existing OR new (simple radio-like toggle via select) */}
             <div className="mb-3">
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.guest')}</label>
+              <label className="cc-label">{t('res.guest')}</label>
               <select
                 value={walkInForm.guestId}
                 onChange={(e) => setWalkInForm(p => ({ ...p, guestId: e.target.value }))}
@@ -872,9 +929,9 @@ export default function ReservationsPage() {
 
             {/* Inline new-guest fields (only when no existing guest picked) */}
             {!walkInForm.guestId && (
-              <div className="mb-3 space-y-2 border-l-2 border-sand-200 pl-3">
+              <div className="mb-3 space-y-2 border-l-2 border-sage-200 pl-3">
                 <div>
-                  <label className="text-xs text-ink-500 mb-1 block">
+                  <label className="cc-label">
                     {t('res.walkInGuestName')} *
                   </label>
                   <input
@@ -886,7 +943,7 @@ export default function ReservationsPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[11px] text-ink-500 mb-1 block">Documento</label>
+                    <label className="cc-label">Documento</label>
                     <input
                       value={walkInForm.guestDoc}
                       onChange={(e) => setWalkInForm(p => ({ ...p, guestDoc: e.target.value }))}
@@ -895,7 +952,7 @@ export default function ReservationsPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-ink-500 mb-1 block">Tipo</label>
+                    <label className="cc-label">Tipo</label>
                     <select
                       value={walkInForm.guestDocType}
                       onChange={(e) => setWalkInForm(p => ({ ...p, guestDocType: e.target.value as GuestDocumentType }))}
@@ -909,7 +966,7 @@ export default function ReservationsPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="text-[11px] text-ink-500 mb-1 block">E-mail</label>
+                    <label className="cc-label">E-mail</label>
                     <input
                       type="email"
                       value={walkInForm.guestEmail}
@@ -918,7 +975,7 @@ export default function ReservationsPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-ink-500 mb-1 block">Telefone</label>
+                    <label className="cc-label">Telefone</label>
                     <input
                       value={walkInForm.guestPhone}
                       onChange={(e) => setWalkInForm(p => ({ ...p, guestPhone: e.target.value }))}
@@ -931,7 +988,7 @@ export default function ReservationsPage() {
 
             {/* Room select — only rooms NOT in maintenance/out_of_order */}
             <div className="mb-3">
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.room')} *</label>
+              <label className="cc-label">{t('res.room')} *</label>
               <select
                 value={walkInForm.roomId}
                 onChange={(e) => setWalkInForm(p => ({ ...p, roomId: e.target.value }))}
@@ -950,14 +1007,14 @@ export default function ReservationsPage() {
                   })}
               </select>
               {rooms.filter(r => r.status === 'available').length === 0 && (
-                <p className="text-[10px] text-status-attention mt-1">{t('res.walkInNoRoom')}</p>
+                <p className="text-[11px] text-status-attention-text mt-1">{t('res.walkInNoRoom')}</p>
               )}
             </div>
 
             {/* Dates + occupancy */}
             <div className="grid grid-cols-2 gap-3 mb-3">
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editCheckIn')}</label>
+                <label className="cc-label">{t('res.editCheckIn')}</label>
                 <input
                   type="date"
                   value={walkInForm.checkIn}
@@ -966,7 +1023,7 @@ export default function ReservationsPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editCheckOut')}</label>
+                <label className="cc-label">{t('res.editCheckOut')}</label>
                 <input
                   type="date"
                   value={walkInForm.checkOut}
@@ -975,7 +1032,7 @@ export default function ReservationsPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editAdults')}</label>
+                <label className="cc-label">{t('res.editAdults')}</label>
                 <input
                   type="number"
                   min="1"
@@ -985,7 +1042,7 @@ export default function ReservationsPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editChildren')}</label>
+                <label className="cc-label">{t('res.editChildren')}</label>
                 <input
                   type="number"
                   min="0"
@@ -997,7 +1054,7 @@ export default function ReservationsPage() {
             </div>
 
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setShowWalkIn(false)} className="cc-btn-ghost flex-1" disabled={saving}>
+              <button onClick={() => setShowWalkIn(false)} className="cc-btn-secondary flex-1" disabled={saving}>
                 {t('common.cancel')}
               </button>
               <button
@@ -1018,13 +1075,15 @@ export default function ReservationsPage() {
 
 function StatTile({ label, value, icon: Icon }: { label: string; value: number; icon: typeof User }) {
   return (
-    <div className="card-luxury p-3 flex items-center gap-3">
-      <div className="w-9 h-9 rounded-lg bg-sand-100 text-ink-500 flex items-center justify-center shrink-0">
+    <div className="card-luxury p-3.5 flex items-center gap-3">
+      <div className="w-10 h-10 rounded-full bg-sage-500/[0.08] text-sage-600 flex items-center justify-center shrink-0">
         <Icon size={16} strokeWidth={1.5} />
       </div>
-      <div>
-        <div className="text-2xl font-display text-ink-700 tabular-nums">{value}</div>
-        <div className="text-[10px] text-ink-500">{label}</div>
+      <div className="min-w-0">
+        <div className="text-[26px] leading-none font-display text-ink-700 tabular-nums">
+          <CountUp value={value} />
+        </div>
+        <div className="kicker !text-[10px] mt-1 truncate">{label}</div>
       </div>
     </div>
   )
@@ -1069,18 +1128,21 @@ function ReservationForm({
     )
   }, [form.roomTypeId, form.checkIn, form.checkOut, rooms, items])
   return (
-    <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-      <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-5">
-          <h2 className="font-display text-xl text-ink-700">{t('res.new')}</h2>
-          <button onClick={onClose} className="text-ink-400 hover:text-ink-600">
-            <X size={20} strokeWidth={1.5} />
+    <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+      <div className="glass-strong w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
+        <div className="flex items-start justify-between gap-3 mb-5">
+          <div>
+            <p className="kicker">{t('res.title')}</p>
+            <h2 className="font-display text-[24px] leading-tight text-ink-700 mt-1">{t('res.new')}</h2>
+          </div>
+          <button onClick={onClose} aria-label={t('common.cancel')} className="p-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+            <X size={18} strokeWidth={1.5} />
           </button>
         </div>
 
         <div className="space-y-3">
           <div>
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.guest')}</label>
+            <label className="cc-label">{t('res.guest')}</label>
             <select
               value={form.guestId}
               onChange={(e) => {
@@ -1148,7 +1210,7 @@ function ReservationForm({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.checkIn')}</label>
+              <label className="cc-label">{t('res.checkIn')}</label>
               <input
                 type="date"
                 value={form.checkIn}
@@ -1157,7 +1219,7 @@ function ReservationForm({
               />
             </div>
             <div>
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.checkOut')}</label>
+              <label className="cc-label">{t('res.checkOut')}</label>
               <input
                 type="date"
                 value={form.checkOut}
@@ -1169,7 +1231,7 @@ function ReservationForm({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.adults')}</label>
+              <label className="cc-label">{t('res.adults')}</label>
               <input
                 type="number" min="1"
                 value={form.adults}
@@ -1178,7 +1240,7 @@ function ReservationForm({
               />
             </div>
             <div>
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.children')}</label>
+              <label className="cc-label">{t('res.children')}</label>
               <input
                 type="number" min="0"
                 value={form.children}
@@ -1189,7 +1251,7 @@ function ReservationForm({
           </div>
 
           <div>
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.roomType')}</label>
+            <label className="cc-label">{t('res.roomType')}</label>
             <select
               value={form.roomTypeId}
               onChange={(e) => setForm(p => ({ ...p, roomTypeId: e.target.value, roomId: '' }))}
@@ -1202,7 +1264,7 @@ function ReservationForm({
 
           {form.roomTypeId && (
             <div>
-              <label className="text-xs text-ink-500 mb-1 block">
+              <label className="cc-label">
                 {t('res.specificRoom')} <span className="text-ink-400">({t('common.optional')})</span>
               </label>
               <select
@@ -1219,17 +1281,17 @@ function ReservationForm({
                 ))}
               </select>
               {availableRooms.length === 0 && (
-                <p className="text-[10px] text-status-attention mt-1">{t('res.noRoomsAvailable')}</p>
+                <p className="text-[11px] text-status-attention-text mt-1">{t('res.noRoomsAvailable')}</p>
               )}
             </div>
           )}
 
           {/* Group booking — quartos adicionais. Mesmos check-in/out. */}
           {form.roomTypeId && (
-            <div className="border-t border-cc-border pt-3">
+            <div className="border-t border-bone-200 pt-3">
               {form.extraRooms.length > 0 && (
                 <div className="space-y-3 mb-3">
-                  <div className="text-xs text-ink-500 uppercase tracking-wider">
+                  <div className="kicker">
                     {t('res.extraRooms')} · {form.extraRooms.length}
                   </div>
                   {form.extraRooms.map((er, idx) => {
@@ -1239,7 +1301,7 @@ function ReservationForm({
                       r.status !== 'out_of_order'
                     )
                     return (
-                      <div key={idx} className="p-3 border border-cc-border rounded-lg space-y-2">
+                      <div key={idx} className="p-3 bg-bone-100 border border-bone-200 rounded-[14px] space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="text-[11px] font-medium text-ink-600">
                             {t('res.extraRoom')} {idx + 2}
@@ -1250,7 +1312,7 @@ function ReservationForm({
                               ...p,
                               extraRooms: p.extraRooms.filter((_, i) => i !== idx),
                             }))}
-                            className="text-[11px] text-status-alert hover:underline inline-flex items-center gap-0.5"
+                            className="text-[11px] text-status-alert-text hover:underline inline-flex items-center gap-0.5"
                           >
                             <X size={11} strokeWidth={1.5} />
                             {t('res.removeRoom')}
@@ -1291,7 +1353,7 @@ function ReservationForm({
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="text-[10px] text-ink-400">{t('res.editAdults')}</label>
+                            <label className="cc-label !mb-1">{t('res.editAdults')}</label>
                             <input
                               type="number"
                               min="1"
@@ -1306,7 +1368,7 @@ function ReservationForm({
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] text-ink-400">{t('res.editChildren')}</label>
+                            <label className="cc-label !mb-1">{t('res.editChildren')}</label>
                             <input
                               type="number"
                               min="0"
@@ -1332,7 +1394,7 @@ function ReservationForm({
                   ...p,
                   extraRooms: [...p.extraRooms, { roomTypeId: '', roomId: '', adults: '1', children: '0' }],
                 }))}
-                className="text-xs text-sage-600 hover:text-sage-700 inline-flex items-center gap-1"
+                className="tap-press text-xs text-sage-600 hover:text-sage-700 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sage-500/[0.08]"
               >
                 <Plus size={12} strokeWidth={1.5} />
                 {t('res.addRoom')}
@@ -1344,7 +1406,7 @@ function ReservationForm({
           )}
 
           <div>
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.ratePlan')}</label>
+            <label className="cc-label">{t('res.ratePlan')}</label>
             <select
               value={form.ratePlanId}
               onChange={(e) => setForm(p => ({ ...p, ratePlanId: e.target.value }))}
@@ -1356,7 +1418,7 @@ function ReservationForm({
           </div>
 
           <div>
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.channel')}</label>
+            <label className="cc-label">{t('res.channel')}</label>
             <select
               value={form.channel}
               onChange={(e) => setForm(p => ({ ...p, channel: e.target.value as ReservationChannel }))}
@@ -1374,7 +1436,7 @@ function ReservationForm({
           </div>
 
           <div>
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.specialRequests')}</label>
+            <label className="cc-label">{t('res.specialRequests')}</label>
             <textarea
               value={form.specialRequests}
               onChange={(e) => setForm(p => ({ ...p, specialRequests: e.target.value }))}
@@ -1385,7 +1447,7 @@ function ReservationForm({
         </div>
 
         <div className="flex gap-2 mt-6">
-          <button onClick={onClose} className="cc-btn-ghost flex-1" disabled={saving}>
+          <button onClick={onClose} className="cc-btn-secondary flex-1" disabled={saving}>
             {t('common.cancel')}
           </button>
           <button
