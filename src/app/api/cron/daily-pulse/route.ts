@@ -17,6 +17,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { appUrl } from '@/lib/appUrl'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -234,7 +235,7 @@ export async function GET(req: NextRequest) {
       if (!guest || !guest.phone) continue
       const firstName = guest.full_name?.split(' ')[0] ?? 'visitante'
       const hotelName = prop?.name ?? 'hotel'
-      const url = `${process.env.NEXT_PUBLIC_DOMUS_URL ?? 'https://domus-nu-three.vercel.app'}/book/survey/${token}`
+      const url = `${appUrl()}/book/survey/${token}`
       const content = `Olá ${firstName}, esperamos que sua estadia no ${hotelName} tenha sido ótima. Sua opinião nos ajuda muito — leva 30 segundos: ${url}`
 
       await supabase.from('reservation_communications').insert({

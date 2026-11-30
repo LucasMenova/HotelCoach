@@ -12,6 +12,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { getServiceClient } from '@/lib/supabase'
 import { getPaymentProvider, isPaymentConfigured } from '@/lib/integrations/payments'
+import { appUrl } from '@/lib/appUrl'
 
 type Body = {
   folio_id?: string
@@ -81,7 +82,7 @@ export async function POST(request: NextRequest) {
     customer_name: body.customer_name,
     customer_email: body.customer_email,
     description: body.description,
-    webhook_url: `${process.env.NEXT_PUBLIC_DOMUS_URL || 'https://domus-nu-three.vercel.app'}/api/payments/webhook`,
+    webhook_url: `${appUrl()}/api/payments/webhook`,
   })
 
   if (!result.ok) {

@@ -81,7 +81,7 @@ function LoginForm() {
           <span className="mob-kicker hidden sm:inline">Sistema operacional · hotel boutique</span>
         </div>
 
-        <MobiusHero dark className="absolute inset-0 lg:left-[8%] lg:right-[-12%] lg:top-[6%] lg:bottom-[14%]" />
+        <MobiusHero dark className="absolute right-[-16%] top-0 h-[42%] w-[64%] opacity-90 lg:opacity-100 lg:right-[2%] lg:top-[9%] lg:h-[58%] lg:w-[72%]" />
 
         <div className="relative z-10 max-w-xl">
           <Reveal delay={0.15}>

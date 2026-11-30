@@ -74,21 +74,25 @@ function Ribbon({ dark }: { dark: boolean }) {
   return (
     <group ref={group} rotation={[0.55, 0, 0]}>
       <mesh geometry={geometry}>
+        {/* Vidro iridescente sem transmission: com canvas transparente o
+            pass de transmission amostra preto (miolo escuro). Brilho vem
+            do clearcoat + iridescência + Lightformers. */}
         <meshPhysicalMaterial
           side={THREE.DoubleSide}
-          color={dark ? '#BFD8D3' : '#F4ECDD'}
-          transmission={1}
-          thickness={0.55}
-          roughness={0.12}
-          metalness={0}
-          ior={1.42}
+          color={dark ? '#9CC7C0' : '#E9DFCB'}
+          transparent
+          opacity={dark ? 0.82 : 0.9}
+          roughness={0.16}
+          metalness={0.08}
           clearcoat={1}
-          clearcoatRoughness={0.08}
-          iridescence={0.55}
-          iridescenceIOR={1.3}
-          attenuationColor={dark ? '#1F5C5E' : '#86AFA8'}
-          attenuationDistance={1.6}
-          envMapIntensity={1.25}
+          clearcoatRoughness={0.06}
+          iridescence={1}
+          iridescenceIOR={1.32}
+          iridescenceThicknessRange={[180, 620]}
+          sheen={0.6}
+          sheenColor={dark ? '#86AFA8' : '#FFFFFF'}
+          envMapIntensity={dark ? 1.6 : 1.9}
+          depthWrite={false}
         />
       </mesh>
       {/* Bloco ember — a assinatura no ponto da torção (u = π, v = 0) */}
@@ -116,7 +120,7 @@ export default function MobiusRibbon3D({
       dpr={[1, 1.75]}
       frameloop={active ? 'always' : 'never'}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-      camera={{ position: [0, 0, 4.2], fov: 38 }}
+      camera={{ position: [0, 0, 6.4], fov: 36 }}
       style={{ background: 'transparent' }}
     >
       <ambientLight intensity={dark ? 0.35 : 0.6} />

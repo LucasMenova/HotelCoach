@@ -9,6 +9,7 @@
  */
 
 import {
+  Plug,
   Home, ClipboardList, Wrench, Package, ShoppingCart, Users, Calendar, DollarSign,
   CheckSquare, Truck, BarChart2, FolderOpen, CalendarClock, Globe, Dumbbell, Shield,
   BedDouble, CalendarCheck, Tag, UserCircle, Clock, MessageCircle, ClipboardCheck,
@@ -86,6 +87,7 @@ export function useNavItems() {
     { label: tt('nav.campaigns', 'Campanhas'), href: '/manager/campaigns', icon: <Megaphone size={18} strokeWidth={1.5} /> },
     { label: tt('nav.preferences', 'Políticas do hotel'), href: '/manager/preferences', icon: <ShieldCheck size={18} strokeWidth={1.5} /> },
     { label: tt('nav.documents', 'Documentos'), href: '/manager/documents', icon: <FolderOpen size={18} strokeWidth={1.5} /> },
+    { label: tt('nav.integrations', 'Integrações'), href: '/manager/integrations', icon: <Plug size={18} strokeWidth={1.5} /> },
     { label: tt('nav.newProperty', '+ Nova propriedade'), href: '/setup/new-property', icon: <Plus size={18} strokeWidth={1.5} /> },
   ]
   const staffNav: NavItem[] = [
