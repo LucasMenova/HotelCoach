@@ -1843,7 +1843,10 @@ export default function ReservationDetailPage() {
         {/* Hóspede e estadia: portal (107/108), pré-check-in (117) e FNRH (110). */}
         <div className="grid gap-4 lg:grid-cols-2 mb-6">
           <ReservationPortalCard reservationId={reservationId} hasPhone={!!guest?.phone} hasEmail={!!guest?.email} />
-          <PreCheckinEvidence reservationId={reservationId} />
+          <div className="card-luxury p-4 sm:p-5">
+            <p className="kicker mb-3">{tt('res.precheckin.kicker', 'Check-in online')}</p>
+            <PreCheckinEvidence reservationId={reservationId} />
+          </div>
         </div>
         <div className="mb-6">
           <FnrhForm reservationId={reservationId} compact onChange={() => { void load() }} />

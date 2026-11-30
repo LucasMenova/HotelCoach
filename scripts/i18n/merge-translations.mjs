@@ -19,7 +19,11 @@ if (!fallbackPath || trPaths.length === 0) {
   console.error('uso: merge-translations.mjs <fallbacks.json> <traducoes.json> [...]')
   process.exit(1)
 }
-const fallbacks = JSON.parse(readFileSync(fallbackPath, 'utf8'))
+const rawFallbacks = JSON.parse(readFileSync(fallbackPath, 'utf8'))
+// Aceita {chave: 'texto'} ou {chave: {fallback, absentIn}} (missing-keys --json).
+const fallbacks = Object.fromEntries(
+  Object.entries(rawFallbacks).map(([k, v]) => [k, typeof v === 'string' ? v : v?.fallback ?? '']),
+)
 const tr = Object.assign({}, ...trPaths.map((p) => JSON.parse(readFileSync(p, 'utf8'))))
 
 let src = readFileSync(file, 'utf8')

@@ -928,3 +928,21 @@ GRANT EXECUTE ON FUNCTION booking_calendar(text, date, date, integer, integer) T
 GRANT EXECUTE ON FUNCTION booking_track(text, text, text, jsonb) TO anon, authenticated, service_role;
 
 COMMIT;
+
+-- ═══════════════════════════════════════════════════════════════════
+-- Seed: alinha os pré-check-ins demo (117) ao hóspede titular da reserva.
+-- A 117 semeou nomes/documentos que não batiam com o titular da 095
+-- (ex.: s95-r-01 é de Eduardo Marques Pinto, não de outra pessoa).
+-- Só toca linhas demo (pcd-demo-*) com titular cadastrado.
+-- ═══════════════════════════════════════════════════════════════════
+UPDATE reservation_pre_checkin_data d
+   SET full_name       = g.full_name,
+       signer_name     = CASE WHEN d.signer_name IS NOT NULL THEN g.full_name ELSE NULL END,
+       document_number = coalesce(nullif(g.document_number, ''), d.document_number),
+       email           = coalesce(nullif(g.email, ''), d.email),
+       phone           = coalesce(nullif(g.phone, ''), d.phone)
+  FROM reservations r
+  JOIN hotel_guests g ON g.id = r.primary_guest_id
+ WHERE d.id LIKE 'pcd-demo-%'
+   AND r.id = d.reservation_id
+   AND d.full_name IS DISTINCT FROM g.full_name;
