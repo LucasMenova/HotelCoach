@@ -678,7 +678,7 @@ BEGIN
     IF r.pay_status = 'paid' THEN
       PERFORM stay__settle_payment('upsell', r.id, (SELECT payment_id FROM upsell_orders WHERE id = r.id), r.method, false);
       v_n := v_n + 1;
-    ELSIF r.pay_status IN ('failed', 'expired', 'refunded') THEN
+    ELSIF r.pay_status IN ('failed', 'expired', 'cancelled', 'refunded') THEN
       UPDATE upsell_orders SET payment_status = 'failed', payment_mode = 'room_charge', updated_at = now() WHERE id = r.id;
     END IF;
   END LOOP;
@@ -691,13 +691,52 @@ BEGIN
     IF r.pay_status = 'paid' THEN
       PERFORM stay__settle_payment('checkout', r.id, r.payment_id, r.method, false);
       v_n := v_n + 1;
-    ELSIF r.pay_status IN ('failed', 'expired', 'refunded') THEN
+    ELSIF r.pay_status IN ('failed', 'expired', 'cancelled', 'refunded') THEN
       UPDATE stay_checkouts SET payment_status = 'failed', status = 'started', updated_at = now() WHERE id = r.id;
     END IF;
   END LOOP;
   RETURN v_n;
 END;
 $$;
+
+-- Conciliação imediata: quando a cobrança muda de status em payments
+-- (webhook do provedor ou confirmação manual em /manager/payments), o
+-- pedido/check-out pendente é liquidado no folio. Idempotente (reference =
+-- payments.id) e nunca bloqueia o fluxo de pagamentos.
+CREATE INDEX IF NOT EXISTS idx_upsell_orders_payment ON upsell_orders (payment_id) WHERE payment_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_stay_checkouts_payment ON stay_checkouts (payment_id) WHERE payment_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION stay__on_payment_status()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  r record;
+BEGIN
+  BEGIN
+    IF NEW.status = 'paid' THEN
+      FOR r IN SELECT id FROM upsell_orders WHERE payment_id = NEW.id AND payment_status = 'pending' LOOP
+        PERFORM stay__settle_payment('upsell', r.id, NEW.id, NEW.method, false);
+      END LOOP;
+      FOR r IN SELECT id FROM stay_checkouts WHERE payment_id = NEW.id AND payment_status = 'pending' LOOP
+        PERFORM stay__settle_payment('checkout', r.id, NEW.id, NEW.method, false);
+      END LOOP;
+    ELSIF NEW.status IN ('failed', 'expired', 'cancelled', 'refunded') THEN
+      UPDATE upsell_orders SET payment_status = 'failed', payment_mode = 'room_charge', updated_at = now()
+       WHERE payment_id = NEW.id AND payment_status = 'pending';
+      UPDATE stay_checkouts SET payment_status = 'failed', status = 'started', updated_at = now()
+       WHERE payment_id = NEW.id AND payment_status = 'pending';
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'stay__on_payment_status(%): %', NEW.id, SQLERRM;
+  END;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_stay_payment_status ON payments;
+CREATE TRIGGER trg_stay_payment_status
+  AFTER UPDATE OF status ON payments
+  FOR EACH ROW WHEN (NEW.status IS DISTINCT FROM OLD.status)
+  EXECUTE FUNCTION stay__on_payment_status();
 
 -- ═══════════════════════════════════════════════════════════════════
 -- 3. RPCs públicas (token) — somente service_role
@@ -2056,7 +2095,7 @@ BEGIN
     'stay__post_payment(text, numeric, text, text, text, jsonb)', 'stay__void_item(text, text)',
     'stay__notify(text, text, text, text, text)', 'stay__upsell_side_effects(text)',
     'stay__upsell_confirm(text)', 'stay__settle_payment(text, text, text, text, boolean)',
-    'stay__sync_payments(text)'
+    'stay__sync_payments(text)', 'stay__on_payment_status()'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', f);
   END LOOP;

@@ -36,6 +36,9 @@
 --    RPCs: exportação JSON, correção, anonimização respeitando retenção
 --    fiscal (bloqueio de nome+documento até o fim do prazo), varredura
 --    de retenção e fluxo público com verificação por e-mail.
+--    Cobre também a inbox (107: inbox_conversations/inbox_messages) e as
+--    cópias da API pública (111: public_api_scrub_guest), com guarda
+--    to_regclass/to_regprocedure.
 --
 -- Escrita só por RPC SECURITY DEFINER com checagem de papel
 -- (user_role_for). Leitura por RLS via user_property_ids(); solicitações
@@ -1870,6 +1873,41 @@ BEGIN
 END;
 $$;
 
+-- Conversas da inbox (migration 107) do hóspede: por vínculo, por reserva ou
+-- pela chave de contato exata (e-mail minúsculo / telefone normalizado).
+-- Sem a 107 aplicada, devolve vazio.
+CREATE OR REPLACE FUNCTION privacy__guest_inbox_ids(
+  p_property_id text,
+  p_guest_id    text,
+  p_res_ids     text[],
+  p_email       text,
+  p_phone       text
+)
+RETURNS text[]
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_ids   text[] := '{}';
+  v_phone text;
+BEGIN
+  IF to_regclass('public.inbox_conversations') IS NULL THEN
+    RETURN v_ids;
+  END IF;
+  IF length(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g')) >= 8 THEN
+    v_phone := inbox_normalize_phone(p_phone);
+  END IF;
+  SELECT coalesce(array_agg(c.id), '{}') INTO v_ids
+    FROM inbox_conversations c
+   WHERE c.property_id = p_property_id
+     AND (c.guest_id = p_guest_id
+          OR c.reservation_id = ANY (coalesce(p_res_ids, '{}'))
+          OR (nullif(btrim(coalesce(p_email, '')), '') IS NOT NULL AND c.channel = 'email'
+              AND c.contact_key = lower(btrim(p_email)))
+          OR (v_phone IS NOT NULL AND c.channel IN ('whatsapp', 'sms') AND c.contact_key = v_phone));
+  RETURN v_ids;
+END;
+$$;
+
 -- Núcleo da anonimização. Mantém (bloqueado) só o necessário por obrigação
 -- legal: fólios, notas, pagamentos e FNRH ficam intactos; nome e documento
 -- no cadastro ficam até o fim da retenção fiscal.
@@ -1898,6 +1936,10 @@ DECLARE
   v_n_misc     integer := 0;
   v_member     loyalty_members%ROWTYPE;
   v_purpose    text;
+  v_conv_ids   text[] := '{}';
+  v_n_conv     integer := 0;
+  v_n_msg      integer := 0;
+  v_scrub      jsonb := '{}'::jsonb;
 BEGIN
   SELECT * INTO v_g FROM hotel_guests WHERE id = p_guest_id AND property_id = p_property_id FOR UPDATE;
   IF NOT FOUND THEN
@@ -1969,6 +2011,27 @@ BEGIN
   UPDATE fb_orders SET guest_name = CASE WHEN v_keep_id THEN guest_name ELSE v_label END, notes = NULL
    WHERE reservation_id = ANY (v_res_ids) AND guest_name IS NOT NULL;
 
+  -- Inbox (migration 107): conversas e mensagens de WhatsApp/e-mail/SMS.
+  -- v_g ainda guarda e-mail/telefone originais (lidos antes do UPDATE).
+  v_conv_ids := privacy__guest_inbox_ids(p_property_id, p_guest_id, v_res_ids, v_g.email, v_g.phone);
+  IF cardinality(v_conv_ids) > 0 THEN
+    UPDATE inbox_messages
+       SET body = '[mensagem removida por solicitação do titular]', subject = NULL, metadata = '{}'::jsonb
+     WHERE conversation_id = ANY (v_conv_ids);
+    GET DIAGNOSTICS v_n_msg = ROW_COUNT;
+    UPDATE inbox_conversations
+       SET contact_key = 'anon_' || id, contact_name = v_label, contact_phone = NULL, contact_email = NULL,
+           subject = NULL, last_message_preview = '[removido · LGPD]'
+     WHERE id = ANY (v_conv_ids);
+    GET DIAGNOSTICS v_n_conv = ROW_COUNT;
+  END IF;
+
+  -- API pública (migration 111): cópias em payloads de webhook e respostas
+  -- de idempotência.
+  IF to_regprocedure('public.public_api_scrub_guest(text,text)') IS NOT NULL THEN
+    v_scrub := coalesce(public_api_scrub_guest(p_property_id, p_guest_id), '{}'::jsonb);
+  END IF;
+
   -- Fidelidade: zera saldo e encerra.
   SELECT * INTO v_member FROM loyalty_members WHERE guest_id = p_guest_id AND property_id = p_property_id;
   IF FOUND AND v_member.status <> 'closed' THEN
@@ -2004,6 +2067,9 @@ BEGIN
     'redacted', jsonb_build_object('reservations', v_n_res, 'communications', v_n_comm,
                                    'pre_checkins', v_n_pre, 'document_photos', v_n_photos,
                                    'spa_appointments', v_n_misc,
+                                   'inbox_conversations', v_n_conv, 'inbox_messages', v_n_msg,
+                                   'webhook_deliveries', coalesce((v_scrub ->> 'webhook_deliveries')::integer, 0),
+                                   'idempotency_responses', coalesce((v_scrub ->> 'idempotency_responses')::integer, 0),
                                    'loyalty_closed', v_member.id IS NOT NULL)
   );
 END;
@@ -2293,10 +2359,13 @@ DECLARE
   v_res_ids    text[];
   v_folio_ids  text[];
   v_member_ids text[];
+  v_conv_ids   text[];
+  v_g          hotel_guests%ROWTYPE;
   v_out        jsonb;
 BEGIN
   PERFORM crm__require(p_property_id, ARRAY['owner', 'manager']);
-  IF NOT EXISTS (SELECT 1 FROM hotel_guests g WHERE g.id = p_guest_id AND g.property_id = p_property_id) THEN
+  SELECT * INTO v_g FROM hotel_guests g WHERE g.id = p_guest_id AND g.property_id = p_property_id;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'guest_not_found' USING ERRCODE = '22023';
   END IF;
 
@@ -2352,6 +2421,18 @@ BEGIN
         'status', r.status, 'received_at', r.received_at, 'completed_at', r.completed_at))
         FROM privacy_requests r WHERE r.guest_id = p_guest_id), '[]'::jsonb)
   );
+
+  -- Inbox (migration 107): conversas com as mensagens.
+  v_conv_ids := privacy__guest_inbox_ids(p_property_id, p_guest_id, v_res_ids, v_g.email, v_g.phone);
+  IF cardinality(v_conv_ids) > 0 THEN
+    v_out := v_out || jsonb_build_object('inbox', (
+      SELECT coalesce(jsonb_agg(to_jsonb(c) || jsonb_build_object('messages', coalesce((
+               SELECT jsonb_agg(to_jsonb(m) ORDER BY m.created_at) FROM inbox_messages m WHERE m.conversation_id = c.id
+             ), '[]'::jsonb)) ORDER BY c.created_at), '[]'::jsonb)
+        FROM inbox_conversations c WHERE c.id = ANY (v_conv_ids)));
+  ELSE
+    v_out := v_out || jsonb_build_object('inbox', '[]'::jsonb);
+  END IF;
 
   IF p_request_id IS NOT NULL THEN
     PERFORM privacy__event(p_request_id, 'exported', 'Exportação JSON gerada.',
@@ -2911,6 +2992,7 @@ REVOKE ALL ON FUNCTION privacy__retention_months(text, text) FROM PUBLIC, anon, 
 REVOKE ALL ON FUNCTION privacy__event(text, text, text, jsonb, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION privacy__next_protocol(text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION privacy__anonymize_guest(text, text, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION privacy__guest_inbox_ids(text, text, text[], text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION crm__segment_defs(), crm__tag_defs(), privacy__retention_defaults() TO authenticated;
 
 -- Autenticados (checagem de papel dentro de cada uma).

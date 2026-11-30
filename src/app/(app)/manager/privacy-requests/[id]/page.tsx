@@ -97,6 +97,18 @@ const CORRECTABLE: Array<{ key: keyof Guest; label: string; type?: string }> = [
 
 const MARKETING: ConsentPurpose[] = ['marketing_email', 'marketing_whatsapp', 'marketing_sms', 'profiling']
 
+const REDACTED_LABEL: Record<string, string> = {
+  reservations: 'reservas',
+  communications: 'comunicações',
+  pre_checkins: 'pré-check-ins',
+  document_photos: 'fotos de documento',
+  spa_appointments: 'agendamentos de spa',
+  inbox_conversations: 'conversas',
+  inbox_messages: 'mensagens',
+  webhook_deliveries: 'webhooks',
+  idempotency_responses: 'respostas da API',
+}
+
 export default function PrivacyRequestDetailPage() {
   const { tt } = useTheme()
   const params = useParams<{ id: string }>()
@@ -741,7 +753,7 @@ function AnonSummary({ result, tt, bare }: { result: AnonResult; tt: (k: string,
       </ul>
       {result.redacted ? (
         <p className="mono-label">
-          {Object.entries(result.redacted).filter(([, v]) => typeof v === 'number' && v > 0).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(' · ') || tt('privacy.profileOnly', 'só o cadastro')}
+          {Object.entries(result.redacted).filter(([, v]) => typeof v === 'number' && v > 0).map(([k, v]) => `${REDACTED_LABEL[k] ?? k.replace(/_/g, ' ')} ${v}`).join(' · ') || tt('privacy.profileOnly', 'só o cadastro')}
         </p>
       ) : null}
     </div>

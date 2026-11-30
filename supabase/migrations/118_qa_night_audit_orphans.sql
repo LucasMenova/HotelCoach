@@ -898,3 +898,866 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'closed_through', v_closed,
     'locked', jsonb_array_length(v_reasons) > 0, 'reasons', v_reasons);
 END $$;
+
+-- ═══════════════════════════════════════════════════════════════════
+-- §2 City ledger (contas a faturar)
+-- ═══════════════════════════════════════════════════════════════════
+-- 050 gravava posted_by = auth.uid()::text (não é um profiles.id → FK) e
+-- aceitava qualquer membro. Reescritas com a mesma assinatura.
+
+CREATE OR REPLACE FUNCTION city_ledger__settle_fifo(p_account_id text, p_credit numeric) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_left numeric := p_credit; v_item record; v_open numeric;
+BEGIN
+  FOR v_item IN
+    SELECT id, amount, COALESCE((metadata->>'paid_amount')::numeric, 0) AS paid
+    FROM city_ledger_items
+    WHERE account_id = p_account_id AND amount > 0 AND paid_at IS NULL
+    ORDER BY due_date NULLS LAST, posted_at
+  LOOP
+    EXIT WHEN v_left <= 0.009;
+    v_open := v_item.amount - v_item.paid;
+    IF v_left >= v_open - 0.009 THEN
+      UPDATE city_ledger_items SET paid_at = now(),
+        metadata = metadata || jsonb_build_object('paid_amount', v_item.amount)
+      WHERE id = v_item.id;
+      v_left := v_left - v_open;
+    ELSE
+      UPDATE city_ledger_items
+      SET metadata = metadata || jsonb_build_object('paid_amount', v_item.paid + v_left)
+      WHERE id = v_item.id;
+      v_left := 0;
+    END IF;
+  END LOOP;
+END $$;
+
+CREATE OR REPLACE FUNCTION city_ledger_post_charge(
+  p_account_id text, p_amount numeric, p_description text,
+  p_source_kind text DEFAULT 'manual_charge', p_source_folio_id text DEFAULT NULL,
+  p_due_date date DEFAULT NULL
+) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_acc city_ledger_accounts%ROWTYPE; v_actor text; v_amount numeric; v_item text; v_new numeric;
+BEGIN
+  SELECT * INTO v_acc FROM city_ledger_accounts WHERE id = p_account_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'account_not_found'); END IF;
+  v_actor := ops__require_manager(v_acc.property_id);
+
+  IF p_source_kind NOT IN ('manual_charge', 'payment', 'adjustment') THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'invalid_source_kind');
+  END IF;
+  IF p_amount IS NULL OR p_amount = 0 THEN RETURN jsonb_build_object('ok', false, 'error', 'invalid_amount'); END IF;
+  IF NULLIF(trim(COALESCE(p_description, '')), '') IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'description_required');
+  END IF;
+
+  v_amount := CASE p_source_kind WHEN 'payment' THEN -abs(p_amount)
+                                 WHEN 'manual_charge' THEN abs(p_amount) ELSE p_amount END;
+  IF v_amount > 0 AND v_acc.status <> 'active' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'account_not_active');
+  END IF;
+  v_new := v_acc.current_balance + v_amount;
+  IF v_amount > 0 AND v_acc.credit_limit > 0 AND v_new > v_acc.credit_limit THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'credit_limit_exceeded',
+      'credit_limit', v_acc.credit_limit, 'new_balance', v_new);
+  END IF;
+
+  v_item := ops__new_id('cli');
+  INSERT INTO city_ledger_items (id, account_id, property_id, source_kind, source_folio_id,
+    description, amount, due_date, paid_at, posted_by)
+  VALUES (v_item, p_account_id, v_acc.property_id, p_source_kind, p_source_folio_id,
+    trim(p_description), v_amount,
+    CASE WHEN v_amount > 0 THEN COALESCE(p_due_date, CURRENT_DATE + v_acc.payment_terms_days) END,
+    CASE WHEN p_source_kind = 'payment' THEN now() END, v_actor);
+
+  UPDATE city_ledger_accounts SET current_balance = v_new, updated_at = now() WHERE id = p_account_id;
+  IF v_amount < 0 THEN PERFORM city_ledger__settle_fifo(p_account_id, -v_amount); END IF;
+
+  INSERT INTO event_log (event_type, source_service, property_id, actor_id, entity_type, entity_id, payload)
+  VALUES ('city_ledger.posted', 'finance-intel', v_acc.property_id, v_actor, 'city_ledger_account', p_account_id,
+          jsonb_build_object('itemId', v_item, 'kind', p_source_kind, 'amount', v_amount));
+
+  RETURN jsonb_build_object('ok', true, 'item_id', v_item, 'new_balance', v_new);
+END $$;
+
+CREATE OR REPLACE FUNCTION city_ledger_transfer_folio(
+  p_folio_id text, p_account_id text, p_due_date date DEFAULT NULL
+) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_folio folios%ROWTYPE; v_acc city_ledger_accounts%ROWTYPE; v_actor text;
+  v_res reservations%ROWTYPE; v_guest text; v_item text; v_fi text; v_balance numeric; v_close boolean;
+BEGIN
+  SELECT * INTO v_folio FROM folios WHERE id = p_folio_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'folio_not_found'); END IF;
+  SELECT * INTO v_acc FROM city_ledger_accounts WHERE id = p_account_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'account_not_found'); END IF;
+  IF v_folio.property_id <> v_acc.property_id THEN RETURN jsonb_build_object('ok', false, 'error', 'cross_property'); END IF;
+  v_actor := ops__require_manager(v_folio.property_id);
+  IF v_acc.status <> 'active' THEN RETURN jsonb_build_object('ok', false, 'error', 'account_not_active'); END IF;
+
+  v_balance := v_folio.balance;
+  IF v_balance IS NULL OR v_balance <= 0.009 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'no_balance_to_transfer');
+  END IF;
+  IF v_acc.credit_limit > 0 AND v_acc.current_balance + v_balance > v_acc.credit_limit THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'credit_limit_exceeded',
+      'credit_limit', v_acc.credit_limit, 'new_balance', v_acc.current_balance + v_balance);
+  END IF;
+
+  SELECT * INTO v_res FROM reservations WHERE id = v_folio.reservation_id;
+  SELECT full_name INTO v_guest FROM hotel_guests WHERE id = COALESCE(v_folio.primary_guest_id, v_res.primary_guest_id);
+
+  v_item := ops__new_id('cli');
+  v_fi := ops__new_id('fi-cl');
+
+  INSERT INTO city_ledger_items (id, account_id, property_id, source_kind, source_folio_id,
+    source_reservation_id, description, amount, due_date, posted_by, metadata)
+  VALUES (v_item, p_account_id, v_folio.property_id, 'folio_transfer', p_folio_id, v_folio.reservation_id,
+    'Folio ' || COALESCE(v_res.confirmation_code, p_folio_id) || COALESCE(' · ' || v_guest, ''),
+    v_balance, COALESCE(p_due_date, CURRENT_DATE + v_acc.payment_terms_days), v_actor,
+    jsonb_build_object('folio_item_id', v_fi));
+
+  UPDATE city_ledger_accounts SET current_balance = current_balance + v_balance, updated_at = now()
+  WHERE id = p_account_id;
+
+  INSERT INTO folio_items (id, folio_id, property_id, kind, posted_at, description, quantity,
+    unit_price, amount, payment_method, reference, fiscal_status, posted_by, metadata)
+  VALUES (v_fi, p_folio_id, v_folio.property_id, 'payment', now(),
+    'Faturado para ' || v_acc.name, 1, v_balance, -v_balance, 'other',
+    'CL:' || p_account_id, 'not_applicable', v_actor,
+    jsonb_build_object('city_ledger_account_id', p_account_id, 'city_ledger_item_id', v_item));
+
+  v_close := v_res.id IS NULL OR v_res.status IN ('checked_out', 'cancelled', 'no_show');
+  UPDATE folios SET total_payments = total_payments + v_balance, balance = balance - v_balance,
+    status = CASE WHEN v_close THEN 'closed' ELSE status END,
+    closed_at = CASE WHEN v_close THEN now() ELSE closed_at END,
+    updated_at = now()
+  WHERE id = p_folio_id;
+
+  IF v_res.id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM folios WHERE reservation_id = v_res.id AND balance > 0.009) THEN
+    UPDATE reservations SET payment_status = 'paid', updated_at = now() WHERE id = v_res.id;
+  END IF;
+
+  INSERT INTO event_log (event_type, source_service, property_id, actor_id, entity_type, entity_id, payload)
+  VALUES ('city_ledger.folio_transferred', 'finance-intel', v_folio.property_id, v_actor, 'folio', p_folio_id,
+          jsonb_build_object('accountId', p_account_id, 'itemId', v_item, 'amount', v_balance));
+
+  RETURN jsonb_build_object('ok', true, 'item_id', v_item, 'transferred_amount', v_balance);
+END $$;
+
+CREATE OR REPLACE FUNCTION city_ledger_account_save(p_property_id text, p_account jsonb)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_actor text; v_id text := NULLIF(p_account->>'id', ''); v_name text := NULLIF(trim(COALESCE(p_account->>'name', '')), '');
+BEGIN
+  v_actor := ops__require_manager(p_property_id);
+  IF v_name IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'name_required'); END IF;
+  IF COALESCE(p_account->>'account_kind', 'company') NOT IN ('company', 'agency', 'corporate_event', 'group', 'other') THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'invalid_kind');
+  END IF;
+  IF v_id IS NULL THEN
+    v_id := ops__new_id('cla');
+    INSERT INTO city_ledger_accounts (id, property_id, account_kind, name, legal_name, document_type,
+      document_number, email, phone, city, state, payment_terms_days, credit_limit, notes)
+    VALUES (v_id, p_property_id, COALESCE(p_account->>'account_kind', 'company'), v_name,
+      NULLIF(p_account->>'legal_name', ''), CASE WHEN NULLIF(p_account->>'document_number', '') IS NOT NULL THEN 'cnpj' END,
+      NULLIF(p_account->>'document_number', ''), NULLIF(p_account->>'email', ''), NULLIF(p_account->>'phone', ''),
+      NULLIF(p_account->>'city', ''), NULLIF(p_account->>'state', ''),
+      COALESCE(NULLIF(p_account->>'payment_terms_days', '')::int, 30),
+      COALESCE(NULLIF(p_account->>'credit_limit', '')::numeric, 0), NULLIF(p_account->>'notes', ''));
+  ELSE
+    UPDATE city_ledger_accounts SET
+      account_kind = COALESCE(p_account->>'account_kind', account_kind), name = v_name,
+      legal_name = NULLIF(p_account->>'legal_name', ''), document_number = NULLIF(p_account->>'document_number', ''),
+      email = NULLIF(p_account->>'email', ''), phone = NULLIF(p_account->>'phone', ''),
+      payment_terms_days = COALESCE(NULLIF(p_account->>'payment_terms_days', '')::int, payment_terms_days),
+      credit_limit = COALESCE(NULLIF(p_account->>'credit_limit', '')::numeric, credit_limit),
+      status = COALESCE(NULLIF(p_account->>'status', ''), status),
+      notes = NULLIF(p_account->>'notes', ''), updated_at = now()
+    WHERE id = v_id AND property_id = p_property_id;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'account_not_found'); END IF;
+  END IF;
+  RETURN jsonb_build_object('ok', true, 'id', v_id);
+END $$;
+
+CREATE OR REPLACE FUNCTION city_ledger_overview(p_property_id text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  PERFORM ops__require_member(p_property_id);
+  RETURN jsonb_build_object(
+    'ok', true,
+    'can_manage', ops__is_manager(p_property_id),
+    'accounts', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', a.id, 'name', a.name, 'legal_name', a.legal_name, 'account_kind', a.account_kind,
+        'document_number', a.document_number, 'email', a.email, 'phone', a.phone,
+        'payment_terms_days', a.payment_terms_days, 'credit_limit', a.credit_limit,
+        'current_balance', a.current_balance, 'status', a.status, 'notes', a.notes,
+        'overdue', COALESCE((SELECT SUM(i.amount - COALESCE((i.metadata->>'paid_amount')::numeric, 0))
+                             FROM city_ledger_items i WHERE i.account_id = a.id AND i.amount > 0
+                               AND i.paid_at IS NULL AND i.due_date < CURRENT_DATE), 0),
+        'next_due', (SELECT MIN(i.due_date) FROM city_ledger_items i WHERE i.account_id = a.id
+                       AND i.amount > 0 AND i.paid_at IS NULL),
+        'last_activity', (SELECT MAX(i.posted_at) FROM city_ledger_items i WHERE i.account_id = a.id))
+        ORDER BY a.current_balance DESC, a.name)
+      FROM city_ledger_accounts a WHERE a.property_id = p_property_id), '[]'::jsonb),
+    'aging', (
+      SELECT jsonb_build_object(
+        'current', COALESCE(SUM(open_amt) FILTER (WHERE due_date >= CURRENT_DATE OR due_date IS NULL), 0),
+        'd1_30',   COALESCE(SUM(open_amt) FILTER (WHERE due_date < CURRENT_DATE AND due_date >= CURRENT_DATE - 30), 0),
+        'd31_60',  COALESCE(SUM(open_amt) FILTER (WHERE due_date < CURRENT_DATE - 30 AND due_date >= CURRENT_DATE - 60), 0),
+        'd60_plus',COALESCE(SUM(open_amt) FILTER (WHERE due_date < CURRENT_DATE - 60), 0))
+      FROM (SELECT i.due_date, i.amount - COALESCE((i.metadata->>'paid_amount')::numeric, 0) AS open_amt
+            FROM city_ledger_items i WHERE i.property_id = p_property_id AND i.amount > 0 AND i.paid_at IS NULL) o),
+    'transferable', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'folio_id', f.id, 'balance', f.balance, 'reservation_id', r.id,
+        'confirmation_code', r.confirmation_code, 'status', r.status,
+        'check_in_date', r.check_in_date, 'check_out_date', r.check_out_date,
+        'guest_name', g.full_name, 'corporate_account_id', r.corporate_account_id)
+        ORDER BY r.check_out_date DESC)
+      FROM folios f
+      JOIN reservations r ON r.id = f.reservation_id
+      LEFT JOIN hotel_guests g ON g.id = r.primary_guest_id
+      WHERE f.property_id = p_property_id AND f.status = 'open' AND f.balance > 0.009
+        AND r.status IN ('checked_in', 'checked_out')), '[]'::jsonb)
+  );
+END $$;
+
+CREATE OR REPLACE FUNCTION city_ledger_account_detail(p_account_id text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_acc city_ledger_accounts%ROWTYPE;
+BEGIN
+  SELECT * INTO v_acc FROM city_ledger_accounts WHERE id = p_account_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'account_not_found'); END IF;
+  PERFORM ops__require_member(v_acc.property_id);
+  RETURN jsonb_build_object('ok', true, 'account', to_jsonb(v_acc),
+    'items', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', i.id, 'source_kind', i.source_kind, 'description', i.description, 'amount', i.amount,
+        'due_date', i.due_date, 'paid_at', i.paid_at, 'posted_at', i.posted_at,
+        'paid_amount', COALESCE((i.metadata->>'paid_amount')::numeric, 0),
+        'confirmation_code', r.confirmation_code, 'reservation_id', i.source_reservation_id,
+        'posted_by_name', p.name) ORDER BY i.posted_at DESC)
+      FROM city_ledger_items i
+      LEFT JOIN reservations r ON r.id = i.source_reservation_id
+      LEFT JOIN profiles p ON p.id = i.posted_by
+      WHERE i.account_id = p_account_id), '[]'::jsonb));
+END $$;
+
+-- ═══════════════════════════════════════════════════════════════════
+-- §3 Pacotes — prévia de reservas elegíveis ao desconto automático
+-- ═══════════════════════════════════════════════════════════════════
+
+CREATE OR REPLACE FUNCTION package_eligible_reservations(p_property_id text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  PERFORM ops__require_member(p_property_id);
+  RETURN jsonb_build_object('ok', true, 'reservations', COALESCE((
+    SELECT jsonb_agg(row ORDER BY row->>'check_in_date') FROM (
+      SELECT jsonb_build_object(
+        'reservation_id', r.id, 'confirmation_code', r.confirmation_code, 'status', r.status,
+        'check_in_date', r.check_in_date, 'check_out_date', r.check_out_date, 'nights', r.nights,
+        'total_amount', r.total_amount, 'guest_name', g.full_name,
+        'package_id', pk.id, 'package_name', pk.name, 'package_code', pk.code,
+        'discount', pk.discount) AS row
+      FROM reservations r
+      LEFT JOIN hotel_guests g ON g.id = r.primary_guest_id
+      CROSS JOIN LATERAL (
+        SELECT pd.id, pd.name, pd.code,
+          round(CASE WHEN pd.discount_type = 'percent' THEN r.total_amount * pd.discount_value / 100
+                     WHEN pd.discount_type = 'fixed' THEN LEAST(pd.discount_value, r.total_amount)
+                     ELSE r.total_amount * pd.discount_value / NULLIF(r.nights, 0) END, 2) AS discount
+        FROM package_deals pd
+        WHERE pd.property_id = r.property_id AND pd.active AND pd.auto_apply
+          AND r.nights >= pd.min_nights AND (pd.max_nights IS NULL OR r.nights <= pd.max_nights)
+          AND (pd.valid_from IS NULL OR r.check_in_date >= pd.valid_from)
+          AND (pd.valid_to IS NULL OR r.check_in_date <= pd.valid_to)
+        ORDER BY 4 DESC NULLS LAST LIMIT 1
+      ) pk
+      WHERE r.property_id = p_property_id AND r.package_deal_id IS NULL
+        AND r.status IN ('tentative', 'confirmed')
+        AND r.check_in_date >= ops__local_date(p_property_id)
+        AND r.total_amount > 0
+      LIMIT 50) x), '[]'::jsonb));
+END $$;
+
+-- ═══════════════════════════════════════════════════════════════════
+-- §4 Manutenção preventiva — equipamentos, planos e histórico
+-- ═══════════════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS maintenance_equipment (
+  id            text PRIMARY KEY,
+  property_id   text NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  name          text NOT NULL,
+  category      text NOT NULL DEFAULT 'other'
+                CHECK (category IN ('hvac', 'electrical', 'plumbing', 'pool', 'kitchen', 'elevator',
+                                    'safety', 'laundry', 'it', 'vehicle', 'other')),
+  location      text,
+  room_id       text REFERENCES rooms(id) ON DELETE SET NULL,
+  brand         text,
+  model         text,
+  serial_number text,
+  installed_at  date,
+  warranty_until date,
+  supplier_id   text REFERENCES suppliers(id) ON DELETE SET NULL,
+  notes         text,
+  active        boolean NOT NULL DEFAULT true,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_maintenance_equipment_property ON maintenance_equipment(property_id) WHERE active;
+ALTER TABLE maintenance_equipment ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS maintenance_equipment_read ON maintenance_equipment;
+CREATE POLICY maintenance_equipment_read ON maintenance_equipment
+  FOR SELECT USING (property_id IN (SELECT property_id FROM user_property_ids()));
+
+ALTER TABLE preventive_maintenance
+  ADD COLUMN IF NOT EXISTS equipment_id text REFERENCES maintenance_equipment(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS checklist text[] NOT NULL DEFAULT '{}',
+  ADD COLUMN IF NOT EXISTS estimated_cost numeric(12,2),
+  ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now(),
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+
+CREATE TABLE IF NOT EXISTS preventive_maintenance_logs (
+  id           text PRIMARY KEY,
+  property_id  text NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  plan_id      text REFERENCES preventive_maintenance(id) ON DELETE SET NULL,
+  equipment_id text REFERENCES maintenance_equipment(id) ON DELETE SET NULL,
+  kind         text NOT NULL DEFAULT 'preventive' CHECK (kind IN ('preventive', 'corrective', 'inspection')),
+  done_at      timestamptz NOT NULL DEFAULT now(),
+  done_by      text REFERENCES profiles(id) ON DELETE SET NULL,
+  supplier_id  text REFERENCES suppliers(id) ON DELETE SET NULL,
+  supplier_name text,
+  cost         numeric(12,2) NOT NULL DEFAULT 0,
+  notes        text,
+  ticket_id    text REFERENCES maintenance_tickets(id) ON DELETE SET NULL,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pm_logs_equipment ON preventive_maintenance_logs(equipment_id, done_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pm_logs_plan ON preventive_maintenance_logs(plan_id, done_at DESC);
+ALTER TABLE preventive_maintenance_logs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS pm_logs_read ON preventive_maintenance_logs;
+CREATE POLICY pm_logs_read ON preventive_maintenance_logs
+  FOR SELECT USING (property_id IN (SELECT property_id FROM user_property_ids()));
+
+CREATE OR REPLACE FUNCTION preventive_overview(p_property_id text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_today date;
+BEGIN
+  PERFORM ops__require_member(p_property_id);
+  v_today := ops__local_date(p_property_id);
+  RETURN jsonb_build_object(
+    'ok', true, 'today', v_today, 'can_manage', ops__is_manager(p_property_id),
+    'plans', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', pm.id, 'name', pm.name, 'area', pm.area, 'type', pm.type, 'frequency_days', pm.frequency_days,
+        'last_done', pm.last_done, 'next_due', pm.next_due, 'supplier_id', pm.supplier_id,
+        'supplier_name', COALESCE(s.name, pm.supplier_name), 'notes', pm.notes,
+        'equipment_id', pm.equipment_id, 'equipment_name', e.name, 'checklist', pm.checklist,
+        'estimated_cost', pm.estimated_cost,
+        'days_left', (pm.next_due AT TIME ZONE ops__hotel_tz(p_property_id))::date - v_today)
+        ORDER BY pm.next_due)
+      FROM preventive_maintenance pm
+      LEFT JOIN maintenance_equipment e ON e.id = pm.equipment_id
+      LEFT JOIN suppliers s ON s.id = pm.supplier_id
+      WHERE pm.property_id = p_property_id AND pm.active), '[]'::jsonb),
+    'equipment', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', e.id, 'name', e.name, 'category', e.category, 'location', e.location,
+        'room_id', e.room_id, 'room_number', rm.number, 'brand', e.brand, 'model', e.model,
+        'serial_number', e.serial_number, 'installed_at', e.installed_at,
+        'warranty_until', e.warranty_until, 'supplier_id', e.supplier_id, 'supplier_name', s.name,
+        'notes', e.notes,
+        'plans_count', (SELECT COUNT(*) FROM preventive_maintenance pm WHERE pm.equipment_id = e.id AND pm.active),
+        'last_service', (SELECT MAX(l.done_at) FROM preventive_maintenance_logs l WHERE l.equipment_id = e.id),
+        'total_cost', COALESCE((SELECT SUM(l.cost) FROM preventive_maintenance_logs l WHERE l.equipment_id = e.id), 0))
+        ORDER BY e.name)
+      FROM maintenance_equipment e
+      LEFT JOIN rooms rm ON rm.id = e.room_id
+      LEFT JOIN suppliers s ON s.id = e.supplier_id
+      WHERE e.property_id = p_property_id AND e.active), '[]'::jsonb),
+    'recent_logs', COALESCE((
+      SELECT jsonb_agg(row ORDER BY row->>'done_at' DESC) FROM (
+        SELECT jsonb_build_object('id', l.id, 'kind', l.kind, 'done_at', l.done_at, 'cost', l.cost,
+          'notes', l.notes, 'plan_name', pm.name, 'equipment_name', e.name,
+          'done_by_name', p.name, 'supplier_name', COALESCE(s.name, l.supplier_name)) AS row
+        FROM preventive_maintenance_logs l
+        LEFT JOIN preventive_maintenance pm ON pm.id = l.plan_id
+        LEFT JOIN maintenance_equipment e ON e.id = l.equipment_id
+        LEFT JOIN profiles p ON p.id = l.done_by
+        LEFT JOIN suppliers s ON s.id = l.supplier_id
+        WHERE l.property_id = p_property_id ORDER BY l.done_at DESC LIMIT 20) x), '[]'::jsonb),
+    'suppliers', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name) ORDER BY s.name)
+                           FROM suppliers s WHERE s.property_id = p_property_id), '[]'::jsonb),
+    'rooms', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', r.id, 'number', r.number) ORDER BY r.number)
+                       FROM rooms r WHERE r.property_id = p_property_id AND r.active), '[]'::jsonb)
+  );
+END $$;
+
+CREATE OR REPLACE FUNCTION preventive_plan_save(p_property_id text, p_plan jsonb) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_actor text; v_id text := NULLIF(p_plan->>'id', ''); v_freq int; v_last timestamptz; v_next timestamptz;
+  v_name text := NULLIF(trim(COALESCE(p_plan->>'name', '')), '');
+BEGIN
+  v_actor := ops__require_manager(p_property_id);
+  v_freq := NULLIF(p_plan->>'frequency_days', '')::int;
+  IF v_name IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'name_required'); END IF;
+  IF v_freq IS NULL OR v_freq < 1 OR v_freq > 3650 THEN RETURN jsonb_build_object('ok', false, 'error', 'invalid_frequency'); END IF;
+  v_last := NULLIF(p_plan->>'last_done', '')::timestamptz;
+  v_next := COALESCE(NULLIF(p_plan->>'next_due', '')::timestamptz,
+                     COALESCE(v_last, now()) + make_interval(days => v_freq));
+  IF NULLIF(p_plan->>'equipment_id', '') IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM maintenance_equipment WHERE id = p_plan->>'equipment_id' AND property_id = p_property_id) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'equipment_not_found');
+  END IF;
+
+  IF v_id IS NULL THEN
+    v_id := ops__new_id('pm');
+    INSERT INTO preventive_maintenance (id, property_id, name, area, type, frequency_days, last_done, next_due,
+      supplier_id, supplier_name, notes, equipment_id, checklist, estimated_cost)
+    VALUES (v_id, p_property_id, v_name, NULLIF(p_plan->>'area', ''), NULLIF(p_plan->>'type', ''), v_freq, v_last, v_next,
+      NULLIF(p_plan->>'supplier_id', ''), (SELECT name FROM suppliers WHERE id = NULLIF(p_plan->>'supplier_id', '')),
+      NULLIF(p_plan->>'notes', ''), NULLIF(p_plan->>'equipment_id', ''),
+      COALESCE(ARRAY(SELECT jsonb_array_elements_text(COALESCE(p_plan->'checklist', '[]'::jsonb))), '{}'),
+      NULLIF(p_plan->>'estimated_cost', '')::numeric);
+  ELSE
+    UPDATE preventive_maintenance SET name = v_name, area = NULLIF(p_plan->>'area', ''),
+      type = NULLIF(p_plan->>'type', ''), frequency_days = v_freq, next_due = v_next,
+      supplier_id = NULLIF(p_plan->>'supplier_id', ''),
+      supplier_name = (SELECT name FROM suppliers WHERE id = NULLIF(p_plan->>'supplier_id', '')),
+      notes = NULLIF(p_plan->>'notes', ''), equipment_id = NULLIF(p_plan->>'equipment_id', ''),
+      checklist = COALESCE(ARRAY(SELECT jsonb_array_elements_text(COALESCE(p_plan->'checklist', '[]'::jsonb))), '{}'),
+      estimated_cost = NULLIF(p_plan->>'estimated_cost', '')::numeric, updated_at = now()
+    WHERE id = v_id AND property_id = p_property_id;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'plan_not_found'); END IF;
+  END IF;
+
+  INSERT INTO event_log (event_type, source_service, property_id, actor_id, entity_type, entity_id, payload)
+  VALUES ('preventive.saved', 'operations', p_property_id, v_actor, 'preventive', v_id, p_plan);
+  RETURN jsonb_build_object('ok', true, 'id', v_id);
+END $$;
+
+CREATE OR REPLACE FUNCTION preventive_plan_delete(p_plan_id text) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_pid text; v_actor text;
+BEGIN
+  SELECT property_id INTO v_pid FROM preventive_maintenance WHERE id = p_plan_id;
+  IF v_pid IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'plan_not_found'); END IF;
+  v_actor := ops__require_manager(v_pid);
+  -- Desativa (mantém o histórico de execuções apontando para o plano).
+  UPDATE preventive_maintenance SET active = false, updated_at = now() WHERE id = p_plan_id;
+  INSERT INTO event_log (event_type, source_service, property_id, actor_id, entity_type, entity_id, payload)
+  VALUES ('preventive.archived', 'operations', v_pid, v_actor, 'preventive', p_plan_id, '{}'::jsonb);
+  RETURN jsonb_build_object('ok', true);
+END $$;
+
+CREATE OR REPLACE FUNCTION preventive_plan_complete(
+  p_plan_id text, p_done_at timestamptz DEFAULT now(), p_cost numeric DEFAULT 0,
+  p_notes text DEFAULT NULL, p_supplier_id text DEFAULT NULL
+) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_plan preventive_maintenance%ROWTYPE; v_actor text; v_log text; v_next timestamptz;
+BEGIN
+  SELECT * INTO v_plan FROM preventive_maintenance WHERE id = p_plan_id AND active;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'plan_not_found'); END IF;
+  v_actor := ops__require_member(v_plan.property_id);
+  IF p_done_at > now() + interval '1 hour' THEN RETURN jsonb_build_object('ok', false, 'error', 'future_date'); END IF;
+  IF COALESCE(p_cost, 0) < 0 THEN RETURN jsonb_build_object('ok', false, 'error', 'invalid_cost'); END IF;
+
+  v_log := ops__new_id('pml');
+  INSERT INTO preventive_maintenance_logs (id, property_id, plan_id, equipment_id, kind, done_at, done_by,
+    supplier_id, supplier_name, cost, notes)
+  VALUES (v_log, v_plan.property_id, p_plan_id, v_plan.equipment_id, 'preventive', COALESCE(p_done_at, now()), v_actor,
+    COALESCE(NULLIF(p_supplier_id, ''), v_plan.supplier_id),
+    (SELECT name FROM suppliers WHERE id = COALESCE(NULLIF(p_supplier_id, ''), v_plan.supplier_id)),
+    COALESCE(p_cost, 0), NULLIF(trim(COALESCE(p_notes, '')), ''));
+
+  v_next := COALESCE(p_done_at, now()) + make_interval(days => v_plan.frequency_days);
+  UPDATE preventive_maintenance SET last_done = COALESCE(p_done_at, now()), next_due = v_next, updated_at = now()
+  WHERE id = p_plan_id;
+
+  INSERT INTO event_log (event_type, source_service, property_id, actor_id, entity_type, entity_id, payload)
+  VALUES ('preventive.completed', 'operations', v_plan.property_id, v_actor, 'preventive', p_plan_id,
+          jsonb_build_object('logId', v_log, 'cost', COALESCE(p_cost, 0), 'nextDue', v_next));
+  RETURN jsonb_build_object('ok', true, 'log_id', v_log, 'next_due', v_next);
+END $$;
+
+CREATE OR REPLACE FUNCTION maintenance_equipment_save(p_property_id text, p_equipment jsonb) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_actor text; v_id text := NULLIF(p_equipment->>'id', ''); v_name text := NULLIF(trim(COALESCE(p_equipment->>'name', '')), '');
+BEGIN
+  v_actor := ops__require_manager(p_property_id);
+  IF v_name IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'name_required'); END IF;
+  IF COALESCE(p_equipment->>'category', 'other') NOT IN ('hvac', 'electrical', 'plumbing', 'pool', 'kitchen',
+       'elevator', 'safety', 'laundry', 'it', 'vehicle', 'other') THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'invalid_category');
+  END IF;
+  IF v_id IS NULL THEN
+    v_id := ops__new_id('eq');
+    INSERT INTO maintenance_equipment (id, property_id, name, category, location, room_id, brand, model,
+      serial_number, installed_at, warranty_until, supplier_id, notes)
+    VALUES (v_id, p_property_id, v_name, COALESCE(p_equipment->>'category', 'other'),
+      NULLIF(p_equipment->>'location', ''), NULLIF(p_equipment->>'room_id', ''), NULLIF(p_equipment->>'brand', ''),
+      NULLIF(p_equipment->>'model', ''), NULLIF(p_equipment->>'serial_number', ''),
+      NULLIF(p_equipment->>'installed_at', '')::date, NULLIF(p_equipment->>'warranty_until', '')::date,
+      NULLIF(p_equipment->>'supplier_id', ''), NULLIF(p_equipment->>'notes', ''));
+  ELSE
+    UPDATE maintenance_equipment SET name = v_name, category = COALESCE(p_equipment->>'category', category),
+      location = NULLIF(p_equipment->>'location', ''), room_id = NULLIF(p_equipment->>'room_id', ''),
+      brand = NULLIF(p_equipment->>'brand', ''), model = NULLIF(p_equipment->>'model', ''),
+      serial_number = NULLIF(p_equipment->>'serial_number', ''),
+      installed_at = NULLIF(p_equipment->>'installed_at', '')::date,
+      warranty_until = NULLIF(p_equipment->>'warranty_until', '')::date,
+      supplier_id = NULLIF(p_equipment->>'supplier_id', ''), notes = NULLIF(p_equipment->>'notes', ''),
+      updated_at = now()
+    WHERE id = v_id AND property_id = p_property_id;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'equipment_not_found'); END IF;
+  END IF;
+  INSERT INTO event_log (event_type, source_service, property_id, actor_id, entity_type, entity_id, payload)
+  VALUES ('equipment.saved', 'operations', p_property_id, v_actor, 'equipment', v_id, p_equipment);
+  RETURN jsonb_build_object('ok', true, 'id', v_id);
+END $$;
+
+CREATE OR REPLACE FUNCTION maintenance_equipment_archive(p_equipment_id text) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_pid text; v_actor text;
+BEGIN
+  SELECT property_id INTO v_pid FROM maintenance_equipment WHERE id = p_equipment_id;
+  IF v_pid IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'equipment_not_found'); END IF;
+  v_actor := ops__require_manager(v_pid);
+  UPDATE maintenance_equipment SET active = false, updated_at = now() WHERE id = p_equipment_id;
+  UPDATE preventive_maintenance SET active = false, updated_at = now() WHERE equipment_id = p_equipment_id;
+  INSERT INTO event_log (event_type, source_service, property_id, actor_id, entity_type, entity_id, payload)
+  VALUES ('equipment.archived', 'operations', v_pid, v_actor, 'equipment', p_equipment_id, '{}'::jsonb);
+  RETURN jsonb_build_object('ok', true);
+END $$;
+
+CREATE OR REPLACE FUNCTION maintenance_equipment_history(p_equipment_id text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_pid text;
+BEGIN
+  SELECT property_id INTO v_pid FROM maintenance_equipment WHERE id = p_equipment_id;
+  IF v_pid IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'equipment_not_found'); END IF;
+  PERFORM ops__require_member(v_pid);
+  RETURN jsonb_build_object('ok', true,
+    'logs', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('id', l.id, 'kind', l.kind, 'done_at', l.done_at, 'cost', l.cost,
+        'notes', l.notes, 'plan_name', pm.name, 'done_by_name', p.name,
+        'supplier_name', COALESCE(s.name, l.supplier_name), 'ticket_id', l.ticket_id) ORDER BY l.done_at DESC)
+      FROM preventive_maintenance_logs l
+      LEFT JOIN preventive_maintenance pm ON pm.id = l.plan_id
+      LEFT JOIN profiles p ON p.id = l.done_by
+      LEFT JOIN suppliers s ON s.id = l.supplier_id
+      WHERE l.equipment_id = p_equipment_id), '[]'::jsonb),
+    'tickets', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'status', t.status,
+        'priority', t.priority, 'created_at', t.created_at, 'resolved_at', t.resolved_at) ORDER BY t.created_at DESC)
+      FROM maintenance_tickets t
+      WHERE t.property_id = v_pid AND t.area IS NOT NULL
+        AND t.area = (SELECT COALESCE(location, name) FROM maintenance_equipment WHERE id = p_equipment_id)), '[]'::jsonb));
+END $$;
+
+-- ═══════════════════════════════════════════════════════════════════
+-- §5 Ponto eletrônico (REP-P · Portaria MTP 671/2021)
+-- ═══════════════════════════════════════════════════════════════════
+-- Marcação imutável com NSR sequencial por propriedade e hash SHA-256
+-- encadeado (cada registro inclui o hash do anterior). Correções viram
+-- marcações novas com source = 'manual' e justificativa — nada é editado.
+
+ALTER TABLE time_clock_entries
+  ADD COLUMN IF NOT EXISTS nsr bigint,
+  ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'web' CHECK (source IN ('web', 'mobile', 'manual', 'kiosk')),
+  ADD COLUMN IF NOT EXISTS hash text,
+  ADD COLUMN IF NOT EXISTS recorded_by text REFERENCES profiles(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS justification text;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_clock_property_nsr ON time_clock_entries(property_id, nsr) WHERE nsr IS NOT NULL;
+
+-- Cadastro do empregado para o ponto (CPF é exigido no AFD). Leitura só
+-- de gestores e do próprio empregado.
+CREATE TABLE IF NOT EXISTS time_clock_employees (
+  property_id      text NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  profile_id       text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  cpf              text,
+  pis              text,
+  admission_date   date,
+  daily_minutes    integer NOT NULL DEFAULT 480 CHECK (daily_minutes BETWEEN 60 AND 720),
+  break_minutes    integer NOT NULL DEFAULT 60 CHECK (break_minutes BETWEEN 0 AND 240),
+  work_days        integer[] NOT NULL DEFAULT ARRAY[1,2,3,4,5,6],
+  active           boolean NOT NULL DEFAULT true,
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (property_id, profile_id)
+);
+ALTER TABLE time_clock_employees ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS time_clock_employees_read ON time_clock_employees;
+CREATE POLICY time_clock_employees_read ON time_clock_employees FOR SELECT USING (
+  staff_is_self(profile_id) OR EXISTS (
+    SELECT 1 FROM property_memberships pm WHERE pm.auth_user_id = auth.uid()
+      AND pm.property_id = time_clock_employees.property_id AND pm.role IN ('owner', 'manager')));
+
+CREATE OR REPLACE FUNCTION time_clock__insert(
+  p_property_id text, p_staff_id text, p_kind text, p_at timestamptz,
+  p_source text, p_note text, p_justification text, p_recorded_by text,
+  p_lat numeric DEFAULT NULL, p_lng numeric DEFAULT NULL
+) RETURNS time_clock_entries LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_prev text; v_nsr bigint; v_row time_clock_entries; v_cpf text;
+BEGIN
+  -- Serializa a numeração por propriedade.
+  PERFORM pg_advisory_xact_lock(hashtext('time_clock:' || p_property_id));
+  SELECT COALESCE(MAX(nsr), 0) + 1 INTO v_nsr FROM time_clock_entries WHERE property_id = p_property_id;
+  SELECT hash INTO v_prev FROM time_clock_entries WHERE property_id = p_property_id AND nsr = v_nsr - 1;
+  SELECT cpf INTO v_cpf FROM time_clock_employees WHERE property_id = p_property_id AND profile_id = p_staff_id;
+
+  INSERT INTO time_clock_entries (id, property_id, staff_id, kind, at, note, geo_lat, geo_lng,
+    nsr, source, hash, recorded_by, justification)
+  VALUES (ops__new_id('tc'), p_property_id, p_staff_id, p_kind, p_at, p_note, p_lat, p_lng,
+    v_nsr, p_source,
+    encode(extensions.digest(convert_to(
+      COALESCE(v_prev, '') || '|' || v_nsr || '|' || to_char(p_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS')
+      || '|' || COALESCE(v_cpf, p_staff_id) || '|' || p_kind, 'UTF8'), 'sha256'), 'hex'),
+    p_recorded_by, p_justification)
+  RETURNING * INTO v_row;
+  RETURN v_row;
+END $$;
+
+-- Marca o ponto do próprio usuário. Alterna entrada/saída automaticamente.
+CREATE OR REPLACE FUNCTION time_clock_punch(
+  p_property_id text, p_note text DEFAULT NULL, p_lat numeric DEFAULT NULL, p_lng numeric DEFAULT NULL,
+  p_source text DEFAULT 'web'
+) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_me text; v_last time_clock_entries; v_kind text; v_row time_clock_entries; v_hotel record;
+BEGIN
+  v_me := ops__require_member(p_property_id);
+  IF v_me IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'no_profile'); END IF;
+  SELECT * INTO v_last FROM time_clock_entries WHERE property_id = p_property_id AND staff_id = v_me
+  ORDER BY at DESC LIMIT 1;
+  IF v_last.id IS NOT NULL AND v_last.at > now() - interval '1 minute' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'too_soon');
+  END IF;
+  v_kind := CASE WHEN v_last.kind = 'clock_in' THEN 'clock_out' ELSE 'clock_in' END;
+  v_row := time_clock__insert(p_property_id, v_me, v_kind, now(),
+    CASE WHEN p_source IN ('web', 'mobile', 'kiosk') THEN p_source ELSE 'web' END,
+    NULLIF(trim(COALESCE(p_note, '')), ''), NULL, v_me, p_lat, p_lng);
+
+  INSERT INTO event_log (event_type, source_service, property_id, actor_id, entity_type, entity_id, payload)
+  VALUES (CASE WHEN v_kind = 'clock_in' THEN 'time.clock_in' ELSE 'time.clock_out' END, 'operations',
+          p_property_id, v_me, 'time_clock', v_row.id, jsonb_build_object('nsr', v_row.nsr));
+
+  SELECT COALESCE(h.legal_name, pr.name) AS legal_name, h.cnpj INTO v_hotel
+  FROM properties pr LEFT JOIN hotels h ON h.property_id = pr.id WHERE pr.id = p_property_id;
+
+  RETURN jsonb_build_object('ok', true, 'entry', to_jsonb(v_row),
+    'receipt', jsonb_build_object(
+      'nsr', v_row.nsr, 'at', v_row.at, 'kind', v_kind, 'hash', v_row.hash,
+      'employer', v_hotel.legal_name, 'cnpj', v_hotel.cnpj,
+      'employee', (SELECT name FROM profiles WHERE id = v_me),
+      'cpf', (SELECT cpf FROM time_clock_employees WHERE property_id = p_property_id AND profile_id = v_me),
+      'timezone', ops__hotel_tz(p_property_id)));
+END $$;
+
+CREATE OR REPLACE FUNCTION time_clock_status(p_property_id text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_me text; v_tz text; v_today date;
+BEGIN
+  v_me := ops__require_member(p_property_id);
+  v_tz := ops__hotel_tz(p_property_id);
+  v_today := ops__local_date(p_property_id);
+  RETURN jsonb_build_object('ok', true, 'today', v_today, 'timezone', v_tz,
+    'profile_id', v_me, 'name', (SELECT name FROM profiles WHERE id = v_me),
+    'last', (SELECT to_jsonb(e) FROM time_clock_entries e WHERE e.property_id = p_property_id AND e.staff_id = v_me
+             ORDER BY e.at DESC LIMIT 1),
+    'entries_today', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', e.id, 'kind', e.kind, 'at', e.at,
+                        'nsr', e.nsr, 'source', e.source, 'hash', e.hash) ORDER BY e.at)
+                      FROM time_clock_entries e WHERE e.property_id = p_property_id AND e.staff_id = v_me
+                        AND (e.at AT TIME ZONE v_tz)::date = v_today), '[]'::jsonb),
+    'shift_today', (SELECT jsonb_build_object('starts_at', s.starts_at, 'ends_at', s.ends_at, 'role', s.role)
+                    FROM staff_shifts s WHERE s.property_id = p_property_id AND s.staff_id = v_me
+                      AND (s.starts_at AT TIME ZONE v_tz)::date = v_today AND s.status <> 'cancelled'
+                    ORDER BY s.starts_at LIMIT 1));
+END $$;
+
+-- Espelho de ponto mensal (dia a dia). Empregado vê o seu; gestor vê todos.
+CREATE OR REPLACE FUNCTION time_clock_mirror(p_property_id text, p_staff_id text, p_month date)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_me text; v_tz text; v_from date := date_trunc('month', p_month)::date;
+  v_to date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
+  v_emp record; v_days jsonb; v_worked int; v_expected int;
+BEGIN
+  v_me := ops__require_member(p_property_id);
+  IF p_staff_id IS DISTINCT FROM v_me AND NOT ops__is_manager(p_property_id) THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+  END IF;
+  v_tz := ops__hotel_tz(p_property_id);
+  SELECT COALESCE(e.daily_minutes, 480) AS daily_minutes, COALESCE(e.work_days, ARRAY[1,2,3,4,5,6]) AS work_days,
+         e.cpf, e.pis, e.admission_date
+  INTO v_emp FROM (SELECT 1) one
+  LEFT JOIN time_clock_employees e ON e.property_id = p_property_id AND e.profile_id = p_staff_id;
+
+  WITH days AS (
+    SELECT d::date AS day FROM generate_series(v_from, v_to, interval '1 day') d
+  ), marks AS (
+    SELECT (e.at AT TIME ZONE v_tz)::date AS day, e.kind, e.at, e.nsr, e.source, e.justification,
+           LEAD(e.at) OVER (PARTITION BY (e.at AT TIME ZONE v_tz)::date ORDER BY e.at) AS next_at,
+           LEAD(e.kind) OVER (PARTITION BY (e.at AT TIME ZONE v_tz)::date ORDER BY e.at) AS next_kind
+    FROM time_clock_entries e
+    WHERE e.property_id = p_property_id AND e.staff_id = p_staff_id
+      AND (e.at AT TIME ZONE v_tz)::date BETWEEN v_from AND v_to
+  ), per_day AS (
+    SELECT d.day,
+      COALESCE(jsonb_agg(jsonb_build_object('kind', m.kind, 'at', m.at, 'time', to_char(m.at AT TIME ZONE v_tz, 'HH24:MI'),
+        'nsr', m.nsr, 'source', m.source, 'justification', m.justification) ORDER BY m.at)
+        FILTER (WHERE m.at IS NOT NULL), '[]'::jsonb) AS marks,
+      COALESCE(SUM(EXTRACT(EPOCH FROM (m.next_at - m.at)) / 60)
+        FILTER (WHERE m.kind = 'clock_in' AND m.next_kind = 'clock_out'), 0)::int AS worked,
+      CASE WHEN EXTRACT(ISODOW FROM d.day)::int = ANY(v_emp.work_days) THEN v_emp.daily_minutes ELSE 0 END AS expected,
+      COUNT(m.at) FILTER (WHERE m.at IS NOT NULL) % 2 = 1 AS incomplete
+    FROM days d LEFT JOIN marks m ON m.day = d.day
+    GROUP BY d.day
+  )
+  SELECT jsonb_agg(jsonb_build_object('day', day, 'marks', marks, 'worked_minutes', worked,
+           'expected_minutes', CASE WHEN day <= ops__local_date(p_property_id) THEN expected ELSE 0 END,
+           'balance_minutes', CASE WHEN day <= ops__local_date(p_property_id) THEN worked - expected ELSE 0 END,
+           'incomplete', incomplete) ORDER BY day),
+         SUM(worked), SUM(CASE WHEN day <= ops__local_date(p_property_id) THEN expected ELSE 0 END)
+  INTO v_days, v_worked, v_expected FROM per_day;
+
+  RETURN jsonb_build_object('ok', true, 'from', v_from, 'to', v_to, 'timezone', v_tz,
+    'staff', jsonb_build_object('id', p_staff_id, 'name', (SELECT name FROM profiles WHERE id = p_staff_id),
+      'cpf', v_emp.cpf, 'pis', v_emp.pis, 'admission_date', v_emp.admission_date,
+      'daily_minutes', v_emp.daily_minutes),
+    'employer', (SELECT jsonb_build_object('legal_name', COALESCE(h.legal_name, pr.name), 'cnpj', h.cnpj)
+                 FROM properties pr LEFT JOIN hotels h ON h.property_id = pr.id WHERE pr.id = p_property_id),
+    'days', COALESCE(v_days, '[]'::jsonb),
+    'totals', jsonb_build_object('worked_minutes', COALESCE(v_worked, 0), 'expected_minutes', COALESCE(v_expected, 0),
+      'balance_minutes', COALESCE(v_worked, 0) - COALESCE(v_expected, 0)));
+END $$;
+
+CREATE OR REPLACE FUNCTION time_clock_team(p_property_id text, p_month date) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_tz text; v_from date := date_trunc('month', p_month)::date;
+        v_to date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
+BEGIN
+  PERFORM ops__require_manager(p_property_id);
+  v_tz := ops__hotel_tz(p_property_id);
+  RETURN jsonb_build_object('ok', true, 'from', v_from, 'to', v_to,
+    'team', COALESCE((
+      SELECT jsonb_agg(row ORDER BY row->>'name') FROM (
+        SELECT jsonb_build_object(
+          'profile_id', p.id, 'name', p.name, 'staff_role', p.staff_role,
+          'cpf', e.cpf, 'pis', e.pis, 'admission_date', e.admission_date,
+          'daily_minutes', COALESCE(e.daily_minutes, 480), 'registered', e.profile_id IS NOT NULL,
+          'marks', (SELECT COUNT(*) FROM time_clock_entries t WHERE t.property_id = p_property_id AND t.staff_id = p.id
+                      AND (t.at AT TIME ZONE v_tz)::date BETWEEN v_from AND v_to),
+          'manual_marks', (SELECT COUNT(*) FROM time_clock_entries t WHERE t.property_id = p_property_id AND t.staff_id = p.id
+                      AND t.source = 'manual' AND (t.at AT TIME ZONE v_tz)::date BETWEEN v_from AND v_to),
+          'last_at', (SELECT MAX(t.at) FROM time_clock_entries t WHERE t.property_id = p_property_id AND t.staff_id = p.id),
+          'on_duty', (SELECT t.kind = 'clock_in' FROM time_clock_entries t WHERE t.property_id = p_property_id
+                        AND t.staff_id = p.id ORDER BY t.at DESC LIMIT 1)) AS row
+        FROM profiles p
+        LEFT JOIN time_clock_employees e ON e.property_id = p_property_id AND e.profile_id = p.id
+        WHERE p.property_id = p_property_id AND COALESCE(p.active, true) AND p.role IN ('staff', 'manager')
+      ) x), '[]'::jsonb));
+END $$;
+
+CREATE OR REPLACE FUNCTION time_clock_employee_save(p_property_id text, p_profile_id text, p_data jsonb)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_actor text; v_cpf text := regexp_replace(COALESCE(p_data->>'cpf', ''), '\D', '', 'g');
+BEGIN
+  v_actor := ops__require_manager(p_property_id);
+  IF NOT EXISTS (SELECT 1 FROM profiles WHERE id = p_profile_id AND property_id = p_property_id) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'profile_not_found');
+  END IF;
+  IF v_cpf <> '' AND length(v_cpf) <> 11 THEN RETURN jsonb_build_object('ok', false, 'error', 'invalid_cpf'); END IF;
+  INSERT INTO time_clock_employees (property_id, profile_id, cpf, pis, admission_date, daily_minutes, break_minutes)
+  VALUES (p_property_id, p_profile_id, NULLIF(v_cpf, ''), NULLIF(regexp_replace(COALESCE(p_data->>'pis', ''), '\D', '', 'g'), ''),
+          NULLIF(p_data->>'admission_date', '')::date, COALESCE(NULLIF(p_data->>'daily_minutes', '')::int, 480),
+          COALESCE(NULLIF(p_data->>'break_minutes', '')::int, 60))
+  ON CONFLICT (property_id, profile_id) DO UPDATE SET
+    cpf = EXCLUDED.cpf, pis = EXCLUDED.pis, admission_date = EXCLUDED.admission_date,
+    daily_minutes = EXCLUDED.daily_minutes, break_minutes = EXCLUDED.break_minutes, updated_at = now();
+  RETURN jsonb_build_object('ok', true);
+END $$;
+
+-- Marcação manual (esquecimento, falha do dispositivo). Exige justificativa.
+CREATE OR REPLACE FUNCTION time_clock_manual_entry(
+  p_property_id text, p_staff_id text, p_kind text, p_at timestamptz, p_justification text
+) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_actor text; v_row time_clock_entries;
+BEGIN
+  v_actor := ops__require_manager(p_property_id);
+  IF p_kind NOT IN ('clock_in', 'clock_out') THEN RETURN jsonb_build_object('ok', false, 'error', 'invalid_kind'); END IF;
+  IF length(trim(COALESCE(p_justification, ''))) < 5 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'justification_required');
+  END IF;
+  IF p_at > now() THEN RETURN jsonb_build_object('ok', false, 'error', 'future_date'); END IF;
+  IF NOT EXISTS (SELECT 1 FROM profiles WHERE id = p_staff_id AND property_id = p_property_id) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'profile_not_found');
+  END IF;
+  v_row := time_clock__insert(p_property_id, p_staff_id, p_kind, p_at, 'manual', NULL, trim(p_justification), v_actor);
+  INSERT INTO event_log (event_type, source_service, property_id, actor_id, entity_type, entity_id, payload)
+  VALUES ('time.manual_entry', 'operations', p_property_id, v_actor, 'time_clock', v_row.id,
+          jsonb_build_object('staffId', p_staff_id, 'kind', p_kind, 'at', p_at, 'nsr', v_row.nsr));
+  RETURN jsonb_build_object('ok', true, 'entry', to_jsonb(v_row));
+END $$;
+
+-- AFD (Arquivo Fonte de Dados) — leiaute 003 do Anexo I da Portaria 671,
+-- registros tipo 1 (cabeçalho), 7 (marcação REP-P) e 9 (trailer).
+CREATE OR REPLACE FUNCTION time_clock_afd_export(p_property_id text, p_from date, p_to date) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_tz text; v_lines text[] := ARRAY[]::text[]; v_h record; v_count int := 0; v_e record;
+  v_offset text; v_missing int;
+BEGIN
+  PERFORM ops__require_manager(p_property_id);
+  IF p_to < p_from OR p_to - p_from > 366 THEN RETURN jsonb_build_object('ok', false, 'error', 'invalid_period'); END IF;
+  v_tz := ops__hotel_tz(p_property_id);
+  SELECT regexp_replace(COALESCE(h.cnpj, ''), '\D', '', 'g') AS cnpj, COALESCE(h.legal_name, pr.name) AS legal_name
+  INTO v_h FROM properties pr LEFT JOIN hotels h ON h.property_id = pr.id WHERE pr.id = p_property_id;
+
+  v_offset := replace(to_char(now() AT TIME ZONE v_tz - now() AT TIME ZONE 'UTC', 'HH24MI'), ':', '');
+  v_offset := CASE WHEN (now() AT TIME ZONE v_tz) < (now() AT TIME ZONE 'UTC') THEN '-' ELSE '+' END
+              || lpad(abs(EXTRACT(HOUR FROM (now() AT TIME ZONE v_tz - now() AT TIME ZONE 'UTC')))::int::text, 2, '0')
+              || lpad(abs(EXTRACT(MINUTE FROM (now() AT TIME ZONE v_tz - now() AT TIME ZONE 'UTC')))::int::text, 2, '0');
+
+  v_lines := v_lines || (
+    '000000000' || '1' || '1' || lpad(v_h.cnpj, 14, '0') || lpad('', 14, '0')
+    || rpad(left(v_h.legal_name, 150), 150) || lpad('', 17, '0')
+    || to_char(p_from, 'YYYY-MM-DD') || to_char(p_to, 'YYYY-MM-DD')
+    || to_char(now() AT TIME ZONE v_tz, 'YYYY-MM-DD"T"HH24:MI:"00"') || v_offset
+    || '003' || '1' || lpad(v_h.cnpj, 14, '0') || rpad('MOBIUS HOTEL PMS', 30));
+
+  SELECT COUNT(*) INTO v_missing
+  FROM (SELECT DISTINCT e.staff_id FROM time_clock_entries e
+        LEFT JOIN time_clock_employees te ON te.property_id = e.property_id AND te.profile_id = e.staff_id
+        WHERE e.property_id = p_property_id AND (e.at AT TIME ZONE v_tz)::date BETWEEN p_from AND p_to
+          AND te.cpf IS NULL) s;
+
+  FOR v_e IN
+    SELECT e.nsr, e.at, e.created_at, e.source, e.hash, te.cpf
+    FROM time_clock_entries e
+    LEFT JOIN time_clock_employees te ON te.property_id = e.property_id AND te.profile_id = e.staff_id
+    WHERE e.property_id = p_property_id AND e.nsr IS NOT NULL
+      AND (e.at AT TIME ZONE v_tz)::date BETWEEN p_from AND p_to
+    ORDER BY e.nsr
+  LOOP
+    v_count := v_count + 1;
+    v_lines := v_lines || (
+      lpad(v_e.nsr::text, 9, '0') || '7'
+      || to_char(v_e.at AT TIME ZONE v_tz, 'YYYY-MM-DD"T"HH24:MI:"00"') || v_offset
+      || lpad(COALESCE(v_e.cpf, ''), 12, '0')
+      || to_char(v_e.created_at AT TIME ZONE v_tz, 'YYYY-MM-DD"T"HH24:MI:SS') || v_offset
+      || CASE v_e.source WHEN 'mobile' THEN '01' WHEN 'web' THEN '02' WHEN 'kiosk' THEN '04' ELSE '05' END
+      || CASE WHEN v_e.source = 'manual' THEN '1' ELSE '0' END
+      || rpad(COALESCE(v_e.hash, ''), 64, '0'));
+  END LOOP;
+
+  v_lines := v_lines || ('999999999' || lpad('0', 9, '0') || lpad('0', 9, '0') || lpad('0', 9, '0')
+                        || lpad('0', 9, '0') || lpad('0', 9, '0') || lpad(v_count::text, 9, '0') || '9');
+
+  RETURN jsonb_build_object('ok', true,
+    'filename', 'AFD' || COALESCE(NULLIF(v_h.cnpj, ''), p_property_id) || to_char(p_from, 'YYYYMMDD') || to_char(p_to, 'YYYYMMDD') || '.txt',
+    'content', array_to_string(v_lines, E'\r\n') || E'\r\n',
+    'records', v_count, 'missing_cpf', v_missing, 'cnpj_missing', COALESCE(v_h.cnpj, '') = '');
+END $$;

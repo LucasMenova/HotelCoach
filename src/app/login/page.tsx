@@ -1,15 +1,18 @@
 'use client'
 
-import { Suspense, useEffect, useState, FormEvent } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, FormEvent } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/contexts/AuthContext'
-import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react'
+import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, LogOut } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SmartLoader } from '@/components/loading/SmartLoader'
 import { Logo } from '@/components/brand/Logo'
 import { MobiusHero } from '@/components/fx/MobiusHero'
 import { Reveal } from '@/components/fx/Motion'
+import { supabase } from '@/lib/supabase'
+import { MfaChallenge } from '@/components/auth/MfaChallenge'
+import { currentAal } from '@/components/auth/mfa'
 
 function dashboardPathFor(role: 'owner' | 'manager' | 'staff' | 'guest' | undefined): string {
   if (role === 'owner') return '/owner'
@@ -18,25 +21,70 @@ function dashboardPathFor(role: 'owner' | 'manager' | 'staff' | 'guest' | undefi
   return '/'
 }
 
+function safeNext(raw: string | null): string | null {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/login')) return null
+  return raw
+}
+
 function LoginForm() {
-  const { login, currentUser, loading } = useAuth()
+  const { login, logout, currentUser, loading } = useAuth()
   const router = useRouter()
   const searchParams = useSearchParams()
-  const nextPath = searchParams.get('next')
+  const nextPath = safeNext(searchParams.get('next'))
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 'password' → senha · 'mfa' → código do autenticador (sessão AAL1 com fator)
+  const [phase, setPhase] = useState<'password' | 'mfa'>('password')
+  const aalChecked = useRef<string | null>(null)
 
-  // If already logged in (or login succeeds and AuthContext hydrates), redirect.
-  useEffect(() => {
-    if (loading) return
-    if (!currentUser) return
-    const target = nextPath && nextPath.startsWith('/') ? nextPath : dashboardPathFor(currentUser.role)
+  const goToApp = useCallback(() => {
+    const target = nextPath ?? dashboardPathFor(currentUser?.role)
     router.replace(target)
-  }, [currentUser, loading, nextPath, router])
+  }, [currentUser?.role, nextPath, router])
+
+  // Logado (ou login acabou de hidratar o AuthContext): se a conta tem
+  // verificação em duas etapas e a sessão ainda é AAL1, mostra o passo do
+  // código; senão segue para o app.
+  useEffect(() => {
+    if (loading || !currentUser) return
+    if (aalChecked.current === currentUser.id) return
+    aalChecked.current = currentUser.id
+    let alive = true
+    currentAal()
+      .then(({ current, next }) => {
+        if (!alive) return
+        if (next === 'aal2' && current !== 'aal2') {
+          setPhase('mfa')
+          setSubmitting(false)
+          return
+        }
+        goToApp()
+      })
+      .catch(() => {
+        if (alive) goToApp()
+      })
+    return () => {
+      alive = false
+    }
+  }, [currentUser, loading, goToApp])
+
+  const leaveMfa = async () => {
+    await logout()
+    aalChecked.current = null
+    setPhase('password')
+    setPassword('')
+    setSubmitting(false)
+  }
+
+  const onRecovered = async (remaining: number) => {
+    // Fatores removidos no servidor: renova a sessão e leva ao cadastro de um novo autenticador.
+    await supabase.auth.refreshSession()
+    router.replace(`/settings/security?recovered=1&remaining=${remaining}`)
+  }
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -108,6 +156,27 @@ function LoginForm() {
 
       {/* Formulário de vidro */}
       <section className="relative flex flex-col items-center justify-center px-5 py-12 lg:px-12">
+        {phase === 'mfa' ? (
+          <Reveal className="w-full max-w-md">
+            <div className="mb-8">
+              <p className="kicker mb-3">Verificação em duas etapas</p>
+              <h2 className="font-display text-[34px] leading-tight tracking-[-0.02em] text-ink-700">
+                {currentUser ? `Confirme que é você, ${currentUser.name.split(' ')[0]}.` : 'Confirme que é você.'}
+              </h2>
+              <p className="mt-2 text-sm text-ink-400">Senha conferida. Falta o código do seu autenticador.</p>
+            </div>
+            <div className="glass-strong liquid-edge rounded-[28px] p-7">
+              <MfaChallenge allowRecovery onVerified={goToApp} onRecovered={onRecovered} submitLabel="Entrar" />
+            </div>
+            <div className="mt-6 flex justify-center">
+              <button type="button" onClick={() => void leaveMfa()} className="cc-btn-ghost !text-xs">
+                <LogOut size={14} strokeWidth={1.5} />
+                Entrar com outra conta
+              </button>
+            </div>
+            <p className="mono-label mt-6 text-center">Mobius Hotel · {new Date().getFullYear()}</p>
+          </Reveal>
+        ) : (
         <Reveal className="w-full max-w-md">
           <div className="mb-8">
             <p className="kicker mb-3">Acesso</p>
@@ -217,6 +286,7 @@ function LoginForm() {
             <p className="mono-label mt-3">Mobius Hotel · {new Date().getFullYear()}</p>
           </div>
         </Reveal>
+        )}
       </section>
     </div>
   )

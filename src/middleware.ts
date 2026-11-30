@@ -7,6 +7,11 @@
 //   3. Redirect already-authenticated users trying to access /login or /forgot-password
 //      to their role dashboard.
 //   4. Block cross-role access (staff hitting /owner/* → /forbidden).
+//   5. MFA (TOTP): quem tem fator verificado precisa de sessão AAL2 nas áreas
+//      autenticadas (o passo do código fica no /login). Quem não tem fator e
+//      cujo papel é exigido pela política do hotel (auth_mfa_policies) vai
+//      para /settings/security cadastrar — sem fator e sem política, passa.
+//   6. /book/checkin/<token> (rota antiga) → /checkin/<token>, preservando o token.
 //
 // Role is read from app_metadata.role (authoritative) or user_metadata.role
 // (set by our seed script). We do NOT hit the profiles table here — middleware
@@ -37,10 +42,53 @@ function getAalFromJwt(jwt: string | undefined): 'aal1' | 'aal2' | null {
   }
 }
 
-// Roles que exigem MFA (AAL2). Manager e staff podem ser AAL1.
-// Owner SEMPRE AAL2 — controla finanças, aprovações, e acesso à
-// observabilidade (admin/audit).
-const MFA_REQUIRED_ROLES = new Set(['owner'])
+type VerifiableUser = { factors?: Array<{ status?: string }> | null }
+
+function hasVerifiedFactor(user: VerifiableUser | null): boolean {
+  return (user?.factors || []).some((f) => f?.status === 'verified')
+}
+
+function safeNext(raw: string | null): string | null {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/login')) return null
+  return raw
+}
+
+// ─── Cache assinado da exigência de MFA ─────────────────────────────
+// A política fica no banco (auth_mfa_policies). Para não consultar a cada
+// navegação, guardamos o resultado por 5 min num cookie httpOnly assinado
+// com HMAC (o usuário não consegue forjar "não obrigatório"). Sem segredo
+// configurado, consulta sempre.
+const MFA_COOKIE = 'mh_mfa_req'
+const MFA_CACHE_SECONDS = 300
+
+function mfaCookieSecret(): string | null {
+  return process.env.MH_MFA_COOKIE_SECRET || process.env.SUPABASE_SECRET_KEY || null
+}
+
+async function hmacHex(secret: string, data: string): Promise<string> {
+  const enc = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', enc.encode(`mh-mfa-cookie:${secret}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(data))
+  return Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+async function readMfaCache(raw: string | undefined, uid: string): Promise<boolean | null> {
+  const secret = mfaCookieSecret()
+  if (!raw || !secret) return null
+  const [cUid, flag, exp, sig] = raw.split('.')
+  if (cUid !== uid || (flag !== '0' && flag !== '1') || !exp || !sig) return null
+  if (Number(exp) * 1000 < Date.now()) return null
+  const expected = await hmacHex(secret, `${cUid}.${flag}.${exp}`)
+  return expected === sig ? flag === '1' : null
+}
+
+async function writeMfaCache(uid: string, mustEnroll: boolean): Promise<string | null> {
+  const secret = mfaCookieSecret()
+  if (!secret) return null
+  const exp = Math.floor(Date.now() / 1000) + MFA_CACHE_SECONDS
+  const payload = `${uid}.${mustEnroll ? '1' : '0'}.${exp}`
+  return `${payload}.${await hmacHex(secret, payload)}`
+}
 
 function dashboardFor(role: AppRole | null): string {
   if (role === 'owner') return '/owner'
@@ -126,7 +174,24 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // Rule 1 — authenticated users hitting landing/login/forgot/demo → bounce to their dashboard
+  // Rule 0b — rota antiga do pré-check-in. Um único fluxo vive em
+  // /checkin/[token]; links já enviados (e-mail, WhatsApp) continuam valendo.
+  if (pathname.startsWith('/book/checkin/')) {
+    const token = pathname.slice('/book/checkin/'.length).split('/')[0]
+    const url = request.nextUrl.clone()
+    url.pathname = token ? `/checkin/${token}` : '/'
+    return NextResponse.redirect(url, 308)
+  }
+
+  // Sessão com fator verificado mas ainda em AAL1 = senha ok, falta o código.
+  let needsMfaStep = false
+  if (user && hasVerifiedFactor(user as VerifiableUser)) {
+    const session = (await supabase.auth.getSession()).data.session
+    needsMfaStep = getAalFromJwt(session?.access_token) !== 'aal2'
+  }
+
+  // Rule 1 — authenticated users hitting landing/login/forgot/demo → bounce to their dashboard.
+  // Exceção: /login com passo de MFA pendente (antes: loop /login ↔ /owner).
   if (
     user &&
     (pathname === '/' ||
@@ -134,8 +199,9 @@ export async function middleware(request: NextRequest) {
       pathname === '/forgot-password' ||
       pathname === '/demo')
   ) {
+    if (pathname === '/login' && needsMfaStep) return response
     const url = request.nextUrl.clone()
-    url.pathname = dashboardFor(role)
+    url.pathname = (pathname === '/login' && safeNext(request.nextUrl.searchParams.get('next'))) || dashboardFor(role)
     url.search = ''
     return NextResponse.redirect(url)
   }
@@ -167,31 +233,52 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // Rule 5 — MFA gate (AAL2) GRACEFUL pra roles administrativas.
+  // Rule 5 — MFA.
   //
-  // Lógica: se o user tem fator MFA ENROLLED e a sessão está em AAL1,
-  // forçamos a step-up. Se ele não tem fator nenhum, deixa passar
-  // (primeiro login funciona, enrolment é convidado depois em
-  // /settings/security).
-  //
-  // Aplicar AAL2 incondicional bloqueava sócios novos no primeiro
-  // login porque a UI do challenge TOTP ainda não foi construída.
-  // A versão graceful evita o lockout sem perder a propriedade de
-  // segurança: assim que o user enrolla TOTP, o gate passa a valer.
-  if (root && user && role && MFA_REQUIRED_ROLES.has(role)) {
-    const factors = (user.factors || []) as Array<{ status?: string }>
-    const hasEnrolledFactor = factors.some((f) => f?.status === 'verified')
+  // (a) Tem fator verificado e a sessão está em AAL1 → /login?mfa=1 (passo
+  //     do código TOTP ou de recuperação). Vale para qualquer papel: quem
+  //     cadastrou o fator espera que ele proteja a conta.
+  // (b) Não tem fator → comportamento graceful de antes, a menos que a
+  //     política do hotel exija MFA para o papel e o prazo de adaptação
+  //     tenha acabado: aí vai para /settings/security cadastrar.
+  if ((root || isSettings) && user) {
+    const nextTarget = pathname + request.nextUrl.search
+    if (needsMfaStep) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/login'
+      url.search = ''
+      url.searchParams.set('mfa', '1')
+      url.searchParams.set('next', nextTarget)
+      return NextResponse.redirect(url)
+    }
 
-    if (hasEnrolledFactor) {
-      const session = (await supabase.auth.getSession()).data.session
-      const aal = getAalFromJwt(session?.access_token)
-      if (aal === 'aal1') {
-        const url = request.nextUrl.clone()
-        url.pathname = '/login'
-        url.searchParams.set('mfa', '1')
-        url.searchParams.set('next', pathname)
-        return NextResponse.redirect(url)
+    const onSecurityPage = pathname === '/settings/security' || pathname.startsWith('/settings/security/')
+    if (!hasVerifiedFactor(user as VerifiableUser) && !onSecurityPage) {
+      let mustEnroll = await readMfaCache(request.cookies.get(MFA_COOKIE)?.value, user.id)
+      let freshCookie: string | null = null
+      if (mustEnroll === null) {
+        try {
+          const { data } = await supabase.rpc('auth_mfa_status')
+          const st = data as { ok?: boolean; required?: boolean; enforced?: boolean } | null
+          mustEnroll = !!(st?.ok && st.required && st.enforced)
+        } catch {
+          mustEnroll = false // falha de rede não tranca ninguém fora
+        }
+        freshCookie = await writeMfaCache(user.id, mustEnroll)
       }
+      const cookieOpts = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: MFA_CACHE_SECONDS }
+      if (mustEnroll) {
+        const url = request.nextUrl.clone()
+        url.pathname = '/settings/security'
+        url.search = ''
+        url.searchParams.set('mfa', 'required')
+        url.searchParams.set('next', nextTarget)
+        const redirect = NextResponse.redirect(url)
+        response.cookies.getAll().forEach((c) => redirect.cookies.set(c))
+        if (freshCookie) redirect.cookies.set(MFA_COOKIE, freshCookie, cookieOpts)
+        return redirect
+      }
+      if (freshCookie) response.cookies.set(MFA_COOKIE, freshCookie, cookieOpts)
     }
   }
 

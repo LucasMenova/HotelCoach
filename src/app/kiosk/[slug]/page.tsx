@@ -180,6 +180,7 @@ type Screen =
   | 'disabled'
 
 const FLOW_SCREENS: Screen[] = ['lookup', 'review', 'document', 'signature', 'payment', 'room', 'folio']
+const FRAMED_SCREENS: Screen[] = [...FLOW_SCREENS, 'key', 'checkout-done']
 const IDLE_WARNING_SECONDS = 15
 
 export default function KioskPage() {
@@ -224,7 +225,7 @@ export default function KioskPage() {
     }
     setBootError(null)
     setBoot(r)
-    setScreen((s) => (s === 'boot' || s === 'disabled' ? (r.settings.enabled ? 'attract' : 'disabled') : s))
+    setScreen((s) => (s === 'boot' || s === 'disabled' || s === 'attract' ? (r.settings.enabled ? 'attract' : 'disabled') : s))
   }, [api, tt])
 
   useEffect(() => {
@@ -353,72 +354,29 @@ export default function KioskPage() {
   const demoLabel = tt('kiosk.demo', 'Modo demonstração — conecte em Integrações')
   const isDemo = !!boot && (boot.demo.payments || boot.demo.locks)
 
+  const framed = !!api && !!boot && FRAMED_SCREENS.includes(screen)
+  const enter = {
+    initial: { opacity: 0, y: 14 },
+    animate: { opacity: 1, y: 0, transitionEnd: { transform: 'none' } },
+    exit: { opacity: 0, y: -10 },
+    transition: { duration: 0.26, ease: [0.2, 0.8, 0.2, 1] as [number, number, number, number] },
+  }
+
   return (
     <div className="mh-kiosk-root mob-canvas relative !min-h-[100dvh] overflow-hidden font-sans">
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={screen}
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0, transitionEnd: { transform: 'none' } }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.26, ease: [0.2, 0.8, 0.2, 1] }}
-          className="relative z-10 min-h-[100dvh]"
+      {framed && api && boot ? (
+        <FlowFrame
+          boot={boot}
+          steps={stepDefs}
+          current={currentStep}
+          guestName={lookup?.guest?.first_name ?? null}
+          flow={flow}
+          demoLabel={isDemo ? demoLabel : null}
+          onCancel={screen === 'key' || screen === 'checkout-done' ? null : () => void cancel()}
+          onHelp={lookup && screen !== 'key' && screen !== 'checkout-done' ? () => void handOff('guest_request') : null}
         >
-          {screen === 'boot' ? (
-            <Centered>
-              <Logo variant="primary" theme="ink" size={40} animated />
-              {bootError ? (
-                <div className="mt-8 max-w-md space-y-4 text-center">
-                  <ErrorNote>{bootError}</ErrorNote>
-                  <SecondaryButton onClick={() => void loadBoot()}>{tt('kiosk.retry', 'Tentar de novo')}</SecondaryButton>
-                </div>
-              ) : (
-                <Loader2 size={26} strokeWidth={1.5} className="mt-8 animate-spin text-mob-marfim-soft" />
-              )}
-            </Centered>
-          ) : null}
-
-          {screen === 'pair' ? (
-            <PairScreen
-              slug={slug}
-              onPaired={(t) => {
-                saveToken(slug, t)
-                setToken(t)
-                setScreen('boot')
-              }}
-            />
-          ) : null}
-
-          {screen === 'disabled' && boot ? (
-            <Centered>
-              <Logo variant="primary" theme="ink" size={40} />
-              <Title className="mt-10 text-center">{boot.property.name}</Title>
-              <Lead className="mt-4 text-center">{errorText(tt, 'kiosk_disabled')}</Lead>
-            </Centered>
-          ) : null}
-
-          {screen === 'attract' && boot ? (
-            <AttractScreen
-              boot={boot}
-              demoLabel={isDemo ? demoLabel : null}
-              onStart={(f) => {
-                setFlow(f)
-                setScreen('lookup')
-              }}
-            />
-          ) : null}
-
-          {api && boot && FLOW_SCREENS.concat(['key', 'checkout-done']).includes(screen) ? (
-            <FlowFrame
-              boot={boot}
-              steps={stepDefs}
-              current={currentStep}
-              guestName={lookup?.guest?.first_name ?? null}
-              flow={flow}
-              demoLabel={isDemo ? demoLabel : null}
-              onCancel={screen === 'key' || screen === 'checkout-done' ? null : () => void cancel()}
-              onHelp={lookup ? () => void handOff('guest_request') : null}
-            >
+          <AnimatePresence mode="wait">
+            <motion.div key={screen} {...enter}>
               {screen === 'lookup' ? (
                 <LookupScreen
                   api={api}
@@ -431,9 +389,7 @@ export default function KioskPage() {
                 />
               ) : null}
 
-              {screen === 'review' && lookup ? (
-                <ReviewScreen api={api} lookup={lookup} onNext={go} />
-              ) : null}
+              {screen === 'review' && lookup ? <ReviewScreen api={api} lookup={lookup} onNext={go} /> : null}
 
               {screen === 'document' && lookup ? (
                 <DocumentCapture
@@ -516,24 +472,72 @@ export default function KioskPage() {
               {screen === 'checkout-done' && lookup && checkoutRes ? (
                 <CheckoutDone api={api} sessionId={lookup.session_id} res={checkoutRes} onFinish={resetToAttract} />
               ) : null}
-            </FlowFrame>
-          ) : null}
+            </motion.div>
+          </AnimatePresence>
+        </FlowFrame>
+      ) : (
+        <AnimatePresence mode="wait">
+          <motion.div key={screen} {...enter} className="relative z-10 min-h-[100dvh]">
+            {screen === 'boot' ? (
+              <Centered>
+                <Logo variant="primary" theme="ink" size={40} animated />
+                {bootError ? (
+                  <div className="mt-8 max-w-md space-y-4 text-center">
+                    <ErrorNote>{bootError}</ErrorNote>
+                    <SecondaryButton onClick={() => void loadBoot()}>{tt('kiosk.retry', 'Tentar de novo')}</SecondaryButton>
+                  </div>
+                ) : (
+                  <Loader2 size={26} strokeWidth={1.5} className="mt-8 animate-spin text-mob-marfim-soft" />
+                )}
+              </Centered>
+            ) : null}
 
-          {screen === 'handoff' && boot ? (
-            <Centered>
-              <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/[0.06] ring-1 ring-white/10">
-                <ConciergeBell size={34} strokeWidth={1.5} className="text-clay-300" />
-              </span>
-              <Title className="mt-8 max-w-2xl text-center">{tt('kiosk.handoff.title', 'A recepção vai receber você.')}</Title>
-              <Lead className="mt-4 max-w-xl text-center">{handoffText(tt, handoff?.reason, handoff?.extra)}</Lead>
-              <p className="mob-kicker mt-6">{tt('kiosk.handoff.notified', 'Equipe avisada')}</p>
-              <SecondaryButton className="mt-10" onClick={resetToAttract}>
-                {tt('kiosk.backHome', 'Voltar ao início')}
-              </SecondaryButton>
-            </Centered>
-          ) : null}
-        </motion.div>
-      </AnimatePresence>
+            {screen === 'pair' ? (
+              <PairScreen
+                slug={slug}
+                onPaired={(t) => {
+                  saveToken(slug, t)
+                  setToken(t)
+                  setScreen('boot')
+                }}
+              />
+            ) : null}
+
+            {screen === 'disabled' && boot ? (
+              <Centered>
+                <Logo variant="primary" theme="ink" size={40} />
+                <Title className="mt-10 text-center">{boot.property.name}</Title>
+                <Lead className="mt-4 text-center">{errorText(tt, 'kiosk_disabled')}</Lead>
+              </Centered>
+            ) : null}
+
+            {screen === 'attract' && boot ? (
+              <AttractScreen
+                boot={boot}
+                demoLabel={isDemo ? demoLabel : null}
+                onStart={(f) => {
+                  setFlow(f)
+                  setScreen('lookup')
+                }}
+              />
+            ) : null}
+
+            {screen === 'handoff' && boot ? (
+              <Centered>
+                <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/[0.06] ring-1 ring-white/10">
+                  <ConciergeBell size={34} strokeWidth={1.5} className="text-clay-300" />
+                </span>
+                <Title className="mt-8 max-w-2xl text-center">{tt('kiosk.handoff.title', 'A recepção vai receber você.')}</Title>
+                <Lead className="mt-4 max-w-xl text-center">{handoffText(tt, handoff?.reason, handoff?.extra)}</Lead>
+                <p className="mob-kicker mt-6">{tt('kiosk.handoff.notified', 'Equipe avisada')}</p>
+                <SecondaryButton className="mt-10" onClick={resetToAttract}>
+                  {tt('kiosk.backHome', 'Voltar ao início')}
+                </SecondaryButton>
+              </Centered>
+            ) : null}
+          </motion.div>
+        </AnimatePresence>
+      )}
 
       {/* Ainda está aí? */}
       <AnimatePresence>
@@ -1358,9 +1362,7 @@ function KeyScreen({
         </div>
       </Panel>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Info icon={<CalendarDays size={16} strokeWidth={1.5} />} label={tt('kiosk.key.checkout', 'Check-out')} value={`${dayMonth(res.check_out_date)} · ${res.checkout_until}`} />
-      </div>
+      <Info icon={<CalendarDays size={16} strokeWidth={1.5} />} label={tt('kiosk.key.checkout', 'Check-out')} value={`${dayMonth(res.check_out_date)} · ${res.checkout_until}`} />
 
       <div className="flex flex-wrap items-center gap-3">
         {key && res.guest.has_phone ? (
