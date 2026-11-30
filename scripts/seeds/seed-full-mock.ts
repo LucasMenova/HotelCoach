@@ -590,7 +590,7 @@ async function main() {
   console.log('═══════════════════════════════════════════')
   console.log('  Login:    http://localhost:3001/login')
   console.log('  Email:    lucas@hotelcoach.dev')
-  console.log('  Senha:    HotelCoach2026!')
+  console.log('  Senha:    (MH_ADMIN_PASSWORD)')
   console.log('═══════════════════════════════════════════\n')
 }
 

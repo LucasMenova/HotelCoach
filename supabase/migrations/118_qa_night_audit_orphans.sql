@@ -308,7 +308,7 @@ BEGIN
   FROM (
     SELECT CASE WHEN fi.metadata ? 'city_ledger_account_id' THEN 'city_ledger'
                 ELSE COALESCE(fi.payment_method, 'other') END AS method,
-           SUM(CASE WHEN fi.kind = 'payment' THEN -fi.amount ELSE -fi.amount END)::numeric(14,2) AS amount,
+           SUM(-fi.amount)::numeric(14,2) AS amount,
            COUNT(*) AS n
     FROM folio_items fi
     WHERE fi.property_id = p_property_id
@@ -1617,10 +1617,10 @@ BEGIN
     GROUP BY d.day
   )
   SELECT jsonb_agg(jsonb_build_object('day', day, 'marks', marks, 'worked_minutes', worked,
-           'expected_minutes', CASE WHEN day <= ops__local_date(p_property_id) THEN expected ELSE 0 END,
-           'balance_minutes', CASE WHEN day <= ops__local_date(p_property_id) THEN worked - expected ELSE 0 END,
+           'expected_minutes', CASE WHEN day < ops__local_date(p_property_id) THEN expected ELSE 0 END,
+           'balance_minutes', CASE WHEN day < ops__local_date(p_property_id) THEN worked - expected ELSE worked END,
            'incomplete', incomplete) ORDER BY day),
-         SUM(worked), SUM(CASE WHEN day <= ops__local_date(p_property_id) THEN expected ELSE 0 END)
+         SUM(worked), SUM(CASE WHEN day < ops__local_date(p_property_id) THEN expected ELSE 0 END)
   INTO v_days, v_worked, v_expected FROM per_day;
 
   RETURN jsonb_build_object('ok', true, 'from', v_from, 'to', v_to, 'timezone', v_tz,
@@ -1716,7 +1716,6 @@ BEGIN
   SELECT regexp_replace(COALESCE(h.cnpj, ''), '\D', '', 'g') AS cnpj, COALESCE(h.legal_name, pr.name) AS legal_name
   INTO v_h FROM properties pr LEFT JOIN hotels h ON h.property_id = pr.id WHERE pr.id = p_property_id;
 
-  v_offset := replace(to_char(now() AT TIME ZONE v_tz - now() AT TIME ZONE 'UTC', 'HH24MI'), ':', '');
   v_offset := CASE WHEN (now() AT TIME ZONE v_tz) < (now() AT TIME ZONE 'UTC') THEN '-' ELSE '+' END
               || lpad(abs(EXTRACT(HOUR FROM (now() AT TIME ZONE v_tz - now() AT TIME ZONE 'UTC')))::int::text, 2, '0')
               || lpad(abs(EXTRACT(MINUTE FROM (now() AT TIME ZONE v_tz - now() AT TIME ZONE 'UTC')))::int::text, 2, '0');
@@ -1907,30 +1906,32 @@ BEGIN
       AND (d.expires_at AT TIME ZONE ops__hotel_tz(p_property_id))::date <= v_today + GREATEST(p_days, d.alert_days)), '[]'::jsonb));
 END $$;
 
--- Cron (service role): uma notificação por documento a 30/7/1 dia e no
--- vencimento. Deduplica pelo dia em last_alert_at.
+-- Cron (service role): avisa quando o documento entra na janela de alerta
+-- (até 30 dias), de novo na última semana, no dia e, vencido, 1x/semana.
+-- Deduplica por faixa a partir de last_alert_at.
 CREATE OR REPLACE FUNCTION documents_expiry_sweep() RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
-DECLARE v_doc record; v_sent int := 0; v_days int;
+DECLARE
+  v_doc record; v_sent int := 0; v_days int; v_bucket text; v_last_bucket text;
+  v_today date; v_exp date; v_last date;
 BEGIN
-  FOR v_doc IN
-    SELECT d.*, (d.expires_at AT TIME ZONE ops__hotel_tz(d.property_id))::date - ops__local_date(d.property_id) AS days_left
-    FROM documents d
-    WHERE d.expires_at IS NOT NULL
-      AND (d.last_alert_at IS NULL OR ops__local_date(d.property_id, d.last_alert_at) < ops__local_date(d.property_id))
-  LOOP
-    v_days := v_doc.days_left;
-    CONTINUE WHEN v_days > LEAST(v_doc.alert_days, 30)
-              OR (v_days NOT IN (LEAST(v_doc.alert_days, 30), 7, 1, 0) AND v_days > 0)
-              OR v_days < -30;
-    -- Vencido: lembra uma vez por semana.
-    CONTINUE WHEN v_days < 0 AND (-v_days) % 7 <> 0;
+  FOR v_doc IN SELECT d.* FROM documents d WHERE d.expires_at IS NOT NULL LOOP
+    v_today := ops__local_date(v_doc.property_id);
+    v_exp := ops__local_date(v_doc.property_id, v_doc.expires_at);
+    v_last := CASE WHEN v_doc.last_alert_at IS NOT NULL THEN ops__local_date(v_doc.property_id, v_doc.last_alert_at) END;
+    v_days := v_exp - v_today;
+    CONTINUE WHEN v_days > LEAST(v_doc.alert_days, 30) OR v_days < -90 OR v_last = v_today;
+    v_bucket := CASE WHEN v_days < 0 THEN 'expired' WHEN v_days = 0 THEN 'today' WHEN v_days <= 7 THEN 'week' ELSE 'early' END;
+    v_last_bucket := CASE WHEN v_last IS NULL THEN NULL
+                          WHEN v_exp - v_last < 0 THEN 'expired' WHEN v_exp - v_last = 0 THEN 'today'
+                          WHEN v_exp - v_last <= 7 THEN 'week' ELSE 'early' END;
+    CONTINUE WHEN v_last_bucket = v_bucket AND NOT (v_bucket = 'expired' AND v_today - v_last >= 7);
     INSERT INTO notifications (id, property_id, type, title, message, recipient_role, action_url, priority, icon)
     VALUES (ops__new_id('ntf-doc'), v_doc.property_id, 'document_expiry',
       CASE WHEN v_days < 0 THEN v_doc.title || ' venceu'
            WHEN v_days = 0 THEN v_doc.title || ' vence hoje'
            ELSE v_doc.title || ' vence em ' || v_days || CASE WHEN v_days = 1 THEN ' dia' ELSE ' dias' END END,
-      'Vencimento ' || to_char(v_doc.expires_at AT TIME ZONE ops__hotel_tz(v_doc.property_id), 'DD/MM/YYYY') || ' · cofre de documentos',
+      'Vencimento ' || to_char(v_exp, 'DD/MM/YYYY') || ' · cofre de documentos',
       CASE WHEN v_doc.access = 'owner_only' THEN ARRAY['owner'] ELSE ARRAY['owner', 'manager'] END,
       '/manager/documents',
       (CASE WHEN v_days <= 7 THEN 'high' ELSE 'normal' END)::notification_priority, 'calendar-clock');
@@ -2006,8 +2007,9 @@ END $$;
 CREATE OR REPLACE FUNCTION mob_ride_create(p_property_id text, p_ride jsonb) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  v_actor text; v_id text; v_res reservations%ROWTYPE; v_guest record; v_kind text; v_cat text;
+  v_actor text; v_id text; v_res reservations%ROWTYPE; v_kind text; v_cat text;
   v_km numeric; v_min int; v_fare jsonb; v_name text; v_sched timestamptz;
+  v_g_name text; v_g_phone text; v_g_email text;
 BEGIN
   v_actor := ops__require_member(p_property_id);
   v_kind := COALESCE(NULLIF(p_ride->>'kind', ''), 'on_demand');
@@ -2021,9 +2023,9 @@ BEGIN
   IF NULLIF(p_ride->>'reservation_id', '') IS NOT NULL THEN
     SELECT * INTO v_res FROM reservations WHERE id = p_ride->>'reservation_id' AND property_id = p_property_id;
     IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'reservation_not_found'); END IF;
-    SELECT full_name, phone, email INTO v_guest FROM hotel_guests WHERE id = v_res.primary_guest_id;
+    SELECT full_name, phone, email INTO v_g_name, v_g_phone, v_g_email FROM hotel_guests WHERE id = v_res.primary_guest_id;
   END IF;
-  v_name := COALESCE(NULLIF(trim(COALESCE(p_ride->>'guest_name', '')), ''), v_guest.full_name);
+  v_name := COALESCE(NULLIF(trim(COALESCE(p_ride->>'guest_name', '')), ''), v_g_name);
   IF v_name IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'guest_required'); END IF;
   IF NULLIF(trim(COALESCE(p_ride->>'pickup_address', '')), '') IS NULL
      OR (v_kind <> 'hourly' AND NULLIF(trim(COALESCE(p_ride->>'dropoff_address', '')), '') IS NULL) THEN
@@ -2042,7 +2044,7 @@ BEGIN
     pickup_address, dropoff_address, scheduled_at, duration_hours, vehicle_category, pax, special_requests,
     estimated_distance_km, estimated_duration_min, estimated_price, status, created_by)
   VALUES (v_id, p_property_id, v_res.id, v_name,
-    COALESCE(NULLIF(p_ride->>'guest_phone', ''), v_guest.phone), COALESCE(NULLIF(p_ride->>'guest_email', ''), v_guest.email),
+    COALESCE(NULLIF(p_ride->>'guest_phone', ''), v_g_phone), COALESCE(NULLIF(p_ride->>'guest_email', ''), v_g_email),
     v_kind, trim(p_ride->>'pickup_address'), NULLIF(trim(COALESCE(p_ride->>'dropoff_address', '')), ''),
     v_sched, NULLIF(p_ride->>'duration_hours', '')::numeric, v_cat,
     GREATEST(COALESCE(NULLIF(p_ride->>'pax', '')::int, 1), 1), NULLIF(p_ride->>'special_requests', ''),
@@ -2066,7 +2068,9 @@ BEGIN
     FROM mob_drivers d LEFT JOIN mob_vehicles v ON v.id = d.primary_vehicle_id
     WHERE d.operator_id = p_property_id AND d.active AND d.kyc_status = 'approved'
       AND d.status IN ('available', 'offline', 'on_break')
-      AND d.cnh_expires >= CURRENT_DATE), '[]'::jsonb));
+      AND d.cnh_expires >= CURRENT_DATE
+      AND NOT EXISTS (SELECT 1 FROM mob_rides m WHERE m.driver_id = d.id
+                        AND m.status IN ('driver_en_route', 'arrived_at_pickup', 'in_progress'))), '[]'::jsonb));
 END $$;
 
 CREATE OR REPLACE FUNCTION mob_ride_dispatch(p_request_id text, p_driver_id text) RETURNS jsonb
@@ -2224,6 +2228,9 @@ BEGIN
   IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'ride_not_found'); END IF;
   v_actor := ops__require_member(v_ride.operator_id);
   IF v_ride.status <> 'completed' THEN RETURN jsonb_build_object('ok', false, 'error', 'ride_not_completed'); END IF;
+  IF v_ride.payment_method IS NOT NULL AND v_ride.payment_method <> 'charge_to_room' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'already_paid');
+  END IF;
   v_res := mob__post_folio(p_ride_id, v_actor);
   IF (v_res->>'ok')::boolean THEN
     INSERT INTO event_log (event_type, source_service, property_id, actor_id, entity_type, entity_id, payload)
@@ -2652,3 +2659,268 @@ CREATE POLICY mh_property_docs_delete ON storage.objects FOR DELETE TO authentic
   USING (bucket_id IN ('platform-documents', 'finance-receipts')
          AND (storage.foldername(name))[1] IN (SELECT property_id FROM user_property_ids())
          AND ops__is_manager((storage.foldername(name))[1]));
+
+-- ═══════════════════════════════════════════════════════════════════
+-- Grants — RPCs públicas só para authenticated; internas e de cron fora
+-- do alcance do browser (o default do Supabase concede EXECUTE a anon).
+-- ═══════════════════════════════════════════════════════════════════
+
+DO $$
+DECLARE
+  v_fn regprocedure;
+  v_public text[] := ARRAY[
+    'preview_night_audit', 'run_night_audit', 'night_audit_overview', 'night_audit_get',
+    'night_audit_settings_save', 'night_audit_attach_pdf', 'night_audit_lock_status',
+    'city_ledger_post_charge', 'city_ledger_transfer_folio', 'city_ledger_account_save',
+    'city_ledger_overview', 'city_ledger_account_detail', 'package_eligible_reservations',
+    'preventive_overview', 'preventive_plan_save', 'preventive_plan_delete', 'preventive_plan_complete',
+    'maintenance_equipment_save', 'maintenance_equipment_archive', 'maintenance_equipment_history',
+    'time_clock_punch', 'time_clock_status', 'time_clock_mirror', 'time_clock_team',
+    'time_clock_employee_save', 'time_clock_manual_entry', 'time_clock_afd_export',
+    'expense_create_from_receipt', 'expense_receipts_recent', 'documents_expiring',
+    'mob_ride_quote', 'mob_inhouse_guests', 'mob_ride_create', 'mob_available_drivers', 'mob_ride_dispatch',
+    'mob_ride_advance', 'mob_ride_complete', 'mob_ride_post_to_folio', 'mob_ride_cancel', 'mob_ops_board',
+    'spa_slot_check', 'owner_readiness', 'owner_financial_overview', 'annual_budget_approve', 'owner_agenda',
+    'ops__is_manager'];
+  v_service text[] := ARRAY['night_audit_due_properties', 'night_audit_run_scheduled', 'documents_expiry_sweep'];
+  v_internal text[] := ARRAY[
+    'ops__profile_id', 'ops__require_member', 'ops__require_manager', 'ops__new_id', 'ops__hotel_tz',
+    'ops__local_date', 'night_audit__closed_through', 'night_audit__settings', 'night_audit__business_date',
+    'night_audit__preview', 'night_audit__report', 'night_audit__execute', 'night_audit__log_run',
+    'night_audit__lock_message', 'night_audit__lock_reservations', 'night_audit__lock_folio_items',
+    'city_ledger__settle_fifo', 'time_clock__insert', 'expense__guess_category', 'mob__fare',
+    'mob__post_folio', 'spa__therapist_conflict', 'spa__appointments_guard'];
+BEGIN
+  FOR v_fn IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+              WHERE n.nspname = 'public' AND p.proname = ANY (v_public || v_service || v_internal) LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon', v_fn);
+  END LOOP;
+  FOR v_fn IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+              WHERE n.nspname = 'public' AND p.proname = ANY (v_public) LOOP
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated, service_role', v_fn);
+  END LOOP;
+  FOR v_fn IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+              WHERE n.nspname = 'public' AND p.proname = ANY (v_service || v_internal) LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM authenticated', v_fn);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', v_fn);
+  END LOOP;
+END $$;
+
+-- ═══════════════════════════════════════════════════════════════════
+-- §12 Seeds (hc-demo-01) — datas relativas a CURRENT_DATE, idempotentes
+-- ═══════════════════════════════════════════════════════════════════
+
+DO $seed$
+DECLARE
+  v_pid text := 'hc-demo-01';
+  v_mgr text;
+  v_staff record; v_day date; v_tz text := 'America/Sao_Paulo'; v_i int := 0;
+  v_res text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM properties WHERE id = v_pid) THEN RETURN; END IF;
+  v_mgr := COALESCE((SELECT id FROM profiles WHERE auth_user_id = '07e6b10e-b0a3-49e9-b570-107a0aa93ba1' LIMIT 1),
+                    (SELECT id FROM profiles WHERE property_id = v_pid AND role IN ('manager', 'owner') ORDER BY id LIMIT 1));
+
+  -- Night audit: agendamento + histórico de execuções das últimas noites.
+  INSERT INTO night_audit_settings (property_id, enabled, run_at, lock_reopen_stays, lock_closed_postings, notify, updated_by)
+  VALUES (v_pid, true, '03:00', true, true, true, v_mgr) ON CONFLICT (property_id) DO NOTHING;
+
+  UPDATE night_audits na
+  SET report = night_audit__report(na.property_id, na.audit_date),
+      trigger_kind = CASE WHEN na.audit_date < CURRENT_DATE - 3 THEN 'scheduled' ELSE na.trigger_kind END
+  WHERE na.property_id = v_pid AND na.report = '{}'::jsonb;
+
+  INSERT INTO night_audit_runs (id, property_id, audit_date, trigger_kind, status, message, audit_id, actor_id, started_at, finished_at)
+  SELECT 'nar-seed-' || to_char(na.audit_date, 'YYYYMMDD'), v_pid, na.audit_date, na.trigger_kind, 'ok', NULL, na.id,
+         CASE WHEN na.trigger_kind = 'manual' THEN v_mgr END,
+         ((na.audit_date + 1)::timestamp + time '03:00') AT TIME ZONE v_tz,
+         ((na.audit_date + 1)::timestamp + time '03:01') AT TIME ZONE v_tz
+  FROM night_audits na
+  WHERE na.property_id = v_pid AND na.status = 'closed' AND na.audit_date >= CURRENT_DATE - 10
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO night_audit_runs (id, property_id, audit_date, trigger_kind, status, message, actor_id, started_at, finished_at)
+  VALUES ('nar-seed-err-1', v_pid, CURRENT_DATE - 12, 'scheduled', 'error',
+          'Tempo esgotado ao gerar o PDF. Nova tentativa às 03:15 concluiu o fechamento.', NULL,
+          ((CURRENT_DATE - 11)::timestamp + time '03:00') AT TIME ZONE v_tz,
+          ((CURRENT_DATE - 11)::timestamp + time '03:02') AT TIME ZONE v_tz)
+  ON CONFLICT (id) DO NOTHING;
+
+  -- City ledger: empresas e agência com faturas em aberto, vencidas e pagas.
+  INSERT INTO city_ledger_accounts (id, property_id, account_kind, name, legal_name, document_type, document_number,
+    email, phone, city, state, payment_terms_days, credit_limit, current_balance, status, notes)
+  VALUES
+    ('cla-seed-magalu', v_pid, 'company', 'Magazine Luiza', 'Magazine Luiza S.A.', 'cnpj', '47.960.950/0001-21',
+     'viagens@magazineluiza.com.br', '(16) 3711-2002', 'Franca', 'SP', 30, 25000, 6840.00, 'active',
+     'Faturamento mensal consolidado · centro de custo Comercial'),
+    ('cla-seed-itau', v_pid, 'company', 'Itaú Unibanco', 'Itaú Unibanco S.A.', 'cnpj', '60.701.190/0001-04',
+     'eventos.corporativos@itau.com.br', '(11) 4004-4828', 'São Paulo', 'SP', 45, 40000, 12380.00, 'active',
+     'Hospedagem de diretoria regional'),
+    ('cla-seed-cvc', v_pid, 'agency', 'CVC Corp', 'CVC Brasil Operadora e Agência de Viagens S.A.', 'cnpj', '10.760.260/0001-19',
+     'financeiro.hotelaria@cvc.com.br', '(11) 2124-6000', 'Santo André', 'SP', 30, 15000, 0, 'active',
+     'Repasse de grupos de lazer')
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO city_ledger_items (id, account_id, property_id, source_kind, description, amount, due_date, paid_at, posted_at, posted_by, metadata)
+  VALUES
+    ('cli-seed-01', 'cla-seed-magalu', v_pid, 'manual_charge', 'Hospedagem · Juliana Prado · 3 diárias', 2580.00, CURRENT_DATE + 18, NULL, now() - interval '12 days', v_mgr, '{}'),
+    ('cli-seed-02', 'cla-seed-magalu', v_pid, 'manual_charge', 'Hospedagem · Rodrigo Teles · 4 diárias', 4260.00, CURRENT_DATE - 6, NULL, now() - interval '36 days', v_mgr, '{}'),
+    ('cli-seed-03', 'cla-seed-itau', v_pid, 'manual_charge', 'Diretoria regional · 2 quartos · 3 diárias', 7980.00, CURRENT_DATE - 34, NULL, now() - interval '79 days', v_mgr, '{}'),
+    ('cli-seed-04', 'cla-seed-itau', v_pid, 'manual_charge', 'Sala de reunião · meio período', 1400.00, CURRENT_DATE + 25, NULL, now() - interval '20 days', v_mgr, '{}'),
+    ('cli-seed-05', 'cla-seed-itau', v_pid, 'manual_charge', 'Hospedagem · Marcelo Antunes · 3 diárias', 3000.00, CURRENT_DATE + 31, NULL, now() - interval '14 days', v_mgr, '{}'),
+    ('cli-seed-06', 'cla-seed-cvc', v_pid, 'manual_charge', 'Grupo Feriado · 4 quartos · 2 diárias', 5120.00, CURRENT_DATE - 20, now() - interval '18 days', now() - interval '50 days', v_mgr, '{"paid_amount": 5120}'),
+    ('cli-seed-07', 'cla-seed-cvc', v_pid, 'payment', 'TED recebida · CVC Corp', -5120.00, NULL, now() - interval '18 days', now() - interval '18 days', v_mgr, '{}')
+  ON CONFLICT (id) DO NOTHING;
+
+  -- Manutenção preventiva: equipamentos, planos e histórico.
+  INSERT INTO maintenance_equipment (id, property_id, name, category, location, brand, model, serial_number, installed_at, warranty_until, notes)
+  VALUES
+    ('eq-seed-split-suites', v_pid, 'Splits das suítes (9 un.)', 'hvac', 'Suítes 101–203', 'Daikin', 'EcoSwing 12.000 BTU', 'DK-ECO-12K-2023', CURRENT_DATE - 900, CURRENT_DATE + 195, 'Limpeza de filtro trimestral, higienização semestral'),
+    ('eq-seed-aquecedor', v_pid, 'Aquecimento solar + boiler', 'plumbing', 'Casa de máquinas', 'Komeco', 'Boiler 1000 L', 'KOM-B1000-1187', CURRENT_DATE - 1400, NULL, 'Ânodo de magnésio a cada 12 meses'),
+    ('eq-seed-gerador', v_pid, 'Gerador de emergência', 'electrical', 'Subsolo', 'Stemac', 'GTA 55 kVA', 'STM-55-20419', CURRENT_DATE - 2100, NULL, 'Teste em carga mensal'),
+    ('eq-seed-bomba-piscina', v_pid, 'Bomba e filtro da piscina', 'pool', 'Área da piscina', 'Jacuzzi', 'Filtro 15TP', 'JCZ-15TP-0932', CURRENT_DATE - 700, CURRENT_DATE - 5, NULL),
+    ('eq-seed-extintores', v_pid, 'Extintores (14 un.)', 'safety', 'Todos os andares', 'Kidde', 'PQS 4 kg / CO2 6 kg', NULL, CURRENT_DATE - 300, NULL, 'Recarga anual obrigatória (NBR 12962)'),
+    ('eq-seed-coifa', v_pid, 'Coifa e exaustão da cozinha', 'kitchen', 'Cozinha', 'Tramontina', 'Exaustor industrial', NULL, CURRENT_DATE - 1100, NULL, 'Limpeza de dutos semestral')
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO preventive_maintenance (id, property_id, name, area, type, frequency_days, last_done, next_due,
+    supplier_name, notes, equipment_id, checklist, estimated_cost, active)
+  VALUES
+    ('pm-seed-filtros', v_pid, 'Limpeza de filtros dos splits', 'Suítes', 'hvac', 90, now() - interval '84 days', now() + interval '6 days',
+     'Clima Frio Refrigeração', NULL, 'eq-seed-split-suites', ARRAY['Desligar disjuntor', 'Lavar filtros', 'Verificar dreno', 'Testar controle'], 450, true),
+    ('pm-seed-higienizacao', v_pid, 'Higienização completa dos splits', 'Suítes', 'hvac', 180, now() - interval '190 days', now() - interval '10 days',
+     'Clima Frio Refrigeração', 'Agendar com ocupação baixa', 'eq-seed-split-suites', ARRAY['Bactericida na serpentina', 'Limpeza da turbina'], 1800, true),
+    ('pm-seed-anodo', v_pid, 'Troca do ânodo do boiler', 'Casa de máquinas', 'plumbing', 365, now() - interval '300 days', now() + interval '65 days',
+     'Hidráulica Paulista', NULL, 'eq-seed-aquecedor', ARRAY['Fechar registro', 'Drenar 20 L', 'Trocar ânodo'], 380, true),
+    ('pm-seed-gerador', v_pid, 'Teste do gerador em carga', 'Subsolo', 'electrical', 30, now() - interval '33 days', now() - interval '3 days',
+     'Stemac Assistência', NULL, 'eq-seed-gerador', ARRAY['Nível de óleo', 'Bateria', 'Teste 15 min em carga'], 0, true),
+    ('pm-seed-piscina', v_pid, 'Retrolavagem do filtro', 'Piscina', 'pool', 7, now() - interval '5 days', now() + interval '2 days',
+     NULL, 'Equipe interna', 'eq-seed-bomba-piscina', ARRAY['Retrolavar 3 min', 'Enxaguar 1 min', 'Medir pH e cloro'], 0, true),
+    ('pm-seed-extintores', v_pid, 'Recarga e inspeção dos extintores', 'Hotel', 'safety', 365, now() - interval '340 days', now() + interval '25 days',
+     'Extinfire Brasil', 'Exigência do AVCB', 'eq-seed-extintores', ARRAY['Pesagem', 'Lacre', 'Etiqueta de validade'], 980, true),
+    ('pm-seed-coifa', v_pid, 'Limpeza de dutos da coifa', 'Cozinha', 'kitchen', 180, now() - interval '150 days', now() + interval '30 days',
+     'Exaustão Limpa', NULL, 'eq-seed-coifa', ARRAY['Desengraxe dos filtros', 'Limpeza do duto'], 1200, true)
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO preventive_maintenance_logs (id, property_id, plan_id, equipment_id, kind, done_at, done_by, supplier_name, cost, notes)
+  VALUES
+    ('pml-seed-01', v_pid, 'pm-seed-filtros', 'eq-seed-split-suites', 'preventive', now() - interval '84 days', v_mgr, 'Clima Frio Refrigeração', 450, 'Filtro da 203 trocado'),
+    ('pml-seed-02', v_pid, 'pm-seed-filtros', 'eq-seed-split-suites', 'preventive', now() - interval '174 days', v_mgr, 'Clima Frio Refrigeração', 450, NULL),
+    ('pml-seed-03', v_pid, 'pm-seed-higienizacao', 'eq-seed-split-suites', 'preventive', now() - interval '190 days', v_mgr, 'Clima Frio Refrigeração', 1800, NULL),
+    ('pml-seed-04', v_pid, NULL, 'eq-seed-split-suites', 'corrective', now() - interval '40 days', v_mgr, 'Clima Frio Refrigeração', 620, 'Recarga de gás · suíte 102'),
+    ('pml-seed-05', v_pid, 'pm-seed-gerador', 'eq-seed-gerador', 'preventive', now() - interval '33 days', v_mgr, 'Stemac Assistência', 0, 'Bateria em 12,6 V'),
+    ('pml-seed-06', v_pid, 'pm-seed-gerador', 'eq-seed-gerador', 'preventive', now() - interval '63 days', v_mgr, 'Stemac Assistência', 0, NULL),
+    ('pml-seed-07', v_pid, 'pm-seed-anodo', 'eq-seed-aquecedor', 'preventive', now() - interval '300 days', v_mgr, 'Hidráulica Paulista', 380, NULL),
+    ('pml-seed-08', v_pid, 'pm-seed-piscina', 'eq-seed-bomba-piscina', 'preventive', now() - interval '5 days', v_mgr, NULL, 0, 'pH 7,4 · cloro 1,8 ppm'),
+    ('pml-seed-09', v_pid, 'pm-seed-extintores', 'eq-seed-extintores', 'preventive', now() - interval '340 days', v_mgr, 'Extinfire Brasil', 940, '14 unidades recarregadas')
+  ON CONFLICT (id) DO NOTHING;
+
+  -- OCR: fornecedores com CNPJ e despesas criadas a partir de recibos.
+  INSERT INTO suppliers (id, property_id, name, service_type, phone, email, rating, notes, total_spent, cnpj)
+  VALUES
+    ('sup-seed-atacadao', v_pid, 'Atacadão', 'Alimentos e bebidas', '(11) 3779-6000', NULL, 4, 'Compras semanais do café da manhã', 0, '75.315.333/0001-09'),
+    ('sup-seed-leroy', v_pid, 'Leroy Merlin', 'Material de manutenção', '(11) 4020-5376', NULL, 4, NULL, 0, '01.438.784/0001-05')
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO expenses (id, property_id, date, amount, category, supplier_id, supplier_name, description,
+    receipt_photo_url, registered_by, status, expense_type)
+  VALUES
+    ('exp-seed-ocr-1', v_pid, now() - interval '3 days', 1286.40, 'Alimentação', 'sup-seed-atacadao', 'Atacadão',
+     'Atacadão · NF 184233 · café, leite integral, frios, frutas', NULL, COALESCE(v_mgr, 'system'), 'registered', 'opex'),
+    ('exp-seed-ocr-2', v_pid, now() - interval '6 days', 342.90, 'Manutenção', 'sup-seed-leroy', 'Leroy Merlin',
+     'Leroy Merlin · NF 77812 · lâmpadas LED, vedante, sifão', NULL, COALESCE(v_mgr, 'system'), 'registered', 'opex'),
+    ('exp-seed-ocr-3', v_pid, now() - interval '9 days', 218.75, 'Transporte', NULL, 'Posto Shell Av. Paulista',
+     'Posto Shell · NF 5521 · combustível do transfer', NULL, COALESCE(v_mgr, 'system'), 'registered', 'opex')
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO expense_receipts (id, property_id, expense_id, storage_path, ocr, cnpj, issuer_name, issued_on, total, created_by, created_at)
+  VALUES
+    ('rcp-seed-1', v_pid, 'exp-seed-ocr-1', NULL, '{"cnpj":"75.315.333/0001-09","nomeEstabelecimento":"Atacadão","numeroNF":"184233","valorTotal":1286.40,"formaPagamento":"Cartão de débito"}',
+     '75315333000109', 'Atacadão', CURRENT_DATE - 3, 1286.40, v_mgr, now() - interval '3 days'),
+    ('rcp-seed-2', v_pid, 'exp-seed-ocr-2', NULL, '{"cnpj":"01.438.784/0001-05","nomeEstabelecimento":"Leroy Merlin","numeroNF":"77812","valorTotal":342.90,"formaPagamento":"Pix"}',
+     '01438784000105', 'Leroy Merlin', CURRENT_DATE - 6, 342.90, v_mgr, now() - interval '6 days'),
+    ('rcp-seed-3', v_pid, 'exp-seed-ocr-3', NULL, '{"nomeEstabelecimento":"Posto Shell Av. Paulista","numeroNF":"5521","valorTotal":218.75}',
+     NULL, 'Posto Shell Av. Paulista', CURRENT_DATE - 9, 218.75, v_mgr, now() - interval '9 days')
+  ON CONFLICT (id) DO NOTHING;
+
+  -- Cofre: licenças e apólices com vencimento próximo.
+  INSERT INTO documents (id, property_id, title, category, description, file_name, file_type, uploaded_at,
+    uploaded_by, expires_at, access, tags, starred, version, alert_days)
+  VALUES
+    ('doc-seed-sanitaria', v_pid, 'Licença sanitária · cozinha', 'property', 'Vigilância Sanitária municipal',
+     'licenca_sanitaria.pdf', 'pdf', now() - interval '360 days', COALESCE(v_mgr, 'system'), now() + interval '6 days', 'manager',
+     ARRAY['licença', 'cozinha'], false, 1, 30),
+    ('doc-seed-seguro', v_pid, 'Apólice de seguro patrimonial', 'insurance', 'Porto Seguro · cobertura incêndio e responsabilidade civil',
+     'apolice_porto_2026.pdf', 'pdf', now() - interval '200 days', COALESCE(v_mgr, 'system'), now() + interval '165 days', 'owner_only',
+     ARRAY['seguro'], false, 1, 30),
+    ('doc-seed-cadastur', v_pid, 'Certificado Cadastur', 'tax', 'Ministério do Turismo · meio de hospedagem',
+     'cadastur.pdf', 'pdf', now() - interval '700 days', COALESCE(v_mgr, 'system'), now() - interval '4 days', 'manager',
+     ARRAY['cadastur'], false, 1, 30)
+  ON CONFLICT (id) DO NOTHING;
+
+  -- Ponto eletrônico: cadastro e marcações dos últimos 12 dias úteis.
+  IF NOT EXISTS (SELECT 1 FROM time_clock_entries WHERE property_id = v_pid AND nsr IS NOT NULL) THEN
+    FOR v_staff IN
+      SELECT id, row_number() OVER (ORDER BY id) AS n FROM profiles
+      WHERE property_id = v_pid AND role = 'staff' AND COALESCE(active, true) ORDER BY id LIMIT 4
+    LOOP
+      INSERT INTO time_clock_employees (property_id, profile_id, cpf, pis, admission_date, daily_minutes, break_minutes)
+      VALUES (v_pid, v_staff.id, (ARRAY['52998224725', '11144477735', '39053344705', '87748248800'])[v_staff.n::int],
+              NULL, CURRENT_DATE - (200 + v_staff.n * 90)::int, 440, 60)
+      ON CONFLICT DO NOTHING;
+    END LOOP;
+    FOR v_day IN SELECT d::date FROM generate_series(CURRENT_DATE - 40, CURRENT_DATE - 1, interval '1 day') d ORDER BY d LOOP
+      CONTINUE WHEN EXTRACT(ISODOW FROM v_day) = 7;
+      FOR v_staff IN
+        SELECT id, row_number() OVER (ORDER BY id) AS n FROM profiles
+        WHERE property_id = v_pid AND role = 'staff' AND COALESCE(active, true) ORDER BY id LIMIT 4
+      LOOP
+        v_i := v_i + 1;
+        PERFORM time_clock__insert(v_pid, v_staff.id, 'clock_in',
+          (v_day::timestamp + time '07:00' + make_interval(mins => (v_i * 7) % 13)) AT TIME ZONE v_tz, 'mobile', NULL, NULL, v_staff.id);
+        PERFORM time_clock__insert(v_pid, v_staff.id, 'clock_out',
+          (v_day::timestamp + time '11:30' + make_interval(mins => (v_i * 5) % 9)) AT TIME ZONE v_tz, 'mobile', NULL, NULL, v_staff.id);
+        PERFORM time_clock__insert(v_pid, v_staff.id, 'clock_in',
+          (v_day::timestamp + time '12:30' + make_interval(mins => (v_i * 3) % 7)) AT TIME ZONE v_tz, 'mobile', NULL, NULL, v_staff.id);
+        -- Um esquecimento por pessoa: saída lançada pelo gestor com justificativa.
+        IF v_day = CURRENT_DATE - 3 - v_staff.n::int THEN
+          PERFORM time_clock__insert(v_pid, v_staff.id, 'clock_out',
+            (v_day::timestamp + time '15:20') AT TIME ZONE v_tz, 'manual', NULL,
+            'Esqueceu de marcar a saída; confirmado pela escala.', v_mgr);
+        ELSE
+          PERFORM time_clock__insert(v_pid, v_staff.id, 'clock_out',
+            (v_day::timestamp + time '15:20' + make_interval(mins => (v_i * 11) % 17)) AT TIME ZONE v_tz, 'mobile', NULL, NULL, v_staff.id);
+        END IF;
+      END LOOP;
+    END LOOP;
+  END IF;
+
+  -- Mobius Drive: motorista livre para despacho + pedidos aguardando
+  -- (um ligado a hóspede em casa, para lançar no folio).
+  INSERT INTO mob_vehicles (id, operator_id, plate, model, brand, year, color, category, capacity, is_hotel_owned, active)
+  VALUES ('mob-veh-seed-tcross', v_pid, 'RTA4E21', 'T-Cross Highline', 'Volkswagen', 2024, 'Cinza Platinum', 'executive', 4, true, true)
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO mob_drivers (id, operator_id, full_name, doc_cpf, cnh_number, cnh_category, cnh_expires, phone, email,
+    kyc_status, kyc_approved_at, status, rating, total_rides, primary_vehicle_id, active)
+  VALUES ('mob-drv-seed-rafaela', v_pid, 'Rafaela Moura', '390.533.447-05', '04821937155', 'B', CURRENT_DATE + 900,
+    '(11) 97412-5530', 'rafaela.moura@motoristas.mobius.app', 'approved', now() - interval '60 days', 'available',
+    4.93, 212, 'mob-veh-seed-tcross', true)
+  ON CONFLICT (id) DO NOTHING;
+  UPDATE mob_vehicles SET driver_id = 'mob-drv-seed-rafaela' WHERE id = 'mob-veh-seed-tcross' AND driver_id IS NULL;
+
+  SELECT r.id INTO v_res FROM reservations r WHERE r.property_id = v_pid AND r.status = 'checked_in'
+  ORDER BY r.check_in_date DESC LIMIT 1;
+  INSERT INTO mob_ride_requests (id, operator_id, reservation_id, guest_name, guest_phone, kind, pickup_address,
+    dropoff_address, scheduled_at, vehicle_category, pax, special_requests, estimated_distance_km,
+    estimated_duration_min, estimated_price, status, created_by)
+  VALUES
+    ('mob-req-seed-gru', v_pid, v_res, COALESCE((SELECT g.full_name FROM reservations r JOIN hotel_guests g ON g.id = r.primary_guest_id WHERE r.id = v_res), 'Helena Duarte'),
+     '(11) 98123-4410', 'transfer', 'Hotel · recepção', 'Aeroporto de Guarulhos · Terminal 3',
+     now() + interval '3 hours', 'executive', 2, '2 malas grandes', 32, 50, 268.00, 'pending', v_mgr),
+    ('mob-req-seed-masp', v_pid, NULL, 'Renato Siqueira', '(21) 99654-0021', 'on_demand', 'Hotel · recepção',
+     'MASP · Av. Paulista, 1578', NULL, 'standard', 1, NULL, 6.5, 18, 42.00, 'pending', v_mgr)
+  ON CONFLICT (id) DO NOTHING;
+END
+$seed$;
+
+COMMIT;

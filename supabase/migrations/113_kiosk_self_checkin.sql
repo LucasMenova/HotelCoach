@@ -514,60 +514,54 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
 $$;
 
 -- Saldo projetado da estadia: o que o folio terá depois do check-in menos
--- o que já foi pago. Usado no quiosque antes de liberar o quarto.
+-- o que já foi pago. Calculado por SIMULAÇÃO: dentro de um sub-bloco o
+-- folio é aberto e as diárias lançadas exatamente como no check-in (com os
+-- gatilhos de outros módulos — impostos automáticos, taxa de serviço…),
+-- os totais são lidos e o sub-bloco é desfeito. Reserva já quitada sem
+-- folio (pré-paga na OTA) não gera cobrança, como no check-in da recepção.
 CREATE OR REPLACE FUNCTION kiosk__stay_due(p_reservation_id text) RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   v_res      reservations%ROWTYPE;
-  v_folio    folios%ROWTYPE;
-  v_item     reservation_items%ROWTYPE;
+  v_folio_id text;
+  v_existing boolean;
   v_nightly  numeric := kiosk__nightly_total(p_reservation_id);
-  v_unposted numeric := 0;
   v_legacy   boolean := false;
   v_charges  numeric := 0;
   v_payments numeric := 0;
 BEGIN
   SELECT * INTO v_res FROM reservations WHERE id = p_reservation_id;
-  SELECT * INTO v_folio FROM folios
+  SELECT id INTO v_folio_id FROM folios
    WHERE reservation_id = p_reservation_id AND status = 'open'
    ORDER BY opened_at DESC LIMIT 1;
+  v_existing := v_folio_id IS NOT NULL;
 
-  IF v_folio.id IS NOT NULL THEN
-    v_legacy := kiosk__folio_is_legacy(v_folio.id);
-    IF NOT v_legacy THEN
-      v_item := kiosk__first_item(p_reservation_id);
-      IF v_item.id IS NOT NULL THEN
-        SELECT coalesce(sum(coalesce((v_item.nightly_breakdown -> (g.i - 1) ->> 'price')::numeric,
-                                     round(v_item.rate_amount / v_item.nights, 2))), 0)
-          INTO v_unposted
-          FROM generate_series(1, v_item.nights) AS g(i)
-         WHERE NOT EXISTS (
-           SELECT 1 FROM folio_items fi
-            WHERE fi.folio_id = v_folio.id AND fi.kind = 'room'
-              AND fi.metadata ->> 'nightIndex' = g.i::text
-         );
-      END IF;
-    END IF;
-    v_charges  := v_folio.total_charges + v_unposted;
-    v_payments := v_folio.total_payments;
-  ELSIF v_res.payment_status = 'paid' THEN
-    v_charges  := v_nightly;
-    v_payments := v_nightly;
-  ELSE
-    v_charges  := v_nightly;
-    v_payments := coalesce((SELECT sum(p.amount) FROM payments p
-                             WHERE p.reservation_id = p_reservation_id
-                               AND p.status = 'paid' AND p.folio_id IS NULL), 0);
+  IF NOT v_existing AND v_res.payment_status = 'paid' THEN
+    RETURN jsonb_build_object('folio_id', NULL, 'charges', round(v_nightly, 2), 'payments', round(v_nightly, 2),
+                              'due', 0, 'nightly_total', round(v_nightly, 2), 'legacy_folio', false,
+                              'prepaid', true, 'nights', v_res.nights);
   END IF;
 
+  BEGIN
+    IF NOT v_existing THEN
+      v_folio_id := kiosk__ensure_folio(p_reservation_id);
+    END IF;
+    PERFORM kiosk__post_nightlies(v_folio_id, p_reservation_id);
+    SELECT total_charges, total_payments INTO v_charges, v_payments FROM folios WHERE id = v_folio_id;
+    v_legacy := kiosk__folio_is_legacy(v_folio_id);
+    RAISE EXCEPTION 'kiosk_dry_run' USING ERRCODE = 'KD001';
+  EXCEPTION WHEN SQLSTATE 'KD001' THEN
+    NULL; -- desfaz a simulação; as variáveis locais preservam os totais
+  END;
+
   RETURN jsonb_build_object(
-    'folio_id', v_folio.id,
-    'charges', round(v_charges, 2),
-    'payments', round(v_payments, 2),
-    'due', greatest(round(v_charges - v_payments, 2), 0),
+    'folio_id', CASE WHEN v_existing THEN v_folio_id END,
+    'charges', round(coalesce(v_charges, 0), 2),
+    'payments', round(coalesce(v_payments, 0), 2),
+    'due', greatest(round(coalesce(v_charges, 0) - coalesce(v_payments, 0), 2), 0),
     'nightly_total', round(v_nightly, 2),
     'legacy_folio', v_legacy,
-    'prepaid', v_folio.id IS NULL AND v_res.payment_status = 'paid',
+    'prepaid', false,
     'nights', v_res.nights
   );
 END;
@@ -589,7 +583,8 @@ END;
 $$;
 
 -- Folio aberto da reserva; cria se não existir. Pagamentos já recebidos sem
--- folio (exceto p_exclude_payment) passam a contar nele.
+-- folio (exceto p_exclude_payment) passam a contar nele: com a migration 109
+-- viram lançamentos via _payment_post_folio; sem ela, convenção da 100.
 CREATE OR REPLACE FUNCTION kiosk__ensure_folio(p_reservation_id text, p_exclude_payment text DEFAULT NULL) RETURNS text
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
 DECLARE
@@ -597,6 +592,7 @@ DECLARE
   v_item  reservation_items%ROWTYPE;
   v_id    text;
   v_prior numeric := 0;
+  r       record;
 BEGIN
   SELECT id INTO v_id FROM folios
    WHERE reservation_id = p_reservation_id AND status = 'open'
@@ -612,13 +608,22 @@ BEGIN
   VALUES (v_id, v_res.property_id, v_res.id, v_item.id, v_res.primary_guest_id,
           'open', 'BRL', 0, 0, 0, now(), 'Aberto pelo quiosque de auto check-in');
 
-  SELECT coalesce(sum(amount), 0) INTO v_prior FROM payments
-   WHERE reservation_id = p_reservation_id AND status = 'paid' AND folio_id IS NULL
-     AND id IS DISTINCT FROM p_exclude_payment;
-  UPDATE payments SET folio_id = v_id, updated_at = now()
-   WHERE reservation_id = p_reservation_id AND status = 'paid' AND folio_id IS NULL
-     AND id IS DISTINCT FROM p_exclude_payment;
-  UPDATE folios SET total_payments = v_prior, balance = -v_prior WHERE id = v_id;
+  IF to_regprocedure('_payment_post_folio(text,text)') IS NOT NULL THEN
+    FOR r IN SELECT id FROM payments
+              WHERE reservation_id = p_reservation_id AND status = 'paid' AND folio_id IS NULL
+                AND id IS DISTINCT FROM p_exclude_payment
+    LOOP
+      PERFORM _payment_post_folio(r.id, NULL);
+    END LOOP;
+  ELSE
+    SELECT coalesce(sum(amount), 0) INTO v_prior FROM payments
+     WHERE reservation_id = p_reservation_id AND status = 'paid' AND folio_id IS NULL
+       AND id IS DISTINCT FROM p_exclude_payment;
+    UPDATE payments SET folio_id = v_id, updated_at = now()
+     WHERE reservation_id = p_reservation_id AND status = 'paid' AND folio_id IS NULL
+       AND id IS DISTINCT FROM p_exclude_payment;
+    UPDATE folios SET total_payments = v_prior, balance = -v_prior WHERE id = v_id;
+  END IF;
 
   RETURN v_id;
 END;
@@ -626,7 +631,7 @@ $$;
 
 -- Pré-requisitos para liberar o quarto. NULL = liberado.
 CREATE OR REPLACE FUNCTION kiosk__checkin_gate(v kiosk_sessions, v_s kiosk_settings) RETURNS text
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   IF NOT (v.guest_data ? 'reviewed_at') THEN RETURN 'review_required'; END IF;
   IF v_s.require_document AND v.document_captured_at IS NULL THEN RETURN 'document_required'; END IF;
@@ -1739,10 +1744,17 @@ BEGIN
   SELECT * INTO v_res FROM reservations WHERE id = v.reservation_id FOR UPDATE;
 
   IF p_kind = 'balance' THEN
-    v_folio := kiosk__ensure_folio(v_res.id, p_reference);
+    -- Já lançado (pelo webhook/simulação de pagamentos — migration 109 — ou
+    -- por uma confirmação anterior)? Então só lê o saldo daquele folio.
+    SELECT fi.folio_id INTO v_folio FROM folio_items fi
+     WHERE fi.kind = 'payment' AND (fi.reference = p_reference OR fi.metadata ->> 'payment_id' = p_reference)
+     LIMIT 1;
+    IF v_folio IS NULL THEN
+      v_folio := kiosk__ensure_folio(v_res.id, p_reference);
+    END IF;
     v_item := 'fi-kiosk-' || substr(md5(p_reference), 1, 24);
     IF NOT EXISTS (SELECT 1 FROM folio_items
-                    WHERE id = v_item OR (folio_id = v_folio AND kind = 'payment'
+                    WHERE id = v_item OR (kind = 'payment'
                                           AND (reference = p_reference OR metadata ->> 'payment_id' = p_reference))) THEN
       INSERT INTO folio_items (id, folio_id, property_id, kind, posted_at, description, quantity, unit_price,
                                amount, tax_amount, payment_method, reference, fiscal_status, metadata)
@@ -1755,6 +1767,13 @@ BEGIN
       UPDATE folios SET total_payments = total_payments + v_amount, balance = balance - v_amount, updated_at = now()
        WHERE id = v_folio
       RETURNING balance INTO v_bal;
+      -- Marca a cobrança como lançada (evita lançamento duplo pelo módulo de pagamentos).
+      IF EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'payments' AND column_name = 'folio_item_id') THEN
+        EXECUTE 'UPDATE payments SET folio_item_id = $1, folio_id = $2, updated_at = now()
+                  WHERE id = $3 AND folio_item_id IS NULL'
+          USING v_item, v_folio, p_reference;
+      END IF;
     ELSE
       SELECT balance INTO v_bal FROM folios WHERE id = v_folio;
     END IF;

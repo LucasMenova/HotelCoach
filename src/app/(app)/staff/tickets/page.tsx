@@ -192,7 +192,7 @@ export default function StaffTicketsPage() {
 function TicketRow({ ticket }: { ticket: Ticket }) {
   return (
     <Link
-      href={`/manager/maintenance/${ticket.id}`}
+      href={`/staff/tickets/${ticket.id}`}
       className="group px-4 py-4 min-h-[68px] flex items-start gap-3 hover:bg-white/40 dark:hover:bg-white/[0.04] transition-colors duration-mh-fast ease-mh"
     >
       <span className={cn('w-2 h-2 rounded-full mt-2 flex-shrink-0', PRIORITY_DOT[ticket.priority])} />

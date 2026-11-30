@@ -16,6 +16,7 @@ import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { CountUp, Reveal } from '@/components/fx/Motion'
+import { ReviewReplyDraft } from '@/components/ai/ReviewReplyDraft'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -256,6 +257,12 @@ export default function ReviewDetailPage() {
             </div>
           )}
         </Reveal>
+
+        {propertyId && (
+          <Reveal delay={0.2}>
+            <ReviewReplyDraft propertyId={propertyId} surveyId={survey.id} responded={survey.status === 'responded'} />
+          </Reveal>
+        )}
       </div>
     </div>
   )

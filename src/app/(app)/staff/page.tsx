@@ -10,7 +10,7 @@ import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
-  Wrench, ChevronRight, CalendarClock, ListChecks, MapPin, MessageCircle, UserRound, Play, ArrowUpRight,
+  Wrench, ChevronRight, CalendarClock, ListChecks, MapPin, MessageCircle, UserRound, Play, ArrowUpRight, Clock,
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useFx } from '@/components/fx/FxProvider'
@@ -286,7 +286,7 @@ export default function StaffDashboard() {
                   {tickets.map(t => (
                     <Link
                       key={t.id}
-                      href={`/manager/maintenance/${t.id}`}
+                      href={`/staff/tickets/${t.id}`}
                       className="group px-4 py-3.5 min-h-[60px] flex items-center gap-3 hover:bg-white/40 dark:hover:bg-white/[0.04] transition-colors duration-mh-fast ease-mh"
                     >
                       <span className={cn('w-2 h-2 rounded-full shrink-0', PRIORITY_DOT[t.priority] ?? 'bg-bone-300')} />
@@ -305,7 +305,8 @@ export default function StaffDashboard() {
               </section>
             )}
 
-            <nav aria-label={tt('staffDash.shortcuts', 'Atalhos')} className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <nav aria-label={tt('staffDash.shortcuts', 'Atalhos')} className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <QuickLink href="/staff/time-clock" icon={<Clock size={20} strokeWidth={1.5} />} label={tt('staffDash.timeClock', 'Ponto')} />
               <QuickLink href="/staff/tasks" icon={<ListChecks size={20} strokeWidth={1.5} />} label={tt('staffDash.allTasks', 'Todas as tarefas')} />
               <QuickLink href="/staff/tickets" icon={<Wrench size={20} strokeWidth={1.5} />} label={tt('staffDash.maintenance', 'Manutenção')} />
               <QuickLink href="/staff/chat" icon={<MessageCircle size={20} strokeWidth={1.5} />} label={tt('nav.chat', 'Chat')} />

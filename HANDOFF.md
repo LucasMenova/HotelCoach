@@ -39,7 +39,7 @@ functions · diagnóstico final 23/23 verde · smoke completo 14 camadas
 Produção:  https://domus-nu-three.vercel.app
 GitHub:    https://github.com/LucasMenova/HotelCoach
 Login:     lucas@hotelcoach.dev
-Senha:     HotelCoach2026!
+Senha:     <fornecida por canal seguro — nunca no repositório>
 Supabase:  ymqzvsfxwesqahburpvr.supabase.co  (sa-east-1)
 DPO email: dpo@menova.tech
 ```

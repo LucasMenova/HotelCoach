@@ -13,9 +13,10 @@
 //      para /settings/security cadastrar — sem fator e sem política, passa.
 //   6. /book/checkin/<token> (rota antiga) → /checkin/<token>, preservando o token.
 //
-// Role is read from app_metadata.role (authoritative) or user_metadata.role
-// (set by our seed script). We do NOT hit the profiles table here — middleware
-// must be fast.
+// Role is read from app_metadata.role (só o servidor grava). user_metadata é
+// editável pelo próprio usuário (supabase.auth.updateUser) e NÃO é fonte de
+// papel: sem app_metadata.role, o papel vem de property_memberships (RLS deixa
+// o usuário ler só as próprias linhas) — uma consulta, só nesse caso.
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 
@@ -115,6 +116,31 @@ function canAccess(role: AppRole | null, root: string): boolean {
   return false
 }
 
+const ROLE_RANK: Record<AppRole, number> = { owner: 3, manager: 2, staff: 1, guest: 0 }
+
+function isAppRole(v: unknown): v is AppRole {
+  return v === 'owner' || v === 'manager' || v === 'staff' || v === 'guest'
+}
+
+// Papel confiável: app_metadata.role; senão o maior papel em property_memberships.
+async function resolveRole(
+  supabase: ReturnType<typeof createServerClient>,
+  user: { id: string; app_metadata?: Record<string, unknown> },
+): Promise<AppRole | null> {
+  const fromApp = user.app_metadata?.role
+  if (isAppRole(fromApp)) return fromApp
+  try {
+    const { data } = await supabase.from('property_memberships').select('role').eq('auth_user_id', user.id)
+    let best: AppRole | null = null
+    for (const row of (data ?? []) as Array<{ role: unknown }>) {
+      if (isAppRole(row.role) && (best === null || ROLE_RANK[row.role] > ROLE_RANK[best])) best = row.role
+    }
+    return best
+  } catch {
+    return null
+  }
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
@@ -162,7 +188,7 @@ export async function middleware(request: NextRequest) {
     user = null
   }
 
-  const role = (user?.app_metadata?.role || user?.user_metadata?.role || null) as AppRole | null
+  const role = user ? await resolveRole(supabase, user) : null
 
   // Rule 0 — `/` is a redirect stub. Unauthenticated users always go to
   // `/login`; the demo picker lives at `/demo`. This keeps the homepage

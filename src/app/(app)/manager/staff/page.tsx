@@ -16,7 +16,7 @@ import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import {
   Award, AlertCircle, AlertTriangle, CheckCircle2, ChevronRight,
-  Plus, Search, Users, X, TrendingUp, TrendingDown, Minus, CalendarDays,
+  Plus, Search, Users, X, TrendingUp, TrendingDown, Minus, CalendarDays, Clock,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { motion, useReducedMotion } from 'framer-motion'
@@ -209,6 +209,10 @@ export default function StaffListPage() {
             <Link href="/manager/staff/schedule" className="cc-btn-secondary">
               <CalendarDays size={14} strokeWidth={1.5} />
               {tt('staff.schedule', 'Escala')}
+            </Link>
+            <Link href="/manager/staff/time-clock" className="cc-btn-secondary">
+              <Clock size={14} strokeWidth={1.5} />
+              {tt('staff.timeClock', 'Ponto')}
             </Link>
             <button onClick={() => setShowAdd(true)} className="cc-btn-primary">
               <Plus size={14} strokeWidth={1.5} />

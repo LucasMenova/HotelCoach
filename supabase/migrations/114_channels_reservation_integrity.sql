@@ -1779,3 +1779,1622 @@ BEGIN
   RETURN jsonb_build_object('ok', true);
 END;
 $$;
+
+-- ═════════════════════════════════════════════════════════════════════
+-- 6. Reservas vindas de canais (OTA via channel manager / CSV)
+-- ═════════════════════════════════════════════════════════════════════
+
+-- Núcleo único de import: cria, altera ou cancela a reserva de um booking
+-- normalizado. Nunca recusa por falta de quarto (a OTA já vendeu): grava e
+-- sinaliza overbooking (source_metadata.overbooked + evento).
+--
+-- p_booking:
+--   { provider, cm_booking_id, revision_id, status ('new'|'modified'|'cancelled'),
+--     channel | ota_name, ota_code | external_ref, check_in, check_out,
+--     total, currency, notes, guest: { name, email, phone },
+--     rooms: [{ room_type_id, rate_plan_id?, adults, children, total?,
+--               nightly?: [{ date, price }] }] }
+CREATE OR REPLACE FUNCTION _channel_apply_booking(
+  p_property_id   text,
+  p_booking       jsonb,
+  p_actor         text,
+  p_connection_id text DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  b            jsonb := coalesce(p_booking, '{}'::jsonb);
+  v_status_in  text := lower(coalesce(nullif(b->>'status', ''), 'new'));
+  v_provider   text := coalesce(nullif(b->>'provider', ''), 'manual');
+  v_ota_name   text := coalesce(nullif(b->>'ota_name', ''), nullif(b->>'channel', ''));
+  v_channel    text;
+  v_cm_id      text := nullif(b->>'cm_booking_id', '');
+  v_rev        text := nullif(b->>'revision_id', '');
+  v_ext        text;
+  v_ci         date;
+  v_co         date;
+  v_nights     integer;
+  v_total      numeric;
+  v_rooms      jsonb := '[]'::jsonb;
+  v_room       jsonb;
+  v_r          jsonb;
+  v_n          integer;
+  v_i          integer;
+  v_k          integer;
+  v_rt         room_types%ROWTYPE;
+  v_room_total numeric;
+  v_nightly    jsonb;
+  v_acc        numeric;
+  v_price      numeric;
+  v_hash       text;
+  v_res        reservations%ROWTYPE;
+  v_link_res   text;
+  v_outcome    text;
+  v_error      text;
+  v_guest_id   text;
+  v_gname      text;
+  v_gemail     text;
+  v_code       text;
+  v_res_id     text;
+  v_folio_id   text;
+  v_first_item text;
+  v_item_id_tmp text;
+  v_item       record;
+  v_items_old  text[];
+  v_types      text[];
+  v_plan       text;
+  v_overbooked boolean := false;
+  v_adults     integer;
+  v_children   integer;
+  v_cancel     jsonb;
+  v_unassigned integer := 0;
+  v_summary    jsonb;
+BEGIN
+  v_status_in := CASE
+    WHEN v_status_in IN ('cancelled', 'canceled', 'cancel', 'cancellation') THEN 'cancelled'
+    WHEN v_status_in IN ('modified', 'modify', 'modification', 'changed', 'updated') THEN 'modified'
+    ELSE 'new' END;
+  v_channel := _channel_normalize_ota(v_ota_name);
+  v_ext := coalesce(nullif(b->>'external_ref', ''), nullif(b->>'ota_code', ''), v_cm_id);
+  IF v_ext IS NULL THEN
+    RAISE EXCEPTION 'external_ref_required' USING ERRCODE = '22023';
+  END IF;
+
+  -- Entregas simultâneas do mesmo booking (retry do webhook × cron) em fila.
+  PERFORM pg_advisory_xact_lock(hashtextextended('mh_chan_booking:' || p_property_id || ':' || coalesce(v_cm_id, v_channel || ':' || v_ext), 0));
+
+  v_summary := jsonb_strip_nulls(jsonb_build_object(
+    'status', v_status_in, 'ota_name', v_ota_name, 'check_in', b->>'check_in', 'check_out', b->>'check_out',
+    'total', b->'total', 'rooms', jsonb_array_length(coalesce(b->'rooms', '[]'::jsonb))));
+
+  -- Mesma revisão já aplicada?
+  IF v_rev IS NOT NULL AND p_connection_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM channel_inbound_log
+     WHERE connection_id = p_connection_id AND revision_id = v_rev AND outcome NOT IN ('error', 'duplicate')
+  ) THEN
+    SELECT reservation_id INTO v_link_res FROM channel_inbound_log
+     WHERE connection_id = p_connection_id AND revision_id = v_rev AND outcome NOT IN ('error', 'duplicate')
+     ORDER BY id DESC LIMIT 1;
+    INSERT INTO channel_inbound_log (property_id, connection_id, provider, cm_booking_id, revision_id, external_ref,
+                                     channel, status_in, outcome, reservation_id, summary)
+    VALUES (p_property_id, p_connection_id, v_provider, v_cm_id, v_rev, v_ext, v_channel, v_status_in,
+            'duplicate', v_link_res, v_summary);
+    RETURN jsonb_build_object('ok', true, 'outcome', 'duplicate', 'duplicate', true, 'reservationId', v_link_res);
+  END IF;
+
+  -- Reserva existente: vínculo do CM → (canal, external_ref) → cm_booking_id
+  IF p_connection_id IS NOT NULL AND v_cm_id IS NOT NULL THEN
+    SELECT reservation_id INTO v_link_res FROM channel_booking_links
+     WHERE connection_id = p_connection_id AND cm_booking_id = v_cm_id;
+  END IF;
+  IF v_link_res IS NOT NULL THEN
+    SELECT * INTO v_res FROM reservations WHERE id = v_link_res FOR UPDATE;
+  END IF;
+  IF v_res.id IS NULL THEN
+    SELECT * INTO v_res FROM reservations
+     WHERE property_id = p_property_id AND channel = v_channel AND external_ref = v_ext
+     ORDER BY created_at LIMIT 1 FOR UPDATE;
+  END IF;
+  IF v_res.id IS NULL AND v_cm_id IS NOT NULL THEN
+    SELECT * INTO v_res FROM reservations
+     WHERE property_id = p_property_id AND source_metadata->>'cm_booking_id' = v_cm_id
+     ORDER BY created_at LIMIT 1 FOR UPDATE;
+  END IF;
+
+  -- ── Cancelamento ────────────────────────────────────────────────────
+  IF v_status_in = 'cancelled' THEN
+    IF v_res.id IS NULL THEN
+      v_outcome := 'ignored'; v_error := 'cancellation_for_unknown_booking';
+    ELSIF v_res.status IN ('cancelled', 'no_show') THEN
+      v_outcome := 'duplicate';
+    ELSIF v_res.status IN ('tentative', 'confirmed') THEN
+      SELECT array_agg(DISTINCT room_type_id) INTO v_types FROM reservation_items WHERE reservation_id = v_res.id;
+      PERFORM pms_lock_inventory(p_property_id, v_types);
+      v_cancel := _pms_cancel_core(v_res.id, 'cancelled',
+                                   'Cancelada no canal ' || coalesce(v_ota_name, v_channel), p_actor);
+      UPDATE reservations
+         SET source_metadata = source_metadata || jsonb_strip_nulls(jsonb_build_object(
+               'cancelled_by_channel', true, 'revision_id', v_rev, 'channel_status', 'cancelled'))
+       WHERE id = v_res.id;
+      v_outcome := 'cancelled';
+    ELSE
+      v_outcome := 'needs_review'; v_error := 'cancelled_after_check_in';
+      INSERT INTO event_log (event_type, source_service, property_id, actor_id, actor_role, entity_type, entity_id, payload)
+      VALUES ('reservation.channel_review', 'operations', p_property_id, p_actor, 'system', 'reservation', v_res.id,
+              jsonb_build_object('reason', v_error, 'status', v_res.status, 'channel', v_channel));
+    END IF;
+  ELSE
+    -- ── Novo / modificado: normaliza datas e quartos ───────────────────
+    BEGIN
+      v_ci := (b->>'check_in')::date;
+      v_co := (b->>'check_out')::date;
+    EXCEPTION WHEN others THEN
+      RAISE EXCEPTION 'invalid_dates' USING ERRCODE = '22023';
+    END;
+    IF v_ci IS NULL OR v_co IS NULL OR v_co <= v_ci THEN
+      RAISE EXCEPTION 'check_out_date must be after check_in_date' USING ERRCODE = '22023';
+    END IF;
+    v_nights := v_co - v_ci;
+    v_total := coalesce(nullif(b->>'total', '')::numeric, 0);
+
+    v_r := CASE WHEN jsonb_typeof(b->'rooms') = 'array' AND jsonb_array_length(b->'rooms') > 0 THEN b->'rooms'
+                ELSE jsonb_build_array(jsonb_build_object(
+                  'room_type_id', b->>'room_type_id', 'adults', b->'adults', 'children', b->'children',
+                  'total', b->'total')) END;
+    v_n := jsonb_array_length(v_r);
+    v_i := 0;
+    FOR v_room IN SELECT value FROM jsonb_array_elements(v_r) LOOP
+      v_i := v_i + 1;
+      v_rt := NULL;
+      SELECT * INTO v_rt FROM room_types WHERE id = v_room->>'room_type_id' AND property_id = p_property_id;
+      IF v_rt.id IS NULL THEN
+        RAISE EXCEPTION 'room_type_not_found: %', coalesce(v_room->>'room_type_id', '(vazio)') USING ERRCODE = '22023';
+      END IF;
+      v_room_total := coalesce(nullif(v_room->>'total', '')::numeric, round(v_total / v_n, 2));
+      -- Diárias: as enviadas pelo canal ou o total rateado (última absorve o arredondamento)
+      v_nightly := '[]'::jsonb; v_acc := 0;
+      FOR v_k IN 0 .. v_nights - 1 LOOP
+        SELECT (x->>'price')::numeric INTO v_price
+          FROM jsonb_array_elements(coalesce(v_room->'nightly', '[]'::jsonb)) x
+         WHERE (x->>'date')::date = v_ci + v_k LIMIT 1;
+        IF v_price IS NULL THEN
+          v_price := CASE WHEN v_k = v_nights - 1 THEN v_room_total - v_acc ELSE round(v_room_total / v_nights, 2) END;
+        END IF;
+        v_nightly := v_nightly || jsonb_build_array(jsonb_build_object(
+          'date', to_char(v_ci + v_k, 'YYYY-MM-DD'), 'price', v_price, 'taxes', 0));
+        v_acc := v_acc + v_price;
+      END LOOP;
+      v_rooms := v_rooms || jsonb_build_array(jsonb_build_object(
+        'room_type_id', v_rt.id,
+        'rate_plan_id', nullif(v_room->>'rate_plan_id', ''),
+        'adults', greatest(1, least(coalesce(nullif(v_room->>'adults', '')::int, 1), 20)),
+        'children', greatest(0, least(coalesce(nullif(v_room->>'children', '')::int, 0), 20)),
+        'total', v_acc, 'nightly', v_nightly));
+    END LOOP;
+    IF v_total = 0 THEN
+      SELECT coalesce(sum((x->>'total')::numeric), 0) INTO v_total FROM jsonb_array_elements(v_rooms) x;
+    END IF;
+    SELECT sum((x->>'adults')::int), sum((x->>'children')::int), array_agg(DISTINCT x->>'room_type_id')
+      INTO v_adults, v_children, v_types
+      FROM jsonb_array_elements(v_rooms) x;
+
+    v_hash := md5(jsonb_build_object('ci', v_ci, 'co', v_co, 'total', v_total,
+                   'rooms', (SELECT jsonb_agg(jsonb_build_object('t', x->>'room_type_id', 'a', x->>'adults',
+                                                                 'c', x->>'children', 'v', x->>'total')
+                                              ORDER BY ord)
+                               FROM jsonb_array_elements(v_rooms) WITH ORDINALITY AS e(x, ord)))::text);
+
+    IF v_res.id IS NOT NULL THEN
+      -- Tipos antigos também entram na trava (a alteração libera inventário)
+      SELECT array_agg(DISTINCT t) INTO v_types FROM (
+        SELECT unnest(v_types) AS t UNION SELECT room_type_id FROM reservation_items WHERE reservation_id = v_res.id
+      ) s;
+    END IF;
+    PERFORM pms_lock_inventory(p_property_id, v_types);
+
+    IF v_res.id IS NOT NULL AND v_res.source_metadata->>'channel_hash' = v_hash AND v_res.status NOT IN ('cancelled', 'no_show') THEN
+      v_outcome := 'duplicate';
+    ELSIF v_res.id IS NOT NULL AND v_res.status NOT IN ('tentative', 'confirmed') THEN
+      v_outcome := 'needs_review';
+      v_error := CASE WHEN v_res.status IN ('cancelled', 'no_show') THEN 'reinstated_after_cancel' ELSE 'modified_after_check_in' END;
+      INSERT INTO event_log (event_type, source_service, property_id, actor_id, actor_role, entity_type, entity_id, payload)
+      VALUES ('reservation.channel_review', 'operations', p_property_id, p_actor, 'system', 'reservation', v_res.id,
+              jsonb_build_object('reason', v_error, 'status', v_res.status, 'channel', v_channel,
+                                 'checkIn', v_ci, 'checkOut', v_co, 'total', v_total));
+    ELSIF v_res.id IS NOT NULL THEN
+      -- ── Modificação ──────────────────────────────────────────────────
+      UPDATE reservations
+         SET check_in_date = v_ci, check_out_date = v_co, nights = v_nights,
+             adults = greatest(v_adults, 1), children = v_children,
+             subtotal_amount = v_total, total_amount = v_total + tax_amount + extras_amount - discount_amount,
+             source_metadata = source_metadata || jsonb_strip_nulls(jsonb_build_object(
+               'channel_hash', v_hash, 'revision_id', v_rev, 'modified_by_channel_at', now(),
+               'channel_status', 'modified')),
+             updated_at = now()
+       WHERE id = v_res.id;
+
+      SELECT array_agg(id ORDER BY created_at) INTO v_items_old
+        FROM reservation_items WHERE reservation_id = v_res.id AND status IN ('pending', 'assigned', 'in_house');
+      v_i := 0;
+      FOR v_room IN SELECT value FROM jsonb_array_elements(v_rooms) LOOP
+        v_i := v_i + 1;
+        IF v_items_old IS NOT NULL AND v_i <= array_length(v_items_old, 1) THEN
+          SELECT id, room_id, room_type_id INTO v_item FROM reservation_items WHERE id = v_items_old[v_i];
+          -- Quarto atribuído só continua se o tipo bate e segue livre nas novas datas
+          IF v_item.room_id IS NOT NULL AND (
+               v_item.room_type_id <> v_room->>'room_type_id'
+               OR EXISTS (SELECT 1 FROM reservation_items x
+                           WHERE x.room_id = v_item.room_id AND x.id <> v_item.id
+                             AND x.status NOT IN ('cancelled', 'checked_out')
+                             AND x.check_in_date < v_co AND x.check_out_date > v_ci)) THEN
+            UPDATE reservation_items SET room_id = NULL, status = 'pending' WHERE id = v_item.id;
+            PERFORM pms_release_room_if_free(v_item.room_id);
+            v_unassigned := v_unassigned + 1;
+          END IF;
+          UPDATE reservation_items
+             SET room_type_id = v_room->>'room_type_id',
+                 rate_plan_id = coalesce(nullif(v_room->>'rate_plan_id', ''), rate_plan_id),
+                 check_in_date = v_ci, check_out_date = v_co, nights = v_nights,
+                 adults = (v_room->>'adults')::int, children = (v_room->>'children')::int,
+                 rate_amount = (v_room->>'total')::numeric, total_amount = (v_room->>'total')::numeric,
+                 nightly_breakdown = v_room->'nightly', updated_at = now()
+           WHERE id = v_item.id;
+        ELSE
+          INSERT INTO reservation_items (id, reservation_id, property_id, room_type_id, room_id, rate_plan_id,
+                                         check_in_date, check_out_date, nights, adults, children,
+                                         rate_amount, total_amount, nightly_breakdown, status)
+          VALUES ('ri-' || replace(gen_random_uuid()::text, '-', ''), v_res.id, p_property_id,
+                  v_room->>'room_type_id', NULL, nullif(v_room->>'rate_plan_id', ''),
+                  v_ci, v_co, v_nights, (v_room->>'adults')::int, (v_room->>'children')::int,
+                  (v_room->>'total')::numeric, (v_room->>'total')::numeric, v_room->'nightly', 'pending');
+        END IF;
+      END LOOP;
+      -- Quartos que saíram da reserva
+      IF v_items_old IS NOT NULL AND array_length(v_items_old, 1) > v_i THEN
+        FOR v_k IN v_i + 1 .. array_length(v_items_old, 1) LOOP
+          SELECT id, room_id INTO v_item FROM reservation_items WHERE id = v_items_old[v_k];
+          UPDATE reservation_items SET status = 'cancelled', updated_at = now() WHERE id = v_item.id;
+          IF v_item.room_id IS NOT NULL THEN PERFORM pms_release_room_if_free(v_item.room_id); END IF;
+        END LOOP;
+      END IF;
+
+      INSERT INTO event_log (event_type, source_service, property_id, actor_id, actor_role, entity_type, entity_id, payload)
+      VALUES ('reservation.modified', 'operations', p_property_id, p_actor, 'system', 'reservation', v_res.id,
+              jsonb_build_object('via', 'channel', 'channel', v_channel, 'checkIn', v_ci, 'checkOut', v_co,
+                                 'total', v_total, 'rooms', jsonb_array_length(v_rooms),
+                                 'roomsUnassigned', v_unassigned));
+      v_outcome := 'modified';
+    ELSE
+      -- ── Nova reserva ─────────────────────────────────────────────────
+      v_gname  := coalesce(nullif(trim(coalesce(b->'guest'->>'name', b->>'guest_name', '')), ''), 'Hóspede ' || coalesce(v_ota_name, 'OTA'));
+      v_gemail := nullif(lower(trim(coalesce(b->'guest'->>'email', b->>'guest_email', ''))), '');
+      IF v_gemail IS NOT NULL THEN
+        SELECT id INTO v_guest_id FROM hotel_guests
+         WHERE property_id = p_property_id AND lower(email) = v_gemail
+         ORDER BY created_at LIMIT 1;
+      END IF;
+      IF v_guest_id IS NULL THEN
+        v_guest_id := 'hg-' || replace(gen_random_uuid()::text, '-', '');
+        INSERT INTO hotel_guests (id, property_id, full_name, email, phone, guest_category)
+        VALUES (v_guest_id, p_property_id, left(v_gname, 160), v_gemail,
+                nullif(trim(coalesce(b->'guest'->>'phone', b->>'guest_phone', '')), ''), 'ota');
+        INSERT INTO event_log (event_type, source_service, property_id, actor_id, actor_role, entity_type, entity_id, payload)
+        VALUES ('guest.registered', 'operations', p_property_id, p_actor, 'system', 'hotel_guest', v_guest_id,
+                jsonb_build_object('via', 'channel', 'channel', v_channel));
+      END IF;
+
+      SELECT id INTO v_plan FROM rate_plans WHERE property_id = p_property_id AND active
+       ORDER BY display_order, created_at LIMIT 1;
+
+      v_code := pms_next_confirmation_code(p_property_id);
+      v_res_id := 'res-' || replace(gen_random_uuid()::text, '-', '');
+      v_folio_id := 'fo-' || replace(gen_random_uuid()::text, '-', '');
+
+      INSERT INTO reservations (id, property_id, confirmation_code, channel, external_ref, status,
+                                primary_guest_id, check_in_date, check_out_date, nights, adults, children,
+                                currency, subtotal_amount, total_amount, payment_status, special_requests,
+                                confirmed_at, source_category, source_metadata)
+      VALUES (v_res_id, p_property_id, v_code, v_channel, v_ext, 'confirmed',
+              v_guest_id, v_ci, v_co, v_nights, greatest(v_adults, 1), v_children,
+              upper(coalesce(nullif(b->>'currency', ''), 'BRL')), v_total, v_total, 'unpaid',
+              left(nullif(trim(coalesce(b->>'notes', '')), ''), 2000),
+              now(), CASE WHEN v_channel IN ('booking_com', 'expedia', 'airbnb', 'decolar', 'agoda') THEN 'ota' ELSE 'direct' END,
+              jsonb_strip_nulls(jsonb_build_object(
+                'imported', true, 'channel', v_channel, 'ota_name', v_ota_name,
+                'channel_manager', CASE WHEN v_provider <> 'manual' THEN v_provider END,
+                'cm_booking_id', v_cm_id, 'revision_id', v_rev, 'channel_hash', v_hash,
+                'channel_status', v_status_in)));
+
+      FOR v_room IN SELECT value FROM jsonb_array_elements(v_rooms) LOOP
+        INSERT INTO reservation_items (id, reservation_id, property_id, room_type_id, room_id, rate_plan_id,
+                                       check_in_date, check_out_date, nights, adults, children,
+                                       rate_amount, total_amount, nightly_breakdown, status)
+        VALUES ('ri-' || replace(gen_random_uuid()::text, '-', ''), v_res_id, p_property_id,
+                v_room->>'room_type_id', NULL, coalesce(nullif(v_room->>'rate_plan_id', ''), v_plan),
+                v_ci, v_co, v_nights, (v_room->>'adults')::int, (v_room->>'children')::int,
+                (v_room->>'total')::numeric, (v_room->>'total')::numeric, v_room->'nightly', 'pending')
+        RETURNING id INTO v_item_id_tmp;
+        v_first_item := coalesce(v_first_item, v_item_id_tmp);
+      END LOOP;
+
+      INSERT INTO guest_stays (id, hotel_guest_id, reservation_item_id, property_id, is_primary)
+      VALUES ('gs-' || replace(gen_random_uuid()::text, '-', ''), v_guest_id, v_first_item, p_property_id, true);
+
+      INSERT INTO folios (id, property_id, reservation_id, reservation_item_id, primary_guest_id,
+                          status, currency, total_charges, total_payments, balance, opened_at)
+      VALUES (v_folio_id, p_property_id, v_res_id, v_first_item, v_guest_id, 'open',
+              upper(coalesce(nullif(b->>'currency', ''), 'BRL')), 0, 0, 0, now());
+
+      INSERT INTO event_log (event_type, source_service, property_id, actor_id, actor_role, entity_type, entity_id, payload)
+      VALUES
+        ('reservation.created', 'operations', p_property_id, p_actor, 'system', 'reservation', v_res_id,
+         jsonb_build_object('channel', v_channel, 'externalRef', v_ext, 'confirmationCode', v_code,
+                            'imported', true, 'channelManager', v_provider, 'rooms', jsonb_array_length(v_rooms),
+                            'checkIn', v_ci, 'checkOut', v_co, 'total', v_total)),
+        ('reservation.confirmed', 'operations', p_property_id, p_actor, 'system', 'reservation', v_res_id,
+         jsonb_build_object('source', v_channel, 'imported', true)),
+        ('folio.opened', 'operations', p_property_id, p_actor, 'system', 'folio', v_folio_id,
+         jsonb_build_object('reservationId', v_res_id, 'primaryGuestId', v_guest_id));
+
+      SELECT * INTO v_res FROM reservations WHERE id = v_res_id;
+      v_outcome := 'created';
+    END IF;
+
+    -- Overbooking: a OTA já vendeu — registra e avisa, não recusa.
+    IF v_outcome IN ('created', 'modified') THEN
+      SELECT EXISTS (SELECT 1 FROM pms_inventory_grid(p_property_id, v_ci, v_co - 1) g
+                      WHERE g.room_type_id = ANY (v_types) AND g.available < 0)
+        INTO v_overbooked;
+      UPDATE reservations
+         SET source_metadata = source_metadata || jsonb_build_object('overbooked', v_overbooked)
+       WHERE id = v_res.id;
+      IF v_overbooked THEN
+        INSERT INTO event_log (event_type, source_service, property_id, actor_id, actor_role, entity_type, entity_id, payload)
+        VALUES ('reservation.overbooked', 'operations', p_property_id, p_actor, 'system', 'reservation', v_res.id,
+                jsonb_build_object('channel', v_channel, 'externalRef', v_ext, 'checkIn', v_ci, 'checkOut', v_co));
+      END IF;
+    END IF;
+  END IF;
+
+  IF p_connection_id IS NOT NULL AND v_cm_id IS NOT NULL AND v_res.id IS NOT NULL THEN
+    INSERT INTO channel_booking_links (property_id, connection_id, provider, cm_booking_id, ota_name, ota_code,
+                                       reservation_id, last_status, last_revision_id, last_payload_hash)
+    VALUES (p_property_id, p_connection_id, v_provider, v_cm_id, v_ota_name, v_ext,
+            v_res.id, v_status_in, v_rev, v_hash)
+    ON CONFLICT (connection_id, cm_booking_id) DO UPDATE SET
+      reservation_id = EXCLUDED.reservation_id, last_status = EXCLUDED.last_status,
+      last_revision_id = coalesce(EXCLUDED.last_revision_id, channel_booking_links.last_revision_id),
+      last_payload_hash = coalesce(EXCLUDED.last_payload_hash, channel_booking_links.last_payload_hash),
+      ota_code = coalesce(EXCLUDED.ota_code, channel_booking_links.ota_code),
+      revision_count = channel_booking_links.revision_count + 1,
+      last_received_at = now();
+  END IF;
+
+  INSERT INTO channel_inbound_log (property_id, connection_id, provider, cm_booking_id, revision_id, external_ref,
+                                   channel, status_in, outcome, reservation_id, overbooked, payload_hash, summary, error)
+  VALUES (p_property_id, p_connection_id, v_provider, v_cm_id,
+          CASE WHEN v_outcome IN ('duplicate', 'ignored') THEN NULL ELSE v_rev END,
+          v_ext, v_channel, v_status_in, v_outcome, v_res.id, v_overbooked, v_hash, v_summary, v_error);
+
+  RETURN jsonb_build_object(
+    'ok', v_outcome NOT IN ('error'),
+    'outcome', v_outcome,
+    'duplicate', v_outcome = 'duplicate',
+    'reservationId', v_res.id,
+    'confirmationCode', v_res.confirmation_code,
+    'folioId', v_folio_id,
+    'guestId', coalesce(v_guest_id, v_res.primary_guest_id),
+    'itemId', v_first_item,
+    'nights', v_nights,
+    'overbooked', v_overbooked,
+    'roomsUnassigned', v_unassigned,
+    'error', v_error
+  );
+END;
+$$;
+
+-- CSV de canal importado pela equipe (/manager/channels/import). Mesma
+-- assinatura de 039, agora com checagem de papel, canal normalizado e o
+-- núcleo único (_channel_apply_booking).
+CREATE OR REPLACE FUNCTION import_external_reservation(
+  p_property_id        text,
+  p_channel            text,
+  p_external_ref       text,
+  p_guest_name         text,
+  p_guest_email        text,
+  p_guest_phone        text,
+  p_check_in_date      date,
+  p_check_out_date     date,
+  p_adults             integer,
+  p_children           integer,
+  p_total_amount       numeric,
+  p_room_type_code     text
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_role     text := user_role_for(p_property_id);
+  v_type     text;
+  v_fallback boolean := false;
+  v_r        jsonb;
+BEGIN
+  IF v_role IS NULL OR v_role NOT IN ('owner', 'manager', 'staff') THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+  END IF;
+  IF p_property_id IS NULL OR p_channel IS NULL OR p_external_ref IS NULL THEN
+    RAISE EXCEPTION 'property_id, channel and external_ref are required' USING ERRCODE = '22023';
+  END IF;
+  IF p_check_out_date <= p_check_in_date THEN
+    RAISE EXCEPTION 'check_out_date must be after check_in_date' USING ERRCODE = '22023';
+  END IF;
+  IF p_guest_name IS NULL OR trim(p_guest_name) = '' THEN
+    RAISE EXCEPTION 'guest_name is required' USING ERRCODE = '22023';
+  END IF;
+
+  IF nullif(trim(coalesce(p_room_type_code, '')), '') IS NOT NULL THEN
+    SELECT id INTO v_type FROM room_types
+     WHERE property_id = p_property_id AND (upper(code) = upper(trim(p_room_type_code)) OR id = trim(p_room_type_code))
+     LIMIT 1;
+  END IF;
+  IF v_type IS NULL THEN
+    v_fallback := true;
+    SELECT id INTO v_type FROM room_types WHERE property_id = p_property_id AND active
+     ORDER BY display_order, created_at LIMIT 1;
+  END IF;
+  IF v_type IS NULL THEN
+    RAISE EXCEPTION 'No room types found for property' USING ERRCODE = '22023';
+  END IF;
+
+  v_r := _channel_apply_booking(p_property_id, jsonb_build_object(
+    'provider', 'csv', 'status', 'new', 'channel', p_channel, 'external_ref', trim(p_external_ref),
+    'check_in', p_check_in_date, 'check_out', p_check_out_date, 'total', p_total_amount,
+    'guest', jsonb_build_object('name', p_guest_name, 'email', p_guest_email, 'phone', p_guest_phone),
+    'rooms', jsonb_build_array(jsonb_build_object(
+      'room_type_id', v_type, 'adults', p_adults, 'children', p_children, 'total', p_total_amount))),
+    auth.uid()::text, NULL);
+
+  RETURN v_r || jsonb_build_object('roomTypeFallback', v_fallback, 'roomTypeId', v_type);
+END;
+$$;
+
+-- Caminho de serviço do webhook / reconciliação: SÓ service_role executa.
+-- Resolve os quartos pelo mapeamento da conexão e aplica o booking.
+CREATE OR REPLACE FUNCTION channel_ingest_booking(p_connection_id text, p_booking jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_conn    channel_connections%ROWTYPE;
+  b         jsonb := coalesce(p_booking, '{}'::jsonb);
+  v_rooms   jsonb := '[]'::jsonb;
+  v_room    jsonb;
+  v_map     channel_mappings%ROWTYPE;
+  v_type    text;
+  v_r       jsonb;
+  v_missing text[] := ARRAY[]::text[];
+  v_start   timestamptz := clock_timestamp();
+BEGIN
+  SELECT * INTO v_conn FROM channel_connections WHERE id = p_connection_id;
+  IF v_conn.id IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'connection_not_found');
+  END IF;
+
+  IF lower(coalesce(b->>'status', 'new')) NOT IN ('cancelled', 'canceled', 'cancel', 'cancellation') THEN
+    FOR v_room IN SELECT value FROM jsonb_array_elements(coalesce(b->'rooms', '[]'::jsonb)) LOOP
+      v_type := NULL; v_map := NULL;
+      IF nullif(v_room->>'room_type_id', '') IS NOT NULL THEN
+        SELECT id INTO v_type FROM room_types
+         WHERE id = v_room->>'room_type_id' AND property_id = v_conn.property_id;
+      END IF;
+      IF v_type IS NULL AND nullif(v_room->>'external_room_type_id', '') IS NOT NULL THEN
+        SELECT * INTO v_map FROM channel_mappings
+         WHERE connection_id = v_conn.id AND external_room_type_id = v_room->>'external_room_type_id' AND active
+         ORDER BY (external_rate_plan_id IS NOT DISTINCT FROM nullif(v_room->>'external_rate_plan_id', '')) DESC
+         LIMIT 1;
+        v_type := v_map.domus_room_type_id;
+      END IF;
+      IF v_type IS NULL THEN
+        v_missing := v_missing || coalesce(v_room->>'external_room_type_id', v_room->>'room_type_id', '?');
+      ELSE
+        v_rooms := v_rooms || jsonb_build_array(v_room || jsonb_build_object(
+          'room_type_id', v_type,
+          'rate_plan_id', coalesce(nullif(v_room->>'rate_plan_id', ''), v_map.domus_rate_plan_id)));
+      END IF;
+    END LOOP;
+
+    IF array_length(v_missing, 1) > 0 OR jsonb_array_length(v_rooms) = 0 THEN
+      PERFORM channel_log_sync(v_conn.id, 'pull', 'booking_' || coalesce(b->>'status', 'new'), 'error',
+        jsonb_build_object('cm_booking_id', b->>'cm_booking_id', 'external_rooms', to_jsonb(v_missing)),
+        NULL, (extract(epoch FROM clock_timestamp() - v_start) * 1000)::int, 'no_mapping_for_room_type');
+      INSERT INTO channel_inbound_log (property_id, connection_id, provider, cm_booking_id, revision_id, external_ref,
+                                       channel, status_in, outcome, summary, error)
+      VALUES (v_conn.property_id, v_conn.id, v_conn.vendor, nullif(b->>'cm_booking_id', ''), nullif(b->>'revision_id', ''),
+              coalesce(nullif(b->>'ota_code', ''), nullif(b->>'cm_booking_id', '')),
+              _channel_normalize_ota(coalesce(nullif(b->>'ota_name', ''), b->>'channel')),
+              coalesce(b->>'status', 'new'), 'error',
+              jsonb_build_object('external_rooms', to_jsonb(v_missing)), 'no_mapping_for_room_type');
+      RETURN jsonb_build_object('ok', false, 'error', 'no_mapping', 'external_rooms', to_jsonb(v_missing));
+    END IF;
+    b := b || jsonb_build_object('rooms', v_rooms);
+  END IF;
+
+  v_r := _channel_apply_booking(v_conn.property_id, b || jsonb_build_object('provider', v_conn.vendor),
+                                'channel:' || v_conn.vendor, v_conn.id);
+
+  PERFORM channel_log_sync(v_conn.id, 'pull', 'booking_' || coalesce(v_r->>'outcome', 'new'),
+    CASE WHEN coalesce((v_r->>'ok')::boolean, false) THEN 'ok' ELSE 'error' END,
+    jsonb_strip_nulls(jsonb_build_object('cm_booking_id', b->>'cm_booking_id', 'revision_id', b->>'revision_id',
+                                         'status', b->>'status', 'check_in', b->>'check_in', 'check_out', b->>'check_out')),
+    jsonb_strip_nulls(jsonb_build_object('outcome', v_r->>'outcome', 'reservation_id', v_r->>'reservationId',
+                                         'overbooked', v_r->'overbooked')),
+    (extract(epoch FROM clock_timestamp() - v_start) * 1000)::int,
+    v_r->>'error');
+
+  RETURN v_r;
+END;
+$$;
+
+-- ═════════════════════════════════════════════════════════════════════
+-- 7. Fila de sincronização e ARI
+-- ═════════════════════════════════════════════════════════════════════
+
+-- Conexões de channel manager com adapter real.
+CREATE OR REPLACE FUNCTION _channel_is_manager(p_vendor text)
+RETURNS boolean LANGUAGE sql IMMUTABLE AS $$ SELECT p_vendor IN ('myallocator', 'channex') $$;
+
+-- Enfileira push de ARI para os channel managers conectados da propriedade
+-- (deduplica: estende a janela de um pedido já na fila). Devolve quantos
+-- pedidos ficaram na fila (0 = nenhum channel manager configurado).
+CREATE OR REPLACE FUNCTION _channel_enqueue(
+  p_property_id   text,
+  p_source        text,
+  p_from          date DEFAULT NULL,
+  p_to            date DEFAULT NULL,
+  p_connection_id text DEFAULT NULL,
+  p_requested_by  text DEFAULT NULL,
+  p_stop_id       text DEFAULT NULL,
+  p_kind          text DEFAULT 'ari'
+) RETURNS integer
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_conn record;
+  v_n    integer := 0;
+  v_id   bigint;
+BEGIN
+  FOR v_conn IN
+    SELECT id FROM channel_connections
+     WHERE property_id = p_property_id AND _channel_is_manager(vendor) AND status = 'connected'
+       AND (p_connection_id IS NULL OR id = p_connection_id)
+  LOOP
+    v_id := NULL;
+    IF p_stop_id IS NULL THEN
+      SELECT id INTO v_id FROM channel_sync_requests
+       WHERE connection_id = v_conn.id AND status = 'queued' AND kind = p_kind AND sales_stop_id IS NULL
+       ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED;
+    END IF;
+    IF v_id IS NOT NULL THEN
+      UPDATE channel_sync_requests
+         SET date_from = CASE WHEN date_from IS NULL OR p_from IS NULL THEN NULL ELSE least(date_from, p_from) END,
+             date_to   = CASE WHEN date_to IS NULL OR p_to IS NULL THEN NULL ELSE greatest(date_to, p_to) END
+       WHERE id = v_id;
+    ELSE
+      INSERT INTO channel_sync_requests (property_id, connection_id, kind, date_from, date_to, source,
+                                         sales_stop_id, requested_by)
+      VALUES (p_property_id, v_conn.id, p_kind, p_from, p_to, p_source, p_stop_id, p_requested_by);
+    END IF;
+    v_n := v_n + 1;
+  END LOOP;
+  RETURN v_n;
+END;
+$$;
+
+-- Mudanças de inventário (reservas, bloqueios, tarifas) enfileiram ARI.
+-- Gatilho por comando (não por linha); sai cedo se não há channel manager.
+CREATE OR REPLACE FUNCTION _channel_enqueue_on_change()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_rec    record;
+  v_source text := CASE TG_TABLE_NAME WHEN 'rates' THEN 'rates' WHEN 'room_blocks' THEN 'inventory' ELSE 'reservation' END;
+  v_cols   text := CASE TG_TABLE_NAME
+                     WHEN 'reservation_items' THEN 'property_id, check_in_date, check_out_date'
+                     WHEN 'room_blocks' THEN 'property_id, start_date, end_date'
+                     ELSE 'property_id, date, date' END;
+  v_src    text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM channel_connections WHERE _channel_is_manager(vendor) AND status = 'connected') THEN
+    RETURN NULL;
+  END IF;
+
+  -- Tabelas de transição só existem conforme a operação: SQL dinâmico.
+  v_src := CASE TG_OP
+    WHEN 'INSERT' THEN format('SELECT %s FROM new_rows', v_cols)
+    WHEN 'DELETE' THEN format('SELECT %s FROM old_rows', v_cols)
+    ELSE format('SELECT %1$s FROM new_rows UNION ALL SELECT %1$s FROM old_rows', v_cols)
+  END;
+
+  FOR v_rec IN EXECUTE format(
+    'SELECT p, min(f) AS f, max(t) AS t FROM (%s) s(p, f, t) GROUP BY p', v_src)
+  LOOP
+    PERFORM _channel_enqueue(v_rec.p, v_source, v_rec.f, v_rec.t);
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_channel_ari_res_items_ins ON reservation_items;
+DROP TRIGGER IF EXISTS trg_channel_ari_res_items_upd ON reservation_items;
+DROP TRIGGER IF EXISTS trg_channel_ari_res_items_del ON reservation_items;
+CREATE TRIGGER trg_channel_ari_res_items_ins AFTER INSERT ON reservation_items
+  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION _channel_enqueue_on_change();
+CREATE TRIGGER trg_channel_ari_res_items_upd AFTER UPDATE ON reservation_items
+  REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION _channel_enqueue_on_change();
+CREATE TRIGGER trg_channel_ari_res_items_del AFTER DELETE ON reservation_items
+  REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION _channel_enqueue_on_change();
+
+DROP TRIGGER IF EXISTS trg_channel_ari_blocks_ins ON room_blocks;
+DROP TRIGGER IF EXISTS trg_channel_ari_blocks_upd ON room_blocks;
+DROP TRIGGER IF EXISTS trg_channel_ari_blocks_del ON room_blocks;
+CREATE TRIGGER trg_channel_ari_blocks_ins AFTER INSERT ON room_blocks
+  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION _channel_enqueue_on_change();
+CREATE TRIGGER trg_channel_ari_blocks_upd AFTER UPDATE ON room_blocks
+  REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION _channel_enqueue_on_change();
+CREATE TRIGGER trg_channel_ari_blocks_del AFTER DELETE ON room_blocks
+  REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION _channel_enqueue_on_change();
+
+DROP TRIGGER IF EXISTS trg_channel_ari_rates_ins ON rates;
+DROP TRIGGER IF EXISTS trg_channel_ari_rates_upd ON rates;
+DROP TRIGGER IF EXISTS trg_channel_ari_rates_del ON rates;
+CREATE TRIGGER trg_channel_ari_rates_ins AFTER INSERT ON rates
+  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION _channel_enqueue_on_change();
+CREATE TRIGGER trg_channel_ari_rates_upd AFTER UPDATE ON rates
+  REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION _channel_enqueue_on_change();
+CREATE TRIGGER trg_channel_ari_rates_del AFTER DELETE ON rates
+  REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION _channel_enqueue_on_change();
+
+-- ARI de uma conexão, por mapeamento × noite (service role). Disponibilidade
+-- da grade (com reservas sem quarto, OOO, holds); preço e restrições do
+-- plano mapeado (ou do plano padrão); kill switch → stop_sell.
+CREATE OR REPLACE FUNCTION channel_ari_snapshot(p_connection_id text, p_from date DEFAULT NULL, p_to date DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_conn  channel_connections%ROWTYPE;
+  v_today date;
+  v_from  date;
+  v_to    date;
+  v_plan  text;
+  v_rows  jsonb;
+  v_maps  integer;
+BEGIN
+  SELECT * INTO v_conn FROM channel_connections WHERE id = p_connection_id;
+  IF v_conn.id IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'connection_not_found');
+  END IF;
+  v_today := pms_hotel_today(v_conn.property_id);
+  v_from := greatest(coalesce(p_from, v_today), v_today);
+  v_to := least(coalesce(p_to, v_from + 365), v_from + 500);
+  IF v_to < v_from THEN v_to := v_from; END IF;
+
+  SELECT id INTO v_plan FROM rate_plans WHERE property_id = v_conn.property_id AND active
+   ORDER BY display_order, created_at LIMIT 1;
+  SELECT count(*)::int INTO v_maps FROM channel_mappings WHERE connection_id = v_conn.id AND active;
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+           'mapping_id', m.id,
+           'domus_room_type_id', m.domus_room_type_id,
+           'external_room_type_id', m.external_room_type_id,
+           'external_rate_plan_id', m.external_rate_plan_id,
+           'date', g.d,
+           'availability', greatest(g.available, 0),
+           'rate', coalesce(ra.price, rt.default_price),
+           'stop_sell', g.kill_switch OR coalesce(ra.stop_sell, false) OR NOT coalesce(rp.active, true)
+                        OR coalesce(ra.price, rt.default_price) IS NULL,
+           'closed_to_arrival', coalesce(ra.closed_to_arrival, false) OR coalesce(rp.closed_to_arrival, false),
+           'closed_to_departure', coalesce(ra.closed_to_departure, false) OR coalesce(rp.closed_to_departure, false),
+           'min_stay', greatest(coalesce(ra.min_los_override, rp.min_los, 1), 1),
+           'max_stay', coalesce(ra.max_los_override, rp.max_los),
+           'kill_switch', g.kill_switch
+         ) ORDER BY m.external_room_type_id, g.d), '[]'::jsonb)
+    INTO v_rows
+    FROM channel_mappings m
+    JOIN room_types rt ON rt.id = m.domus_room_type_id
+    JOIN pms_inventory_grid(v_conn.property_id, v_from, v_to) g ON g.room_type_id = m.domus_room_type_id
+    LEFT JOIN rate_plans rp ON rp.id = coalesce(m.domus_rate_plan_id, v_plan)
+    LEFT JOIN rates ra ON ra.rate_plan_id = rp.id AND ra.room_type_id = m.domus_room_type_id AND ra.date = g.d
+   WHERE m.connection_id = v_conn.id AND m.active;
+
+  RETURN jsonb_build_object('ok', true, 'connection_id', v_conn.id, 'property_id', v_conn.property_id,
+                            'vendor', v_conn.vendor, 'from', v_from, 'to', v_to, 'today', v_today,
+                            'mappings', v_maps, 'rows', v_rows);
+END;
+$$;
+
+-- Fila: pega pedidos (service role). Reabre pedidos travados há 15 min.
+CREATE OR REPLACE FUNCTION channel_queue_claim(p_limit integer DEFAULT 20, p_property_id text DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_rows jsonb;
+BEGIN
+  UPDATE channel_sync_requests SET status = 'queued'
+   WHERE status = 'processing' AND started_at < now() - interval '15 minutes' AND attempts < 5;
+  UPDATE channel_sync_requests SET status = 'error', processed_at = now(), last_error = coalesce(last_error, 'max_attempts')
+   WHERE status = 'processing' AND started_at < now() - interval '15 minutes' AND attempts >= 5;
+
+  WITH c AS (
+    SELECT q.id FROM channel_sync_requests q
+     WHERE q.status = 'queued' AND (p_property_id IS NULL OR q.property_id = p_property_id)
+     ORDER BY (q.source = 'kill_switch') DESC, q.created_at
+     LIMIT greatest(1, least(coalesce(p_limit, 20), 200))
+     FOR UPDATE SKIP LOCKED
+  ), u AS (
+    UPDATE channel_sync_requests q
+       SET status = 'processing', attempts = q.attempts + 1, started_at = now()
+      FROM c WHERE q.id = c.id
+    RETURNING q.*
+  )
+  SELECT coalesce(jsonb_agg(to_jsonb(u) ORDER BY u.created_at), '[]'::jsonb) INTO v_rows FROM u;
+  RETURN v_rows;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION channel_queue_finish(
+  p_request_id bigint, p_status text, p_error text DEFAULT NULL, p_result jsonb DEFAULT NULL
+) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_stop text;
+BEGIN
+  IF p_status NOT IN ('done', 'error', 'skipped', 'queued') THEN
+    RAISE EXCEPTION 'invalid_status' USING ERRCODE = '22023';
+  END IF;
+  UPDATE channel_sync_requests
+     SET status = p_status, last_error = p_error, result = p_result,
+         processed_at = CASE WHEN p_status = 'queued' THEN NULL ELSE now() END
+   WHERE id = p_request_id
+  RETURNING sales_stop_id INTO v_stop;
+
+  IF v_stop IS NOT NULL AND p_status IN ('done', 'error') THEN
+    UPDATE sales_stops
+       SET push_status = CASE WHEN p_status = 'done' THEN 'pushed' ELSE 'error' END,
+           pushed_at = CASE WHEN p_status = 'done' THEN now() ELSE pushed_at END,
+           push_error = p_error, updated_at = now()
+     WHERE id = v_stop;
+  END IF;
+END;
+$$;
+
+-- Botão "Sincronizar" (substitui o sync falso de 078/080): enfileira push
+-- real no channel manager ou responde "não configurado". O processamento
+-- imediato é feito pela rota /api/channels/sync (ou pelo cron).
+CREATE OR REPLACE FUNCTION channel_sync_now(
+  p_connection_id text,
+  p_kind          text DEFAULT 'rates_avail'
+) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_conn    channel_connections%ROWTYPE;
+  v_role    text;
+  v_manager channel_connections%ROWTYPE;
+  v_kind    text := CASE WHEN p_kind LIKE 'reservations%' THEN 'reconcile' ELSE 'ari' END;
+  v_n       integer;
+BEGIN
+  SELECT * INTO v_conn FROM channel_connections WHERE id = p_connection_id;
+  IF v_conn.id IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'not_found');
+  END IF;
+  v_role := user_role_for(v_conn.property_id);
+  IF v_role IS NULL OR v_role NOT IN ('owner', 'manager', 'staff') THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'forbidden');
+  END IF;
+
+  IF _channel_is_manager(v_conn.vendor) THEN
+    v_manager := v_conn;
+  ELSE
+    SELECT * INTO v_manager FROM channel_connections
+     WHERE property_id = v_conn.property_id AND _channel_is_manager(vendor)
+     ORDER BY (status = 'connected') DESC, updated_at DESC LIMIT 1;
+  END IF;
+
+  IF v_manager.id IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'not_configured',
+      'message', 'Sem channel manager configurado. Conecte o Channex ou o MyAllocator para sincronizar com as OTAs.');
+  END IF;
+  IF v_manager.status <> 'connected' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'not_connected', 'status', v_manager.status,
+      'message', format('O channel manager (%s) está %s. Configure as credenciais antes de sincronizar.',
+                        v_manager.vendor, v_manager.status));
+  END IF;
+
+  v_n := _channel_enqueue(v_conn.property_id, 'manual', NULL, NULL, v_manager.id, auth.uid()::text, NULL,
+                          CASE WHEN p_kind = 'full' THEN 'ari' ELSE v_kind END);
+  IF p_kind = 'full' THEN
+    PERFORM _channel_enqueue(v_conn.property_id, 'manual', NULL, NULL, v_manager.id, auth.uid()::text, NULL, 'reconcile');
+  END IF;
+
+  RETURN jsonb_build_object('ok', true, 'queued', v_n > 0, 'manager_connection_id', v_manager.id,
+                            'manager_vendor', v_manager.vendor, 'kind', v_kind);
+END;
+$$;
+
+-- ═════════════════════════════════════════════════════════════════════
+-- 8. Conexões e mapeamentos (leitura honesta para a UI)
+-- ═════════════════════════════════════════════════════════════════════
+
+-- channel_list (078) + modo de sincronização real:
+--   adapter        conexão de channel manager (MyAllocator / Channex)
+--   via_manager    OTA distribuída pelo channel manager conectado
+--   not_configured OTA sem channel manager conectado — nada é enviado
+CREATE OR REPLACE FUNCTION channel_list(p_property_id text)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_manager channel_connections%ROWTYPE;
+  v_result  jsonb;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM user_property_ids() upi WHERE upi.property_id = p_property_id) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'forbidden');
+  END IF;
+
+  SELECT * INTO v_manager FROM channel_connections
+   WHERE property_id = p_property_id AND _channel_is_manager(vendor)
+   ORDER BY (status = 'connected') DESC, updated_at DESC LIMIT 1;
+
+  SELECT jsonb_agg(jsonb_build_object(
+    'id', cc.id,
+    'vendor', cc.vendor,
+    'display_name', cc.display_name,
+    'status', cc.status,
+    'last_sync_at', cc.last_sync_at,
+    'last_error', cc.last_error,
+    'last_error_at', cc.last_error_at,
+    'created_at', cc.created_at,
+    'is_manager', _channel_is_manager(cc.vendor),
+    'sync_mode', CASE
+      WHEN _channel_is_manager(cc.vendor) THEN 'adapter'
+      WHEN v_manager.id IS NOT NULL AND v_manager.status = 'connected' THEN 'via_manager'
+      ELSE 'not_configured' END,
+    'manager_connection_id', CASE WHEN _channel_is_manager(cc.vendor) THEN cc.id ELSE v_manager.id END,
+    'manager_vendor', CASE WHEN _channel_is_manager(cc.vendor) THEN cc.vendor ELSE v_manager.vendor END,
+    'manager_status', CASE WHEN _channel_is_manager(cc.vendor) THEN cc.status ELSE v_manager.status END,
+    'mappings_count', (SELECT count(*) FROM channel_mappings cm WHERE cm.connection_id = cc.id AND cm.active),
+    'syncs_24h', (SELECT count(*) FROM channel_sync_log csl
+                   WHERE csl.connection_id = cc.id AND csl.created_at >= now() - interval '24 hours'),
+    'errors_24h', (SELECT count(*) FROM channel_sync_log csl
+                    WHERE csl.connection_id = cc.id AND csl.status IN ('error', 'partial')
+                      AND csl.created_at >= now() - interval '24 hours'),
+    'queued', (SELECT count(*) FROM channel_sync_requests q
+                WHERE q.connection_id = cc.id AND q.status IN ('queued', 'processing'))
+  ) ORDER BY _channel_is_manager(cc.vendor) DESC, cc.vendor, cc.created_at DESC)
+  INTO v_result
+  FROM channel_connections cc
+  WHERE cc.property_id = p_property_id;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'channels', coalesce(v_result, '[]'::jsonb),
+    'manager', CASE WHEN v_manager.id IS NULL THEN NULL ELSE jsonb_build_object(
+      'id', v_manager.id, 'vendor', v_manager.vendor, 'status', v_manager.status,
+      'last_sync_at', v_manager.last_sync_at, 'last_error', v_manager.last_error) END
+  );
+END;
+$$;
+
+-- channel_detail (078) + plano mapeado, ota_property_id (não secreto),
+-- entregas recebidas e fila.
+CREATE OR REPLACE FUNCTION channel_detail(p_connection_id text)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_property text;
+  v_conn     jsonb;
+  v_maps     jsonb;
+  v_logs     jsonb;
+  v_inbound  jsonb;
+  v_queue    jsonb;
+BEGIN
+  SELECT property_id INTO v_property FROM channel_connections WHERE id = p_connection_id;
+  IF v_property IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'not_found');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM user_property_ids() upi WHERE upi.property_id = v_property) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'forbidden');
+  END IF;
+
+  SELECT (to_jsonb(cc.*) - 'credentials')
+         || jsonb_build_object('ota_property_id', cc.credentials->>'ota_property_id',
+                               'is_manager', _channel_is_manager(cc.vendor))
+    INTO v_conn
+    FROM channel_connections cc WHERE cc.id = p_connection_id;
+
+  SELECT jsonb_agg(jsonb_build_object(
+    'id', cm.id,
+    'domus_room_type_id', cm.domus_room_type_id,
+    'domus_room_type_name', rt.name,
+    'domus_rate_plan_id', cm.domus_rate_plan_id,
+    'domus_rate_plan_name', rp.name,
+    'external_room_type_id', cm.external_room_type_id,
+    'external_room_type_name', cm.external_room_type_name,
+    'external_rate_plan_id', cm.external_rate_plan_id,
+    'external_rate_plan_name', cm.external_rate_plan_name,
+    'active', cm.active
+  ) ORDER BY rt.display_order, rt.name)
+  INTO v_maps
+  FROM channel_mappings cm
+  LEFT JOIN room_types rt ON rt.id = cm.domus_room_type_id
+  LEFT JOIN rate_plans rp ON rp.id = cm.domus_rate_plan_id
+  WHERE cm.connection_id = p_connection_id;
+
+  SELECT jsonb_agg(jsonb_build_object(
+    'id', id, 'direction', direction, 'kind', kind, 'status', status,
+    'duration_ms', duration_ms, 'error_message', error_message,
+    'request_summary', request_summary, 'response_summary', response_summary, 'created_at', created_at
+  ) ORDER BY created_at DESC)
+  INTO v_logs
+  FROM (SELECT * FROM channel_sync_log WHERE connection_id = p_connection_id ORDER BY created_at DESC LIMIT 30) recent;
+
+  SELECT jsonb_agg(jsonb_build_object(
+    'id', l.id, 'status_in', l.status_in, 'outcome', l.outcome, 'channel', l.channel,
+    'external_ref', l.external_ref, 'reservation_id', l.reservation_id,
+    'confirmation_code', r.confirmation_code, 'overbooked', l.overbooked,
+    'summary', l.summary, 'error', l.error, 'created_at', l.created_at
+  ) ORDER BY l.created_at DESC)
+  INTO v_inbound
+  FROM (SELECT * FROM channel_inbound_log WHERE connection_id = p_connection_id ORDER BY created_at DESC LIMIT 20) l
+  LEFT JOIN reservations r ON r.id = l.reservation_id;
+
+  SELECT jsonb_agg(jsonb_build_object(
+    'id', id, 'kind', kind, 'source', source, 'status', status, 'date_from', date_from, 'date_to', date_to,
+    'attempts', attempts, 'last_error', last_error, 'created_at', created_at, 'processed_at', processed_at
+  ) ORDER BY created_at DESC)
+  INTO v_queue
+  FROM (SELECT * FROM channel_sync_requests WHERE connection_id = p_connection_id ORDER BY created_at DESC LIMIT 10) q;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'connection', v_conn,
+    'mappings', coalesce(v_maps, '[]'::jsonb),
+    'sync_history', coalesce(v_logs, '[]'::jsonb),
+    'inbound', coalesce(v_inbound, '[]'::jsonb),
+    'queue', coalesce(v_queue, '[]'::jsonb)
+  );
+END;
+$$;
+
+-- channel_create (078): aceita Channex e não nasce "conectado" sem
+-- credencial. Channel manager nasce pending; OTA só nasce connected se a
+-- propriedade já tem channel manager conectado.
+CREATE OR REPLACE FUNCTION channel_create(
+  p_property_id   text,
+  p_vendor        text,
+  p_display_name  text,
+  p_credentials   jsonb DEFAULT '{}'::jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_id     text := 'conn_' || replace(gen_random_uuid()::text, '-', '');
+  v_role   text := user_role_for(p_property_id);
+  v_status text;
+BEGIN
+  IF v_role IS NULL OR v_role NOT IN ('owner', 'manager') THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'forbidden');
+  END IF;
+  IF p_vendor NOT IN ('booking_com', 'airbnb', 'expedia', 'decolar', 'myallocator', 'channex', 'siteminder', 'hotelbeds') THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'unknown_vendor');
+  END IF;
+  IF p_display_name IS NULL OR length(trim(p_display_name)) < 2 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'display_name_required');
+  END IF;
+  IF EXISTS (SELECT 1 FROM channel_connections WHERE property_id = p_property_id AND vendor = p_vendor) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'already_exists');
+  END IF;
+
+  v_status := CASE
+    WHEN _channel_is_manager(p_vendor) OR p_vendor = 'siteminder' THEN 'pending'
+    WHEN EXISTS (SELECT 1 FROM channel_connections
+                  WHERE property_id = p_property_id AND _channel_is_manager(vendor) AND status = 'connected') THEN 'connected'
+    ELSE 'pending' END;
+
+  -- Credenciais secretas não passam por aqui (Integrações / rota de conexão).
+  INSERT INTO channel_connections (id, property_id, vendor, display_name, credentials, status, last_error, created_at, updated_at)
+  VALUES (v_id, p_property_id, p_vendor, trim(p_display_name),
+          jsonb_strip_nulls(jsonb_build_object('ota_property_id', nullif(p_credentials->>'ota_property_id', ''))),
+          v_status,
+          CASE WHEN v_status = 'pending' AND _channel_is_manager(p_vendor) THEN 'Aguardando credenciais e mapeamento de quartos'
+               WHEN v_status = 'pending' THEN 'Sem channel manager conectado: este canal ainda não sincroniza' END,
+          now(), now());
+
+  INSERT INTO event_log (property_id, event_type, source_service, actor_id, actor_role, entity_type, entity_id, payload)
+  VALUES (p_property_id, 'channel.connected', 'platform', auth.uid()::text, v_role, 'channel_connection', v_id,
+          jsonb_build_object('vendor', p_vendor, 'display_name', trim(p_display_name), 'status', v_status));
+
+  RETURN jsonb_build_object('ok', true, 'id', v_id, 'status', v_status);
+END;
+$$;
+
+-- Mapeamento tipo de quarto do Mobius ↔ quarto/plano no channel manager.
+CREATE OR REPLACE FUNCTION channel_mapping_upsert(
+  p_connection_id           text,
+  p_domus_room_type_id      text,
+  p_external_room_type_id   text,
+  p_external_room_type_name text DEFAULT NULL,
+  p_external_rate_plan_id   text DEFAULT NULL,
+  p_external_rate_plan_name text DEFAULT NULL,
+  p_domus_rate_plan_id      text DEFAULT NULL,
+  p_active                  boolean DEFAULT true
+) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_conn channel_connections%ROWTYPE;
+  v_role text;
+  v_id   text;
+BEGIN
+  SELECT * INTO v_conn FROM channel_connections WHERE id = p_connection_id;
+  IF v_conn.id IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'not_found');
+  END IF;
+  v_role := user_role_for(v_conn.property_id);
+  IF v_role IS NULL OR v_role NOT IN ('owner', 'manager') THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'forbidden');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM room_types WHERE id = p_domus_room_type_id AND property_id = v_conn.property_id) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'room_type_not_found');
+  END IF;
+  IF p_domus_rate_plan_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM rate_plans WHERE id = p_domus_rate_plan_id AND property_id = v_conn.property_id
+  ) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'rate_plan_not_found');
+  END IF;
+  IF nullif(trim(coalesce(p_external_room_type_id, '')), '') IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'external_room_type_required');
+  END IF;
+
+  INSERT INTO channel_mappings (connection_id, domus_room_type_id, external_room_type_id, external_room_type_name,
+                                external_rate_plan_id, external_rate_plan_name, domus_rate_plan_id, active)
+  VALUES (p_connection_id, p_domus_room_type_id, trim(p_external_room_type_id), nullif(trim(coalesce(p_external_room_type_name, '')), ''),
+          nullif(trim(coalesce(p_external_rate_plan_id, '')), ''), nullif(trim(coalesce(p_external_rate_plan_name, '')), ''),
+          p_domus_rate_plan_id, coalesce(p_active, true))
+  ON CONFLICT (connection_id, domus_room_type_id) DO UPDATE SET
+    external_room_type_id = EXCLUDED.external_room_type_id,
+    external_room_type_name = EXCLUDED.external_room_type_name,
+    external_rate_plan_id = EXCLUDED.external_rate_plan_id,
+    external_rate_plan_name = EXCLUDED.external_rate_plan_name,
+    domus_rate_plan_id = EXCLUDED.domus_rate_plan_id,
+    active = EXCLUDED.active
+  RETURNING id INTO v_id;
+
+  INSERT INTO event_log (property_id, event_type, source_service, actor_id, actor_role, entity_type, entity_id, payload)
+  VALUES (v_conn.property_id, 'channel.mapping_saved', 'platform', auth.uid()::text, v_role, 'channel_mapping', v_id,
+          jsonb_build_object('connectionId', p_connection_id, 'roomTypeId', p_domus_room_type_id,
+                             'externalRoomTypeId', trim(p_external_room_type_id), 'ratePlanId', p_domus_rate_plan_id));
+
+  PERFORM _channel_enqueue(v_conn.property_id, 'connect', NULL, NULL, v_conn.id, auth.uid()::text);
+  RETURN jsonb_build_object('ok', true, 'id', v_id);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION channel_mapping_delete(p_mapping_id text)
+RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_map  channel_mappings%ROWTYPE;
+  v_prop text;
+  v_role text;
+BEGIN
+  SELECT * INTO v_map FROM channel_mappings WHERE id = p_mapping_id;
+  IF v_map.id IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'not_found');
+  END IF;
+  SELECT property_id INTO v_prop FROM channel_connections WHERE id = v_map.connection_id;
+  v_role := user_role_for(v_prop);
+  IF v_role IS NULL OR v_role NOT IN ('owner', 'manager') THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'forbidden');
+  END IF;
+  DELETE FROM channel_mappings WHERE id = p_mapping_id;
+  INSERT INTO event_log (property_id, event_type, source_service, actor_id, actor_role, entity_type, entity_id, payload)
+  VALUES (v_prop, 'channel.mapping_removed', 'platform', auth.uid()::text, v_role, 'channel_mapping', p_mapping_id,
+          jsonb_build_object('connectionId', v_map.connection_id, 'roomTypeId', v_map.domus_room_type_id));
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+
+-- ═════════════════════════════════════════════════════════════════════
+-- 9. Kill switch
+-- ═════════════════════════════════════════════════════════════════════
+
+CREATE OR REPLACE FUNCTION sales_stop_create(
+  p_property_id   text,
+  p_date_from     date,
+  p_date_to       date,
+  p_reason        text,
+  p_room_type_ids text[] DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_role  text := user_role_for(p_property_id);
+  v_today date := pms_hotel_today(p_property_id);
+  v_id    text;
+  v_n     integer;
+  v_types text[];
+BEGIN
+  IF v_role IS NULL OR v_role NOT IN ('owner', 'manager') THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+  END IF;
+  IF p_date_from IS NULL OR p_date_to IS NULL OR p_date_to < p_date_from THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'invalid_dates', 'message', 'A data final deve ser igual ou posterior à inicial.');
+  END IF;
+  IF p_date_to < v_today THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'past_window', 'message', 'A janela já passou.');
+  END IF;
+  IF p_date_to - greatest(p_date_from, v_today) > 548 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'window_too_long', 'message', 'Janela máxima de 18 meses.');
+  END IF;
+  IF nullif(trim(coalesce(p_reason, '')), '') IS NULL OR length(trim(p_reason)) < 3 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'reason_required', 'message', 'Informe o motivo do fechamento.');
+  END IF;
+
+  IF p_room_type_ids IS NOT NULL AND cardinality(p_room_type_ids) > 0 THEN
+    SELECT array_agg(id) INTO v_types FROM room_types
+     WHERE property_id = p_property_id AND id = ANY (p_room_type_ids);
+    IF v_types IS NULL THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'room_type_not_found', 'message', 'Tipo de quarto não encontrado.');
+    END IF;
+  END IF;
+
+  INSERT INTO sales_stops (property_id, date_from, date_to, room_type_ids, reason, created_by)
+  VALUES (p_property_id, greatest(p_date_from, v_today), p_date_to, v_types, trim(p_reason), auth.uid()::text)
+  RETURNING id INTO v_id;
+
+  v_n := _channel_enqueue(p_property_id, 'kill_switch', greatest(p_date_from, v_today), p_date_to,
+                          NULL, auth.uid()::text, v_id);
+  UPDATE sales_stops SET push_status = CASE WHEN v_n > 0 THEN 'pending' ELSE 'not_configured' END WHERE id = v_id;
+
+  INSERT INTO event_log (property_id, event_type, source_service, actor_id, actor_role, entity_type, entity_id, payload)
+  VALUES (p_property_id, 'channel.sales_stopped', 'operations', auth.uid()::text, v_role, 'sales_stop', v_id,
+          jsonb_build_object('dateFrom', greatest(p_date_from, v_today), 'dateTo', p_date_to,
+                             'roomTypeIds', to_jsonb(v_types), 'reason', trim(p_reason), 'queued', v_n));
+
+  RETURN jsonb_build_object('ok', true, 'id', v_id, 'queued', v_n,
+                            'push_status', CASE WHEN v_n > 0 THEN 'pending' ELSE 'not_configured' END);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION sales_stop_release(p_stop_id text, p_reason text DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_stop sales_stops%ROWTYPE;
+  v_role text;
+  v_n    integer;
+BEGIN
+  SELECT * INTO v_stop FROM sales_stops WHERE id = p_stop_id FOR UPDATE;
+  IF v_stop.id IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'not_found');
+  END IF;
+  v_role := user_role_for(v_stop.property_id);
+  IF v_role IS NULL OR v_role NOT IN ('owner', 'manager') THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+  END IF;
+  IF v_stop.status <> 'active' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'already_released');
+  END IF;
+
+  UPDATE sales_stops
+     SET status = 'released', released_at = now(), released_by = auth.uid()::text,
+         release_reason = nullif(trim(coalesce(p_reason, '')), ''), updated_at = now()
+   WHERE id = p_stop_id;
+
+  v_n := _channel_enqueue(v_stop.property_id, 'kill_switch',
+                          greatest(v_stop.date_from, pms_hotel_today(v_stop.property_id)), v_stop.date_to,
+                          NULL, auth.uid()::text, p_stop_id);
+  UPDATE sales_stops SET push_status = CASE WHEN v_n > 0 THEN 'pending' ELSE 'not_configured' END, push_error = NULL
+   WHERE id = p_stop_id;
+
+  INSERT INTO event_log (property_id, event_type, source_service, actor_id, actor_role, entity_type, entity_id, payload)
+  VALUES (v_stop.property_id, 'channel.sales_resumed', 'operations', auth.uid()::text, v_role, 'sales_stop', p_stop_id,
+          jsonb_build_object('dateFrom', v_stop.date_from, 'dateTo', v_stop.date_to,
+                             'reason', nullif(trim(coalesce(p_reason, '')), ''), 'queued', v_n));
+
+  RETURN jsonb_build_object('ok', true, 'queued', v_n);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION sales_stop_list(p_property_id text)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_active  jsonb;
+  v_history jsonb;
+  v_today   date := pms_hotel_today(p_property_id);
+BEGIN
+  IF user_role_for(p_property_id) IS NULL THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT coalesce(jsonb_agg(x ORDER BY x->>'date_from'), '[]'::jsonb) INTO v_active FROM (
+    SELECT jsonb_build_object(
+             'id', s.id, 'date_from', s.date_from, 'date_to', s.date_to, 'reason', s.reason,
+             'room_type_ids', to_jsonb(s.room_type_ids),
+             'room_type_names', (SELECT jsonb_agg(rt.name ORDER BY rt.display_order) FROM room_types rt
+                                  WHERE rt.id = ANY (s.room_type_ids)),
+             'push_status', s.push_status, 'pushed_at', s.pushed_at, 'push_error', s.push_error,
+             'created_at', s.created_at,
+             'created_by_name', (SELECT p.name FROM profiles p WHERE p.auth_user_id::text = s.created_by LIMIT 1),
+             'in_effect', s.date_from <= v_today) AS x
+      FROM sales_stops s
+     WHERE s.property_id = p_property_id AND s.status = 'active' AND s.date_to >= v_today
+  ) a;
+
+  SELECT coalesce(jsonb_agg(x ORDER BY x->>'created_at' DESC), '[]'::jsonb) INTO v_history FROM (
+    SELECT jsonb_build_object(
+             'id', s.id, 'date_from', s.date_from, 'date_to', s.date_to, 'reason', s.reason,
+             'status', CASE WHEN s.status = 'active' THEN 'expired' ELSE s.status END,
+             'room_type_names', (SELECT jsonb_agg(rt.name ORDER BY rt.display_order) FROM room_types rt
+                                  WHERE rt.id = ANY (s.room_type_ids)),
+             'release_reason', s.release_reason, 'released_at', s.released_at,
+             'push_status', s.push_status, 'created_at', s.created_at) AS x
+      FROM sales_stops s
+     WHERE s.property_id = p_property_id AND (s.status = 'released' OR s.date_to < v_today)
+     ORDER BY s.created_at DESC LIMIT 20
+  ) h;
+
+  RETURN jsonb_build_object('ok', true, 'today', v_today, 'active', v_active, 'history', v_history,
+    'managers', coalesce((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'vendor', c.vendor, 'status', c.status,
+                                                               'last_sync_at', c.last_sync_at))
+                            FROM channel_connections c
+                           WHERE c.property_id = p_property_id AND _channel_is_manager(c.vendor)), '[]'::jsonb));
+END;
+$$;
+
+-- ═════════════════════════════════════════════════════════════════════
+-- 10. Privilégios
+-- ═════════════════════════════════════════════════════════════════════
+
+-- Internas: só por dentro das RPCs (SECURITY DEFINER) e do service role.
+REVOKE ALL ON FUNCTION pms_hotel_today(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION pms_next_confirmation_code(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION pms_lock_inventory(text, text[]) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION pms_inventory_grid(text, date, date) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION pms_recompute_folio_totals(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION pms_post_missing_nightlies(text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION _pms_tax_settings(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION _pms_resolve_contract(text, text, text, date, date) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION _pms_quote(text, jsonb, boolean, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION _pms_cancel_core(text, text, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION _channel_normalize_ota(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION _channel_is_manager(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION _channel_apply_booking(text, jsonb, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION _channel_enqueue(text, text, date, date, text, text, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION _channel_enqueue_on_change() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION pms_hotel_today(text), pms_inventory_grid(text, date, date),
+                          pms_recompute_folio_totals(text), pms_next_confirmation_code(text),
+                          pms_lock_inventory(text, text[])
+  TO service_role;
+
+-- Caminho de serviço (webhooks, cron): nunca anon/authenticated.
+REVOKE ALL ON FUNCTION channel_ingest_booking(text, jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION channel_ari_snapshot(text, date, date) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION channel_queue_claim(integer, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION channel_queue_finish(bigint, text, text, jsonb) FROM PUBLIC, anon, authenticated;
+-- channel_log_sync (044) estava liberada a qualquer autenticado: dava para
+-- forjar "sync ok" e apagar last_error de qualquer conexão.
+REVOKE ALL ON FUNCTION channel_log_sync(text, text, text, text, jsonb, jsonb, integer, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION channel_ingest_booking(text, jsonb), channel_ari_snapshot(text, date, date),
+                          channel_queue_claim(integer, text), channel_queue_finish(bigint, text, text, jsonb),
+                          channel_log_sync(text, text, text, text, jsonb, jsonb, integer, text)
+  TO service_role;
+
+-- RPCs da equipe (cada uma checa papel/propriedade).
+REVOKE ALL ON FUNCTION inventory_availability(text, date, date, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION inventory_overbooking_alerts(text, integer) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION reservation_quote(text, jsonb) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION create_reservation(text, jsonb) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION post_folio_item(text, text, numeric, text, text, text, jsonb) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION walk_in_reservation(text, text, text, text, text, text, text, text, date, date, integer, integer) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION cancel_reservation(text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION mark_no_show(text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION waitlist_promote(text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION import_external_reservation(text, text, text, text, text, text, date, date, integer, integer, numeric, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION channel_sync_now(text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION channel_list(text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION channel_detail(text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION channel_create(text, text, text, jsonb) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION channel_mapping_upsert(text, text, text, text, text, text, text, boolean) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION channel_mapping_delete(text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION sales_stop_create(text, date, date, text, text[]) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION sales_stop_release(text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION sales_stop_list(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION
+  inventory_availability(text, date, date, text),
+  inventory_overbooking_alerts(text, integer),
+  reservation_quote(text, jsonb),
+  create_reservation(text, jsonb),
+  post_folio_item(text, text, numeric, text, text, text, jsonb),
+  walk_in_reservation(text, text, text, text, text, text, text, text, date, date, integer, integer),
+  cancel_reservation(text, text),
+  mark_no_show(text),
+  waitlist_promote(text, text),
+  import_external_reservation(text, text, text, text, text, text, date, date, integer, integer, numeric, text),
+  channel_sync_now(text, text),
+  channel_list(text),
+  channel_detail(text),
+  channel_create(text, text, text, jsonb),
+  channel_mapping_upsert(text, text, text, text, text, text, text, boolean),
+  channel_mapping_delete(text),
+  sales_stop_create(text, date, date, text, text[]),
+  sales_stop_release(text, text),
+  sales_stop_list(text)
+TO authenticated, service_role;
+
+-- Motor direto público.
+GRANT EXECUTE ON FUNCTION public_availability(text, date, date) TO anon, authenticated, service_role;
+
+-- ═════════════════════════════════════════════════════════════════════
+-- 11. Seeds (hc-demo-01) — datas relativas, idempotentes
+-- ═════════════════════════════════════════════════════════════════════
+
+-- Base do hotel demo (já existe em produção via scripts/seeds/seed-pms-mock.ts;
+-- aqui é no-op lá e completa ambientes novos/harness).
+INSERT INTO hotels (property_id, legal_name, trade_name, total_rooms, timezone, currency)
+VALUES ('hc-demo-01', 'Hotel Boutique Demo Ltda', 'Hotel Boutique Demo', 11, 'America/Sao_Paulo', 'BRL')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO room_types (id, property_id, code, name, max_occupancy, max_adults, max_children, default_price, display_order)
+VALUES
+  ('rt-std', 'hc-demo-01', 'STD', 'Standard', 2, 2, 0, 350, 1),
+  ('rt-dlx', 'hc-demo-01', 'DLX', 'Deluxe',   3, 2, 1, 550, 2),
+  ('rt-ste', 'hc-demo-01', 'STE', 'Suíte',    4, 4, 0, 890, 3)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO rooms (id, property_id, room_type_id, number, floor, status, housekeeping_status)
+VALUES
+  ('rm-101', 'hc-demo-01', 'rt-std', '101', '1', 'available',   'clean'),
+  ('rm-102', 'hc-demo-01', 'rt-std', '102', '1', 'occupied',    'dirty'),
+  ('rm-103', 'hc-demo-01', 'rt-std', '103', '1', 'cleaning',    'dirty'),
+  ('rm-104', 'hc-demo-01', 'rt-std', '104', '1', 'available',   'inspected'),
+  ('rm-105', 'hc-demo-01', 'rt-std', '105', '1', 'available',   'clean'),
+  ('rm-201', 'hc-demo-01', 'rt-dlx', '201', '2', 'occupied',    'clean'),
+  ('rm-202', 'hc-demo-01', 'rt-dlx', '202', '2', 'available',   'clean'),
+  ('rm-203', 'hc-demo-01', 'rt-dlx', '203', '2', 'maintenance', 'out_of_service'),
+  ('rm-204', 'hc-demo-01', 'rt-dlx', '204', '2', 'available',   'clean'),
+  ('rm-301', 'hc-demo-01', 'rt-ste', '301', '3', 'occupied',    'clean'),
+  ('rm-302', 'hc-demo-01', 'rt-ste', '302', '3', 'available',   'inspected')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO rate_plans (id, property_id, code, name, meal_plan, refundable, min_los, advance_purchase_days, display_order)
+VALUES
+  ('rp-bar', 'hc-demo-01', 'BAR', 'Best Available Rate', 'cp', true,  1, 0, 1),
+  ('rp-nrf', 'hc-demo-01', 'NRF', 'Não-reembolsável',    'cp', false, 2, 0, 2)
+ON CONFLICT DO NOTHING;
+
+-- Channel manager Channex (sandbox validado, aguardando chave de produção).
+INSERT INTO channel_connections (id, property_id, vendor, display_name, credentials, status,
+                                 last_sync_at, last_error, last_error_at, created_at, updated_at)
+VALUES ('conn-s114-channex', 'hc-demo-01', 'channex', 'Channex · Hotel Boutique Demo',
+        '{"ota_property_id":"5d2c9b1e-7a4f-4c3e-9b8a-2f6e1d0c3b7a"}'::jsonb, 'pending',
+        now() - interval '3 days', 'Sandbox validado. Informe a API key de produção em Integrações para ativar o envio.',
+        now() - interval '3 days', now() - interval '12 days', now() - interval '3 days')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO channel_mappings (id, connection_id, domus_room_type_id, external_room_type_id, external_room_type_name,
+                              external_rate_plan_id, external_rate_plan_name, domus_rate_plan_id, active)
+SELECT v.id, 'conn-s114-channex', v.rt, v.ext_rt, v.ext_rt_name, v.ext_rp, v.ext_rp_name, 'rp-bar', true
+  FROM (VALUES
+    ('map-s114-std', 'rt-std', '0f6a2c1e-3b4d-4e5f-8a7b-1c2d3e4f5a6b', 'Standard Double',
+     '7c1e2d3f-4a5b-4c6d-9e8f-0a1b2c3d4e5f', 'Tarifa flexível com café'),
+    ('map-s114-dlx', 'rt-dlx', '1a7b3d2f-4c5e-4f60-9b8c-2d3e4f5a6b7c', 'Deluxe Varanda',
+     '8d2f3e4a-5b6c-4d7e-8f90-1b2c3d4e5f60', 'Tarifa flexível com café'),
+    ('map-s114-ste', 'rt-ste', '2b8c4e3a-5d6f-4071-8c9d-3e4f5a6b7c8d', 'Suíte Master',
+     '9e3a4f5b-6c7d-4e8f-9a01-2c3d4e5f6071', 'Tarifa flexível com café')
+  ) AS v(id, rt, ext_rt, ext_rt_name, ext_rp, ext_rp_name)
+ WHERE EXISTS (SELECT 1 FROM channel_connections WHERE id = 'conn-s114-channex')
+   AND EXISTS (SELECT 1 FROM room_types WHERE id = v.rt)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO channel_sync_log (connection_id, direction, kind, status, request_summary, response_summary, duration_ms, error_message, created_at)
+SELECT 'conn-s114-channex', v.direction, v.kind, v.status, v.req, v.resp, v.ms, v.err, now() - v.ago
+  FROM (VALUES
+    ('auth', 'connect', 'ok', '{"mode":"sandbox"}'::jsonb, '{"property":"Hotel Boutique Demo (staging)"}'::jsonb, 412, NULL::text, interval '12 days'),
+    ('auth', 'rooms_list', 'ok', NULL, '{"room_types":3,"rate_plans":3}'::jsonb, 388, NULL, interval '12 days' - interval '4 minutes'),
+    ('push', 'ari_update', 'ok', '{"rows":1095,"days":365,"mappings":3,"mode":"sandbox"}'::jsonb, '{"accepted":1095,"warnings":0}'::jsonb, 2310, NULL, interval '11 days'),
+    ('pull', 'booking_created', 'ok', '{"status":"new","mode":"sandbox"}'::jsonb, '{"outcome":"created"}'::jsonb, 184, NULL, interval '6 days'),
+    ('pull', 'booking_duplicate', 'ok', '{"status":"new","mode":"sandbox"}'::jsonb, '{"outcome":"duplicate"}'::jsonb, 41, NULL, interval '6 days' - interval '2 minutes'),
+    ('pull', 'booking_cancelled', 'ok', '{"status":"cancelled","mode":"sandbox"}'::jsonb, '{"outcome":"cancelled"}'::jsonb, 133, NULL, interval '4 days'),
+    ('push', 'ari_update', 'error', '{"rows":1095,"mode":"live"}'::jsonb, NULL, 95, 'Credenciais de produção ausentes (Integrações › Channel manager).', interval '3 days')
+  ) AS v(direction, kind, status, req, resp, ms, err, ago)
+ WHERE EXISTS (SELECT 1 FROM channel_connections WHERE id = 'conn-s114-channex')
+   AND NOT EXISTS (SELECT 1 FROM channel_sync_log WHERE connection_id = 'conn-s114-channex');
+
+-- Hóspedes das reservas demonstrativas
+INSERT INTO hotel_guests (id, property_id, full_name, email, phone, document_type, document_number, guest_category)
+VALUES
+  ('hg-s114-camila',   'hc-demo-01', 'Camila Rocha',        'camila.rocha@gmail.com',      '+55 11 98123-4410', 'cpf', '318.442.907-16', 'ota'),
+  ('hg-s114-rafael',   'hc-demo-01', 'Rafael Monteiro',     'rafael.monteiro@outlook.com', '+55 21 99654-0072', 'cpf', '052.871.334-60', 'particular'),
+  ('hg-s114-thiago',   'hc-demo-01', 'Thiago Nakamura',     'thiago.nakamura@magazineluiza.com.br', '+55 16 99102-3388', 'cpf', '274.115.698-02', 'corporate'),
+  ('hg-s114-helena',   'hc-demo-01', 'Helena Albuquerque',  'helena.albuquerque@uol.com.br', '+55 31 98877-1203', 'cpf', '401.226.583-49', 'particular'),
+  ('hg-s114-marcos',   'hc-demo-01', 'Marcos Vieira',       'marcos.vieira@yahoo.com.br',  '+55 41 99731-5520', 'cpf', '189.664.230-71', 'ota')
+ON CONFLICT DO NOTHING;
+
+-- Reservas (código MH gerado pelo mesmo gerador da RPC)
+DO $$
+DECLARE
+  v_today date := (now() AT TIME ZONE 'America/Sao_Paulo')::date;
+  r record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM properties WHERE id = 'hc-demo-01') THEN
+    RETURN;
+  END IF;
+
+  FOR r IN
+    SELECT * FROM (VALUES
+      -- id, canal, external_ref, status, hóspede, ci, co, adultos, crianças, total, meta, categoria, contrato, conta, confidencial
+      ('res-s114-bk-camila',  'booking_com', '4418027365', 'confirmed', 'hg-s114-camila',  21, 24, 2, 0, 2670.00,
+       '{"imported":true,"channel":"booking_com","ota_name":"Booking.com","channel_manager":"channex","cm_booking_id":"c3a1f7e2-9b4d-4f6a-8e2c-7d1b5a3f9e04","channel_status":"new","overbooked":false}'::jsonb,
+       'ota', NULL::text, NULL::text, false),
+      ('res-s114-dir-rafael', 'phone',       NULL,         'confirmed', 'hg-s114-rafael',  22, 23, 2, 0,  890.00,
+       '{"via":"pms","rooms":1}'::jsonb, 'direct', NULL, NULL, false),
+      ('res-s114-corp-thiago','direct',      NULL,         'confirmed', 'hg-s114-thiago',   8, 10, 1, 0,  640.00,
+       '{"via":"pms","rooms":1}'::jsonb, 'corporate', 'ct-magalu-2026', 'ca-magalu', true),
+      ('res-s114-grp-helena', 'whatsapp',    NULL,         'confirmed', 'hg-s114-helena',  14, 16, 4, 1, 1800.00,
+       '{"via":"pms","rooms":2,"group":true}'::jsonb, 'direct', NULL, NULL, false),
+      ('res-s114-exp-marcos', 'expedia',     '7310558824', 'cancelled', 'hg-s114-marcos',  30, 32, 2, 0, 1100.00,
+       '{"imported":true,"channel":"expedia","ota_name":"Expedia","channel_manager":"channex","cm_booking_id":"e8b2c4d6-1f3a-4b5c-9d7e-0a2b4c6d8e1f","channel_status":"cancelled","cancelled_by_channel":true}'::jsonb,
+       'ota', NULL, NULL, false)
+    ) AS t(id, channel, ext, status, guest, ci, co, adults, children, total, meta, cat, contract, account, confidential)
+  LOOP
+    IF EXISTS (SELECT 1 FROM reservations WHERE id = r.id) THEN CONTINUE; END IF;
+    INSERT INTO reservations (id, property_id, confirmation_code, channel, external_ref, status, primary_guest_id,
+                              check_in_date, check_out_date, nights, adults, children, currency,
+                              subtotal_amount, total_amount, payment_status, source_metadata, source_category,
+                              contract_id, corporate_account_id, confidential_rate, rate_owner,
+                              confirmed_at, cancelled_at, cancelled_reason, created_at)
+    VALUES (r.id, 'hc-demo-01', pms_next_confirmation_code('hc-demo-01'), r.channel, r.ext, r.status, r.guest,
+            v_today + r.ci, v_today + r.co, r.co - r.ci, r.adults, r.children, 'BRL',
+            r.total, r.total, 'unpaid', r.meta, r.cat,
+            r.contract, r.account, r.confidential, CASE WHEN r.confidential THEN 'Magalu' END,
+            now() - interval '6 days',
+            CASE WHEN r.status = 'cancelled' THEN now() - interval '4 days' END,
+            CASE WHEN r.status = 'cancelled' THEN 'Cancelada no canal Expedia' END,
+            now() - interval '6 days');
+  END LOOP;
+
+  -- Itens: reservas de OTA e direta SEM quarto (contam na disponibilidade da Suíte)
+  INSERT INTO reservation_items (id, reservation_id, property_id, room_type_id, room_id, rate_plan_id,
+                                 check_in_date, check_out_date, nights, adults, children,
+                                 rate_amount, total_amount, nightly_breakdown, status)
+  VALUES
+    ('ri-s114-bk-camila', 'res-s114-bk-camila', 'hc-demo-01', 'rt-ste', NULL, 'rp-bar',
+     v_today + 21, v_today + 24, 3, 2, 0, 2670.00, 2670.00,
+     jsonb_build_array(jsonb_build_object('date', v_today + 21, 'price', 890, 'taxes', 0),
+                       jsonb_build_object('date', v_today + 22, 'price', 890, 'taxes', 0),
+                       jsonb_build_object('date', v_today + 23, 'price', 890, 'taxes', 0)), 'pending'),
+    ('ri-s114-dir-rafael', 'res-s114-dir-rafael', 'hc-demo-01', 'rt-ste', NULL, 'rp-bar',
+     v_today + 22, v_today + 23, 1, 2, 0, 890.00, 890.00,
+     jsonb_build_array(jsonb_build_object('date', v_today + 22, 'price', 890, 'taxes', 0)), 'pending'),
+    ('ri-s114-corp-thiago', 'res-s114-corp-thiago', 'hc-demo-01', 'rt-std', NULL, 'rp-bar',
+     v_today + 8, v_today + 10, 2, 1, 0, 640.00, 640.00,
+     jsonb_build_array(jsonb_build_object('date', v_today + 8, 'price', 320, 'base_price', 350, 'taxes', 0),
+                       jsonb_build_object('date', v_today + 9, 'price', 320, 'base_price', 350, 'taxes', 0)), 'pending'),
+    ('ri-s114-grp-helena-1', 'res-s114-grp-helena', 'hc-demo-01', 'rt-std', NULL, 'rp-bar',
+     v_today + 14, v_today + 16, 2, 2, 0, 700.00, 700.00,
+     jsonb_build_array(jsonb_build_object('date', v_today + 14, 'price', 350, 'taxes', 0),
+                       jsonb_build_object('date', v_today + 15, 'price', 350, 'taxes', 0)), 'pending'),
+    ('ri-s114-grp-helena-2', 'res-s114-grp-helena', 'hc-demo-01', 'rt-dlx', NULL, 'rp-bar',
+     v_today + 14, v_today + 16, 2, 2, 1, 1100.00, 1100.00,
+     jsonb_build_array(jsonb_build_object('date', v_today + 14, 'price', 550, 'taxes', 0),
+                       jsonb_build_object('date', v_today + 15, 'price', 550, 'taxes', 0)), 'pending'),
+    ('ri-s114-exp-marcos', 'res-s114-exp-marcos', 'hc-demo-01', 'rt-dlx', NULL, 'rp-bar',
+     v_today + 30, v_today + 32, 2, 2, 0, 1100.00, 1100.00,
+     jsonb_build_array(jsonb_build_object('date', v_today + 30, 'price', 550, 'taxes', 0),
+                       jsonb_build_object('date', v_today + 31, 'price', 550, 'taxes', 0)), 'cancelled')
+  ON CONFLICT DO NOTHING;
+
+  INSERT INTO guest_stays (id, hotel_guest_id, reservation_item_id, property_id, is_primary)
+  VALUES
+    ('gs-s114-bk-camila',  'hg-s114-camila', 'ri-s114-bk-camila',    'hc-demo-01', true),
+    ('gs-s114-dir-rafael', 'hg-s114-rafael', 'ri-s114-dir-rafael',   'hc-demo-01', true),
+    ('gs-s114-corp-thiago','hg-s114-thiago', 'ri-s114-corp-thiago',  'hc-demo-01', true),
+    ('gs-s114-grp-helena', 'hg-s114-helena', 'ri-s114-grp-helena-1', 'hc-demo-01', true),
+    ('gs-s114-exp-marcos', 'hg-s114-marcos', 'ri-s114-exp-marcos',   'hc-demo-01', true)
+  ON CONFLICT DO NOTHING;
+
+  INSERT INTO folios (id, property_id, reservation_id, reservation_item_id, primary_guest_id, status, currency,
+                      total_charges, total_payments, balance, opened_at)
+  VALUES
+    ('fo-s114-bk-camila',   'hc-demo-01', 'res-s114-bk-camila',   'ri-s114-bk-camila',    'hg-s114-camila', 'open',   'BRL', 0, 0, 0, now() - interval '6 days'),
+    ('fo-s114-dir-rafael',  'hc-demo-01', 'res-s114-dir-rafael',  'ri-s114-dir-rafael',   'hg-s114-rafael', 'open',   'BRL', 0, 0, 0, now() - interval '5 days'),
+    ('fo-s114-corp-thiago', 'hc-demo-01', 'res-s114-corp-thiago', 'ri-s114-corp-thiago',  'hg-s114-thiago', 'open',   'BRL', 0, 0, 0, now() - interval '5 days'),
+    ('fo-s114-grp-helena',  'hc-demo-01', 'res-s114-grp-helena',  'ri-s114-grp-helena-1', 'hg-s114-helena', 'open',   'BRL', 0, 0, 0, now() - interval '3 days'),
+    ('fo-s114-exp-marcos',  'hc-demo-01', 'res-s114-exp-marcos',  'ri-s114-exp-marcos',   'hg-s114-marcos', 'voided', 'BRL', 0, 0, 0, now() - interval '6 days')
+  ON CONFLICT DO NOTHING;
+
+  -- Vínculos com o channel manager e entregas recebidas
+  IF EXISTS (SELECT 1 FROM channel_connections WHERE id = 'conn-s114-channex') THEN
+    INSERT INTO channel_booking_links (id, property_id, connection_id, provider, cm_booking_id, ota_name, ota_code,
+                                       reservation_id, last_status, last_revision_id, revision_count, last_received_at, created_at)
+    VALUES
+      ('cbl-s114-bk', 'hc-demo-01', 'conn-s114-channex', 'channex', 'c3a1f7e2-9b4d-4f6a-8e2c-7d1b5a3f9e04', 'Booking.com', '4418027365',
+       'res-s114-bk-camila', 'new', 'rev-5f1c2a90', 2, now() - interval '6 days' + interval '2 minutes', now() - interval '6 days'),
+      ('cbl-s114-exp', 'hc-demo-01', 'conn-s114-channex', 'channex', 'e8b2c4d6-1f3a-4b5c-9d7e-0a2b4c6d8e1f', 'Expedia', '7310558824',
+       'res-s114-exp-marcos', 'cancelled', 'rev-7a3e4b12', 2, now() - interval '4 days', now() - interval '6 days')
+    ON CONFLICT DO NOTHING;
+
+    IF NOT EXISTS (SELECT 1 FROM channel_inbound_log WHERE connection_id = 'conn-s114-channex') THEN
+      INSERT INTO channel_inbound_log (property_id, connection_id, provider, cm_booking_id, revision_id, external_ref,
+                                       channel, status_in, outcome, reservation_id, overbooked, summary, created_at)
+      VALUES
+        ('hc-demo-01', 'conn-s114-channex', 'channex', 'c3a1f7e2-9b4d-4f6a-8e2c-7d1b5a3f9e04', 'rev-5f1c2a90', '4418027365',
+         'booking_com', 'new', 'created', 'res-s114-bk-camila', false,
+         jsonb_build_object('ota_name', 'Booking.com', 'check_in', v_today + 21, 'check_out', v_today + 24, 'rooms', 1, 'total', 2670),
+         now() - interval '6 days'),
+        ('hc-demo-01', 'conn-s114-channex', 'channex', 'c3a1f7e2-9b4d-4f6a-8e2c-7d1b5a3f9e04', NULL, '4418027365',
+         'booking_com', 'new', 'duplicate', 'res-s114-bk-camila', false,
+         jsonb_build_object('ota_name', 'Booking.com', 'note', 'reentrega do webhook'),
+         now() - interval '6 days' + interval '2 minutes'),
+        ('hc-demo-01', 'conn-s114-channex', 'channex', 'e8b2c4d6-1f3a-4b5c-9d7e-0a2b4c6d8e1f', 'rev-3c9d8e71', '7310558824',
+         'expedia', 'new', 'created', 'res-s114-exp-marcos', false,
+         jsonb_build_object('ota_name', 'Expedia', 'check_in', v_today + 30, 'check_out', v_today + 32, 'rooms', 1, 'total', 1100),
+         now() - interval '6 days' + interval '3 hours'),
+        ('hc-demo-01', 'conn-s114-channex', 'channex', 'e8b2c4d6-1f3a-4b5c-9d7e-0a2b4c6d8e1f', 'rev-7a3e4b12', '7310558824',
+         'expedia', 'cancelled', 'cancelled', 'res-s114-exp-marcos', false,
+         jsonb_build_object('ota_name', 'Expedia', 'status', 'cancelled'),
+         now() - interval '4 days');
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM channel_sync_requests WHERE connection_id = 'conn-s114-channex') THEN
+      INSERT INTO channel_sync_requests (property_id, connection_id, kind, source, status, attempts, result,
+                                         created_at, started_at, processed_at, last_error)
+      VALUES
+        ('hc-demo-01', 'conn-s114-channex', 'ari', 'connect', 'done', 1, '{"rows":1095,"accepted":1095,"mode":"sandbox"}'::jsonb,
+         now() - interval '11 days', now() - interval '11 days', now() - interval '11 days', NULL),
+        ('hc-demo-01', 'conn-s114-channex', 'ari', 'cron', 'error', 1, NULL,
+         now() - interval '3 days', now() - interval '3 days', now() - interval '3 days',
+         'Credenciais de produção ausentes (Integrações › Channel manager).');
+    END IF;
+  END IF;
+
+  -- Kill switch: um fechamento ativo (evento exclusivo) e um histórico liberado
+  INSERT INTO sales_stops (id, property_id, date_from, date_to, room_type_ids, reason, status, push_status,
+                           created_at, released_at, release_reason, updated_at)
+  VALUES
+    ('stop-s114-casamento', 'hc-demo-01', v_today + 45, v_today + 46, NULL,
+     'Casamento Andrade & Lima: hotel fechado para o evento', 'active', 'not_configured',
+     now() - interval '2 days', NULL, NULL, now() - interval '2 days'),
+    ('stop-s114-caldeira', 'hc-demo-01', v_today - 20, v_today - 18, ARRAY['rt-ste'],
+     'Manutenção preventiva da caldeira das suítes', 'released', 'not_configured',
+     now() - interval '24 days', now() - interval '19 days', 'Manutenção concluída antes do previsto', now() - interval '19 days')
+  ON CONFLICT DO NOTHING;
+
+  -- Lista de espera: Suíte esgotada em +22 (duas reservas SEM quarto) e um
+  -- Standard com vaga para promover em um clique.
+  INSERT INTO reservation_waitlist (id, property_id, contact_name, contact_phone, contact_email, room_type_id,
+                                    check_in_date, check_out_date, adults, children, notes, source_channel,
+                                    priority, status, created_at)
+  VALUES
+    ('wl-s114-beatriz', 'hc-demo-01', 'Beatriz Fontes', '+55 11 97342-8810', 'beatriz.fontes@gmail.com', 'rt-ste',
+     v_today + 22, v_today + 23, 2, 0, 'Aniversário de casamento. Aceita Deluxe se a Suíte não abrir.', 'whatsapp',
+     'high', 'waiting', now() - interval '1 day'),
+    ('wl-s114-gustavo', 'hc-demo-01', 'Gustavo Pereira', '+55 19 99218-6604', NULL, 'rt-std',
+     v_today + 5, v_today + 7, 1, 0, 'Viagem a trabalho, chega depois das 22h.', 'phone',
+     'normal', 'waiting', now() - interval '5 hours')
+  ON CONFLICT DO NOTHING;
+END $$;
+
+COMMIT;

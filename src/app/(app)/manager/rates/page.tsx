@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Reveal } from '@/components/fx/Motion'
+import { RmsInlineStrip } from '@/components/revenue/RmsInlineStrip'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -328,6 +329,8 @@ export default function RatesPage() {
             </div>
           </header>
         </Reveal>
+
+        <RmsInlineStrip propertyId={propertyId} context="rates" />
 
         {loading ? (
           <div className="space-y-4" aria-busy="true" aria-live="polite">

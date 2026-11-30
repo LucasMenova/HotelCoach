@@ -18,9 +18,14 @@
 import { chromium } from 'playwright'
 import { mkdirSync } from 'fs'
 
+function requireEnv(name) {
+  const v = process.env[name]
+  if (!v) { console.error(`Missing ${name} (credenciais de teste ficam fora do repositório)`); process.exit(1) }
+  return v
+}
 const BASE = process.env.E2E_BASE || 'http://localhost:3000'
 const EMAIL = 'lucas@hotelcoach.dev'
-const PASS = 'HotelCoach2026!'
+const PASS = requireEnv('E2E_OWNER_PASSWORD')
 
 mkdirSync('tests/e2e/screenshots', { recursive: true })
 
@@ -78,9 +83,8 @@ try {
   record('Login page renders', !!(await page.locator('input[type="email"]').count()))
 
   // Get auth token via Supabase API
-  const SUPABASE_URL = 'https://ymqzvsfxwesqahburpvr.supabase.co'
-  const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InltcXp2c2Z4d2VzcWFoYnVycHZyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY4ODA1NzEsImV4cCI6MjA5MjQ1NjU3MX0.wNKBZfvBzXCvQ6oI5u9n7KfQM3L9tLgojl-_RhRLy2s'
+  const SUPABASE_URL = requireEnv('NEXT_PUBLIC_SUPABASE_URL')
+  const SUPABASE_KEY = requireEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY')
   const authRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY },

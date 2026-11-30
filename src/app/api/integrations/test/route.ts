@@ -36,9 +36,11 @@ export async function POST(request: NextRequest) {
   } = await auth.auth.getUser()
   if (!user) return NextResponse.json({ ok: false, error: 'unauthenticated' }, { status: 401 })
 
-  // Checa acesso à propriedade com a sessão do usuário (RLS + RPC).
-  const { error: accessErr } = await auth.rpc('integration_list', { p_property_id: body.property_id })
-  if (accessErr) return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
+  // Testar a conexão usa os segredos do hotel: só owner/manager.
+  const { data: role, error: accessErr } = await auth.rpc('user_role_for', { p_property_id: body.property_id })
+  if (accessErr || (role !== 'owner' && role !== 'manager')) {
+    return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
+  }
 
   const integration = await getPropertyIntegration(body.property_id, body.kind)
   if (!integration) return NextResponse.json({ ok: false, error: 'not_configured' }, { status: 404 })

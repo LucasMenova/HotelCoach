@@ -31,9 +31,9 @@
 --                           recalcula o total inteiro dentro de outra RPC).
 --   apply_mode = on_close → aplicadas em fiscal_close_folio.
 --   apply_mode = manual   → só pelo botão "Aplicar impostos".
---   Linhas automáticas: id determinístico fi-ftx-<folio>-<tax_kind>,
---   kind='tax', metadata.fiscal_auto=true. Estorno manual (void) da linha é
---   respeitado (não é recriada).
+--   Linhas automáticas: kind='tax', tax_kind, metadata.fiscal_auto=true.
+--   Append-only (só INSERT de diferença/estorno) — compatível com a trava
+--   da auditoria noturna. Estorno manual (void) da linha é respeitado.
 
 BEGIN;
 
@@ -554,7 +554,13 @@ BEGIN
 END;
 $$;
 
--- Grava/atualiza as linhas automáticas de imposto de um folio ABERTO.
+-- Ajusta as linhas automáticas de imposto de um folio ABERTO.
+-- Append-only: compara o valor-alvo de cada taxa com a soma das linhas
+-- automáticas já lançadas e insere só a diferença (lançamento ou estorno).
+-- Nunca faz UPDATE/DELETE em folio_items — compatível com a trava da
+-- auditoria noturna (migration 118), que bloqueia edição de dias fechados.
+-- Linha automática estornada manualmente (void) = taxa dispensada naquele
+-- folio: não é relançada.
 -- p_recompute_totals=false → ajusta os totais por delta (seguro dentro de
 -- outras RPCs que incrementam total_charges depois do INSERT).
 CREATE OR REPLACE FUNCTION fiscal_recalc_folio_taxes(p_folio_id text, p_recompute_totals boolean DEFAULT false)
@@ -565,10 +571,10 @@ DECLARE
   v_folio   folios%ROWTYPE;
   v_calc    jsonb;
   v_kind    text;
-  v_id      text;
-  v_new     numeric;
-  v_old     numeric;
+  v_target  numeric;
+  v_posted  numeric;
   v_voided  boolean;
+  v_diff    numeric;
   v_base    numeric;
   v_rate    numeric;
   v_desc    text;
@@ -589,52 +595,50 @@ BEGIN
   END IF;
 
   FOREACH v_kind IN ARRAY ARRAY['service_fee', 'tourism_tax', 'iss'] LOOP
-    v_id := 'fi-ftx-' || p_folio_id || '-' || v_kind;
     IF v_kind = 'service_fee' THEN
-      v_new  := (v_calc->'service_fee'->>'amount')::numeric;
-      v_base := (v_calc->'service_fee'->>'base')::numeric;
-      v_rate := (v_calc->'service_fee'->>'rate')::numeric / 100;
-      v_desc := v_calc->'service_fee'->>'description';
+      v_target := (v_calc->'service_fee'->>'amount')::numeric;
+      v_base   := (v_calc->'service_fee'->>'base')::numeric;
+      v_rate   := (v_calc->'service_fee'->>'rate')::numeric / 100;
+      v_desc   := v_calc->'service_fee'->>'description';
     ELSIF v_kind = 'tourism_tax' THEN
-      v_new  := (v_calc->'tourism_tax'->>'amount')::numeric;
-      v_base := (v_calc->'tourism_tax'->>'units')::numeric;
-      v_rate := (v_calc->'tourism_tax'->>'rate')::numeric;
-      v_desc := v_calc->'tourism_tax'->>'description';
+      v_target := (v_calc->'tourism_tax'->>'amount')::numeric;
+      v_base   := (v_calc->'tourism_tax'->>'units')::numeric;
+      v_rate   := (v_calc->'tourism_tax'->>'rate')::numeric;
+      v_desc   := v_calc->'tourism_tax'->>'description';
     ELSE
-      v_new  := CASE WHEN (v_calc->'iss'->>'posted')::boolean THEN (v_calc->'iss'->>'amount')::numeric ELSE 0 END;
-      v_base := (v_calc->'iss'->>'base')::numeric;
-      v_rate := (v_calc->'iss'->>'rate')::numeric / 100;
-      v_desc := v_calc->'iss'->>'description';
+      v_target := CASE WHEN (v_calc->'iss'->>'posted')::boolean THEN (v_calc->'iss'->>'amount')::numeric ELSE 0 END;
+      v_base   := (v_calc->'iss'->>'base')::numeric;
+      v_rate   := (v_calc->'iss'->>'rate')::numeric / 100;
+      v_desc   := v_calc->'iss'->>'description';
     END IF;
-    v_new := coalesce(v_new, 0);
+    v_target := coalesce(v_target, 0);
 
-    SELECT amount, coalesce(voided, false) INTO v_old, v_voided FROM folio_items WHERE id = v_id;
-    IF FOUND THEN
-      IF v_voided THEN
-        CONTINUE; -- estornada manualmente: respeita a decisão
-      END IF;
-      IF v_new = 0 THEN
-        DELETE FROM folio_items WHERE id = v_id;
-        v_delta := v_delta - v_old;
-      ELSIF v_new <> v_old THEN
-        UPDATE folio_items
-           SET amount = v_new, unit_price = v_new, tax_amount = v_new,
-               tax_base = v_base, tax_rate = v_rate, description = v_desc,
-               metadata = metadata || jsonb_build_object('computed_at', now())
-         WHERE id = v_id;
-        v_delta := v_delta + (v_new - v_old);
-      END IF;
-    ELSIF v_new <> 0 THEN
+    SELECT coalesce(sum(amount), 0), coalesce(bool_or(coalesce(voided, false)), false)
+      INTO v_posted, v_voided
+      FROM folio_items
+     WHERE folio_id = p_folio_id AND kind = 'tax' AND tax_kind = v_kind
+       AND coalesce(metadata->>'fiscal_auto', '') = 'true';
+
+    IF v_voided THEN
+      CONTINUE; -- estornada manualmente: respeita a decisão
+    END IF;
+
+    v_diff := round(v_target - v_posted, 2);
+    IF v_diff <> 0 THEN
       INSERT INTO folio_items (
         id, folio_id, property_id, kind, posted_at, description,
         quantity, unit_price, amount, tax_amount, tax_rate, tax_kind, tax_base,
         fiscal_status, metadata
       ) VALUES (
-        v_id, p_folio_id, v_folio.property_id, 'tax', now(), v_desc,
-        1, v_new, v_new, v_new, v_rate, v_kind, v_base,
-        'not_applicable', jsonb_build_object('fiscal_auto', true, 'computed_at', now())
+        'fi-ftx-' || replace(gen_random_uuid()::text, '-', ''), p_folio_id, v_folio.property_id, 'tax', now(),
+        v_desc || CASE WHEN v_posted = 0 THEN ''
+                       WHEN v_diff > 0 THEN ' · ajuste'
+                       ELSE ' · estorno' END,
+        1, v_diff, v_diff, v_diff, v_rate, v_kind, v_base,
+        'not_applicable',
+        jsonb_build_object('fiscal_auto', true, 'computed_at', now(), 'target', v_target)
       );
-      v_delta := v_delta + v_new;
+      v_delta := v_delta + v_diff;
     END IF;
   END LOOP;
 
@@ -1816,7 +1820,7 @@ BEGIN
            'iss_added', coalesce(sum(fi.amount) FILTER (WHERE fi.tax_kind = 'iss'), 0))
     INTO v_folio_tax
     FROM folio_items fi
-   WHERE fi.property_id = p_property_id AND fi.kind = 'tax'
+   WHERE fi.property_id = p_property_id AND fi.kind = 'tax' AND NOT coalesce(fi.voided, false)
      AND (fi.posted_at AT TIME ZONE 'America/Sao_Paulo')::date >= v_start
      AND (fi.posted_at AT TIME ZONE 'America/Sao_Paulo')::date < v_end;
 

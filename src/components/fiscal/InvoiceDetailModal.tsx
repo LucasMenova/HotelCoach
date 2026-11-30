@@ -5,7 +5,7 @@
  * (PDF/XML, consultar status, reenviar, cancelar). Ao abrir, a rota GET
  * consulta o emissor se a nota estiver em processamento.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Ban, Download, ExternalLink, FileText, Loader2, RefreshCw, Send } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -95,6 +95,8 @@ export function InvoiceDetailModal({
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState<'sync' | 'send' | null>(null)
   const [cancelOpen, setCancelOpen] = useState(false)
+  const ttRef = useRef(tt)
+  ttRef.current = tt
 
   const load = useCallback(
     async (sync = true) => {
@@ -107,13 +109,13 @@ export function InvoiceDetailModal({
           setData(json)
           if (json.message) toast(json.message)
         } else {
-          toast.error(tt('fiscal.detail.loadError', 'Não foi possível abrir a nota.'))
+          toast.error(ttRef.current('fiscal.detail.loadError', 'Não foi possível abrir a nota.'))
         }
       } finally {
         setLoading(false)
       }
     },
-    [invoiceId, tt],
+    [invoiceId],
   )
 
   useEffect(() => {

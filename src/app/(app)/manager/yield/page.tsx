@@ -33,6 +33,7 @@ import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { CountUp, Reveal } from '@/components/fx/Motion'
+import { RmsInlineStrip } from '@/components/revenue/RmsInlineStrip'
 
 type SuggestionRow = {
   date: string
@@ -202,6 +203,8 @@ export default function YieldPage() {
             </p>
           </header>
         </Reveal>
+
+        <RmsInlineStrip propertyId={propertyId} context="yield" />
 
         {/* Janela */}
         <Reveal delay={0.05} className="flex items-center gap-3 flex-wrap">

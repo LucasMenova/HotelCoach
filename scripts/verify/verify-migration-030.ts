@@ -37,7 +37,11 @@ if (!SUPABASE_URL || !ANON_KEY) {
 }
 
 const EMAIL = 'lucas@hotelcoach.dev'
-const PASSWORD = 'HotelCoach2026!'
+const PASSWORD: string = process.env.MH_ADMIN_PASSWORD ?? ''
+if (!PASSWORD) {
+  console.error('Missing MH_ADMIN_PASSWORD')
+  process.exit(1)
+}
 const FAKE_ID = 'nonexistent-reservation-for-verify'
 
 type RpcSpec = {
@@ -129,7 +133,7 @@ async function main() {
 function printRoteiroTeste() {
   console.log('  Roteiro de smoke test manual na UI')
   console.log('  ─────────────────────────────────────')
-  console.log('  Login:  lucas@hotelcoach.dev / HotelCoach2026!')
+  console.log('  Login:  lucas@hotelcoach.dev / (MH_ADMIN_PASSWORD)')
   console.log('  URL:    http://localhost:3000/manager/reservations')
   console.log('')
   console.log('  ▶ TESTE 1 — Check-in')

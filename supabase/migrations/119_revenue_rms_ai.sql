@@ -1996,8 +1996,7 @@ BEGIN
                    AND check_out_date = p_date AND status IN ('confirmed', 'checked_in', 'checked_out')),
     'hospedados', (SELECT count(*) FROM reservations WHERE property_id = p_property_id
                    AND check_in_date <= p_date AND check_out_date > p_date AND status IN ('confirmed', 'checked_in')),
-    'quartos_vendidos_hoje', (SELECT count(*) FROM stays s WHERE s.check_in_date <= p_date AND s.check_out_date > p_date
-                                AND s.status <> 'checked_out' OR (s.status = 'checked_out' AND s.check_in_date <= p_date AND s.check_out_date > p_date)),
+    'quartos_vendidos_hoje', (SELECT count(*) FROM stays s WHERE s.check_in_date <= p_date AND s.check_out_date > p_date),
     'ocupacao_hoje_pct', CASE WHEN v_rooms = 0 THEN NULL ELSE round((SELECT count(*) FROM stays s
                             WHERE s.check_in_date <= p_date AND s.check_out_date > p_date)::numeric / v_rooms * 100, 1) END,
     'ocupacao_amanha_pct', CASE WHEN v_rooms = 0 THEN NULL ELSE round((SELECT count(*) FROM stays s
@@ -2467,8 +2466,9 @@ BEGIN
                      CASE WHEN p_app_url ~ '^https?://' THEN rtrim(p_app_url, '/') || '/book/' || p_property_id END);
 
   BEGIN
-    IF p_tool = '__auth' THEN
-      v_result := jsonb_build_object('authorized', true);
+    IF p_tool IN ('__auth', 'initialize', 'server/discover', 'tools/list', 'ping') THEN
+      -- Métodos de protocolo: só autenticam (e entram no log/limite).
+      v_result := jsonb_build_object('authorized', true, 'instructions', e.instructions);
 
     ELSIF p_tool = 'hotel_info' THEN
       SELECT jsonb_build_object(

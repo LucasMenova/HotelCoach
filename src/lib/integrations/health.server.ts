@@ -5,6 +5,7 @@
  */
 import 'server-only'
 import type { PropertyIntegration } from './credentials.server'
+import { checkLocksIntegration } from './locks/server'
 
 export type HealthResult =
   | { ok: true; detail?: string }
@@ -92,6 +93,7 @@ const CHECKS: Record<string, Check> = {
     })
     return statusResult(r.status, 'Chave Anthropic aceita.')
   },
+  ttlock: (i) => checkLocksIntegration(i),
   async omie(i) {
     const r = await probe('https://app.omie.com.br/api/v1/geral/empresas/', {
       method: 'POST',

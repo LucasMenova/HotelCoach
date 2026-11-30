@@ -245,7 +245,7 @@ story.append(Paragraph(
     '<font name="Courier">Produção:  https://domus-nu-three.vercel.app<br/>'
     'GitHub:    https://github.com/LucasMenova/HotelCoach<br/>'
     'Login:     lucas@hotelcoach.dev<br/>'
-    'Senha:     HotelCoach2026!<br/>'
+    'Senha:     (fornecida fora do repositório)<br/>'
     'Supabase:  ymqzvsfxwesqahburpvr.supabase.co (sa-east-1)<br/>'
     'DPO email: dpo@menova.tech</font>',
     st_mono_box,

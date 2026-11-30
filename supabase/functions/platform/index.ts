@@ -25,7 +25,7 @@
 // Shape is deliberately small — this is where cross-cutting features land
 // and then stay. No business logic from other domains belongs here.
 
-import { handleCors, json, error, corsHeaders } from '../_shared/cors.ts'
+import { handleCors, json, error, corsHeaders, withCors, dbError } from '../_shared/cors.ts'
 import { requireAuth, requireRole, AuthError } from '../_shared/auth.ts'
 import { serviceClient } from '../_shared/db.ts'
 import { emitEvent } from '../_shared/events.ts'
@@ -33,7 +33,7 @@ import { emitEvent } from '../_shared/events.ts'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const Deno: any
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withCors(async (req: Request): Promise<Response> => {
   const cors = handleCors(req)
   if (cors) return cors
 
@@ -57,7 +57,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     console.error('[platform] unhandled:', e)
     return error('Internal error', 500)
   }
-})
+}))
 
 // ─── Event ingest ──────────────────────────────────────────────────
 
@@ -130,12 +130,14 @@ async function handleClientEvent(req: Request): Promise<Response> {
   }
 
   const propertyId = typeof body.propertyId === 'string' ? body.propertyId : undefined
+  // requireAuth recusa (403) propriedade que não é do usuário; grava só a
+  // propriedade validada (audit 07/06 #9).
   const ctx = await requireAuth(req, propertyId)
 
   await emitEvent({
     type: body.type as Parameters<typeof emitEvent>[0]['type'],
     sourceService: 'platform',
-    propertyId: propertyId ?? ctx.propertyId,
+    propertyId: ctx.propertyId ?? undefined,
     actorId: ctx.profileId,
     actorRole: ctx.role,
     entityType: typeof body.entityType === 'string' ? body.entityType : undefined,
@@ -348,11 +350,14 @@ CRON_JOBS.set('preventive-due', async () => {
 // ─── Audit read ────────────────────────────────────────────────────
 
 async function handleAudit(req: Request): Promise<Response> {
-  const ctx = await requireAuth(req)
-  requireRole(ctx, ['owner', 'manager'])
   const url = new URL(req.url)
+  // ?property= vira hint validado contra as memberships (antes era filtro
+  // cru com service role: gerente do hotel A lia o event_log do hotel B).
+  const ctx = await requireAuth(req, url.searchParams.get('property') || undefined)
+  requireRole(ctx, ['owner', 'manager'])
 
-  const propertyId = url.searchParams.get('property') || ctx.propertyId
+  const propertyId = ctx.propertyId
+  if (!propertyId) return error('Forbidden', 403)
   const eventType = url.searchParams.get('type')
   const sourceService = url.searchParams.get('service')
   const actorId = url.searchParams.get('actor')
@@ -372,17 +377,18 @@ async function handleAudit(req: Request): Promise<Response> {
   if (before) q = q.lt('created_at', before)
 
   const { data, error: dbErr } = await q
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'platform')
   return json({ events: data || [] })
 }
 
 // ─── Audit export (CSV) ────────────────────────────────────────────
 
 async function handleAuditExport(req: Request): Promise<Response> {
-  const ctx = await requireAuth(req)
-  requireRole(ctx, ['owner', 'manager'])
   const url = new URL(req.url)
-  const propertyId = url.searchParams.get('property') || ctx.propertyId
+  const ctx = await requireAuth(req, url.searchParams.get('property') || undefined)
+  requireRole(ctx, ['owner', 'manager'])
+  const propertyId = ctx.propertyId
+  if (!propertyId) return error('Forbidden', 403)
 
   const admin = serviceClient()
   const { data } = await admin
@@ -450,7 +456,7 @@ async function handleNotify(req: Request): Promise<Response> {
 
   const admin = serviceClient()
   const { error: dbErr } = await admin.from('notifications').insert(notification)
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'platform')
 
   await emitEvent({
     type: 'notification.sent', sourceService: 'platform',
@@ -471,17 +477,24 @@ async function handleSignUpload(req: Request): Promise<Response> {
   if (!body) return error('Invalid JSON body')
   const bucket = typeof body.bucket === 'string' ? body.bucket : null
   const path = typeof body.path === 'string' ? body.path : null
-  if (!bucket || !path) return error('Required: { bucket, path }')
+  const pid = typeof body.propertyId === 'string' ? body.propertyId : null
+  if (!bucket || !path || !pid) return error('Required: { bucket, path, propertyId }')
 
-  const ctx = await requireAuth(req)
+  const ctx = await requireAuth(req, pid)
 
   // Only allow uploads to buckets we explicitly whitelist.
   const allowed = ['finance-receipts', 'operations-photos', 'wellness-thumbnails', 'platform-documents']
   if (!allowed.includes(bucket)) return error(`Bucket not allowed: ${bucket}`)
 
+  // Caminho sempre sob a pasta do hotel validado (audit 07/06 #8): sem isso,
+  // membro de qualquer hotel assinava upload na pasta de outro.
+  if (!path.startsWith(`${pid}/`) || path.includes('..') || path.includes('//') || path.length > 512) {
+    return error('Path must start with <propertyId>/', 400)
+  }
+
   const admin = serviceClient()
   const { data, error: sgErr } = await admin.storage.from(bucket).createSignedUploadUrl(path)
-  if (sgErr) return error(sgErr.message, 500)
+  if (sgErr) return dbError(sgErr, 'platform')
 
   await emitEvent({
     type: 'document.uploaded', sourceService: 'platform',

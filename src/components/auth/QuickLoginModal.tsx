@@ -15,16 +15,19 @@ interface QuickLoginModalProps {
   onSubmit: (email: string, password: string) => Promise<{ error: string | null }>
 }
 
-const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD || 'demo-casa-coach-2026'
 const IS_DEV = process.env.NODE_ENV !== 'production'
+// Sem fallback no código: tudo que é NEXT_PUBLIC_* vai para o bundle do
+// navegador. O atalho só existe em desenvolvimento e só se a variável local
+// estiver definida (nunca defina NEXT_PUBLIC_DEMO_PASSWORD na Vercel).
+const DEMO_PASSWORD = IS_DEV ? (process.env.NEXT_PUBLIC_DEMO_PASSWORD ?? '') : ''
 
 /**
  * Small password-confirmation modal fired by the avatar picker. Keeps the
  * one-click-ish demo feel but forces real credentials — every login goes
  * through Supabase Auth with a password the user actually typed.
  *
- * In development a discreet "Usar senha demo" link prefills the shared demo
- * password so stakeholder walkthroughs stay fast.
+ * In development, when NEXT_PUBLIC_DEMO_PASSWORD is set locally, a discreet
+ * "Usar senha demo" link prefills it so walkthroughs stay fast.
  */
 export default function QuickLoginModal({
   open,
@@ -184,7 +187,7 @@ export default function QuickLoginModal({
               </button>
             </div>
 
-            {IS_DEV && (
+            {DEMO_PASSWORD && (
               <div className="flex justify-end pt-1">
                 <button
                   type="button"

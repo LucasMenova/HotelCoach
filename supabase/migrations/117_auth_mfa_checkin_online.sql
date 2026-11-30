@@ -1711,7 +1711,7 @@ SELECT s.id, r.id, r.property_id, s.token, s.full_name, 'cpf', s.doc, 'BR',
        s.eta, s.purpose, s.origin, s.transport, s.companions::jsonb, s.fnrh::jsonb,
        CASE WHEN s.signed THEN now() - s.ago END, CASE WHEN s.signed THEN now() - s.ago END, s.marketing,
        now() - s.ago, CASE WHEN s.status = 'approved' THEN now() - s.ago + interval '3 hours' END, s.rejection, s.status,
-       CASE WHEN s.signed THEN 'M 12 58 Q 22 18 34 46 Q 41 66 52 30 Q 60 8 68 44 Q 74 70 88 38 L 96 30 Q 108 22 116 48 Q 124 70 140 36 Q 150 16 164 42 L 180 50 Q 196 56 214 34 M 40 72 Q 120 64 206 70' END,
+       CASE WHEN s.signed THEN 'M 40 140 Q 70 40 100 110 Q 120 170 150 80 Q 170 20 195 115 Q 215 180 250 100 L 270 80 Q 300 60 320 125 Q 340 180 385 95 Q 410 45 445 110 L 490 130 Q 530 145 575 90 M 110 175 Q 320 160 545 172' END,
        CASE WHEN s.signed THEN s.full_name END,
        CASE WHEN s.signed THEN now() - s.ago END,
        CASE WHEN s.signed THEN encode(sha256(convert_to(s.id || '|seed', 'UTF8')), 'hex') END,
@@ -1767,17 +1767,19 @@ SELECT s.id, r.id, r.property_id, s.token, s.full_name, 'cpf', s.doc, 'BR',
  WHERE EXISTS (SELECT 1 FROM reservation_checkin_tokens t WHERE t.token = s.token)
 ON CONFLICT (id) DO NOTHING;
 
--- Metadados das fotos demo (sem arquivo no bucket: aparecem como descartadas ou expiram).
+-- Metadados das fotos demo. Não há arquivo no bucket para os seeds: abrir
+-- uma foto demo "disponível" responde "arquivo indisponível" (404) e a
+-- purga por retenção remove só a linha quando vencer.
 INSERT INTO pre_checkin_documents (id, property_id, reservation_id, pre_checkin_id, kind, storage_path, mime_type,
                                    size_bytes, sha256, captured_at, expires_at, purged_at, purge_reason, access_count)
 SELECT d.id, p.property_id, p.reservation_id, p.id, d.kind, 'demo/' || d.id || '.jpg', 'image/jpeg', d.size,
        encode(sha256(convert_to(d.id, 'UTF8')), 'hex'), now() - d.ago, now() + d.expires_in,
        CASE WHEN d.purged THEN now() - interval '2 days' END, CASE WHEN d.purged THEN d.reason END, d.accesses
   FROM (VALUES
-    ('pcdoc-demo-arr01-f', 'pcd-demo-arr01',  'document_front', 412000, interval '20 hours', interval '3 days',  true,  'manual',    0),
-    ('pcdoc-demo-arr02-f', 'pcd-demo-arr02',  'document_front', 388000, interval '2 days',   interval '3 days',  true,  'manual',    1),
+    ('pcdoc-demo-arr01-f', 'pcd-demo-arr01',  'document_front', 412000, interval '20 hours', interval '3 days',  false, NULL,        0),
+    ('pcdoc-demo-arr02-f', 'pcd-demo-arr02',  'document_front', 388000, interval '2 days',   interval '3 days',  false, NULL,        1),
     ('pcdoc-demo-bea-f',   'pcd-demo-bea',    'document_front', 96000,  interval '1 day',    interval '8 days',  true,  'manual',    1),
-    ('pcdoc-demo-car-f',   'pcd-demo-carlos', 'document_front', 455000, interval '3 hours',  interval '10 days', true,  'manual',    0),
+    ('pcdoc-demo-car-f',   'pcd-demo-carlos', 'document_front', 455000, interval '3 hours',  interval '10 days', false, NULL,        0),
     ('pcdoc-demo-r01-f',   'pcd-demo-r01',    'document_front', 402000, interval '6 days',   interval '-3 days', true,  'retention', 2)
   ) AS d(id, pre_id, kind, size, ago, expires_in, purged, reason, accesses)
   JOIN reservation_pre_checkin_data p ON p.id = d.pre_id

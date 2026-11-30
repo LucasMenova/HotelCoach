@@ -33,7 +33,12 @@ try {
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SECRET_KEY
-const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'demo-casa-coach-2026'
+// Sem fallback: a senha antiga está no histórico do git e foi rotacionada.
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? ''
+if (!DEMO_PASSWORD) {
+  console.error('Missing DEMO_PASSWORD')
+  process.exit(1)
+}
 const ALL_PROPERTIES = ['sp-alphaville', 'rj-buzios', 'sp-fazenda']
 const STAFF_HOME = 'sp-alphaville'
 
@@ -79,6 +84,8 @@ async function seedOne(u: (typeof users)[number]) {
     password: DEMO_PASSWORD,
     email_confirm: true,
     user_metadata: { name: u.name, role: u.role, phone: u.phone },
+    // papel autoritativo (middleware e trigger handle_new_auth_user só confiam em app_metadata)
+    app_metadata: { role: u.role },
   })
 
   if (createErr) {

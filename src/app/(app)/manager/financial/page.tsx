@@ -20,7 +20,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
   Receipt, TrendingUp, TrendingDown, Plus, Check, X, Building2,
-  AlertCircle, Calendar, Clock, ChevronRight, FileText, Loader2,
+  AlertCircle, Calendar, Clock, ChevronRight, FileText, Loader2, ScanLine,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { motion, useReducedMotion } from 'framer-motion'
@@ -30,11 +30,13 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
+import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { Modal } from '@/components/shared/Modal'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
+import { ReceiptOcrModal } from '@/components/financial/ReceiptOcrModal'
 
 type Expense = {
   id: string
@@ -143,6 +145,7 @@ type Tab = 'overview' | 'expenses' | 'approvals' | 'capex'
 export default function ManagerFinancialPage() {
   const { tt } = useTheme()
   const { currentProperty } = useProperty()
+  const { currentUser } = useAuth()
   const propertyId = currentProperty?.id
   const { confirm, ConfirmHost } = useConfirm()
 
@@ -156,6 +159,7 @@ export default function ManagerFinancialPage() {
 
   const [showExpense, setShowExpense] = useState(false)
   const [showCapex, setShowCapex] = useState(false)
+  const [showReceipt, setShowReceipt] = useState(false)
 
   // Estável entre renders: sem isso `load` muda a cada render e o
   // usePageBootstrap refaz o fetch em loop (tela piscando no skeleton).
@@ -279,10 +283,16 @@ export default function ManagerFinancialPage() {
             </p>
           </div>
           {tab === 'expenses' && (
-            <button onClick={() => setShowExpense(true)} className="cc-btn-primary animate-fade-in">
-              <Plus size={14} strokeWidth={1.5} />
-              {tt('fin.newExpense', 'Nova despesa')}
-            </button>
+            <div className="flex gap-2 flex-wrap animate-fade-in">
+              <button onClick={() => setShowReceipt(true)} className="cc-btn-secondary">
+                <ScanLine size={14} strokeWidth={1.5} />
+                {tt('fin.readReceipt', 'Ler recibo')}
+              </button>
+              <button onClick={() => setShowExpense(true)} className="cc-btn-primary">
+                <Plus size={14} strokeWidth={1.5} />
+                {tt('fin.newExpense', 'Nova despesa')}
+              </button>
+            </div>
           )}
           {tab === 'capex' && (
             <button onClick={() => setShowCapex(true)} className="cc-btn-primary animate-fade-in">
@@ -356,11 +366,19 @@ export default function ManagerFinancialPage() {
           </div>
         )}
 
+        <ReceiptOcrModal
+          open={showReceipt}
+          onClose={() => setShowReceipt(false)}
+          onCreated={async () => { setShowReceipt(false); await load() }}
+          propertyId={propertyId}
+        />
+
         <NewExpenseModal
           open={showExpense}
           onClose={() => setShowExpense(false)}
           onAdded={async () => { setShowExpense(false); await load() }}
           propertyId={propertyId}
+          registeredBy={currentUser?.id}
         />
 
         <NewCapexModal
@@ -758,8 +776,8 @@ function KpiCard({
 // ─────────────────────────────────────────────────────────────────
 
 function NewExpenseModal({
-  open, onClose, onAdded, propertyId,
-}: { open: boolean; onClose: () => void; onAdded: () => void; propertyId: string | undefined }) {
+  open, onClose, onAdded, propertyId, registeredBy,
+}: { open: boolean; onClose: () => void; onAdded: () => void; propertyId: string | undefined; registeredBy?: string }) {
   const { tt } = useTheme()
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
@@ -786,6 +804,7 @@ function NewExpenseModal({
       is_guest_related: isGuestRelated,
       expense_type: 'opex',
       status: 'registered',
+      registered_by: registeredBy || 'system',
       date: new Date().toISOString(),
     })
     setBusy(false)

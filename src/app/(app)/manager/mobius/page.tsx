@@ -7,11 +7,10 @@
  * vidro escuro, dentro do shell claro do Mobius Hotel.
  */
 import { useCallback, useState } from 'react'
-import {
-  Car, Clock, MapPin, Sparkles, Activity, BedDouble, Star,
-} from 'lucide-react'
+import { Star } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
+import { useProperty } from '@/contexts/PropertyContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
@@ -19,6 +18,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { useFx } from '@/components/fx/FxProvider'
 import { DriveShell, DriveEmpty, DriveSkeleton } from './_components/DriveShell'
+import { RideOps } from './_components/RideOps'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Dashboard = {
@@ -29,18 +29,6 @@ type Dashboard = {
   revenue_today: number; revenue_30d: number;
   rides_today: number; rides_30d: number; avg_rating: number;
   commission_30d: number; mobius_fee_30d: number; driver_pay_30d: number;
-}
-
-type Request = {
-  id: string; kind: string; status: string;
-  guest_name: string; guest_phone: string | null;
-  pickup_address: string | null; dropoff_address: string | null;
-  scheduled_at: string | null; duration_hours: number | null;
-  vehicle_category: string; pax: number;
-  special_requests: string | null;
-  estimated_price: number;
-  created_at: string; minutes_waiting: number;
-  reservation_code: string | null; tour_name: string | null;
 }
 
 type Ride = {
@@ -67,54 +55,32 @@ function kindLabel(k: string) {
          k === 'transfer' ? 'Transfer' : k === 'hourly' ? 'À disposição' :
          k === 'tour' ? 'Passeio' : k
 }
-function categoryLabel(c: string) {
-  return c === 'standard' ? 'Standard' : c === 'executive' ? 'Executivo' :
-         c === 'suv' ? 'SUV' : c === 'van' ? 'Van' : c === 'luxury' ? 'Luxo' :
-         c === 'armored' ? 'Blindado' : c
-}
-function rideStatusLabel(s: string) {
-  return s === 'driver_en_route' ? 'A caminho' : s === 'arrived_at_pickup' ? 'No local' :
-         s === 'in_progress' ? 'Em curso' : s === 'completed' ? 'Concluída' :
-         s === 'cancelled' ? 'Cancelada' : s
-}
 
 export default function MobiusHubPage() {
   const { currentUser, loading: authLoading } = useAuth()
+  const { currentProperty } = useProperty()
+  const propertyId = currentProperty?.id
   const { tt } = useTheme()
   const { mode: fxMode } = useFx()
   const reduceMotion = useReducedMotion()
   const fxLite = fxMode === 'lite' || !!reduceMotion
   const [loading, setLoading] = useState(true)
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
-  const [requests, setRequests] = useState<Request[]>([])
-  const [activeRides, setActiveRides] = useState<Ride[]>([])
   const [recentRides, setRecentRides] = useState<Ride[]>([])
 
   const load = useCallback(async () => {
     if (authLoading || !currentUser) return
     setLoading(true)
-    const [d, r, ar, rr] = await Promise.all([
-      supabase.rpc('mob_manager_dashboard'),
-      supabase.rpc('mob_list_pending_requests'),
-      supabase.rpc('mob_list_rides', { p_status: 'driver_en_route', p_limit: 10 }),
-      supabase.rpc('mob_list_rides', { p_status: 'completed', p_limit: 10 }),
-    ])
-    if (!d.error) setDashboard(d.data as Dashboard)
-    if (!r.error) setRequests(((r.data as { ok: boolean; requests: Request[] })?.requests) ?? [])
-    if (!ar.error) {
-      const all = ((ar.data as { ok: boolean; rides: Ride[] })?.rides) ?? []
-      setActiveRides(all)
-      // também busca in_progress + arrived
-      const [a2, a3] = await Promise.all([
-        supabase.rpc('mob_list_rides', { p_status: 'in_progress', p_limit: 10 }),
-        supabase.rpc('mob_list_rides', { p_status: 'arrived_at_pickup', p_limit: 10 }),
+    try {
+      const [d, rr] = await Promise.all([
+        supabase.rpc('mob_manager_dashboard'),
+        supabase.rpc('mob_list_rides', { p_status: 'completed', p_limit: 10 }),
       ])
-      const more1 = ((a2.data as { ok: boolean; rides: Ride[] })?.rides) ?? []
-      const more2 = ((a3.data as { ok: boolean; rides: Ride[] })?.rides) ?? []
-      setActiveRides([...all, ...more1, ...more2])
+      if (!d.error) setDashboard(d.data as Dashboard)
+      if (!rr.error) setRecentRides(((rr.data as { ok: boolean; rides: Ride[] })?.rides) ?? [])
+    } finally {
+      setLoading(false)
     }
-    if (!rr.error) setRecentRides(((rr.data as { ok: boolean; rides: Ride[] })?.rides) ?? [])
-    setLoading(false)
   }, [authLoading, currentUser])
 
   usePageBootstrap(load, setLoading)
@@ -198,32 +164,10 @@ export default function MobiusHubPage() {
               )}
             </div>
 
-            {/* Solicitações pendentes */}
-            <Reveal delay={0.08}>
-              <div className="flex items-center justify-between mb-3">
-                <div className="mob-kicker">Fila de solicitações · <span className="mob-mono">{requests.length}</span></div>
-                {requests.some(r => r.minutes_waiting > 5) && (
-                  <span className="text-xs text-mob-ember inline-flex items-center gap-1.5">
-                    <Activity size={12} strokeWidth={1.5} />espera acima de 5 min
-                  </span>
-                )}
-              </div>
-              {requests.length === 0 ? (
-                <DriveEmpty title="Nenhuma solicitação na fila." meta="a frota está livre" />
-              ) : (
-                <div className="space-y-2">
-                  {requests.map(r => <RequestCard key={r.id} request={r} />)}
-                </div>
-              )}
-            </Reveal>
-
-            {/* Corridas ativas */}
-            {activeRides.length > 0 && (
-              <Reveal delay={0.12}>
-                <div className="mob-kicker mb-3">Corridas em curso · <span className="mob-mono">{activeRides.length}</span></div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {activeRides.map(r => <ActiveRideCard key={r.id} ride={r} />)}
-                </div>
+            {/* Operação: fila, despacho, corridas em curso e lançamento no folio */}
+            {propertyId && (
+              <Reveal delay={0.08}>
+                <RideOps propertyId={propertyId} onChanged={load} />
               </Reveal>
             )}
 
@@ -296,83 +240,6 @@ function KPI({
         <CountUp value={value} format={format} className={tone === 'ember' ? 'text-mob-ember' : 'text-mob-marfim'} />{suffix}
       </div>
       {hint && <div className="mob-kicker text-mob-marfim-soft mt-2.5 !text-[10px]">{hint}</div>}
-    </div>
-  )
-}
-
-function RequestCard({ request: r }: { request: Request }) {
-  const isUrgent = r.minutes_waiting > 5
-  return (
-    <div className={cn('mob-card p-4 flex items-center justify-between gap-4 transition-colors duration-mh-base ease-mh',
-      isUrgent && '!border-mob-ember/40')}>
-      <div className="w-12 h-12 rounded-full border border-mob-marfim/10 bg-mob-marfim/[0.05] flex items-center justify-center shrink-0">
-        {r.kind === 'tour' ? <Sparkles size={18} strokeWidth={1.5} className="text-mob-ember" /> :
-         r.kind === 'transfer' ? <BedDouble size={18} strokeWidth={1.5} className="text-mob-marfim" /> :
-         <Car size={18} strokeWidth={1.5} className="text-mob-marfim" />}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-mob-marfim font-medium">{r.guest_name}</span>
-          {r.reservation_code && (
-            <span className="text-[10px] mob-mono text-mob-marfim-soft">qto {r.reservation_code}</span>
-          )}
-          <span className="mob-kicker text-mob-marfim-soft !text-[10px]">{kindLabel(r.kind)}</span>
-        </div>
-        <div className="text-xs text-mob-marfim-muted mt-1 flex items-center gap-1.5 flex-wrap">
-          {r.pickup_address && (
-            <>
-              <MapPin size={11} strokeWidth={1.5} />
-              <span className="truncate">{r.pickup_address}</span>
-              {r.dropoff_address && <span className="text-mob-marfim-soft">→ {r.dropoff_address}</span>}
-            </>
-          )}
-          {r.tour_name && <span className="text-mob-ember">{r.tour_name}</span>}
-        </div>
-        <div className="text-[10px] text-mob-marfim-soft mt-1 mob-mono uppercase tracking-wider">
-          {categoryLabel(r.vehicle_category)} · {r.pax} pax
-          {r.duration_hours && <> · {r.duration_hours}h à disposição</>}
-          {r.scheduled_at && <> · {new Date(r.scheduled_at).toLocaleString(getBcpLocaleNow(), { dateStyle: 'short', timeStyle: 'short' })}</>}
-        </div>
-        {r.special_requests && (
-          <div className="text-[11px] text-mob-marfim-soft italic mt-1">&ldquo;{r.special_requests}&rdquo;</div>
-        )}
-      </div>
-      <div className="text-right shrink-0">
-        <div className="text-[15px] text-mob-marfim mob-mono font-medium">{fmtBRL(Number(r.estimated_price))}</div>
-        <div className={cn('text-[10px] mob-mono uppercase tracking-wider mt-0.5 inline-flex items-center gap-1',
-          isUrgent ? 'text-mob-ember' : 'text-mob-marfim-soft')}>
-          {isUrgent && <Clock size={10} strokeWidth={1.5} />}
-          {Math.round(r.minutes_waiting)} min na fila
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function ActiveRideCard({ ride: r }: { ride: Ride }) {
-  return (
-    <div className="mob-card p-4">
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-sage-300 opacity-60 animate-ping" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-sage-300" />
-          </span>
-          <span className="mob-kicker text-mob-marfim">{rideStatusLabel(r.status)}</span>
-        </div>
-        <span className="text-[10px] text-mob-marfim-soft mob-mono">
-          {Math.round((Date.now() - new Date(r.driver_assigned_at).getTime()) / 60000)} min
-        </span>
-      </div>
-      <div className="text-mob-marfim font-medium">{r.guest_name}</div>
-      <div className="text-xs text-mob-marfim-muted mt-1">com {r.driver_name}</div>
-      {r.pickup_address && (
-        <div className="text-[11px] text-mob-marfim-soft mt-2 flex items-center gap-1">
-          <MapPin size={10} strokeWidth={1.5} />
-          {r.pickup_address}
-          {r.dropoff_address && <> → {r.dropoff_address}</>}
-        </div>
-      )}
     </div>
   )
 }

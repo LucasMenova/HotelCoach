@@ -25,6 +25,27 @@ import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { packageDealMapper, ratePlanMapper } from '@/lib/db-mappers'
 import type { PackageDeal, RatePlan } from '@/lib/types'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
+import Link from 'next/link'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
+
+type Eligible = {
+  reservation_id: string
+  confirmation_code: string
+  status: string
+  check_in_date: string
+  check_out_date: string
+  nights: number
+  total_amount: number
+  guest_name: string | null
+  package_id: string
+  package_name: string
+  package_code: string
+  discount: number
+}
+
+function formatBRL(n: number): string {
+  return Number(n || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
+}
 
 type FormState = {
   code: string
@@ -66,19 +87,45 @@ export default function PackagesPage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [busy, setBusy] = useState(false)
+  const [eligible, setEligible] = useState<Eligible[]>([])
+  const [applyingId, setApplyingId] = useState<string | null>(null)
+  const { confirm, ConfirmHost } = useConfirm()
 
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
-    const [pkgRes, planRes] = await Promise.all([
-      supabase.from('package_deals').select('*').eq('property_id', propertyId).order('min_nights'),
-      supabase.from('rate_plans').select('*').eq('property_id', propertyId).eq('active', true).order('display_order'),
-    ])
-    if (pkgRes.error) toast.error(pkgRes.error.message)
-    setPackages((pkgRes.data ?? []).map(packageDealMapper.fromDb))
-    setRatePlans((planRes.data ?? []).map(ratePlanMapper.fromDb))
-    setLoading(false)
+    try {
+      const [pkgRes, planRes, eligRes] = await Promise.all([
+        supabase.from('package_deals').select('*').eq('property_id', propertyId).order('min_nights'),
+        supabase.from('rate_plans').select('*').eq('property_id', propertyId).eq('active', true).order('display_order'),
+        supabase.rpc('package_eligible_reservations', { p_property_id: propertyId }),
+      ])
+      if (pkgRes.error) toast.error(pkgRes.error.message)
+      setPackages((pkgRes.data ?? []).map(packageDealMapper.fromDb))
+      setRatePlans((planRes.data ?? []).map(ratePlanMapper.fromDb))
+      setEligible(((eligRes.data as { reservations?: Eligible[] } | null)?.reservations) ?? [])
+    } finally {
+      setLoading(false)
+    }
   }, [propertyId])
+
+  const applyPackage = async (r: Eligible) => {
+    setApplyingId(r.reservation_id)
+    try {
+      const { data, error } = await supabase.rpc('auto_apply_package_discount', { p_reservation_id: r.reservation_id })
+      const res = data as { ok: boolean; reason?: string; package_name?: string; discount_amount?: number } | null
+      if (error || !res?.ok) {
+        toast.error(res?.reason === 'package_already_applied' ? 'Reserva já tem pacote.'
+          : res?.reason === 'no_eligible_package' ? 'Nenhum pacote elegível agora.'
+          : 'Não foi possível aplicar. Tente de novo em um momento.')
+        return
+      }
+      toast.success(`${res.package_name} · −${formatBRL(Number(res.discount_amount ?? 0))}`)
+      await load()
+    } finally {
+      setApplyingId(null)
+    }
+  }
 
   usePageBootstrap(load, setLoading)
 
@@ -178,7 +225,13 @@ export default function PackagesPage() {
   }
 
   const remove = async (id: string) => {
-    if (!confirm('Remover este pacote? Reservas com pacote aplicado mantêm o desconto.')) return
+    const ok = await confirm({
+      title: 'Remover este pacote?',
+      description: 'Reservas com o pacote aplicado mantêm o desconto.',
+      confirmLabel: 'Remover',
+      variant: 'danger',
+    })
+    if (!ok) return
     const { error } = await supabase.from('package_deals').delete().eq('id', id)
     if (error) { toast.error(error.message); return }
     toast.success('Pacote removido')
@@ -503,7 +556,44 @@ export default function PackagesPage() {
             ))}
           </div>
         )}
+
+        <section className="card-luxury overflow-hidden">
+          <div className="px-5 py-4 border-b border-cc-border flex items-baseline justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl text-ink-700">Reservas elegíveis</h2>
+              <p className="mono-label mt-0.5">pacotes automáticos que ainda não foram aplicados</p>
+            </div>
+            <span className="mono-label">{eligible.length}</span>
+          </div>
+          {eligible.length === 0 ? (
+            <EmptyState title="Nenhuma reserva elegível." meta="chegadas futuras sem pacote conferidas" className="py-8" />
+          ) : (
+            <ul className="divide-y divide-cc-border">
+              {eligible.map(r => (
+                <li key={r.reservation_id} className="px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="min-w-0">
+                    <Link href={`/manager/reservations/${r.reservation_id}`} className="text-sm text-ink-700 font-medium hover:underline">
+                      {r.guest_name ?? 'Hóspede'} · {r.confirmation_code}
+                    </Link>
+                    <p className="mono-label">
+                      {new Date(r.check_in_date + 'T12:00:00').toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: '2-digit' })} · {r.nights} {r.nights === 1 ? 'noite' : 'noites'} · {r.package_name}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-[12px] tabular-nums text-ink-500">
+                      {formatBRL(r.total_amount)} → <span className="text-sage-700">{formatBRL(r.total_amount - r.discount)}</span>
+                    </span>
+                    <button type="button" onClick={() => applyPackage(r)} disabled={applyingId === r.reservation_id} className="cc-btn-secondary !py-1.5 !text-xs">
+                      <Check size={13} strokeWidth={1.5} />Aplicar
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
+      <ConfirmHost />
     </div>
   )
 }

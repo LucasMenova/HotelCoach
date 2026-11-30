@@ -69,7 +69,7 @@ export const INTEGRATIONS: KindSpec[] = [
         config: [{ key: 'methods', label: 'Métodos', placeholder: 'pix,card,boleto' }],
         secrets: [
           { key: 'api_key', label: 'API key', placeholder: '$aact_…', required: true },
-          { key: 'webhook_token', label: 'Token do webhook', hint: 'Mesmo valor configurado no painel Asaas.' },
+          { key: 'webhook_token', label: 'Token do webhook', hint: 'Configure no painel Asaas o webhook {URL do app}/api/payments/webhook/asaas com este token.' },
         ],
       },
       {
@@ -88,8 +88,15 @@ export const INTEGRATIONS: KindSpec[] = [
         name: 'Pagar.me',
         description: 'Cartão, Pix e boleto (API v5).',
         docsUrl: 'https://docs.pagar.me',
-        config: [{ key: 'methods', label: 'Métodos', placeholder: 'pix,card,boleto' }],
-        secrets: [{ key: 'secret_key', label: 'Secret key', placeholder: 'sk_test_…', required: true }],
+        config: [
+          { key: 'methods', label: 'Métodos', placeholder: 'pix,card,boleto' },
+          { key: 'statement_descriptor', label: 'Descrição na fatura', placeholder: 'HOTELDEMO' },
+        ],
+        secrets: [
+          { key: 'secret_key', label: 'Secret key', placeholder: 'sk_test_…', required: true },
+          { key: 'webhook_user', label: 'Usuário do webhook (Basic auth)' },
+          { key: 'webhook_password', label: 'Senha do webhook (Basic auth)' },
+        ],
       },
     ],
   },
@@ -121,8 +128,9 @@ export const INTEGRATIONS: KindSpec[] = [
         docsUrl: 'https://docs.plugnotas.com.br',
         config: [
           { key: 'cnpj', label: 'CNPJ do emissor', required: true },
+          { key: 'inscricao_municipal', label: 'Inscrição municipal' },
           { key: 'municipio_ibge', label: 'Código IBGE do município' },
-          { key: 'aliquota_iss', label: 'Alíquota ISS (%)', type: 'number' },
+          { key: 'aliquota_iss', label: 'Alíquota ISS (%)', type: 'number', hint: 'Fallback: a configuração tributária em Fiscal prevalece.' },
         ],
         secrets: [{ key: 'api_key', label: 'x-api-key', required: true }],
       },
@@ -147,7 +155,7 @@ export const INTEGRATIONS: KindSpec[] = [
         secrets: [
           { key: 'access_token', label: 'Access token permanente', required: true },
           { key: 'app_secret', label: 'App secret (assinatura do webhook)' },
-          { key: 'verify_token', label: 'Verify token do webhook' },
+          { key: 'verify_token', label: 'Verify token do webhook', hint: 'Webhook: {URL do app}/api/webhooks/whatsapp, campo "messages".' },
         ],
       },
     ],
@@ -166,6 +174,7 @@ export const INTEGRATIONS: KindSpec[] = [
         config: [
           { key: 'from_name', label: 'Nome do remetente' },
           { key: 'from_email', label: 'E-mail do remetente', type: 'email', required: true },
+          { key: 'reply_to', label: 'Responder para', type: 'email' },
         ],
         secrets: [{ key: 'api_key', label: 'API key', placeholder: 're_…', required: true }],
       },
@@ -249,7 +258,10 @@ export const INTEGRATIONS: KindSpec[] = [
         name: 'TTLock',
         description: 'Fechaduras Wi-Fi/Bluetooth com códigos temporários.',
         docsUrl: 'https://euopen.ttlock.com/document',
-        config: [{ key: 'username', label: 'Usuário da conta TTLock', required: true }],
+        config: [
+          { key: 'username', label: 'Usuário da conta TTLock', required: true },
+          { key: 'api_base', label: 'Servidor da API', placeholder: 'euapi.ttlock.com', hint: 'Somente hosts oficiais da TTLock são aceitos.' },
+        ],
         secrets: [
           { key: 'client_id', label: 'Client ID', required: true },
           { key: 'client_secret', label: 'Client secret', required: true },
@@ -287,6 +299,23 @@ export const INTEGRATIONS: KindSpec[] = [
         manualVerification: true,
         config: [],
         secrets: [],
+      },
+      {
+        id: 'http_json',
+        name: 'Provedor HTTP (JSON)',
+        description: 'Qualquer serviço de rate shopping que exponha tarifas do comp set por HTTPS.',
+        manualVerification: true,
+        config: [
+          {
+            key: 'endpoint',
+            label: 'Endpoint',
+            type: 'url',
+            placeholder: 'https://api.provedor.com/rates',
+            required: true,
+            hint: 'Recebe GET ?from=AAAA-MM-DD&to=AAAA-MM-DD e responde JSON com as tarifas por concorrente.',
+          },
+        ],
+        secrets: [{ key: 'api_key', label: 'API key', required: true, hint: 'Enviada como Authorization: Bearer.' }],
       },
     ],
   },

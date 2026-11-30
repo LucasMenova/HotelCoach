@@ -142,10 +142,11 @@ Confiante, precisa, calorosa. Menos palavras.
 
 ### Adding a New Page
 1. Create `src/app/(app)/manager/[feature]/page.tsx`
-2. Add nav item to `Sidebar.tsx` (in `useNavItems()` hook)
-3. Add nav item to `Header.tsx` (in `managerNav` array)
-4. Add translation key to `translations.ts` if needed
-5. **Use `usePageBootstrap(load, setLoading)`** para bootstrap de dados —
+2. Add nav item to `src/components/layout/useNavItems.tsx` — fonte única da
+   navegação (grupo certo; Sidebar, drawer do Header, dock mobile e
+   CommandPalette leem dali). Nenhum outro arquivo declara listas de rotas.
+3. Add translation key `nav.*` to `translations.ts` (PT, EN e ES)
+4. **Use `usePageBootstrap(load, setLoading)`** para bootstrap de dados —
    ver "Pattern de carregamento de dados" abaixo. NUNCA usar `useEffect(() => { load() }, [load])`
    simples — causa tela travada em "Carregando…" em soft-nav.
 

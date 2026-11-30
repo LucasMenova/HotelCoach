@@ -11,7 +11,7 @@ import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import { motion, useReducedMotion } from 'framer-motion'
 import {
-  Plus, Wrench, AlertTriangle, X, ChevronRight, Clock, MapPin, User,
+  Plus, Wrench, AlertTriangle, X, ChevronRight, Clock, MapPin, User, CalendarClock,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -167,11 +167,16 @@ export default function MaintenancePage() {
               )}
             </p>
           </div>
-          {!showForm && (
-            <button onClick={() => setShowForm(true)} className="cc-btn-primary">
-              <Plus size={15} strokeWidth={1.5} />{tt('maint.newTicket', 'Novo ticket')}
-            </button>
-          )}
+          <div className="flex gap-2 flex-wrap">
+            <Link href="/manager/maintenance/preventive" className="cc-btn-secondary">
+              <CalendarClock size={15} strokeWidth={1.5} />{tt('maint.preventive', 'Preventiva')}
+            </Link>
+            {!showForm && (
+              <button onClick={() => setShowForm(true)} className="cc-btn-primary">
+                <Plus size={15} strokeWidth={1.5} />{tt('maint.newTicket', 'Novo ticket')}
+              </button>
+            )}
+          </div>
         </Reveal>
 
         {/* KPIs */}

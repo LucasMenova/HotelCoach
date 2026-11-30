@@ -6,7 +6,10 @@
  * Refatorado em 2026-05-04: era 100% mock (state local + householdDocuments
  * mock). Agora real:
  *   - SELECT documents WHERE property_id = current
- *   - INSERT pra adicionar (URL externa por enquanto, upload chega depois)
+ *   - INSERT com upload real ao bucket platform-documents
+ *     (<property_id>/<doc_id>/<arquivo>); abrir = URL assinada de 2 min
+ *   - documents_expiring alimenta o aviso de vencimento (o cron
+ *     /api/cron/night-audit dispara documents_expiry_sweep → notificações)
  *   - UPDATE pra star/unstar
  *   - DELETE com ConfirmDialog
  *
@@ -21,7 +24,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import {
   FileText, File, Image as ImageIcon, FileSpreadsheet, Search, Plus, Star,
-  Eye, Trash2, FolderOpen, Lock, Users, Shield, AlertCircle, Tag, CalendarClock,
+  Eye, Trash2, FolderOpen, Lock, Users, Shield, AlertCircle, Tag, CalendarClock, Paperclip,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -52,6 +55,33 @@ type Document = {
   tags: string[] | null
   starred: boolean
   version: number
+  storage_path: string | null
+  mime_type: string | null
+  size_bytes: number | null
+  alert_days: number
+}
+
+type Expiring = { id: string; title: string; days_left: number; has_file: boolean }
+
+const BUCKET = 'platform-documents'
+
+function humanSize(n: number): string {
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+
+function fileKind(file: File): string {
+  const name = file.name.toLowerCase()
+  if (file.type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf'
+  if (file.type.startsWith('image/')) return 'image'
+  if (/\.(xlsx?|csv|ods)$/.test(name)) return 'spreadsheet'
+  if (/\.(docx?|odt)$/.test(name)) return 'doc'
+  return 'other'
+}
+
+function safeName(name: string): string {
+  return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-120)
 }
 
 const CATEGORIES: Array<{ id: string; label: string }> = [
@@ -65,6 +95,11 @@ const CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'medical', label: 'Médico' },
   { id: 'nda', label: 'NDA / Confidencialidade' },
   { id: 'receipts', label: 'Recibos' },
+  { id: 'license', label: 'Licenças e alvarás' },
+  { id: 'contract', label: 'Contrato comercial' },
+  { id: 'compliance', label: 'Conformidade' },
+  { id: 'manual', label: 'Manuais' },
+  { id: 'menu', label: 'Cardápios' },
   { id: 'other', label: 'Outros' },
 ]
 
@@ -115,18 +150,23 @@ export default function DocumentsPage() {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<string>('all')
   const [showAdd, setShowAdd] = useState(false)
+  const [expiring, setExpiring] = useState<Expiring[]>([])
 
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
     try {
-      const { data } = await supabase
-        .from('documents')
-        .select('*')
-        .eq('property_id', propertyId)
-        .order('starred', { ascending: false })
-        .order('uploaded_at', { ascending: false })
+      const [{ data }, exp] = await Promise.all([
+        supabase
+          .from('documents')
+          .select('*')
+          .eq('property_id', propertyId)
+          .order('starred', { ascending: false })
+          .order('uploaded_at', { ascending: false }),
+        supabase.rpc('documents_expiring', { p_property_id: propertyId, p_days: 30 }),
+      ])
       setDocs((data ?? []) as Document[])
+      setExpiring(((exp.data as { documents?: Expiring[] } | null)?.documents) ?? [])
     } finally {
       setLoading(false)
     }
@@ -145,6 +185,37 @@ export default function DocumentsPage() {
     await load()
   }
 
+  async function openDoc(d: Document) {
+    if (!d.storage_path) {
+      toast(tt('docs.noFile', 'Documento sem arquivo. Use “Anexar” para enviar.'))
+      return
+    }
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(d.storage_path, 120)
+    if (error || !data?.signedUrl) { toast.error(tt('docs.openError', 'Não foi possível abrir. Tente de novo em um momento.')); return }
+    window.open(data.signedUrl, '_blank', 'noopener')
+  }
+
+  async function attachFile(d: Document, file: File) {
+    if (!propertyId) return
+    if (file.size > 25 * 1024 * 1024) { toast.error(tt('docs.tooBig', 'Arquivo acima de 25 MB.')); return }
+    setBusyId(d.id)
+    try {
+      const path = `${propertyId}/${d.id}/${Date.now()}-${safeName(file.name)}`
+      const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream' })
+      if (upErr) { toast.error(tt('docs.uploadError', 'Não foi possível enviar o arquivo. Tente de novo em um momento.')); return }
+      const { error } = await supabase.from('documents').update({
+        storage_path: path, file_name: file.name, file_type: fileKind(file), mime_type: file.type || null,
+        size_bytes: file.size, file_size: humanSize(file.size), version: d.storage_path ? d.version + 1 : d.version,
+      }).eq('id', d.id)
+      if (error) { await supabase.storage.from(BUCKET).remove([path]); toast.error(error.message); return }
+      if (d.storage_path) await supabase.storage.from(BUCKET).remove([d.storage_path])
+      toast.success(tt('docs.attached', 'Arquivo anexado'))
+      await load()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   async function deleteDoc(d: Document) {
     const ok = await confirm({
       title: tt('docs.deleteTitle', `Excluir "${d.title}"?`),
@@ -155,6 +226,7 @@ export default function DocumentsPage() {
     if (!ok) return
     setBusyId(d.id)
     const { error } = await supabase.from('documents').delete().eq('id', d.id)
+    if (!error && d.storage_path) await supabase.storage.from(BUCKET).remove([d.storage_path])
     setBusyId(null)
     if (error) { toast.error(error.message); return }
     toast.success(tt('docs.deleted', 'Documento excluído'))
@@ -224,6 +296,18 @@ export default function DocumentsPage() {
             {tt('docs.add', 'Adicionar documento')}
           </button>
         </Reveal>
+
+        {expiring.length > 0 && (
+          <div role="alert" className="rounded-[14px] border border-status-attention-border bg-status-attention-soft px-4 py-3 flex items-start gap-3">
+            <CalendarClock size={16} strokeWidth={1.5} className="text-status-attention-text mt-0.5 shrink-0" />
+            <div className="min-w-0 text-[13px] text-status-attention-text">
+              <p className="font-medium">{tt('docs.expiringTitle', 'Vencimentos')}</p>
+              <p className="mt-0.5">
+                {expiring.slice(0, 4).map(e => `${e.title} · ${e.days_left < 0 ? tt('docs.expired', 'vencido') : e.days_left === 0 ? tt('docs.today', 'hoje') : `${e.days_left}d`}`).join('  ·  ')}
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* KPIs */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -328,6 +412,8 @@ export default function DocumentsPage() {
                 busy={busyId === d.id}
                 onToggleStar={() => toggleStar(d)}
                 onDelete={() => deleteDoc(d)}
+                onOpen={() => openDoc(d)}
+                onAttach={(f) => attachFile(d, f)}
               />
             ))}
           </div>
@@ -348,12 +434,14 @@ export default function DocumentsPage() {
 }
 
 function DocCard({
-  doc, busy, onToggleStar, onDelete,
+  doc, busy, onToggleStar, onDelete, onOpen, onAttach,
 }: {
   doc: Document
   busy: boolean
   onToggleStar: () => void
   onDelete: () => void
+  onOpen: () => void
+  onAttach: (file: File) => void
 }) {
   const { tt } = useTheme()
   const expires = doc.expires_at ? new Date(doc.expires_at) : null
@@ -420,14 +508,25 @@ function DocCard({
       <div className="flex items-center justify-between mt-auto pt-4">
         <div className="w-full flex items-center justify-between pt-3 border-t border-bone-200">
           <span className="mono-label !text-[10px] tabular-nums">
-            v{doc.version} · {new Date(doc.uploaded_at).toLocaleDateString(getBcpLocaleNow())}
+            v{doc.version} · {new Date(doc.uploaded_at).toLocaleDateString(getBcpLocaleNow())}{doc.file_size ? ` · ${doc.file_size}` : doc.storage_path ? '' : ` · ${tt('docs.noFileShort', 'sem arquivo')}`}
           </span>
           <div className="flex items-center gap-0.5">
+            <label
+              className="p-1.5 rounded-full text-ink-400 tap-press cursor-pointer transition-colors duration-mh-fast ease-mh hover:text-mh-ink-primary hover:bg-sage-500/[0.08]"
+              title={doc.storage_path ? tt('docs.replace', 'Substituir arquivo') : tt('docs.attach', 'Anexar arquivo')}
+            >
+              <Paperclip size={14} strokeWidth={1.5} />
+              <span className="sr-only">{doc.storage_path ? tt('docs.replace', 'Substituir arquivo') : tt('docs.attach', 'Anexar arquivo')}</span>
+              <input type="file" className="sr-only" disabled={busy}
+                onChange={e => { const f = e.target.files?.[0]; if (f) onAttach(f); e.target.value = '' }} />
+            </label>
             <button
-              onClick={() => toast(tt('docs.openTodo', 'Abertura de arquivo · em breve com Storage'))}
-              className="p-1.5 rounded-full text-ink-400 tap-press transition-colors duration-mh-fast ease-mh hover:text-mh-ink-primary hover:bg-sage-500/[0.08]"
-              title="Abrir"
-              aria-label="Abrir documento"
+              onClick={onOpen}
+              disabled={busy}
+              className={cn('p-1.5 rounded-full tap-press transition-colors duration-mh-fast ease-mh hover:text-mh-ink-primary hover:bg-sage-500/[0.08]',
+                doc.storage_path ? 'text-ink-500' : 'text-ink-300')}
+              title={tt('docs.open', 'Abrir')}
+              aria-label={tt('docs.open', 'Abrir documento')}
             >
               <Eye size={14} strokeWidth={1.5} />
             </button>
@@ -460,41 +559,53 @@ function NewDocModal({
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState('contracts')
   const [description, setDescription] = useState('')
-  const [fileName, setFileName] = useState('')
-  const [fileType, setFileType] = useState('pdf')
+  const [file, setFile] = useState<File | null>(null)
+  const [alertDays, setAlertDays] = useState('30')
   const [access, setAccess] = useState<Document['access']>('manager')
   const [expiresAt, setExpiresAt] = useState('')
   const [tags, setTags] = useState('')
   const [busy, setBusy] = useState(false)
 
   async function submit() {
-    if (!title.trim() || !fileName.trim()) {
-      toast.error(tt('docs.fillRequired', 'Preencha título e nome do arquivo'))
+    if (!title.trim() || !file) {
+      toast.error(tt('docs.fillRequired', 'Preencha o título e escolha o arquivo'))
       return
     }
     if (!propertyId) return
+    if (file.size > 25 * 1024 * 1024) { toast.error(tt('docs.tooBig', 'Arquivo acima de 25 MB.')); return }
     setBusy(true)
-    const id = `doc-${Date.now()}`
-    const { error } = await supabase.from('documents').insert({
-      id,
-      property_id: propertyId,
-      title: title.trim(),
-      category,
-      description: description.trim() || null,
-      file_name: fileName.trim(),
-      file_type: fileType,
-      access,
-      expires_at: expiresAt || null,
-      tags: tags.split(',').map(t => t.trim()).filter(Boolean),
-      uploaded_by: uploadedBy,
-      starred: false,
-      version: 1,
-    })
-    setBusy(false)
-    if (error) { toast.error(error.message); return }
-    toast.success(tt('docs.added', 'Documento adicionado'))
-    setTitle(''); setDescription(''); setFileName(''); setExpiresAt(''); setTags('')
-    onAdded()
+    try {
+      const id = `doc-${crypto.randomUUID().slice(0, 12)}`
+      const path = `${propertyId}/${id}/${safeName(file.name)}`
+      const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream' })
+      if (upErr) { toast.error(tt('docs.uploadError', 'Não foi possível enviar o arquivo. Tente de novo em um momento.')); return }
+      const { error } = await supabase.from('documents').insert({
+        id,
+        property_id: propertyId,
+        title: title.trim(),
+        category,
+        description: description.trim() || null,
+        file_name: file.name,
+        file_type: fileKind(file),
+        file_size: humanSize(file.size),
+        size_bytes: file.size,
+        mime_type: file.type || null,
+        storage_path: path,
+        access,
+        expires_at: expiresAt ? `${expiresAt}T23:59:59` : null,
+        alert_days: parseInt(alertDays) || 30,
+        tags: tags.split(',').map(t => t.trim()).filter(Boolean),
+        uploaded_by: uploadedBy || 'system',
+        starred: false,
+        version: 1,
+      })
+      if (error) { await supabase.storage.from(BUCKET).remove([path]); toast.error(error.message); return }
+      toast.success(tt('docs.added', 'Documento adicionado'))
+      setTitle(''); setDescription(''); setFile(null); setExpiresAt(''); setTags('')
+      onAdded()
+    } finally {
+      setBusy(false)
+    }
   }
 
 
@@ -511,7 +622,7 @@ function NewDocModal({
           </button>
           <button
             onClick={submit}
-            disabled={busy || !title.trim() || !fileName.trim()}
+            disabled={busy || !title.trim() || !file}
             className="cc-btn-primary"
           >
             {busy ? tt('common.saving', 'Salvando…') : tt('common.add', 'Adicionar')}
@@ -545,26 +656,20 @@ function NewDocModal({
             placeholder="Conteúdo, partes envolvidas, contexto"
             className="input resize-none" />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Nome do arquivo">
-            <input type="text" value={fileName} onChange={e => setFileName(e.target.value)}
-              placeholder="contrato_locacao.pdf"
-              className="input font-mono !text-[12px]" />
-          </Field>
-          <Field label="Tipo">
-            <select value={fileType} onChange={e => setFileType(e.target.value)} className="input">
-              <option value="pdf">PDF</option>
-              <option value="image">Imagem (jpg/png)</option>
-              <option value="spreadsheet">Planilha (xlsx)</option>
-              <option value="doc">Word (doc/docx)</option>
-              <option value="other">Outro</option>
-            </select>
-          </Field>
-        </div>
+        <Field label={tt('docs.file', 'Arquivo')}>
+          <input type="file" onChange={e => setFile(e.target.files?.[0] ?? null)}
+            className="input !py-2 !text-[12px]" />
+          {file && <span className="mono-label mt-1 block">{file.name} · {humanSize(file.size)}</span>}
+        </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Vencimento (opcional)">
             <input type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)}
               className="input font-mono" />
+          </Field>
+          <Field label={tt('docs.alertDays', 'Avisar antes (dias)')}>
+            <select value={alertDays} onChange={e => setAlertDays(e.target.value)} className="input">
+              {['7', '15', '30', '60', '90'].map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
           </Field>
           <Field label="Tags (vírgula)">
             <input type="text" value={tags} onChange={e => setTags(e.target.value)}
@@ -573,7 +678,7 @@ function NewDocModal({
           </Field>
         </div>
         <p className="mono-label !normal-case !tracking-normal pt-1">
-          {tt('docs.uploadHint', 'Upload de arquivo via Supabase Storage chega na próxima versão. Por enquanto, registramos o nome e os metadados.')}
+          {tt('docs.uploadHintReal', 'Arquivo privado do hotel. Abertura por link temporário; aviso automático antes do vencimento.')}
         </p>
       </div>
     </Modal>

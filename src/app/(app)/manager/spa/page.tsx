@@ -20,6 +20,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
 
 type Treatment = {
   id: string; name: string; description: string | null; category: string;
@@ -102,17 +103,20 @@ export default function SpaHubPage() {
   const load = useCallback(async () => {
     if (authLoading || !currentUser) return
     setLoading(true)
-    const [d, a, t, th] = await Promise.all([
-      supabase.rpc('spa_dashboard', { p_days: 30 }),
-      supabase.rpc('spa_list_appointments', { p_from: ymd(date), p_to: ymd(date), p_status: null, p_therapist_id: null }),
-      supabase.rpc('spa_list_treatments'),
-      supabase.rpc('spa_list_therapists'),
-    ])
-    if (!d.error) setDashboard(d.data as Dashboard)
-    if (!a.error) setAppointments(((a.data as { ok: boolean; appointments: Appointment[] })?.appointments) ?? [])
-    if (!t.error) setTreatments(((t.data as { ok: boolean; treatments: Treatment[] })?.treatments) ?? [])
-    if (!th.error) setTherapists(((th.data as { ok: boolean; therapists: Therapist[] })?.therapists) ?? [])
-    setLoading(false)
+    try {
+      const [d, a, t, th] = await Promise.all([
+        supabase.rpc('spa_dashboard', { p_days: 30 }),
+        supabase.rpc('spa_list_appointments', { p_from: ymd(date), p_to: ymd(date), p_status: null, p_therapist_id: null }),
+        supabase.rpc('spa_list_treatments'),
+        supabase.rpc('spa_list_therapists'),
+      ])
+      if (!d.error) setDashboard(d.data as Dashboard)
+      if (!a.error) setAppointments(((a.data as { ok: boolean; appointments: Appointment[] })?.appointments) ?? [])
+      if (!t.error) setTreatments(((t.data as { ok: boolean; treatments: Treatment[] })?.treatments) ?? [])
+      if (!th.error) setTherapists(((th.data as { ok: boolean; therapists: Therapist[] })?.therapists) ?? [])
+    } finally {
+      setLoading(false)
+    }
   }, [authLoading, currentUser, date])
 
   usePageBootstrap(load, setLoading)
@@ -433,6 +437,24 @@ function NewAppointmentModal({
   const [reservations, setReservations] = useState<ResLite[]>([])
   const [showResSearch, setShowResSearch] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [slot, setSlot] = useState<{ conflict: boolean; free: Array<{ therapist_id: string; therapist_name: string }> } | null>(null)
+
+  // Disponibilidade real (spa_slot_check): terapeutas livres no horário e
+  // conflito do escolhido. O servidor também recusa sobreposição.
+  useEffect(() => {
+    if (!form.treatment_id || !form.scheduled_at) { setSlot(null); return }
+    let alive = true
+    const tm = setTimeout(async () => {
+      const { data } = await supabase.rpc('spa_slot_check', {
+        p_treatment_id: form.treatment_id,
+        p_scheduled_at: new Date(form.scheduled_at).toISOString(),
+        p_therapist_id: form.therapist_id || null,
+      })
+      const r = data as { ok: boolean; conflict?: boolean; free_therapists?: Array<{ therapist_id: string; therapist_name: string }> } | null
+      if (alive && r?.ok) setSlot({ conflict: !!r.conflict, free: r.free_therapists ?? [] })
+    }, 250)
+    return () => { alive = false; clearTimeout(tm) }
+  }, [form.treatment_id, form.scheduled_at, form.therapist_id])
 
   const treatment = treatments.find(t => t.id === form.treatment_id)
   const eligibleTherapists = therapists.filter(t =>
@@ -451,6 +473,7 @@ function NewAppointmentModal({
     if (!form.treatment_id || !form.guest_name.trim()) {
       toast.error('Tratamento e nome do hóspede obrigatórios'); return
     }
+    if (slot?.conflict) { toast.error('Terapeuta já tem atendimento nesse horário.'); return }
     setBusy(true)
     const { data, error } = await supabase.rpc('spa_create_appointment', {
       p_treatment_id: form.treatment_id,
@@ -463,7 +486,7 @@ function NewAppointmentModal({
       p_notes: form.notes.trim() || null,
     })
     setBusy(false)
-    if (error) { toast.error(error.message); return }
+    if (error) { toast.error(error.hint === 'spa_therapist_conflict' ? 'Terapeuta já tem atendimento nesse horário.' : error.message); return }
     const r = data as { ok: boolean; error?: string }
     if (!r.ok) {
       toast.error(r.error === 'therapist_conflict' ? 'Terapeuta ocupado neste horário' :
@@ -508,10 +531,18 @@ function NewAppointmentModal({
               onChange={e => setForm({ ...form, therapist_id: e.target.value })}
               className="input !py-2.5 !text-sm">
               <option value="">— a definir —</option>
-              {eligibleTherapists.map(t => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
+              {eligibleTherapists.map(t => {
+                const free = !slot || slot.free.some(f => f.therapist_id === t.id) || t.id === form.therapist_id
+                return <option key={t.id} value={t.id}>{t.name}{free ? '' : ' · ocupado'}</option>
+              })}
             </select>
+            {slot && (
+              <p className={cn('text-[11px] mt-1.5 font-mono', slot.conflict ? 'text-status-alert-text' : 'text-ink-400')}>
+                {slot.conflict ? 'Terapeuta já tem atendimento nesse horário.'
+                  : slot.free.length === 0 ? 'Nenhum terapeuta livre nesse horário.'
+                  : `Livres: ${slot.free.map(f => f.therapist_name.split(' ')[0]).join(', ')}`}
+              </p>
+            )}
           </div>
 
           <div>
@@ -616,6 +647,7 @@ function AppointmentModal({
   appointment, onClose, onUpdate,
 }: { appointment: Appointment; onClose: () => void; onUpdate: () => void }) {
   const [busy, setBusy] = useState(false)
+  const { confirm, ConfirmHost } = useConfirm()
   const [showComplete, setShowComplete] = useState(false)
   const [paymentMethod, setPaymentMethod] = useState<string>('charge_to_room')
 
@@ -639,7 +671,14 @@ function AppointmentModal({
   }
 
   async function cancel() {
-    if (!confirm('Cancelar este agendamento?')) return
+    const ok = await confirm({
+      title: 'Cancelar este agendamento?',
+      description: `${appointment.treatment.name} · ${appointment.guest_name}`,
+      confirmLabel: 'Cancelar agendamento',
+      cancelLabel: 'Voltar',
+      variant: 'danger',
+    })
+    if (!ok) return
     const { data, error } = await supabase.rpc('spa_cancel_appointment', {
       p_appointment_id: appointment.id, p_reason: 'cancelado pelo manager',
     })

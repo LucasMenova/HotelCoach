@@ -33,7 +33,12 @@ const supabase = createClient(SUPABASE_URL, SERVICE_KEY, {
 })
 
 const EMAIL = 'lucas@hotelcoach.dev'
-const PASSWORD = 'HotelCoach2026!'
+// Sem senha padrão no código: a antiga está no histórico do git e foi rotacionada.
+const PASSWORD: string = process.env.MH_ADMIN_PASSWORD ?? ''
+if (!PASSWORD) {
+  console.error('Missing MH_ADMIN_PASSWORD (senha do usuário admin/demo)')
+  process.exit(1)
+}
 const PROPERTY_ID = 'hc-demo-01'
 const PROPERTY_NAME = 'Hotel Boutique Demo'
 const PROPERTY_LOCATION = 'São Paulo, SP'
@@ -93,6 +98,7 @@ async function main() {
       password: PASSWORD,
       email_confirm: true,
       user_metadata: { name: 'Lucas', role: 'manager' },
+      app_metadata: { role: 'manager' },
     })
     if (error) { console.error('auth update:', error); process.exit(1) }
   } else {
@@ -101,6 +107,7 @@ async function main() {
       password: PASSWORD,
       email_confirm: true,
       user_metadata: { name: 'Lucas', role: 'manager' },
+      app_metadata: { role: 'manager' },
     })
     if (error) { console.error('auth create:', error); process.exit(1) }
     userId = data.user.id
@@ -136,7 +143,7 @@ async function main() {
   console.log('═══════════════════════════════════════════')
   console.log(`  URL:    http://localhost:3000/login`)
   console.log(`  Email:  ${EMAIL}`)
-  console.log(`  Senha:  ${PASSWORD}`)
+  console.log('  Senha:  (MH_ADMIN_PASSWORD)')
   console.log(`  Hotel:  ${PROPERTY_NAME} (${PROPERTY_ID})`)
   console.log(`  Role:   manager`)
   console.log('═══════════════════════════════════════════\n')

@@ -22,7 +22,7 @@
 import { randomUUID } from 'crypto'
 import type { NextRequest } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { createCharge, type ChargeMethod } from '@/lib/integrations/payments/server'
+import { createCharge, refreshPayment, type ChargeMethod } from '@/lib/integrations/payments/server'
 import { sendGuestMessage, type MessageChannel } from '@/lib/integrations/messaging/server'
 import { issueRoomKey, revokeReservationKeys } from '@/lib/integrations/locks/server'
 import {
@@ -345,6 +345,8 @@ async function payment({ device, db, body }: Ctx) {
 
 type PaymentEntry = { kind: string; amount: number; method: string; reference: string; simulated: boolean; status: string }
 
+const lastRefresh = new Map<string, number>()
+
 async function paymentStatus({ device, db, body }: Ctx) {
   const sessionId = str(body.session_id, 80)
   const reference = str(body.reference, 120)
@@ -363,8 +365,43 @@ async function paymentStatus({ device, db, body }: Ctx) {
   let confirm = false
   if (entry.simulated) {
     if (body.simulate !== true) return json({ ok: true, status: 'pending', simulated: true })
+    // Cobrança simulada criada pelo módulo de pagamentos (linha em `payments`):
+    // confirma lá também, para o pagamento não ficar pendente em /manager/payments
+    // e o lançamento no folio seguir a convenção da migration 109. Só para
+    // linhas marcadas como simulated — o quiosque nunca marca cobrança real.
+    const { data: pay } = await db
+      .from('payments')
+      .select('id, status, simulated, authorize_only, method')
+      .eq('id', reference)
+      .eq('property_id', device.property_id)
+      .maybeSingle()
+    if (pay?.simulated === true && (pay.status === 'pending' || pay.status === 'authorized')) {
+      const to = pay.authorize_only && pay.status === 'pending' ? 'authorized' : 'paid'
+      const isCard = pay.method === 'card' || pay.method === 'auto'
+      await db
+        .rpc('payment_apply', {
+          p_payment_id: reference,
+          p_patch: {
+            status: to,
+            card_brand: isCard ? 'visa' : undefined,
+            card_last4: isCard ? '0000' : undefined,
+            provider_data: { paid_method: pay.method === 'auto' ? 'pix' : pay.method, source: 'kiosk' },
+          },
+          p_event: { type: to === 'authorized' ? 'simulated_authorized' : 'simulated_paid', source: 'simulation' },
+        })
+        .then(
+          () => undefined,
+          () => undefined,
+        )
+    }
     confirm = true
   } else {
+    // Webhook pode atrasar: relê no provedor a cada ~8 s enquanto o hóspede espera.
+    const last = lastRefresh.get(reference) ?? 0
+    if (Date.now() - last > 8000) {
+      lastRefresh.set(reference, Date.now())
+      await refreshPayment(reference).catch(() => null)
+    }
     const { data: pay } = await db
       .from('payments')
       .select('status')
