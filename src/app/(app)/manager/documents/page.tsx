@@ -12,12 +12,16 @@
  *
  * Acesso (owner_only / manager / all_staff / specific) é registrado
  * mas filtrar por role do user é responsabilidade da RLS no banco.
+ *
+ * Visual (Design System v3): KPIs com CountUp, busca + pílulas em vidro,
+ * cards de vidro com chips de acesso/validade.
  */
 
 import { useCallback, useMemo, useState } from 'react'
+import { motion } from 'framer-motion'
 import {
   FileText, File, Image as ImageIcon, FileSpreadsheet, Search, Plus, Star,
-  Download, Eye, Trash2, FolderOpen, Lock, Users, Shield, AlertCircle, Tag, Calendar,
+  Eye, Trash2, FolderOpen, Lock, Users, Shield, AlertCircle, Tag, CalendarClock,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -28,6 +32,9 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { Modal } from '@/components/shared/Modal'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Document = {
@@ -65,10 +72,12 @@ const ACCESS_LABEL: Record<Document['access'], string> = {
   owner_only: 'Só dono', manager: 'Gerente+', all_staff: 'Toda equipe', specific: 'Específico',
 }
 
+const CHIP = 'inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded-full border whitespace-nowrap'
+
 const ACCESS_TONE: Record<Document['access'], string> = {
-  owner_only: 'bg-clay-100 text-clay-800 border-clay-300',
-  manager:    'bg-clay-50 text-clay-700 border-clay-200',
-  all_staff:  'bg-sage-50 text-sage-700 border-sage-200',
+  owner_only: 'bg-clay-50 text-clay-600 border-clay-200',
+  manager:    'bg-status-progress-soft text-status-progress-text border-status-progress-border',
+  all_staff:  'bg-status-ready-soft text-status-ready-text border-status-ready-border',
   specific:   'bg-bone-100 text-ink-500 border-bone-200',
 }
 
@@ -80,11 +89,17 @@ const ACCESS_ICON: Record<Document['access'], React.ReactNode> = {
 }
 
 function FileIcon({ type }: { type: string }) {
-  const cls = 'flex-shrink-0'
-  if (type === 'pdf') return <FileText size={20} strokeWidth={1.5} className={cn(cls, 'text-clay-600')} />
-  if (type === 'image' || type === 'jpg' || type === 'png') return <ImageIcon size={20} strokeWidth={1.5} className={cn(cls, 'text-sage-600')} />
-  if (type === 'spreadsheet' || type === 'xlsx') return <FileSpreadsheet size={20} strokeWidth={1.5} className={cn(cls, 'text-sage-700')} />
-  return <File size={20} strokeWidth={1.5} className={cn(cls, 'text-ink-400')} />
+  const tile = 'flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-[12px] border'
+  if (type === 'pdf') {
+    return <span className={cn(tile, 'bg-clay-50 border-clay-200 text-clay-600')}><FileText size={18} strokeWidth={1.5} /></span>
+  }
+  if (type === 'image' || type === 'jpg' || type === 'png') {
+    return <span className={cn(tile, 'bg-sage-50 border-sage-200 text-sage-600')}><ImageIcon size={18} strokeWidth={1.5} /></span>
+  }
+  if (type === 'spreadsheet' || type === 'xlsx') {
+    return <span className={cn(tile, 'bg-sage-50 border-sage-200 text-sage-700')}><FileSpreadsheet size={18} strokeWidth={1.5} /></span>
+  }
+  return <span className={cn(tile, 'bg-bone-100 border-bone-200 text-ink-400')}><File size={18} strokeWidth={1.5} /></span>
 }
 
 export default function DocumentsPage() {
@@ -178,77 +193,133 @@ export default function DocumentsPage() {
     }
   }, [docs])
 
+
+  const { mode: fxMode } = useFx()
+  const lite = fxMode === 'lite'
+  const isCategoryFilter = filter !== 'all' && filter !== 'starred' && filter !== 'expiring'
+  const quickFilters = [
+    { id: 'all',      label: 'Todos',      count: counts.total },
+    { id: 'starred',  label: 'Favoritos',  count: counts.starred },
+    { id: 'expiring', label: 'Vencendo',   count: counts.expiring, alert: true },
+  ]
+
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title={tt('docs.title', 'Documentos')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-5 animate-fade-in">
-        <div className="flex items-end justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[28px] md:text-[36px]">
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
+          <div className="min-w-0">
+            <p className="kicker mb-2">Administração · Cofre</p>
+            <h1 className="font-display text-ink-700 text-[30px] md:text-[40px] leading-[1.02] tracking-[-0.025em]">
               {tt('docs.title', 'Documentos')}
             </h1>
-            <p className="text-sm text-ink-500 mt-1 tabular-nums">
+            <p className="mono-label mt-2.5 tabular-nums">
               {counts.total} no cofre · {counts.starred} favoritos
-              {counts.expiring > 0 && ` · ${counts.expiring} vencendo em 30d`}
+              {counts.expiring > 0 && <span className="text-clay-600"> · {counts.expiring} vencendo em 30d</span>}
             </p>
           </div>
-          <button
-            onClick={() => setShowAdd(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full tap-press"
-          >
-            <Plus size={14} strokeWidth={1.5} />
+          <button onClick={() => setShowAdd(true)} className="cc-btn-primary">
+            <Plus size={15} strokeWidth={1.5} />
             {tt('docs.add', 'Adicionar documento')}
           </button>
+        </Reveal>
+
+        {/* KPIs */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="card-luxury p-4">
+            <div className="flex items-center justify-between"><span className="kicker">No cofre</span><FolderOpen size={14} strokeWidth={1.5} className="text-ink-400" /></div>
+            <CountUp value={counts.total} className="block mt-3 font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
+          </div>
+          <div className="card-luxury p-4">
+            <div className="flex items-center justify-between"><span className="kicker">Favoritos</span><Star size={14} strokeWidth={1.5} className="text-clay-400" /></div>
+            <CountUp value={counts.starred} className="block mt-3 font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
+          </div>
+          <div className="card-luxury p-4">
+            <div className="flex items-center justify-between"><span className="kicker">Vencendo · 30d</span><CalendarClock size={14} strokeWidth={1.5} className="text-clay-600" /></div>
+            <CountUp value={counts.expiring} className="block mt-3 font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
+          </div>
         </div>
 
         {/* Toolbar */}
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="relative flex-1 min-w-[200px] max-w-md">
-            <Search size={14} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+        <div className="glass-subtle rounded-[20px] lg:rounded-full p-1.5 flex items-center gap-2 flex-wrap">
+          <label className="relative flex-1 min-w-[220px]">
+            <span className="sr-only">Buscar</span>
+            <Search size={14} strokeWidth={1.5} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none z-10" />
             <input
               type="search"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={tt('docs.searchPlaceholder', 'Buscar por título, descrição, tag…')}
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-full bg-bone-50 border border-bone-200 outline-none focus:border-sage-300 focus:bg-white"
+              className="input !rounded-full !py-2 !pl-10 !text-[13px]"
             />
+          </label>
+          <div role="tablist" aria-label="Filtro rápido" className="flex gap-0.5 overflow-x-auto">
+            {quickFilters.map(f => {
+              const active = filter === f.id
+              return (
+                <button
+                  key={f.id}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFilter(f.id)}
+                  className={cn(
+                    'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
+                    'transition-colors duration-mh-fast ease-mh tap-press',
+                    active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="documents-filter-pill"
+                      aria-hidden
+                      className="absolute inset-0 rounded-full mh-nav-pill"
+                      transition={lite ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 }}
+                    />
+                  )}
+                  <span className="relative">{f.label}</span>
+                  <span className={cn(
+                    'relative font-mono text-[10px] tabular-nums px-1.5 py-px rounded-full',
+                    f.alert && f.count > 0 ? 'bg-clay-50 text-clay-600' :
+                    active ? 'bg-sage-100 text-sage-700' : 'text-ink-300',
+                  )}>{f.count}</span>
+                </button>
+              )
+            })}
           </div>
           <select
-            value={filter}
-            onChange={e => setFilter(e.target.value)}
-            className="text-xs bg-bone-50 border border-bone-200 rounded-full px-3 py-2 text-ink-600 hover:border-bone-300"
+            value={isCategoryFilter ? filter : ''}
+            onChange={e => setFilter(e.target.value || 'all')}
+            className={cn('input !w-auto !rounded-full !py-2 !text-xs', isCategoryFilter && '!border-sage-300')}
+            aria-label="Categoria"
           >
-            <option value="all">Todos ({counts.total})</option>
-            <option value="starred">Favoritos ({counts.starred})</option>
-            <option value="expiring">Vencendo 30d ({counts.expiring})</option>
-            <optgroup label="Por categoria">
-              {CATEGORIES.map(c => (
-                <option key={c.id} value={c.id}>{c.label}</option>
-              ))}
-            </optgroup>
+            <option value="">Todas as categorias</option>
+            {CATEGORIES.map(c => (
+              <option key={c.id} value={c.id}>{c.label}</option>
+            ))}
           </select>
         </div>
 
-        {loading ? (
-          <div className="card-luxury p-12 text-center text-sm text-ink-400">Carregando…</div>
+        {loading && docs.length === 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3" aria-busy="true">
+            {[0, 1, 2, 3, 4, 5].map(i => <div key={i} className="h-[176px] rounded-[20px] bg-bone-100 skeleton-shimmer" />)}
+          </div>
         ) : filtered.length === 0 ? (
-          <div className="card-luxury p-12 text-center">
-            <FolderOpen size={28} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
-            <p className="text-sm text-ink-700 font-medium">
-              {docs.length === 0 ? 'Nenhum documento no cofre.' : 'Nenhum documento bate com o filtro.'}
-            </p>
-            {docs.length === 0 && (
-              <button
-                onClick={() => setShowAdd(true)}
-                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full"
-              >
-                <Plus size={14} strokeWidth={1.5} />
-                Adicionar primeiro
-              </button>
-            )}
+          <div className="card-luxury">
+            <EmptyState
+              icon={<FolderOpen size={28} strokeWidth={1.5} />}
+              title={docs.length === 0 ? 'O cofre está vazio.' : 'Nada com esse filtro.'}
+              description={docs.length === 0 ? 'Contratos, seguros e licenças em um só lugar, com aviso de vencimento.' : undefined}
+              meta={`${counts.total} documentos`}
+              action={docs.length === 0 ? (
+                <button onClick={() => setShowAdd(true)} className="cc-btn-secondary">
+                  <Plus size={14} strokeWidth={1.5} />
+                  Adicionar o primeiro
+                </button>
+              ) : undefined}
+            />
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 stagger-in">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {filtered.map(d => (
               <DocCard
                 key={d.id}
@@ -291,80 +362,84 @@ function DocCard({
   const category = CATEGORIES.find(c => c.id === doc.category)?.label ?? doc.category
 
   return (
-    <div className={cn('card-luxury p-4 hover-lift', busy && 'opacity-50')}>
+    <div className={cn('card-luxury hover-lift p-5 flex flex-col transition-opacity duration-mh-base ease-mh', busy && 'opacity-50')}>
       <div className="flex items-start gap-3">
         <FileIcon type={doc.file_type} />
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
-            <p className="text-sm text-ink-700 font-medium truncate">{doc.title}</p>
+            <p className="text-sm text-ink-700 font-medium leading-snug line-clamp-2">{doc.title}</p>
             <button
               onClick={onToggleStar}
               disabled={busy}
-              className="text-ink-300 hover:text-clay-400 disabled:opacity-50 transition-colors flex-shrink-0"
+              className="p-1 -m-1 rounded-full text-ink-300 hover:text-clay-400 disabled:opacity-50 transition-[color,transform] duration-mh-fast ease-mh-spring active:scale-90 flex-shrink-0"
               title={doc.starred ? 'Desfavoritar' : 'Favoritar'}
+              aria-label={doc.starred ? 'Desfavoritar' : 'Favoritar'}
+              aria-pressed={doc.starred}
             >
               <Star
-                size={14}
+                size={15}
                 strokeWidth={1.5}
                 className={cn(doc.starred && 'text-clay-400')}
                 fill={doc.starred ? 'currentColor' : 'none'}
               />
             </button>
           </div>
-          <p className="text-[11px] text-ink-500 mt-0.5">{category}</p>
+          <p className="mono-label !text-[10px] mt-1">{category}</p>
         </div>
       </div>
 
       {doc.description && (
-        <p className="text-[11px] text-ink-500 mt-2 line-clamp-2">{doc.description}</p>
+        <p className="text-[12.5px] text-ink-400 mt-3 line-clamp-2 leading-relaxed">{doc.description}</p>
       )}
 
-      <div className="flex items-center gap-2 mt-3 flex-wrap">
-        <span className={cn(
-          'inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border',
-          ACCESS_TONE[doc.access],
-        )}>
+      <div className="flex items-center gap-1.5 mt-3 flex-wrap">
+        <span className={cn(CHIP, ACCESS_TONE[doc.access])}>
           {ACCESS_ICON[doc.access]}
           {ACCESS_LABEL[doc.access]}
         </span>
         {isExpired && (
-          <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-clay-100 text-clay-700">
+          <span className={cn(CHIP, 'bg-status-alert-soft text-status-alert-text border-status-alert-border')}>
             <AlertCircle size={10} strokeWidth={1.5} />
             Vencido
           </span>
         )}
         {isExpiring && !isExpired && (
-          <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700">
+          <span className={cn(CHIP, 'bg-status-attention-soft text-status-attention-text border-status-attention-border')}>
+            <CalendarClock size={10} strokeWidth={1.5} />
             Vence em {expiresIn}d
           </span>
         )}
         {(doc.tags ?? []).slice(0, 2).map(t => (
-          <span key={t} className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-bone-100 text-ink-500">
+          <span key={t} className={cn(CHIP, 'bg-bone-100 text-ink-500 border-bone-200 font-normal')}>
             <Tag size={9} strokeWidth={1.5} />{t}
           </span>
         ))}
       </div>
 
-      <div className="flex items-center justify-between mt-3 pt-3 border-t border-bone-100">
-        <span className="text-[10px] text-ink-400 font-mono tabular-nums">
-          v{doc.version} · {new Date(doc.uploaded_at).toLocaleDateString(getBcpLocaleNow())}
-        </span>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => toast(tt('docs.openTodo', 'Abertura de arquivo · em breve com Storage'))}
-            className="p-1.5 rounded text-ink-400 hover:text-ink-700 hover:bg-bone-50 transition-colors"
-            title="Abrir"
-          >
-            <Eye size={13} strokeWidth={1.5} />
-          </button>
-          <button
-            onClick={onDelete}
-            disabled={busy}
-            className="p-1.5 rounded text-ink-400 hover:text-clay-700 hover:bg-clay-50 disabled:opacity-50 transition-colors"
-            title="Excluir"
-          >
-            <Trash2 size={13} strokeWidth={1.5} />
-          </button>
+      <div className="flex items-center justify-between mt-auto pt-4">
+        <div className="w-full flex items-center justify-between pt-3 border-t border-bone-200">
+          <span className="mono-label !text-[10px] tabular-nums">
+            v{doc.version} · {new Date(doc.uploaded_at).toLocaleDateString(getBcpLocaleNow())}
+          </span>
+          <div className="flex items-center gap-0.5">
+            <button
+              onClick={() => toast(tt('docs.openTodo', 'Abertura de arquivo · em breve com Storage'))}
+              className="p-1.5 rounded-full text-ink-400 tap-press transition-colors duration-mh-fast ease-mh hover:text-ink-700 hover:bg-sage-500/[0.08]"
+              title="Abrir"
+              aria-label="Abrir documento"
+            >
+              <Eye size={14} strokeWidth={1.5} />
+            </button>
+            <button
+              onClick={onDelete}
+              disabled={busy}
+              className="p-1.5 rounded-full text-ink-400 tap-press disabled:opacity-50 transition-colors duration-mh-fast ease-mh hover:text-status-alert-text hover:bg-status-alert-soft"
+              title="Excluir"
+              aria-label="Excluir documento"
+            >
+              <Trash2 size={14} strokeWidth={1.5} />
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -421,6 +496,7 @@ function NewDocModal({
     onAdded()
   }
 
+
   return (
     <Modal
       open={open}
@@ -429,35 +505,33 @@ function NewDocModal({
       size="md"
       footer={
         <div className="flex justify-end gap-2">
-          <button onClick={onClose} disabled={busy} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+          <button onClick={onClose} disabled={busy} className="cc-btn-ghost">
             {tt('common.cancel', 'Cancelar')}
           </button>
           <button
             onClick={submit}
             disabled={busy || !title.trim() || !fileName.trim()}
-            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50"
+            className="cc-btn-primary"
           >
             {busy ? tt('common.saving', 'Salvando…') : tt('common.add', 'Adicionar')}
           </button>
         </div>
       }
     >
-      <div className="space-y-3">
+      <div className="space-y-4">
         <Field label="Título">
           <input type="text" value={title} onChange={e => setTitle(e.target.value)}
-            placeholder="Ex: Contrato locação imóvel"
-            autoFocus className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200" />
+            placeholder="Contrato de locação do imóvel"
+            autoFocus className="input" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Categoria">
-            <select value={category} onChange={e => setCategory(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200">
+            <select value={category} onChange={e => setCategory(e.target.value)} className="input">
               {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
           </Field>
           <Field label="Acesso">
-            <select value={access} onChange={e => setAccess(e.target.value as Document['access'])}
-              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200">
+            <select value={access} onChange={e => setAccess(e.target.value as Document['access'])} className="input">
               <option value="owner_only">Só dono</option>
               <option value="manager">Gerente+</option>
               <option value="all_staff">Toda equipe</option>
@@ -468,17 +542,16 @@ function NewDocModal({
         <Field label="Descrição (opcional)">
           <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2}
             placeholder="Conteúdo, partes envolvidas, contexto"
-            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 resize-none" />
+            className="input resize-none" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Nome do arquivo">
             <input type="text" value={fileName} onChange={e => setFileName(e.target.value)}
               placeholder="contrato_locacao.pdf"
-              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono text-[12px]" />
+              className="input font-mono !text-[12px]" />
           </Field>
           <Field label="Tipo">
-            <select value={fileType} onChange={e => setFileType(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200">
+            <select value={fileType} onChange={e => setFileType(e.target.value)} className="input">
               <option value="pdf">PDF</option>
               <option value="image">Imagem (jpg/png)</option>
               <option value="spreadsheet">Planilha (xlsx)</option>
@@ -490,15 +563,15 @@ function NewDocModal({
         <div className="grid grid-cols-2 gap-3">
           <Field label="Vencimento (opcional)">
             <input type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
+              className="input font-mono" />
           </Field>
-          <Field label="Tags (separadas por vírgula)">
+          <Field label="Tags (vírgula)">
             <input type="text" value={tags} onChange={e => setTags(e.target.value)}
-              placeholder="urgente, anual, 2026"
-              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200" />
+              placeholder="anual, 2026"
+              className="input" />
           </Field>
         </div>
-        <p className="text-[11px] text-ink-400 pt-1">
+        <p className="mono-label !normal-case !tracking-normal pt-1">
           {tt('docs.uploadHint', 'Upload de arquivo via Supabase Storage chega na próxima versão. Por enquanto, registramos o nome e os metadados.')}
         </p>
       </div>
@@ -509,7 +582,7 @@ function NewDocModal({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">{label}</span>
+      <span className="cc-label">{label}</span>
       {children}
     </label>
   )

@@ -96,25 +96,25 @@ export function SeedForm({ properties }: { properties: Property[] }) {
           <button
             onClick={() => run('dry-run')}
             disabled={pending}
-            className="cc-btn-secondary disabled:opacity-50"
+            className="cc-btn-secondary"
           >
-            <Sparkles size={13} strokeWidth={1.5} />
+            <Sparkles size={14} strokeWidth={1.5} />
             {pending ? 'Analisando…' : 'Dry-run'}
           </button>
           <button
             onClick={() => run('seed')}
             disabled={pending}
-            className="cc-btn-primary disabled:opacity-50"
+            className="cc-btn-primary"
           >
-            <Play size={13} strokeWidth={1.5} />
+            <Play size={14} strokeWidth={1.5} />
             Aplicar seed
           </button>
           <button
             onClick={() => run('delete')}
             disabled={pending}
-            className="cc-btn-ghost text-clay-500 disabled:opacity-50"
+            className="cc-btn-ghost !text-alert-soft"
           >
-            <Trash2 size={13} strokeWidth={1.5} />
+            <Trash2 size={14} strokeWidth={1.5} />
             Apagar seed
           </button>
         </div>
@@ -124,7 +124,7 @@ export function SeedForm({ properties }: { properties: Property[] }) {
       <div className="cc-card p-5 h-fit">
         <p className="cc-kicker mb-3">resultado</p>
         {error ? (
-          <div className="text-[12px] text-clay-500 font-mono whitespace-pre-wrap">
+          <div className="mh-note mh-note-alert text-[12px] text-alert-soft font-mono whitespace-pre-wrap" role="alert">
             {error}
           </div>
         ) : result ? (
@@ -153,7 +153,7 @@ function ResultView({ result }: { result: SeedResult }) {
     : ''
   if (!counts) {
     return (
-      <pre className="text-[11px] font-mono text-ink-500 whitespace-pre-wrap">
+      <pre className="mh-code p-3 whitespace-pre-wrap">
         {JSON.stringify(result, null, 2)}
       </pre>
     )
@@ -162,24 +162,24 @@ function ResultView({ result }: { result: SeedResult }) {
     <div className="space-y-2">
       <p className="cc-kicker">{label}</p>
       <div className="flex items-baseline gap-3">
-        <span className="font-display text-[32px] text-ink-700 leading-none">
+        <span className="num text-[34px] text-ink-700 leading-none tracking-[-0.02em]">
           {counts.events}
         </span>
         <span className="text-[12px] text-ink-400">eventos</span>
       </div>
       <div className="flex items-baseline gap-3">
-        <span className="font-display text-[22px] text-ink-500 leading-none">
+        <span className="num text-[24px] text-ink-700 leading-none">
           {counts.expenses}
         </span>
         <span className="text-[12px] text-ink-400">despesas</span>
       </div>
       <div className="flex items-baseline gap-3">
-        <span className="font-display text-[22px] text-ink-500 leading-none">
+        <span className="num text-[24px] text-ink-700 leading-none">
           {counts.tickets}
         </span>
         <span className="text-[12px] text-ink-400">chamados</span>
       </div>
-      <p className="text-[10.5px] font-mono text-bone-500 mt-3">
+      <p className="text-[10.5px] font-mono text-ink-400 mt-3">
         propriedade: {result.property_id}
       </p>
     </div>

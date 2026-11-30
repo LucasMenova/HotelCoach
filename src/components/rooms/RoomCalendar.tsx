@@ -55,13 +55,14 @@ function daysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate()
 }
 
+// Barras em pílula, cor por status (paleta Möbius / status-*)
 function statusColor(status: Reservation['status']): string {
   switch (status) {
-    case 'checked_in':  return 'bg-sage-500 text-white'
-    case 'checked_out': return 'bg-ink-300 text-ink-700'
-    case 'confirmed':   return 'bg-status-attention text-ink-700'
-    case 'tentative':   return 'bg-bone-200 text-ink-600 border border-ink-300 border-dashed'
-    default:            return 'bg-ink-200 text-ink-600'
+    case 'checked_in':  return 'bg-sage-500 text-bone-50 border border-sage-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
+    case 'checked_out': return 'bg-bone-200 text-ink-400 border border-bone-300'
+    case 'confirmed':   return 'bg-sage-200 text-sage-700 border border-sage-300/70'
+    case 'tentative':   return 'bg-status-attention-soft text-status-attention-text border border-dashed border-status-attention-border'
+    default:            return 'bg-bone-200 text-ink-500 border border-bone-300'
   }
 }
 
@@ -207,30 +208,33 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
 
   return (
     <section className="card-luxury overflow-hidden">
-      <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-bone-200">
-        <div className="flex items-center gap-2">
-          <h2 className="font-display text-base text-ink-700 capitalize">
-            {t('rooms.calendar.title')} · {monthLabel}
-          </h2>
-          {loading && <span className="text-[11px] text-ink-400">…</span>}
+      <header className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-bone-200">
+        <div className="min-w-0">
+          <p className="kicker !text-[10px]">{t('rooms.calendar.title')}</p>
+          <div className="flex items-center gap-2 mt-0.5">
+            <h2 className="font-display text-[20px] text-ink-700 capitalize leading-tight">
+              {monthLabel}
+            </h2>
+            {loading && <span className="mono-label !text-[10px] animate-pulse">carregando</span>}
+          </div>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 p-1 rounded-full bg-bone-100">
           <button
             onClick={goPrev}
-            className="p-1.5 rounded-lg hover:bg-bone-50 text-ink-500"
+            className="p-1.5 rounded-full hover:bg-sage-500/[0.08] text-ink-500 hover:text-ink-700 transition-colors duration-mh-fast tap-press"
             aria-label={t('rooms.calendar.prev')}
           >
             <ChevronLeft size={16} strokeWidth={1.5} />
           </button>
           <button
             onClick={goToday}
-            className="px-3 py-1 text-xs rounded-lg hover:bg-bone-50 text-ink-600"
+            className="px-3 py-1 text-xs rounded-full text-clay-500 hover:bg-clay-400/[0.1] transition-colors duration-mh-fast tap-press"
           >
             {t('rooms.calendar.today')}
           </button>
           <button
             onClick={goNext}
-            className="p-1.5 rounded-lg hover:bg-bone-50 text-ink-500"
+            className="p-1.5 rounded-full hover:bg-sage-500/[0.08] text-ink-500 hover:text-ink-700 transition-colors duration-mh-fast tap-press"
             aria-label={t('rooms.calendar.next')}
           >
             <ChevronRight size={16} strokeWidth={1.5} />
@@ -242,9 +246,9 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
         {/* Minimum width ensures day columns don't compress too far on mobile */}
         <div style={{ minWidth: `${180 + nDays * 28}px` }}>
           {/* Day header row */}
-          <div className="flex border-b border-bone-200 sticky top-0 bg-white/95 backdrop-blur-sm z-10">
-            <div className="w-[180px] shrink-0 px-3 py-2 text-[10px] uppercase tracking-wider text-cc-text-muted">
-              {t('rooms.number')}
+          <div className="flex border-b border-bone-200 sticky top-0 bg-[color:var(--glass-bg-strong)] z-10">
+            <div className="w-[180px] shrink-0 px-4 py-2 flex items-center">
+              <span className="kicker !text-[10px]">{t('rooms.number')}</span>
             </div>
             <div className="flex-1 flex">
               {Array.from({ length: nDays }, (_, d) => {
@@ -255,9 +259,9 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
                   <div
                     key={d}
                     className={cn(
-                      'flex-1 min-w-[28px] text-center py-2 text-[10px] border-l border-bone-200',
-                      isWeekend && 'bg-bone-50',
-                      isToday && 'bg-status-attention/15 font-semibold text-ink-700',
+                      'flex-1 min-w-[28px] text-center py-2 text-[10.5px] font-mono tabular-nums border-l border-bone-200',
+                      isWeekend ? 'bg-sage-500/[0.05] text-ink-400' : 'text-ink-500',
+                      isToday && '!text-clay-500 font-semibold shadow-[inset_0_-2px_0_rgba(217,98,28,1)]',
                     )}
                   >
                     {d + 1}
@@ -269,18 +273,18 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
 
           {/* Room rows */}
           {rooms.length === 0 ? (
-            <div className="py-10 text-center text-[13px] text-cc-text-muted">
-              {t('rooms.calendar.empty')}
+            <div className="py-12 text-center">
+              <span className="font-display text-[18px] text-ink-500">{t('rooms.calendar.empty')}</span>
             </div>
           ) : (
             rooms.map((room) => {
               const bars = barsByRoom.get(room.id) ?? []
               return (
-                <div key={room.id} className="flex border-b border-bone-200 last:border-b-0 hover:bg-bone-50/40">
-                  <div className="w-[180px] shrink-0 px-3 py-3 flex items-center gap-2">
-                    <span className="font-display text-sm text-ink-700">#{room.number}</span>
+                <div key={room.id} className="flex border-b border-bone-200 last:border-b-0 hover:bg-sage-500/[0.04] transition-colors duration-mh-fast">
+                  <div className="w-[180px] shrink-0 px-4 py-3 flex items-center gap-2">
+                    <span className="font-mono text-[13px] font-medium text-ink-700 tabular-nums">{room.number}</span>
                     {room.floor && (
-                      <span className="text-[10px] text-cc-text-muted">
+                      <span className="mono-label !text-[10px]">
                         · {room.floor}º
                       </span>
                     )}
@@ -297,14 +301,22 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
                             key={d}
                             className={cn(
                               'flex-1 min-w-[28px] border-l border-bone-200',
-                              isWeekend && 'bg-bone-50/50',
-                              isToday && 'bg-status-attention/10',
+                              isWeekend && 'bg-sage-500/[0.04]',
+                              isToday && 'bg-clay-400/[0.06]',
                             )}
                             style={{ minHeight: '44px' }}
                           />
                         )
                       })}
                     </div>
+                    {/* Régua ember de hoje */}
+                    {todayIdx >= 0 && (
+                      <span
+                        className="absolute top-0 bottom-0 w-[2px] -ml-px bg-clay-400/70 pointer-events-none z-[1]"
+                        style={{ left: `${((todayIdx + 0.5) / nDays) * 100}%` }}
+                        aria-hidden
+                      />
+                    )}
                     {/* Bars overlay */}
                     {bars.map((bar) => {
                       // Use percentage positioning relative to the flex row width.
@@ -316,7 +328,10 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
                           key={`${bar.reservationId}-${bar.roomId}`}
                           href={`/manager/reservations/${bar.reservationId}`}
                           className={cn(
-                            'absolute top-1 bottom-1 rounded-md text-[11px] px-2 flex items-center gap-1 shadow-sm hover:shadow-md transition-shadow overflow-hidden',
+                            'absolute top-1.5 bottom-1.5 z-[2] text-[11px] font-medium px-2.5 flex items-center gap-1 overflow-hidden whitespace-nowrap',
+                            'rounded-full shadow-cc-xs hover:shadow-cc-md hover:brightness-105 transition-[box-shadow,filter] duration-mh-fast ease-mh',
+                            bar.startsBefore && 'rounded-l-md',
+                            bar.endsAfter && 'rounded-r-md',
                             statusColor(bar.status),
                           )}
                           style={{
@@ -342,11 +357,15 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
       </div>
 
       {/* Legend */}
-      <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-[10px] border-t border-bone-200 bg-bone-50/40">
-        <LegendDot className="bg-bone-200 border border-ink-300 border-dashed" label="Tentative" />
-        <LegendDot className="bg-status-attention" label="Confirmed" />
-        <LegendDot className="bg-sage-500" label="Checked-in" />
-        <LegendDot className="bg-ink-300" label="Checked-out" />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-5 py-2.5 text-[11px] border-t border-bone-200 bg-bone-100">
+        <LegendDot className="bg-status-attention-soft border border-dashed border-status-attention-border" label={t('res.status.tentative')} />
+        <LegendDot className="bg-sage-200 border border-sage-300/70" label={t('res.status.confirmed')} />
+        <LegendDot className="bg-sage-500" label={t('res.status.checked_in')} />
+        <LegendDot className="bg-bone-200 border border-bone-300" label={t('res.status.checked_out')} />
+        <span className="inline-flex items-center gap-1.5 text-ink-500 ml-auto">
+          <span className="w-[2px] h-3 rounded-full bg-clay-400" aria-hidden />
+          {t('rooms.calendar.today')}
+        </span>
       </div>
     </section>
   )
@@ -355,7 +374,7 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
 function LegendDot({ className, label }: { className: string; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-ink-500">
-      <span className={cn('w-3 h-3 rounded-sm', className)} />
+      <span className={cn('w-4 h-2.5 rounded-full', className)} />
       {label}
     </span>
   )

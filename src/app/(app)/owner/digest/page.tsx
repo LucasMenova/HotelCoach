@@ -7,10 +7,13 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { formatCurrency } from '@/lib/utils'
+import { cn, formatCurrency } from '@/lib/utils'
+import { useChartColors } from '@/lib/useChartColors'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { Reveal, CountUp } from '@/components/fx/Motion'
 import {
   Sparkles, TrendingUp, TrendingDown, ChevronDown, Wallet, Hammer,
-  Users, PartyPopper, ChevronRight, Download, Loader2,
+  Users, PartyPopper, ChevronRight, Download, Loader2, Check,
   Building2, Calendar as CalendarIcon, ArrowUpRight, ArrowDownRight,
 } from 'lucide-react'
 
@@ -60,20 +63,23 @@ const MONTH_NAMES_PT = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ]
 
-const CATEGORY_COLORS: Record<string, string> = {
-  staff: '#1F5C5E',
-  food: '#D9621C',
-  maintenance: '#7C7053',
-  utilities: '#9BA88A',
-  supplies: '#B89B7F',
-  amenity: '#C8A57C',
-  taxes: '#5A6650',
-  events: '#A0826D',
-  other: '#A8BABF',
-  cleaning: '#94A085',
-  garden: '#7B9B5E',
-  laundry: '#B0A693',
-  vehicles: '#7A6B5D',
+// Cor segue a entidade (nunca o rank): cada categoria tem um slot fixo da
+// série categórica Möbius (useChartColors().series — claro/escuro
+// validados). Categorias raras dividem slot; a legenda sempre traz rótulo.
+const CATEGORY_SLOT: Record<string, number> = {
+  staff: 0,
+  food: 1,
+  maintenance: 2,
+  utilities: 3,
+  supplies: 4,
+  amenity: 5,
+  other: 6,
+  taxes: 7,
+  events: 3,
+  cleaning: 2,
+  garden: 4,
+  laundry: 5,
+  vehicles: 7,
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -96,8 +102,8 @@ function categoryLabel(c: string) {
   return CATEGORY_LABELS[c] ?? c
 }
 
-function categoryColor(c: string) {
-  return CATEGORY_COLORS[c] ?? '#A8BABF'
+function categoryColor(c: string, series: string[]) {
+  return series[CATEGORY_SLOT[c] ?? 6]
 }
 
 function monthLabel(month: string) {
@@ -115,6 +121,7 @@ function prevMonthStr(month: string): string {
 
 export default function OwnerDigestPage() {
   const { t } = useTheme()
+  const chart = useChartColors()
   const { currentProperty } = useProperty()
   const propertyId = currentProperty?.id
 
@@ -301,7 +308,7 @@ export default function OwnerDigestPage() {
       if (j?.narrative) setAiNarrative(j.narrative)
       else setAiNarrative('Não foi possível gerar a narrativa agora. Tente de novo em um momento.')
     } catch {
-      setAiNarrative('Erro ao chamar IA. Tente novamente.')
+      setAiNarrative('Não foi possível falar com a Nanda agora. Tente de novo em um momento.')
     } finally {
       setAiLoading(false)
     }
@@ -311,12 +318,17 @@ export default function OwnerDigestPage() {
 
   if (loading) {
     return (
-      <div className="page-enter">
+      <div>
         <Header title={t('digest.title')} />
-        <div className="max-w-[1280px] mx-auto px-6 md:px-10 py-10">
-          <div className="card-luxury p-8 text-center">
-            <Loader2 size={20} strokeWidth={1.5} className="mx-auto animate-spin text-ink-400 mb-2" />
-            <p className="text-sm text-ink-400">Carregando resumo…</p>
+        <div className="max-w-[1280px] mx-auto px-6 md:px-10 py-8 md:py-10 space-y-6" aria-busy="true">
+          <span className="sr-only">Carregando resumo…</span>
+          <div className="space-y-3">
+            <div className="skeleton-shimmer h-3 w-28 rounded-full bg-bone-100" />
+            <div className="skeleton-shimmer h-9 w-72 max-w-full rounded-full bg-bone-100" />
+          </div>
+          <div className="skeleton-shimmer h-44 rounded-[20px] bg-bone-100" />
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {[0, 1, 2, 3].map(i => <div key={i} className="skeleton-shimmer h-24 rounded-[20px] bg-bone-100" />)}
           </div>
         </div>
       </div>
@@ -325,107 +337,133 @@ export default function OwnerDigestPage() {
 
   if (allDigests.length === 0 && monthExpenses.length === 0) {
     return (
-      <div className="page-enter">
+      <div>
         <Header title={t('digest.title')} />
         <div className="max-w-[1280px] mx-auto px-6 md:px-10 py-10">
-          <div className="card-luxury p-10 text-center">
-            <Sparkles size={22} strokeWidth={1.5} className="mx-auto text-ink-300 mb-2" />
-            <p className="font-display text-base text-ink-600 mb-1">Nada a resumir ainda.</p>
-            <p className="text-xs text-ink-400">Resumos aparecem quando há movimento no mês.</p>
+          <div className="card-luxury">
+            <EmptyState
+              title="Nada a resumir ainda."
+              description="Resumos aparecem quando há movimento no mês."
+              meta={currentProperty?.name}
+            />
           </div>
         </div>
       </div>
     )
   }
 
+  const colorFor = (c: string) => categoryColor(c, chart.series)
+
   return (
-    <div className="page-enter bg-bone-50 min-h-screen">
+    <div>
       <Header title={t('digest.title')} />
       <div className="max-w-[1280px] mx-auto px-6 md:px-10 py-8 md:py-10 space-y-6">
 
         {/* Title + Month picker + Export */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[28px] md:text-[36px]">
-              Resumo executivo
-            </h1>
-            <p className="kicker text-ink-400 mt-1">{monthLabel(selectedMonth)}</p>
-          </div>
+        <Reveal>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="kicker mb-3">{monthLabel(selectedMonth)}</p>
+              <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[28px] md:text-[34px] lg:text-mh-display-l">
+                Resumo executivo
+              </h1>
+            </div>
 
-          <div className="flex items-center gap-2">
-            {/* Month picker */}
-            <div className="relative">
+            <div className="flex items-center gap-2">
+              {/* Month picker */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setMonthPickerOpen(v => !v)}
+                  aria-expanded={monthPickerOpen}
+                  aria-haspopup="listbox"
+                  className="cc-btn-secondary !px-4 !py-2"
+                >
+                  <CalendarIcon size={14} strokeWidth={1.5} />
+                  {monthLabel(selectedMonth)}
+                  <ChevronDown size={14} strokeWidth={1.5} className={cn('transition-transform duration-mh-fast ease-mh', monthPickerOpen && 'rotate-180')} />
+                </button>
+                {monthPickerOpen && (
+                  <div
+                    role="listbox"
+                    className="glass-strong absolute right-0 top-full mt-2 z-30 !rounded-[18px] p-1.5 min-w-[200px] animate-scale-in origin-top-right"
+                  >
+                    {allDigests.length === 0 && (
+                      <div className="px-3 py-2 mono-label">{monthLabel(selectedMonth)}</div>
+                    )}
+                    {allDigests.map(d => {
+                      const active = d.month === selectedMonth
+                      return (
+                        <button
+                          key={d.month}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onClick={() => { setSelectedMonth(d.month); setMonthPickerOpen(false) }}
+                          className={cn(
+                            'w-full flex items-center justify-between gap-3 text-left px-3 py-2 rounded-full text-sm transition-colors duration-mh-fast ease-mh hover:bg-[var(--glass-tint)]',
+                            active ? 'text-sage-600 font-medium' : 'text-ink-600',
+                          )}
+                        >
+                          {monthLabel(d.month)}
+                          {active ? <Check size={13} strokeWidth={1.5} /> : null}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
               <button
-                onClick={() => setMonthPickerOpen(v => !v)}
-                className="flex items-center gap-2 rounded-full bg-white border border-bone-300 px-4 py-2 text-sm text-ink-600 hover:bg-bone-100 transition-colors"
+                type="button"
+                onClick={() => { window.print() }}
+                className="cc-btn-ghost !px-3.5 !py-2"
+                title="Imprimir / Exportar PDF"
               >
-                <CalendarIcon size={14} strokeWidth={1.5} />
-                {monthLabel(selectedMonth)}
-                <ChevronDown size={14} strokeWidth={1.5} className={`transition-transform ${monthPickerOpen ? 'rotate-180' : ''}`} />
+                <Download size={14} strokeWidth={1.5} />
+                <span className="hidden sm:inline">Exportar</span>
               </button>
-              {monthPickerOpen && (
-                <div className="absolute right-0 top-full mt-2 z-20 bg-white border border-bone-200 rounded-[14px] shadow-luxury-md py-1 min-w-[180px]">
-                  {allDigests.length === 0 && (
-                    <div className="px-3 py-2 text-xs text-ink-400">{monthLabel(selectedMonth)}</div>
+            </div>
+          </div>
+        </Reveal>
+
+        {/* HERO: total + MoM + spark */}
+        <Reveal delay={0.05}>
+          <div className="card-luxury p-6 md:p-8">
+            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
+              <div className="flex-1 min-w-0">
+                <p className="mono-label mb-3">Total do mês</p>
+                <p className="font-display text-[44px] md:text-[60px] text-ink-700 leading-none tracking-[-0.03em] tabular-nums">
+                  <CountUp value={totalSpent} format={formatCurrency} />
+                </p>
+                <div className="flex flex-wrap items-center gap-3 mt-4">
+                  {momPct !== null && (
+                    <span className={cn(
+                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium',
+                      momPct > 0 ? 'bg-clay-50 text-clay-600 border-clay-200' : 'bg-sage-50 text-sage-600 border-sage-200',
+                    )}>
+                      {momPct > 0 ? <ArrowUpRight size={12} strokeWidth={1.5} /> : <ArrowDownRight size={12} strokeWidth={1.5} />}
+                      {momPct > 0 ? '+' : ''}{momPct.toFixed(1)}% vs {monthLabel(prevMonthStr(selectedMonth)).split(' ')[0].toLowerCase()}
+                    </span>
                   )}
-                  {allDigests.map(d => (
-                    <button
-                      key={d.month}
-                      onClick={() => { setSelectedMonth(d.month); setMonthPickerOpen(false) }}
-                      className={`w-full text-left px-3 py-2 text-sm hover:bg-bone-100 ${d.month === selectedMonth ? 'text-sage-700 font-medium' : 'text-ink-600'}`}
-                    >
-                      {monthLabel(d.month)}
-                    </button>
-                  ))}
+                  {monthBudgetTotal > 0 && (
+                    <span className="text-xs text-ink-400">
+                      <span className="font-mono tabular-nums">{((totalSpent / monthBudgetTotal) * 100).toFixed(0)}%</span> de {formatCurrency(monthBudgetTotal)} orçados
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Spark line últimos 6 meses */}
+              {trend.length >= 2 && (
+                <div className="flex-shrink-0 w-full md:w-[320px]">
+                  <p className="mono-label mb-2 md:text-right">Últimos {trend.length} meses</p>
+                  <SparkLine data={trend} highlight={selectedMonth} chart={chart} />
                 </div>
               )}
             </div>
-
-            <button
-              onClick={() => { window.print() }}
-              className="flex items-center gap-2 rounded-full bg-white border border-bone-300 px-4 py-2 text-sm text-ink-600 hover:bg-bone-100 transition-colors"
-              title="Imprimir / Exportar PDF"
-            >
-              <Download size={14} strokeWidth={1.5} />
-              <span className="hidden sm:inline">Exportar</span>
-            </button>
           </div>
-        </div>
-
-        {/* HERO: total + MoM + spark */}
-        <div className="card-luxury p-6 md:p-8">
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
-            <div className="flex-1 min-w-0">
-              <p className="kicker text-ink-400 mb-2">Total do mês</p>
-              <p className="font-display text-4xl md:text-5xl text-ink-700 leading-none tracking-tight">
-                {formatCurrency(totalSpent)}
-              </p>
-              <div className="flex items-center gap-3 mt-3">
-                {momPct !== null && (
-                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
-                    momPct > 0 ? 'bg-clay-50 text-clay-600' : 'bg-sage-50 text-sage-700'
-                  }`}>
-                    {momPct > 0 ? <ArrowUpRight size={12} strokeWidth={1.5} /> : <ArrowDownRight size={12} strokeWidth={1.5} />}
-                    {momPct > 0 ? '+' : ''}{momPct.toFixed(1)}% vs {monthLabel(prevMonthStr(selectedMonth)).split(' ')[0].toLowerCase()}
-                  </span>
-                )}
-                {monthBudgetTotal > 0 && (
-                  <span className="text-xs text-ink-500">
-                    {((totalSpent / monthBudgetTotal) * 100).toFixed(0)}% de {formatCurrency(monthBudgetTotal)} orçados
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Spark line últimos 6 meses */}
-            {trend.length >= 2 && (
-              <div className="flex-shrink-0 w-full md:w-[320px]">
-                <p className="kicker text-ink-400 mb-2 text-right">Últimos {trend.length} meses</p>
-                <SparkLine data={trend} highlight={selectedMonth} />
-              </div>
-            )}
-          </div>
-        </div>
+        </Reveal>
 
         {/* BREAKDOWN 4 KPIs */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -436,36 +474,36 @@ export default function OwnerDigestPage() {
         </div>
 
         {/* GRID — Top 5 | Categoria */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Reveal delay={0.1} className="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
           {/* Top 5 */}
-          <section className="card-luxury p-5">
+          <section className="card-luxury p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-lg text-ink-700">Top 5 despesas</h2>
-              <Link href="/owner/financial" className="text-xs text-sage-600 hover:text-sage-700 flex items-center gap-1">
-                Ver todas <ChevronRight size={12} strokeWidth={1.5} />
+              <h2 className="font-display text-[20px] leading-tight tracking-[-0.015em] text-ink-700">Top 5 despesas</h2>
+              <Link href="/owner/financial" className="group text-xs text-sage-600 hover:text-sage-500 flex items-center gap-1 transition-colors">
+                Ver todas <ChevronRight size={12} strokeWidth={1.5} className="transition-transform duration-mh-fast ease-mh group-hover:translate-x-0.5" />
               </Link>
             </div>
             {topExpenses.length === 0 ? (
-              <p className="text-xs text-ink-400 italic py-4">Sem despesas no mês.</p>
+              <p className="mono-label py-4">Sem despesas no mês</p>
             ) : (
-              <ol className="space-y-2">
+              <ol className="space-y-1">
                 {topExpenses.map((e, i) => (
-                  <li key={e.id} className="flex items-center gap-3 py-2 border-b border-bone-100 last:border-0">
+                  <li key={e.id} className="flex items-center gap-3 py-2.5 border-b border-bone-200 last:border-0">
                     <span className="num text-ink-300 text-lg w-6 text-right tabular-nums">{String(i + 1).padStart(2, '0')}</span>
                     <span
                       className="w-1.5 h-8 rounded-full flex-shrink-0"
-                      style={{ background: categoryColor(e.category) }}
+                      style={{ background: colorFor(e.category) }}
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-ink-700 truncate font-medium">{e.description || categoryLabel(e.category)}</p>
                       <p className="text-[11px] text-ink-400 mt-0.5">
                         {categoryLabel(e.category)}
                         {e.supplier_name ? <> · {e.supplier_name}</> : null}
-                        {e.expense_type === 'capex' && <span className="ml-1 px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700 text-[9px] uppercase tracking-wide">CAPEX</span>}
+                        {e.expense_type === 'capex' && <span className="ml-1.5 px-1.5 py-0.5 rounded-full border border-clay-200 bg-clay-50 text-clay-600 font-mono text-[9px] uppercase tracking-[0.08em]">CAPEX</span>}
                       </p>
                     </div>
-                    <p className="font-display text-base text-ink-700 tabular-nums flex-shrink-0">
+                    <p className="font-display text-[17px] text-ink-700 tabular-nums flex-shrink-0">
                       {formatCurrency(Number(e.amount))}
                     </p>
                   </li>
@@ -475,59 +513,60 @@ export default function OwnerDigestPage() {
           </section>
 
           {/* By Category — Donut */}
-          <section className="card-luxury p-5">
-            <h2 className="font-display text-lg text-ink-700 mb-4">Por categoria</h2>
+          <section className="card-luxury p-6">
+            <h2 className="font-display text-[20px] leading-tight tracking-[-0.015em] text-ink-700 mb-4">Por categoria</h2>
             {byCategory.length === 0 ? (
-              <p className="text-xs text-ink-400 italic py-4">Sem dados.</p>
+              <p className="mono-label py-4">Sem dados</p>
             ) : (
-              <div className="flex items-center gap-5">
-                <Donut data={byCategory} size={140} />
-                <ul className="flex-1 min-w-0 space-y-1.5">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+                <Donut data={byCategory} size={148} colorFor={colorFor} chart={chart} />
+                <ul className="flex-1 min-w-0 space-y-2 w-full">
                   {byCategory.slice(0, 7).map(c => (
                     <li key={c.category} className="flex items-center gap-2 text-xs">
-                      <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: categoryColor(c.category) }} />
+                      <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: colorFor(c.category) }} />
                       <span className="text-ink-600 flex-1 truncate">{categoryLabel(c.category)}</span>
-                      <span className="text-ink-500 tabular-nums">{c.pct.toFixed(0)}%</span>
-                      <span className="text-ink-700 tabular-nums font-medium w-20 text-right">{formatCurrency(c.value)}</span>
+                      <span className="font-mono text-[11px] text-ink-400 tabular-nums">{c.pct.toFixed(0)}%</span>
+                      <span className="text-ink-700 tabular-nums font-medium w-24 text-right">{formatCurrency(c.value)}</span>
                     </li>
                   ))}
                 </ul>
               </div>
             )}
           </section>
-        </div>
+        </Reveal>
 
         {/* Eventos do mês */}
         {houseEvents.length > 0 && (
-          <section className="card-luxury p-5">
+          <section className="card-luxury p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-lg text-ink-700">Eventos do mês</h2>
-              <Link href="/manager/events" className="text-xs text-sage-600 hover:text-sage-700 flex items-center gap-1">
-                Ver todos <ChevronRight size={12} strokeWidth={1.5} />
+              <h2 className="font-display text-[20px] leading-tight tracking-[-0.015em] text-ink-700">Eventos do mês</h2>
+              <Link href="/manager/events" className="group text-xs text-sage-600 hover:text-sage-500 flex items-center gap-1 transition-colors">
+                Ver todos <ChevronRight size={12} strokeWidth={1.5} className="transition-transform duration-mh-fast ease-mh group-hover:translate-x-0.5" />
               </Link>
             </div>
-            <ul className="space-y-2">
+            <ul className="space-y-1">
               {houseEvents.map(e => (
-                <li key={e.id} className="flex items-center gap-3 py-2 border-b border-bone-100 last:border-0">
-                  <div className="w-10 h-10 rounded-full bg-sage-50 flex items-center justify-center flex-shrink-0">
+                <li key={e.id} className="flex items-center gap-3 py-2.5 border-b border-bone-200 last:border-0">
+                  <div className="w-10 h-10 rounded-full bg-sage-50 border border-sage-200 flex items-center justify-center flex-shrink-0">
                     <PartyPopper size={16} strokeWidth={1.5} className="text-sage-600" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-ink-700 font-medium truncate">{e.title}</p>
-                    <p className="text-[11px] text-ink-400 mt-0.5">
-                      {new Date(e.start_time).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
-                      {' · '}
-                      {(e.confirmed_guest_count ?? e.expected_guest_count)} convidados
-                      {' · '}
-                      <span className={`px-1.5 py-0.5 rounded-full text-[9px] uppercase tracking-wide ${
-                        e.status === 'completed' ? 'bg-sage-50 text-sage-700' : 'bg-bone-100 text-ink-500'
-                      }`}>
+                    <p className="text-[11px] text-ink-400 mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                      <span className="font-mono">{new Date(e.start_time).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}</span>
+                      <span>·</span>
+                      <span>{(e.confirmed_guest_count ?? e.expected_guest_count)} convidados</span>
+                      <span>·</span>
+                      <span className={cn(
+                        'px-1.5 py-0.5 rounded-full border font-mono text-[9px] uppercase tracking-[0.08em]',
+                        e.status === 'completed' ? 'bg-sage-50 text-sage-600 border-sage-200' : 'bg-bone-100 text-ink-500 border-bone-200',
+                      )}>
                         {e.status === 'completed' ? 'Realizado' : e.status === 'planned' ? 'Planejado' : e.status}
                       </span>
                     </p>
                   </div>
                   {e.budget_cents && (
-                    <p className="font-display text-base text-ink-700 tabular-nums flex-shrink-0">
+                    <p className="font-display text-[17px] text-ink-700 tabular-nums flex-shrink-0">
                       {formatCurrency(Number(e.budget_cents) / 100)}
                     </p>
                   )}
@@ -540,7 +579,7 @@ export default function OwnerDigestPage() {
         {/* Highlights (saving/overrun/capex) */}
         {currentDigest && currentDigest.highlights && currentDigest.highlights.length > 0 && (
           <section>
-            <h2 className="font-display text-lg text-ink-700 mb-3 px-1">Destaques</h2>
+            <h2 className="kicker mb-3 px-1">Destaques</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {currentDigest.highlights.map((h, i) => (
                 <HighlightCard key={i} h={h} />
@@ -550,19 +589,20 @@ export default function OwnerDigestPage() {
         )}
 
         {/* AI Narrative */}
-        <section className="card-luxury p-5 bg-gradient-to-br from-bone-50 to-sage-50/30 border-sage-100">
+        <section className="cc-card-agora p-6">
           <div className="flex items-start gap-3 mb-3">
-            <div className="w-9 h-9 rounded-full bg-sage-600 flex items-center justify-center flex-shrink-0">
-              <Sparkles size={16} strokeWidth={1.5} className="text-white" />
+            <div className="w-10 h-10 rounded-full bg-sage-500 flex items-center justify-center flex-shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]">
+              <Sparkles size={16} strokeWidth={1.5} className="text-bone-50" />
             </div>
             <div className="flex-1 min-w-0">
-              <h2 className="font-display text-lg text-ink-700">Narrativa do mês</h2>
-              <p className="text-xs text-ink-400 mt-0.5">Análise gerada pela Nanda com base nos dados.</p>
+              <p className="kicker mb-1">Nanda · IA</p>
+              <h2 className="font-display text-[20px] leading-tight tracking-[-0.015em] text-ink-700">Narrativa do mês</h2>
             </div>
             {!aiNarrative && !aiLoading && (
               <button
+                type="button"
                 onClick={generateNarrative}
-                className="rounded-full bg-sage-600 text-white px-4 py-2 text-xs font-medium hover:bg-sage-700 transition-colors flex items-center gap-1.5"
+                className="cc-btn-primary !px-4 !py-2 !text-xs"
               >
                 <Sparkles size={12} strokeWidth={1.5} />
                 Gerar
@@ -571,31 +611,36 @@ export default function OwnerDigestPage() {
           </div>
 
           {aiLoading && (
-            <div className="flex items-center gap-2 text-sm text-ink-400 py-3">
-              <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />
-              Nanda está lendo o mês inteiro…
+            <div className="space-y-2 py-2" aria-live="polite">
+              <p className="flex items-center gap-2 text-sm text-ink-400">
+                <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />
+                Nanda está lendo o mês inteiro…
+              </p>
+              <div className="skeleton-shimmer h-3 w-full rounded-full bg-bone-100" />
+              <div className="skeleton-shimmer h-3 w-11/12 rounded-full bg-bone-100" />
+              <div className="skeleton-shimmer h-3 w-3/4 rounded-full bg-bone-100" />
             </div>
           )}
 
           {aiNarrative && (
-            <p className="text-sm text-ink-600 leading-relaxed whitespace-pre-line">
+            <p className="text-[15px] text-ink-600 leading-relaxed whitespace-pre-line animate-fade-in">
               {aiNarrative}
             </p>
           )}
 
           {!aiLoading && !aiNarrative && (
-            <p className="text-xs text-ink-400 italic mt-2">
-              Clica em "Gerar" para uma análise de 150 palavras sobre o mês — saúde financeira, sinais de risco e sugestões.
+            <p className="text-xs text-ink-400 mt-1 leading-relaxed">
+              Análise de 150 palavras sobre o mês: saúde financeira, sinais de risco e sugestões.
             </p>
           )}
         </section>
 
         {/* Generated meta */}
         {currentDigest && (
-          <p className="text-[10px] text-ink-300 italic text-center pt-2">
+          <p className="mono-label text-center pt-2 inline-flex w-full items-center justify-center gap-1.5">
             Resumo gerado em {new Date(currentDigest.generated_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}
-            {' · '}
-            <Building2 size={10} strokeWidth={1.5} className="inline mr-1" />
+            <span>·</span>
+            <Building2 size={11} strokeWidth={1.5} />
             {currentProperty?.name}
           </p>
         )}
@@ -616,27 +661,29 @@ function KpiCard({
   tone?: 'ink' | 'sage' | 'clay'
 }) {
   const toneStyles: Record<string, string> = {
-    ink: 'text-ink-500',
-    sage: 'text-sage-600',
-    clay: 'text-clay-500',
+    ink: 'bg-bone-100 text-ink-500',
+    sage: 'bg-sage-50 text-sage-600',
+    clay: 'bg-clay-50 text-clay-600',
   }
   return (
-    <div className="card-luxury p-4">
-      <div className={`flex items-center gap-1.5 ${toneStyles[tone]} mb-2`}>
-        {icon}
+    <div className="card-luxury p-5">
+      <div className="flex items-center gap-2 mb-3">
+        <span className={cn('inline-flex h-7 w-7 items-center justify-center rounded-full', toneStyles[tone])}>{icon}</span>
         <span className="kicker">{label}</span>
       </div>
-      <p className="font-display text-xl md:text-2xl text-ink-700 tabular-nums leading-none">
-        {formatCurrency(value)}
+      <p className="font-display text-[22px] md:text-[26px] text-ink-700 tabular-nums leading-none tracking-[-0.02em]">
+        <CountUp value={value} format={formatCurrency} />
       </p>
-      {hint && <p className="text-[10px] text-ink-400 mt-1.5">{hint}</p>}
+      {hint && <p className="text-[11px] text-ink-400 mt-2">{hint}</p>}
     </div>
   )
 }
 
+type Chart = ReturnType<typeof useChartColors>
+
 // ─── SparkLine ──────────────────────────────────────────────────────
 
-function SparkLine({ data, highlight }: { data: { month: string; total: number }[]; highlight: string }) {
+function SparkLine({ data, highlight, chart }: { data: { month: string; total: number }[]; highlight: string; chart: Chart }) {
   const w = 320
   const h = 80
   const pad = 8
@@ -656,21 +703,22 @@ function SparkLine({ data, highlight }: { data: { month: string; total: number }
   const area = `${path} L ${points[points.length - 1].x.toFixed(1)} ${h - pad} L ${pad} ${h - pad} Z`
 
   return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="w-full h-auto">
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="w-full h-auto" role="img" aria-label={`Total mensal, últimos ${data.length} meses`}>
       <defs>
         <linearGradient id="sparkfill" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="#1F5C5E" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="#1F5C5E" stopOpacity="0" />
+          <stop offset="0%" stopColor={chart.verdigris} stopOpacity="0.22" />
+          <stop offset="100%" stopColor={chart.verdigris} stopOpacity="0" />
         </linearGradient>
       </defs>
       <path d={area} fill="url(#sparkfill)" />
-      <path d={path} fill="none" stroke="#1F5C5E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={path} fill="none" stroke={chart.verdigris} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
       {points.map((p, i) => (
         <g key={i}>
+          <title>{`${p.d.month} · ${formatCurrency(p.d.total)}`}</title>
           <circle
-            cx={p.x} cy={p.y} r={p.d.month === highlight ? 4 : 2.5}
-            fill={p.d.month === highlight ? '#D9621C' : '#1F5C5E'}
-            stroke="white" strokeWidth={p.d.month === highlight ? 1.5 : 1}
+            cx={p.x} cy={p.y} r={p.d.month === highlight ? 4.5 : 2.5}
+            fill={p.d.month === highlight ? chart.ember : chart.verdigris}
+            stroke={chart.surface} strokeWidth={p.d.month === highlight ? 2 : 1}
           />
         </g>
       ))}
@@ -679,7 +727,7 @@ function SparkLine({ data, highlight }: { data: { month: string; total: number }
         <text
           key={i} x={p.x} y={h - 1} textAnchor="middle"
           className="font-mono"
-          style={{ fontSize: 8, fill: '#A8BABF' }}
+          style={{ fontSize: 8, fill: chart.textMuted }}
         >
           {p.d.month.split('-')[1]}/{p.d.month.split('-')[0].slice(2)}
         </text>
@@ -690,11 +738,18 @@ function SparkLine({ data, highlight }: { data: { month: string; total: number }
 
 // ─── Donut ──────────────────────────────────────────────────────────
 
-function Donut({ data, size = 140 }: { data: { category: string; value: number; pct: number }[]; size?: number }) {
+function Donut({
+  data, size = 140, colorFor, chart,
+}: {
+  data: { category: string; value: number; pct: number }[]
+  size?: number
+  colorFor: (c: string) => string
+  chart: Chart
+}) {
   const cx = size / 2
   const cy = size / 2
   const r = size / 2 - 8
-  const inner = r * 0.6
+  const inner = r * 0.62
   const total = data.reduce((a, d) => a + d.value, 0) || 1
 
   let acc = 0
@@ -712,17 +767,20 @@ function Donut({ data, size = 140 }: { data: { category: string; value: number; 
     const xi2 = cx + inner * Math.cos(startAngle)
     const yi2 = cy + inner * Math.sin(startAngle)
     const path = `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} L ${xi1.toFixed(1)} ${yi1.toFixed(1)} A ${inner} ${inner} 0 ${large} 0 ${xi2.toFixed(1)} ${yi2.toFixed(1)} Z`
-    return { path, fill: categoryColor(d.category), key: d.category }
+    return { path, fill: colorFor(d.category), key: d.category, label: `${categoryLabel(d.category)} · ${d.pct.toFixed(0)}%` }
   })
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="flex-shrink-0">
-      {arcs.map(a => <path key={a.key} d={a.path} fill={a.fill} />)}
-      <circle cx={cx} cy={cy} r={inner - 1} fill="white" />
-      <text x={cx} y={cy - 3} textAnchor="middle" className="font-display" style={{ fontSize: 13, fill: '#0E2A33', fontWeight: 500 }}>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="flex-shrink-0 self-center" role="img" aria-label={`${data.length} categorias`}>
+      {arcs.map(a => (
+        <path key={a.key} d={a.path} fill={a.fill} stroke={chart.surface} strokeWidth={2} strokeLinejoin="round">
+          <title>{a.label}</title>
+        </path>
+      ))}
+      <text x={cx} y={cy - 2} textAnchor="middle" className="font-display" style={{ fontSize: 20, fill: chart.text, fontWeight: 400 }}>
         {data.length}
       </text>
-      <text x={cx} y={cy + 11} textAnchor="middle" style={{ fontSize: 8.5, fill: '#A8BABF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+      <text x={cx} y={cy + 13} textAnchor="middle" className="font-mono" style={{ fontSize: 8, fill: chart.textMuted, textTransform: 'uppercase', letterSpacing: '0.12em' }}>
         categorias
       </text>
     </svg>
@@ -732,40 +790,37 @@ function Donut({ data, size = 140 }: { data: { category: string; value: number; 
 // ─── HighlightCard ──────────────────────────────────────────────────
 
 function HighlightCard({ h }: { h: { type: string; title: string; amount?: number; context?: string } }) {
-  const cfg: Record<string, { label: string; icon: React.ReactNode; bg: string; fg: string }> = {
+  const cfg: Record<string, { label: string; icon: React.ReactNode; chip: string }> = {
     saving: {
       label: 'Maior economia',
-      icon: <TrendingDown size={14} strokeWidth={1.5} />,
-      bg: 'bg-sage-50',
-      fg: 'text-sage-700',
+      icon: <TrendingDown size={13} strokeWidth={1.5} />,
+      chip: 'bg-sage-50 text-sage-600 border-sage-200',
     },
     overrun: {
       label: 'Maior estouro',
-      icon: <TrendingUp size={14} strokeWidth={1.5} />,
-      bg: 'bg-clay-50',
-      fg: 'text-clay-700',
+      icon: <TrendingUp size={13} strokeWidth={1.5} />,
+      chip: 'bg-clay-50 text-clay-600 border-clay-200',
     },
     capex_milestone: {
       label: 'CAPEX concluído',
-      icon: <Hammer size={14} strokeWidth={1.5} />,
-      bg: 'bg-ink-50',
-      fg: 'text-ink-700',
+      icon: <Hammer size={13} strokeWidth={1.5} />,
+      chip: 'bg-ink-500/10 text-ink-600 border-ink-500/15',
     },
   }
   const c = cfg[h.type] ?? cfg.saving
   return (
-    <div className="card-luxury p-4">
-      <div className={`inline-flex items-center gap-1.5 ${c.bg} ${c.fg} rounded-full px-2.5 py-1 mb-2`}>
+    <div className="card-luxury p-5">
+      <div className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 mb-3', c.chip)}>
         {c.icon}
-        <span className="kicker">{c.label}</span>
+        <span className="font-mono text-[10px] uppercase tracking-[0.12em]">{c.label}</span>
       </div>
       <p className="text-sm text-ink-700 font-medium">{h.title}</p>
       {h.amount !== undefined && (
-        <p className="font-display text-lg text-ink-700 tabular-nums mt-1.5">
+        <p className="font-display text-[22px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums mt-2">
           {formatCurrency(h.amount)}
         </p>
       )}
-      {h.context && <p className="text-[11px] text-ink-400 mt-1">{h.context}</p>}
+      {h.context && <p className="text-[11.5px] text-ink-400 mt-2 leading-relaxed">{h.context}</p>}
     </div>
   )
 }

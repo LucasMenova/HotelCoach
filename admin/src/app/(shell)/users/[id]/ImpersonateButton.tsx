@@ -57,9 +57,9 @@ export function ImpersonateButton({
         onClick={() => setOpen(true)}
         disabled={disabled}
         title={reasonDisabled}
-        className="cc-btn-attention disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-2"
+        className="cc-btn-attention"
       >
-        <UserCog size={13} strokeWidth={1.5} />
+        <UserCog size={14} strokeWidth={1.5} />
         Impersonar
       </button>
 
@@ -69,8 +69,10 @@ export function ImpersonateButton({
           onClick={() => !pending && setOpen(false)}
         >
           <div
-            className="cc-card p-6 max-w-lg w-full"
+            className="glass-strong liquid-edge !rounded-[24px] p-6 max-w-lg w-full animate-scale-in"
             onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
           >
             <div className="flex items-start justify-between mb-4">
               <div>
@@ -82,7 +84,8 @@ export function ImpersonateButton({
               <button
                 onClick={() => setOpen(false)}
                 disabled={pending}
-                className="text-ink-300 hover:text-ink-500 transition"
+                className="p-1.5 -m-1.5 rounded-full text-ink-300 hover:text-ink-700 mh-hover"
+                aria-label="Fechar"
               >
                 <X size={18} strokeWidth={1.5} />
               </button>
@@ -127,7 +130,7 @@ export function ImpersonateButton({
               <button
                 onClick={submit}
                 disabled={pending || reason.trim().length < 10}
-                className="cc-btn-attention disabled:opacity-50"
+                className="cc-btn-attention"
               >
                 {pending ? 'Iniciando…' : 'Iniciar impersonação'}
               </button>

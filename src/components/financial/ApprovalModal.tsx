@@ -104,7 +104,7 @@ export function ApprovalModal({ open, approval, onClose, onApprove, onReject, on
                 <button
                   type="button"
                   onClick={() => setPhotoIdx(i => (i - 1 + photos.length) % photos.length)}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bone-50/85 dark:bg-ink-700/80 backdrop-blur-md border border-white/40 dark:border-bone-100/15 text-ink-600 shadow-glass transition hover:bg-bone-50 dark:hover:bg-ink-700"
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bone-50/85 dark:bg-ink-700/80 backdrop-blur-md border border-bone-50/60 dark:border-bone-100/15 text-ink-600 shadow-glass transition hover:bg-bone-50 dark:hover:bg-ink-700"
                   aria-label="Foto anterior"
                 >
                   <ChevronLeft size={16} strokeWidth={1.5} />
@@ -112,7 +112,7 @@ export function ApprovalModal({ open, approval, onClose, onApprove, onReject, on
                 <button
                   type="button"
                   onClick={() => setPhotoIdx(i => (i + 1) % photos.length)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bone-50/85 dark:bg-ink-700/80 backdrop-blur-md border border-white/40 dark:border-bone-100/15 text-ink-600 shadow-glass transition hover:bg-bone-50 dark:hover:bg-ink-700"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bone-50/85 dark:bg-ink-700/80 backdrop-blur-md border border-bone-50/60 dark:border-bone-100/15 text-ink-600 shadow-glass transition hover:bg-bone-50 dark:hover:bg-ink-700"
                   aria-label="Próxima foto"
                 >
                   <ChevronRight size={16} strokeWidth={1.5} />

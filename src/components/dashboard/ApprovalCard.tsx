@@ -90,7 +90,7 @@ export function ApprovalCard({ approval, onApprove, onReject, onRequestInfo }: A
               disabled={loading !== null}
               className={cn(
                 'flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-full text-sm font-medium',
-                'bg-sage-500 text-bone-50 border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-12px_rgba(31,92,94,0.8)]',
+                'bg-sage-500 text-bone-50 border border-bone-50/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-12px_rgba(31,92,94,0.8)]',
                 'transition duration-mh-fast ease-mh hover:bg-sage-600 active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100',
               )}
             >

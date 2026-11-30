@@ -55,7 +55,7 @@ export default async function UsersPage() {
     <>
       <PageHeader
         kicker="Dados · pessoas"
-        title="Quem mora a {accent}."
+        title="Quem habita a {accent}."
         accent="plataforma"
         lede="Todos os perfis do Mobius Hotel — ativos e inativos, com papéis e vínculos de propriedade. Clica em alguém pra ver histórico e impersonar."
         actions={
@@ -174,7 +174,7 @@ function StatCell({
           {tooltip ? <InfoTip text={tooltip} /> : null}
         </span>
       </div>
-      <p className={`font-display text-[34px] leading-none ${toneClass}`}>{value}</p>
+      <p className={`num text-[36px] leading-none tracking-[-0.02em] ${toneClass}`}>{value}</p>
     </div>
   )
 }

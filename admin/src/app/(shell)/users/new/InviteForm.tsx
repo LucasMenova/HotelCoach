@@ -37,10 +37,10 @@ type InviteResult = {
 }
 
 const ROLE_OPTIONS: Array<{ value: Role; label: string; hint: string }> = [
-  { value: 'owner', label: 'Owner', hint: 'Vê tudo da propriedade, aprova despesas, acesso total no app do morador' },
-  { value: 'manager', label: 'Manager', hint: 'Governanta — escalação, checklists, inventário, relatórios' },
-  { value: 'staff', label: 'Staff', hint: 'Copeira, chef, caseiro — executa tarefas atribuídas' },
-  { value: 'guest', label: 'Guest', hint: 'Convidado com acesso limitado (raro)' },
+  { value: 'owner', label: 'Owner', hint: 'Dono do hotel — vê tudo, aprova despesas, acesso total' },
+  { value: 'manager', label: 'Manager', hint: 'Gerente — escala, checklists, inventário, relatórios' },
+  { value: 'staff', label: 'Staff', hint: 'Camareira, recepção, manutenção — executa tarefas atribuídas' },
+  { value: 'guest', label: 'Guest', hint: 'Acesso limitado (raro)' },
 ]
 
 // Must match the StaffRole enum in src/lib/types.ts + the STAFF_ROLES
@@ -167,25 +167,25 @@ export function InviteForm({ properties }: { properties: Property[] }) {
     return (
       <div className="cc-card p-8 max-w-2xl">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-full bg-sage-100 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-full bg-sage-500/10 ring-1 ring-sage-500/25 flex items-center justify-center shrink-0">
             <Check size={18} strokeWidth={1.5} className="text-sage-600" />
           </div>
           <div>
             <p className="cc-kicker mb-1">Usuário criado</p>
-            <h2 className="font-display text-[22px] text-ink-700 leading-tight">
+            <h2 className="font-display text-[24px] text-ink-700 leading-tight tracking-[-0.015em]">
               {result.user.name}
               <em className="text-clay-400 not-italic">.</em>
             </h2>
           </div>
         </div>
 
-        <dl className="space-y-2 mb-6 text-[13px]">
-          <div className="flex gap-3">
-            <dt className="w-28 text-bone-500 font-mono text-[11px] pt-0.5">email</dt>
+        <dl className="divide-y divide-cc-border border-y border-cc-border mb-6 text-[13px]">
+          <div className="flex gap-3 py-2">
+            <dt className="w-28 cc-kicker pt-0.5">email</dt>
             <dd className="text-ink-600 flex-1 font-mono text-[12px]">{result.user.email}</dd>
           </div>
-          <div className="flex gap-3">
-            <dt className="w-28 text-bone-500 font-mono text-[11px] pt-0.5">papel</dt>
+          <div className="flex gap-3 py-2">
+            <dt className="w-28 cc-kicker pt-0.5">papel</dt>
             <dd className="text-ink-600 flex-1">
               {result.user.role}
               {result.user.staffRole ? (
@@ -198,34 +198,34 @@ export function InviteForm({ properties }: { properties: Property[] }) {
               ) : null}
             </dd>
           </div>
-          <div className="flex gap-3">
-            <dt className="w-28 text-bone-500 font-mono text-[11px] pt-0.5">propriedades</dt>
+          <div className="flex gap-3 py-2">
+            <dt className="w-28 cc-kicker pt-0.5">propriedades</dt>
             <dd className="text-ink-600 flex-1">
               {grantedIds.length === 0 ? (
-                <span className="text-clay-500">nenhuma</span>
+                <span className="text-alert-soft">nenhuma</span>
               ) : (
                 <ul className="space-y-0.5">
                   {grantedIds.map((pid) => (
                     <li key={pid} className="flex items-center gap-1.5">
-                      <Building2 size={11} strokeWidth={1.5} className="text-bone-500" />
+                      <Building2 size={12} strokeWidth={1.5} className="text-ink-300" />
                       <span>{propertyNameById.get(pid) ?? pid}</span>
-                      <span className="text-[10.5px] font-mono text-bone-500">· {pid}</span>
+                      <span className="text-[10.5px] font-mono text-ink-300">· {pid}</span>
                     </li>
                   ))}
                 </ul>
               )}
             </dd>
           </div>
-          <div className="flex gap-3">
-            <dt className="w-28 text-bone-500 font-mono text-[11px] pt-0.5">id</dt>
+          <div className="flex gap-3 py-2">
+            <dt className="w-28 cc-kicker pt-0.5">id</dt>
             <dd className="text-ink-600 flex-1 font-mono text-[11px]">{result.user.id}</dd>
           </div>
         </dl>
 
         {failedGrants.length > 0 || result.warning ? (
-          <div className="bg-clay-50 border border-clay-200 rounded-cc-md p-4 mb-5">
-            <p className="text-[12px] text-clay-500">
-              <strong>Atenção:</strong>{' '}
+          <div className="mh-note mh-note-warn mb-5" role="alert">
+            <p className="text-[12.5px] text-clay-600">
+              <strong className="font-medium">Atenção:</strong>{' '}
               {result.warning ||
                 `${failedGrants.length} vínculo(s) falharam: ${failedGrants
                   .map((f) => `${f.propertyId} (${f.error})`)
@@ -236,24 +236,24 @@ export function InviteForm({ properties }: { properties: Property[] }) {
 
         {/* Email dispatch status */}
         {result.method === 'email' ? (
-          <div className="bg-sage-50 border border-sage-200 rounded-cc-md p-4 mb-5">
+          <div className="mh-note mh-note-ok mb-5">
             <div className="flex items-center gap-2 text-sage-600 mb-2">
               <Mail size={14} strokeWidth={1.5} />
               <span className="cc-kicker">Email enviado</span>
             </div>
-            <p className="text-[12.5px] text-ink-500 leading-relaxed">
+            <p className="text-[12.5px] text-ink-600 leading-relaxed">
               Supabase disparou um email de definição de senha pra{' '}
               <code className="font-mono text-[11.5px]">{result.user.email}</code>. Assim
               que o usuário clicar no link, ele define a senha e loga normal.
             </p>
           </div>
         ) : (
-          <div className="bg-bone-100 border border-bone-300 rounded-cc-md p-4 mb-5">
+          <div className="mh-note mb-5">
             <div className="flex items-center gap-2 text-ink-500 mb-2">
               <Mail size={14} strokeWidth={1.5} />
               <span className="cc-kicker">SMTP não confirmado</span>
             </div>
-            <p className="text-[12.5px] text-ink-500 leading-relaxed mb-3">
+            <p className="text-[12.5px] text-ink-600 leading-relaxed">
               O email pode ou não ter saído (Supabase não retorna erro claro sem SMTP
               customizado). Pra garantir, passa a senha temporária abaixo pro usuário
               manualmente. Ele troca depois em{' '}
@@ -264,24 +264,24 @@ export function InviteForm({ properties }: { properties: Property[] }) {
         )}
 
         {/* Temp password card */}
-        <div className="bg-ink-700 text-bone-50 rounded-cc-md p-5 mb-6">
+        <div className="cc-card-quiet p-5 mb-6">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
-              <p className="cc-kicker text-ink-300 mb-1">Senha temporária</p>
-              <code className="font-mono text-[15px] text-bone-50 break-all">
+              <p className="cc-kicker !text-mob-marfim-muted mb-1.5">Senha temporária</p>
+              <code className="text-[16px] text-bone-50 break-all tracking-[0.04em]">
                 {result.tempPassword}
               </code>
             </div>
             <button
               type="button"
               onClick={() => copyPassword(result.tempPassword)}
-              className="flex items-center gap-1.5 text-[11.5px] font-mono px-3 py-2 rounded-cc-sm bg-bone-50/10 hover:bg-bone-50/20 transition-colors text-bone-100"
+              className="flex items-center gap-1.5 text-[12px] font-medium px-3.5 py-2 rounded-full bg-bone-50/10 hover:bg-bone-50/20 border border-bone-50/20 transition-colors text-bone-100"
             >
               {copied ? <Check size={12} strokeWidth={1.5} /> : <Copy size={12} strokeWidth={1.5} />}
               {copied ? 'copiado' : 'copiar'}
             </button>
           </div>
-          <p className="text-[10.5px] text-ink-300 mt-3 leading-relaxed font-mono">
+          <p className="text-[10.5px] text-mob-marfim-muted mt-3 leading-relaxed font-mono">
             Mostrada só uma vez. Depois que você sair dessa tela, não tem como recuperar —
             só resetar de novo. Recomendação: o usuário troca no primeiro login.
           </p>
@@ -321,7 +321,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="cc-input"
-            placeholder="novo.usuario@casa-coach.com"
+            placeholder="nome@seuhotel.com.br"
             autoComplete="off"
           />
           <p className="text-[11px] text-ink-400 mt-1.5 leading-relaxed">
@@ -354,10 +354,10 @@ export function InviteForm({ properties }: { properties: Property[] }) {
             {ROLE_OPTIONS.map((opt) => (
               <label
                 key={opt.value}
-                className={`cursor-pointer border rounded-cc-md p-3 transition-colors ${
+                className={`cursor-pointer border rounded-[14px] p-3 transition-colors duration-mh-fast ${
                   role === opt.value
-                    ? 'border-ink-500 bg-bone-50'
-                    : 'border-bone-200 hover:border-bone-300'
+                    ? 'border-sage-500/50 bg-sage-500/[0.07] ring-1 ring-sage-500/30'
+                    : 'border-cc-border mh-hover hover:border-sage-500/30'
                 }`}
               >
                 <input
@@ -369,7 +369,7 @@ export function InviteForm({ properties }: { properties: Property[] }) {
                   className="sr-only"
                 />
                 <div className="flex items-baseline gap-2 mb-1">
-                  <span className="font-medium text-[13px] text-ink-600">{opt.label}</span>
+                  <span className="font-medium text-[13px] text-ink-700">{opt.label}</span>
                   {role === opt.value ? (
                     <Check size={12} strokeWidth={1.5} className="text-sage-600" />
                   ) : null}
@@ -414,33 +414,33 @@ export function InviteForm({ properties }: { properties: Property[] }) {
               <button
                 type="button"
                 onClick={selectAllProperties}
-                className="text-bone-500 hover:text-ink-500 transition-colors"
+                className="text-ink-400 hover:text-ink-700 transition-colors"
               >
                 todas
               </button>
-              <span className="text-bone-300">·</span>
+              <span className="text-ink-200">·</span>
               <button
                 type="button"
                 onClick={clearAllProperties}
-                className="text-bone-500 hover:text-ink-500 transition-colors"
+                className="text-ink-400 hover:text-ink-700 transition-colors"
               >
                 limpar
               </button>
             </div>
           </div>
           {properties.length === 0 ? (
-            <p className="text-[12px] text-clay-500 italic">
-              Nenhuma propriedade cadastrada. Cria uma em <code>/properties</code> antes.
+            <p className="mh-note mh-note-warn text-[12px] text-clay-600">
+              Nenhuma propriedade cadastrada. Crie uma em <code>/properties</code> antes.
             </p>
           ) : (
-            <div className="space-y-1.5 max-h-64 overflow-y-auto border border-bone-200 rounded-cc-md p-2">
+            <div className="space-y-1 max-h-64 overflow-y-auto border border-cc-border rounded-[14px] p-1.5">
               {properties.map((p) => {
                 const checked = propertyIds.has(p.id)
                 return (
                   <label
                     key={p.id}
-                    className={`flex items-start gap-3 p-2.5 rounded-cc-sm cursor-pointer transition-colors ${
-                      checked ? 'bg-bone-50' : 'hover:bg-bone-50/50'
+                    className={`flex items-start gap-3 p-2.5 rounded-[10px] cursor-pointer transition-colors ${
+                      checked ? 'mh-selected' : 'mh-hover'
                     }`}
                   >
                     <input
@@ -450,8 +450,8 @@ export function InviteForm({ properties }: { properties: Property[] }) {
                       className="mt-0.5 accent-sage-500"
                     />
                     <span className="flex-1 min-w-0">
-                      <span className="block text-[13px] text-ink-600 font-medium">{p.name}</span>
-                      <span className="block font-mono text-[10.5px] text-bone-500">{p.id}</span>
+                      <span className="block text-[13px] text-ink-700 font-medium">{p.name}</span>
+                      <span className="block font-mono text-[10.5px] text-ink-300">{p.id}</span>
                     </span>
                     {checked ? (
                       <Check size={13} strokeWidth={1.5} className="text-sage-600 shrink-0 mt-1" />
@@ -466,18 +466,18 @@ export function InviteForm({ properties }: { properties: Property[] }) {
             <code className="font-mono text-[11px]">property_memberships</code> por propriedade
             selecionada, todas com o papel acima.{' '}
             {propertyIds.size > 0 ? (
-              <span className="text-ink-500">
+              <span className="text-ink-700">
                 {propertyIds.size} selecionada{propertyIds.size === 1 ? '' : 's'}.
               </span>
             ) : (
-              <span className="text-clay-500">Selecione pelo menos uma.</span>
+              <span className="text-clay-600">Selecione pelo menos uma.</span>
             )}
           </p>
         </div>
 
         {error ? (
-          <div className="bg-clay-50 border border-clay-200 rounded-cc-md p-3">
-            <p className="text-[12.5px] text-clay-500">{error}</p>
+          <div className="mh-note mh-note-alert" role="alert">
+            <p className="text-[12.5px] text-alert-soft">{error}</p>
           </div>
         ) : null}
 
@@ -507,43 +507,43 @@ export function InviteForm({ properties }: { properties: Property[] }) {
         <p className="cc-kicker mb-3">O que acontece ao criar</p>
         <ol className="space-y-2.5 text-[12px] text-ink-400 leading-relaxed">
           <li>
-            <span className="font-mono text-ink-400 mr-1.5">01</span>
+            <span className="font-mono text-sage-500 mr-1.5">01</span>
             <code className="font-mono text-[11px] text-ink-500">auth.admin.createUser</code>{' '}
             cria a linha em <code className="font-mono text-[11px] text-ink-500">auth.users</code>
             com senha temporária + email já confirmado.
           </li>
           <li>
-            <span className="font-mono text-ink-400 mr-1.5">02</span>O trigger{' '}
+            <span className="font-mono text-sage-500 mr-1.5">02</span>O trigger{' '}
             <code className="font-mono text-[11px] text-ink-500">handle_new_auth_user</code>{' '}
             auto-cria a linha em <code className="font-mono text-[11px] text-ink-500">profiles</code>{' '}
             e emite <code className="font-mono text-[11px] text-ink-500">user.created</code>.
           </li>
           {role === 'staff' ? (
             <li>
-              <span className="font-mono text-ink-400 mr-1.5">03</span>
+              <span className="font-mono text-sage-500 mr-1.5">03</span>
               <code className="font-mono text-[11px] text-ink-500">profiles.staff_role</code> é
               stampado com o tipo de staff escolhido.
             </li>
           ) : null}
           <li>
-            <span className="font-mono text-ink-400 mr-1.5">{role === 'staff' ? '04' : '03'}</span>
+            <span className="font-mono text-sage-500 mr-1.5">{role === 'staff' ? '04' : '03'}</span>
             Uma linha em <code className="font-mono text-[11px] text-ink-500">property_memberships</code>
             por propriedade selecionada. Cada insert emite{' '}
             <code className="font-mono text-[11px] text-ink-500">membership.granted</code> no
             event log.
           </li>
           <li>
-            <span className="font-mono text-ink-400 mr-1.5">{role === 'staff' ? '05' : '04'}</span>
+            <span className="font-mono text-sage-500 mr-1.5">{role === 'staff' ? '05' : '04'}</span>
             <code className="font-mono text-[11px] text-ink-500">resetPasswordForEmail</code>{' '}
             envia o email de definição de senha.
           </li>
           <li>
-            <span className="font-mono text-ink-400 mr-1.5">{role === 'staff' ? '06' : '05'}</span>
+            <span className="font-mono text-sage-500 mr-1.5">{role === 'staff' ? '06' : '05'}</span>
             Retorna a senha temporária pra você passar manualmente se o email não chegar.
           </li>
         </ol>
 
-        <div className="mt-5 pt-4 border-t border-bone-200">
+        <div className="mt-5 pt-4 border-t border-cc-border">
           <p className="cc-kicker mb-2">SMTP</p>
           <p className="text-[11.5px] text-ink-400 leading-relaxed">
             Configure em Supabase → Settings → Authentication → SMTP (URL format:{' '}

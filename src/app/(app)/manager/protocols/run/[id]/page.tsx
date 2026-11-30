@@ -5,14 +5,20 @@
  *
  * Backend: protocol_execution_get + protocol_complete_step + protocol_finish
  * + protocol_abandon (migration 082).
+ *
+ * Visual (Design System v3): progresso animado ember → verdigris, check
+ * desenhado por passo, modais com scrim petróleo + painel glass-strong.
+ * O skeleton só aparece na primeira carga — recarregar após concluir um
+ * passo mantém a tela montada pra que o check e a barra animem.
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ArrowLeft, CheckCircle2, Circle, Clock, Activity, AlertTriangle,
-  XCircle, ChevronRight, Save, X, MessageSquare, User,
+  ArrowLeft, CheckCircle2, Clock, AlertTriangle,
+  XCircle, Save, X, MessageSquare, User, Check, Loader2, BookOpen,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -21,6 +27,9 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { CountUp } from '@/components/fx/Motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Step = { order: number; text: string }
@@ -50,6 +59,9 @@ type Execution = {
   context: Record<string, unknown>
   notes: string | null
 }
+
+const CHIP = 'inline-flex items-center gap-1 text-[10.5px] font-medium px-2.5 py-0.5 rounded-full border whitespace-nowrap'
+const EASE = [0.2, 0.8, 0.2, 1] as const
 
 function formatDateTime(d: string | null): string {
   if (!d) return '—'
@@ -120,7 +132,7 @@ export default function ProtocolRunnerPage() {
     if (!r?.ok) { toast.error(r?.error ?? 'Erro'); return }
     setEditingNoteFor(null)
     if (r.completed_count === r.total) {
-      toast.success('Todos os passos concluídos!')
+      toast.success('Todos os passos concluídos.')
     }
     load()
   }
@@ -159,21 +171,45 @@ export default function ProtocolRunnerPage() {
     load()
   }
 
-  if (loading) {
+
+  const { mode: fxMode } = useFx()
+  const lite = fxMode === 'lite'
+
+  if (loading && !exec) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="page-enter min-h-screen">
         <Header title={tt('protocols.run', 'Execução')} />
-        <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">Carregando…</div>
+        <div className="mx-auto max-w-3xl px-6 md:px-10 py-8 space-y-4" aria-busy="true">
+          <div className="h-5 w-20 rounded-full bg-bone-100 skeleton-shimmer" />
+          <div className="card-luxury p-6 space-y-3">
+            <div className="h-4 w-32 rounded-full bg-bone-100 skeleton-shimmer" />
+            <div className="h-8 w-2/3 rounded-full bg-bone-100 skeleton-shimmer" />
+            <div className="h-2 w-full rounded-full bg-bone-100 skeleton-shimmer" />
+          </div>
+          {[0, 1, 2].map(i => <div key={i} className="h-20 rounded-[20px] bg-bone-100 skeleton-shimmer" />)}
+        </div>
       </div>
     )
   }
 
   if (!exec) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="page-enter min-h-screen">
         <Header title={tt('protocols.run', 'Execução')} />
-        <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">
-          Execução não encontrada.
+        <div className="mx-auto max-w-3xl px-6 md:px-10 py-10">
+          <div className="card-luxury">
+            <EmptyState
+              icon={<BookOpen size={28} strokeWidth={1.5} />}
+              title="Execução não encontrada."
+              meta={`id · ${executionId}`}
+              action={
+                <Link href="/manager/protocols" className="cc-btn-secondary">
+                  <ArrowLeft size={14} strokeWidth={1.5} />
+                  Voltar aos protocolos
+                </Link>
+              }
+            />
+          </div>
         </div>
       </div>
     )
@@ -184,86 +220,95 @@ export default function ProtocolRunnerPage() {
   const totalSteps = exec.steps.length
   const progress = totalSteps > 0 ? (completedCount / totalSteps) * 100 : 0
   const isRunning = exec.status === 'in_progress'
+  const isCritical = exec.protocol_priority === 'critical'
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title={tt('protocols.run', 'Execução')} />
-      <div className="mx-auto max-w-3xl px-6 md:px-10 py-8 space-y-6">
+      <div className="mx-auto max-w-3xl px-6 md:px-10 py-8 space-y-5">
         <button onClick={() => router.push(`/manager/protocols/${exec.protocol_id}`)}
-          className="inline-flex items-center gap-1.5 text-sm text-ink-500 hover:text-ink-700">
+          className="cc-btn-ghost !px-3 !py-1.5 !text-xs -ml-2">
           <ArrowLeft size={14} strokeWidth={1.5} /> Voltar
         </button>
 
         {/* Header */}
-        <div className={cn(
-          'card-luxury p-5',
-          exec.protocol_priority === 'critical' && 'border-l-4 border-l-clay-500',
-          isRunning && 'border-r-4 border-r-sage-500'
-        )}>
-          <div className="flex items-center gap-2 mb-2">
+        <div className="card-luxury liquid-edge p-6 relative overflow-hidden">
+          {isCritical && (
+            <span aria-hidden className="absolute left-0 top-6 bottom-6 w-[3px] rounded-r-full bg-alert-soft" />
+          )}
+          <div className="flex items-center gap-2 mb-3 flex-wrap">
             {isRunning && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-50 border border-sage-200 text-sage-700 text-[10px]">
-                <Activity size={9} strokeWidth={1.5} className="animate-pulse" />
+              <span className={cn(CHIP, 'bg-status-progress-soft border-status-progress-border text-status-progress-text')}>
+                <span className="h-1.5 w-1.5 rounded-full bg-sage-500 animate-pulse-gentle" />
                 Em andamento
               </span>
             )}
             {exec.status === 'completed' && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-ink-50 border border-ink-200 text-ink-600 text-[10px]">
-                <CheckCircle2 size={9} strokeWidth={1.5} />
+              <span className={cn(CHIP, 'bg-status-ready-soft border-status-ready-border text-status-ready-text')}>
+                <CheckCircle2 size={11} strokeWidth={1.5} />
                 Concluído
               </span>
             )}
             {exec.status === 'abandoned' && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-bone-100 border border-bone-200 text-ink-500 text-[10px]">
-                <XCircle size={9} strokeWidth={1.5} />
+              <span className={cn(CHIP, 'bg-bone-100 border-bone-200 text-ink-500')}>
+                <XCircle size={11} strokeWidth={1.5} />
                 Abandonado
               </span>
             )}
-            {exec.protocol_priority === 'critical' && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-clay-100 border border-clay-300 text-clay-800 text-[10px]">
-                <AlertTriangle size={9} strokeWidth={1.5} />
+            {isCritical && (
+              <span className={cn(CHIP, 'bg-status-alert-soft border-status-alert-border text-status-alert-text')}>
+                <AlertTriangle size={11} strokeWidth={1.5} />
                 Crítico
               </span>
             )}
+            {exec.protocol_category && <span className="mono-label !text-[10px]">{exec.protocol_category}</span>}
           </div>
-          <h1 className="font-display text-[22px] text-ink-700 mb-2">{exec.protocol_title}</h1>
-          <div className="flex items-center gap-3 text-xs text-ink-500 flex-wrap">
+          <h1 className="font-display text-[28px] md:text-[32px] leading-[1.05] tracking-[-0.02em] text-ink-700 mb-3">{exec.protocol_title}</h1>
+          <div className="flex items-center gap-3 text-[12px] text-ink-400 flex-wrap">
             <span className="inline-flex items-center gap-1">
-              <User size={11} strokeWidth={1.5} />
+              <User size={12} strokeWidth={1.5} />
               {exec.started_by_name ?? '—'}
             </span>
-            <span>·</span>
-            <span>iniciado {formatDateTime(exec.started_at)}</span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1">
-              <Clock size={11} strokeWidth={1.5} />
+            <span className="text-ink-200">·</span>
+            <span className="font-mono tabular-nums">iniciado {formatDateTime(exec.started_at)}</span>
+            <span className="text-ink-200">·</span>
+            <span className={cn('inline-flex items-center gap-1 font-mono tabular-nums', isRunning && 'text-clay-600')}>
+              <Clock size={12} strokeWidth={1.5} />
               {durationLive(exec.started_at, exec.completed_at ?? exec.abandoned_at)}
               <span className="hidden">{tick}</span>
             </span>
           </div>
 
-          {/* Progress bar */}
-          <div className="mt-4">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] uppercase tracking-wider text-ink-400">Progresso</span>
-              <span className="text-xs text-ink-700 font-medium">
-                {completedCount} / {totalSteps} passos
+          {/* Progresso */}
+          <div className="mt-5 pt-5 border-t border-bone-200">
+            <div className="flex items-end justify-between mb-3 gap-3">
+              <div>
+                <span className="kicker">Progresso</span>
+                <p className="flex items-baseline gap-1.5 mt-1">
+                  <CountUp value={completedCount} className="font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
+                  <span className="text-sm text-ink-400">de {totalSteps} passos</span>
+                </p>
+              </div>
+              <span className={cn('font-mono text-sm tabular-nums', progress === 100 ? 'text-sage-600' : 'text-clay-600')}>
+                {Math.round(progress)}%
               </span>
             </div>
-            <div className="h-1.5 bg-bone-100 rounded-full overflow-hidden">
-              <div className={cn(
-                'h-full rounded-full transition-all',
-                progress === 100 ? 'bg-sage-500' : 'bg-ink-700'
-              )} style={{ width: `${progress}%` }} />
+            <div className="h-2 w-full overflow-hidden rounded-full bg-bone-200">
+              <motion.div
+                className={cn('h-full rounded-full', progress === 100 ? 'bg-sage-500' : 'bg-gradient-to-r from-clay-400 to-clay-300')}
+                initial={lite ? false : { width: 0 }}
+                animate={{ width: `${progress}%` }}
+                transition={{ duration: lite ? 0 : 0.7, ease: EASE }}
+              />
             </div>
           </div>
 
-          {/* Context info */}
+          {/* Contexto */}
           {Object.keys(exec.context).length > 0 && (
-            <div className="mt-3 pt-3 border-t border-bone-100 flex items-center gap-3 text-[11px] text-ink-500 flex-wrap">
+            <div className="mt-4 flex items-center gap-2 flex-wrap">
               {Object.entries(exec.context).map(([k, v]) => (
-                <span key={k} className="inline-flex items-center gap-1">
-                  <span className="text-ink-400">{k}:</span>
+                <span key={k} className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full border border-bone-200 bg-bone-100">
+                  <span className="mono-label !text-[10px]">{k}</span>
                   <span className="text-ink-700">{String(v)}</span>
                 </span>
               ))}
@@ -271,103 +316,104 @@ export default function ProtocolRunnerPage() {
           )}
 
           {exec.abandon_reason && (
-            <div className="mt-3 p-2 rounded-lg bg-clay-50 border border-clay-200 text-xs text-clay-700">
-              <strong>Motivo do abandono:</strong> {exec.abandon_reason}
+            <div className="mt-4 px-4 py-3 rounded-[14px] border border-status-alert-border bg-status-alert-soft text-[13px] text-status-alert-text">
+              <span className="font-medium">Motivo do abandono:</span> {exec.abandon_reason}
             </div>
           )}
 
           {exec.notes && (
-            <div className="mt-3 pt-3 border-t border-bone-100">
-              <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">Notas finais</div>
-              <p className="text-sm text-ink-700 italic">{exec.notes}</p>
+            <div className="mt-4 pt-4 border-t border-bone-200">
+              <p className="kicker mb-1.5">Notas finais</p>
+              <p className="text-sm text-ink-700 leading-relaxed">{exec.notes}</p>
             </div>
           )}
         </div>
 
-        {/* Steps */}
-        <div className="space-y-2">
-          {exec.steps.sort((a, b) => a.order - b.order).map(step => {
+        {/* Passos */}
+        <div className="space-y-2.5">
+          {[...exec.steps].sort((a, b) => a.order - b.order).map(step => {
             const completed = completedMap.get(step.order)
             const isCompleted = !!completed
             const isEditing = editingNoteFor === step.order
+            const isBusy = busy === step.order
 
             return (
               <div key={step.order}
                 className={cn(
-                  'card-luxury p-4 transition-colors',
-                  isCompleted && 'bg-sage-50/30'
+                  'card-luxury p-4 md:p-5 transition-[border-color,opacity] duration-mh-base ease-mh',
+                  isCompleted && 'border-sage-200',
+                  isBusy && 'opacity-70',
                 )}>
-                <div className="flex items-start gap-3">
+                <div className="flex items-start gap-3.5">
                   <button
                     onClick={() => isRunning && !isCompleted && completeStep(step.order)}
-                    disabled={!isRunning || busy === step.order}
-                    className="mt-0.5 flex-shrink-0">
-                    {isCompleted ? (
-                      <CheckCircle2 size={20} strokeWidth={1.5} className="text-sage-600" />
-                    ) : (
-                      <Circle size={20} strokeWidth={1.5} className={cn(
-                        'transition-colors',
-                        isRunning ? 'text-ink-300 hover:text-ink-500 cursor-pointer' : 'text-bone-300'
-                      )} />
-                    )}
+                    disabled={!isRunning || isBusy}
+                    aria-label={isCompleted ? `Passo ${step.order} concluído` : `Concluir passo ${step.order}`}
+                    className="group mt-0.5 flex-shrink-0 rounded-full tap-press disabled:cursor-default"
+                  >
+                    <StepCheck checked={isCompleted} busy={isBusy} running={isRunning} lite={lite} />
                   </button>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-[11px] font-mono text-ink-400">#{step.order}</span>
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <span className="font-mono text-[11px] text-ink-300 tabular-nums">
+                        {String(step.order).padStart(2, '0')}
+                      </span>
                       {isCompleted && (
-                        <span className="text-[10px] text-sage-600">
-                          ✓ {formatDateTime(completed.completed_at)}
+                        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-sage-600 tabular-nums">
+                          <Check size={11} strokeWidth={1.5} />
+                          {formatDateTime(completed.completed_at)}
                         </span>
                       )}
                     </div>
                     <p className={cn(
-                      'text-sm',
-                      isCompleted ? 'text-ink-500' : 'text-ink-700'
+                      'text-sm leading-relaxed transition-colors duration-mh-base ease-mh',
+                      isCompleted ? 'text-ink-400' : 'text-ink-700',
                     )}>
                       {step.text}
                     </p>
                     {completed?.notes && !isEditing && (
-                      <p className="text-[11px] text-ink-500 italic mt-2 px-2 py-1 bg-bone-50 rounded">
-                        💬 {completed.notes}
+                      <p className="text-[12px] text-ink-500 mt-2.5 px-3 py-2 rounded-[14px] bg-bone-100 inline-flex items-start gap-1.5">
+                        <MessageSquare size={12} strokeWidth={1.5} className="mt-0.5 flex-shrink-0 text-ink-300" />
+                        {completed.notes}
                       </p>
                     )}
 
-                    {/* Add note */}
+                    {/* Anotação */}
                     {isRunning && (
-                      <div className="mt-2">
+                      <div className="mt-2.5">
                         {isEditing ? (
-                          <div className="space-y-2">
+                          <div className="space-y-2 animate-scale-in">
                             <textarea
-                              className="input min-h-[60px]"
+                              className="input min-h-[60px] resize-none"
                               placeholder="Anotação sobre este passo (opcional)"
                               value={stepNotes[step.order] ?? ''}
                               onChange={e => setStepNotes(s => ({ ...s, [step.order]: e.target.value }))}
                               autoFocus />
-                            <div className="flex items-center justify-end gap-2">
+                            <div className="flex items-center justify-end gap-1.5">
                               <button onClick={() => setEditingNoteFor(null)}
-                                className="text-xs text-ink-500 hover:underline">Cancelar</button>
+                                className="cc-btn-ghost !px-3 !py-1.5 !text-xs">Cancelar</button>
                               <button onClick={() => completeStep(step.order, stepNotes[step.order])}
-                                disabled={busy === step.order}
-                                className="text-xs px-2 py-1 bg-ink-700 text-bone-50 rounded inline-flex items-center gap-1 disabled:opacity-50">
-                                <Save size={11} strokeWidth={1.5} />
+                                disabled={isBusy}
+                                className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs">
+                                <Save size={12} strokeWidth={1.5} />
                                 {isCompleted ? 'Atualizar nota' : 'Concluir com nota'}
                               </button>
                             </div>
                           </div>
                         ) : !isCompleted ? (
                           <button onClick={() => setEditingNoteFor(step.order)}
-                            className="text-[11px] text-ink-400 hover:text-ink-700 inline-flex items-center gap-1">
-                            <MessageSquare size={10} strokeWidth={1.5} />
-                            adicionar anotação
+                            className="text-[11px] text-ink-400 hover:text-ink-700 inline-flex items-center gap-1 transition-colors duration-mh-fast ease-mh">
+                            <MessageSquare size={12} strokeWidth={1.5} />
+                            Adicionar anotação
                           </button>
                         ) : (
                           <button onClick={() => {
                             setStepNotes(s => ({ ...s, [step.order]: completed?.notes ?? '' }))
                             setEditingNoteFor(step.order)
                           }}
-                            className="text-[11px] text-ink-400 hover:text-ink-700 inline-flex items-center gap-1">
-                            <MessageSquare size={10} strokeWidth={1.5} />
-                            {completed?.notes ? 'editar nota' : 'adicionar nota'}
+                            className="text-[11px] text-ink-400 hover:text-ink-700 inline-flex items-center gap-1 transition-colors duration-mh-fast ease-mh">
+                            <MessageSquare size={12} strokeWidth={1.5} />
+                            {completed?.notes ? 'Editar nota' : 'Adicionar nota'}
                           </button>
                         )}
                       </div>
@@ -379,22 +425,22 @@ export default function ProtocolRunnerPage() {
           })}
         </div>
 
-        {/* Action buttons (só em in_progress) */}
+        {/* Ações (só em in_progress) */}
         {isRunning && (
-          <div className="card-luxury p-4 flex items-center justify-between flex-wrap gap-3">
+          <div className="glass p-4 flex items-center justify-between flex-wrap gap-3">
             <button onClick={() => setShowAbandonModal(true)}
-              className="text-xs px-3 py-1.5 border border-clay-300 rounded-full text-clay-700 hover:bg-clay-50 inline-flex items-center gap-1">
-              <XCircle size={11} strokeWidth={1.5} />
+              className="cc-btn-ghost !px-3.5 !py-2 !text-xs hover:!text-status-alert-text">
+              <XCircle size={13} strokeWidth={1.5} />
               Abandonar
             </button>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-ink-500">
-                {completedCount === totalSteps ? 'Todos os passos concluídos!' : `${totalSteps - completedCount} restantes`}
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="mono-label tabular-nums">
+                {completedCount === totalSteps ? 'Todos os passos concluídos' : `${totalSteps - completedCount} restantes`}
               </span>
               <button onClick={() => setShowFinishModal(true)}
                 disabled={completedCount === 0}
-                className="cc-btn-primary !text-xs disabled:opacity-50">
-                <CheckCircle2 size={13} strokeWidth={1.5} />
+                className="cc-btn-primary">
+                <CheckCircle2 size={14} strokeWidth={1.5} />
                 Concluir protocolo
               </button>
             </div>
@@ -402,23 +448,36 @@ export default function ProtocolRunnerPage() {
         )}
       </div>
 
-      {/* Finish modal */}
+      {/* Modal concluir */}
       {showFinishModal && (
-        <div className="fixed inset-0 z-50 bg-ink-700/40 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setShowFinishModal(false)}>
-          <div className="card-luxury max-w-md w-full p-5" onClick={e => e.stopPropagation()}>
-            <h3 className="font-display text-base text-ink-700 mb-3">Concluir protocolo</h3>
-            <p className="text-sm text-ink-500 mb-3">
-              {completedCount} de {totalSteps} passos concluídos.
+        <div className="fixed inset-0 z-50 bg-ink-900/55 flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
+          onClick={() => setShowFinishModal(false)} role="presentation">
+          <div role="dialog" aria-modal="true" aria-labelledby="pr-finish-title"
+            className="glass-strong liquid-edge w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 animate-scale-in"
+            onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3 mb-2">
+              <div>
+                <p className="kicker mb-1">Encerrar</p>
+                <h3 id="pr-finish-title" className="font-display text-[22px] leading-tight text-ink-700">Concluir protocolo</h3>
+              </div>
+              <button onClick={() => setShowFinishModal(false)} className="cc-btn-ghost !p-2" aria-label="Fechar">
+                <X size={16} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="mono-label mb-4 tabular-nums">
+              {completedCount} de {totalSteps} passos concluídos
             </p>
-            <textarea className="input min-h-[80px]" placeholder="Notas finais (opcional)"
-              value={finishNotes} onChange={e => setFinishNotes(e.target.value)} />
-            <div className="flex items-center justify-end gap-2 mt-3">
-              <button onClick={() => setShowFinishModal(false)}
-                className="text-xs text-ink-500 hover:underline">Cancelar</button>
-              <button onClick={finish} disabled={busy === -1}
-                className="cc-btn-primary !text-xs disabled:opacity-50">
-                <CheckCircle2 size={13} strokeWidth={1.5} />
+            <label className="block">
+              <span className="cc-label">Notas finais (opcional)</span>
+              <textarea className="input min-h-[80px] resize-none" placeholder="O que vale registrar para a próxima vez"
+                value={finishNotes} onChange={e => setFinishNotes(e.target.value)} />
+            </label>
+            <div className="flex items-center justify-end gap-2 mt-5">
+              <button onClick={() => setShowFinishModal(false)} className="cc-btn-ghost">Cancelar</button>
+              <button onClick={finish} disabled={busy === -1} className="cc-btn-primary">
+                {busy === -1
+                  ? <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />
+                  : <CheckCircle2 size={14} strokeWidth={1.5} />}
                 Confirmar conclusão
               </button>
             </div>
@@ -426,23 +485,35 @@ export default function ProtocolRunnerPage() {
         </div>
       )}
 
-      {/* Abandon modal */}
+      {/* Modal abandonar */}
       {showAbandonModal && (
-        <div className="fixed inset-0 z-50 bg-ink-700/40 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setShowAbandonModal(false)}>
-          <div className="card-luxury max-w-md w-full p-5" onClick={e => e.stopPropagation()}>
-            <h3 className="font-display text-base text-ink-700 mb-3">Abandonar protocolo</h3>
-            <p className="text-sm text-ink-500 mb-3">
-              Por que está abandonando? O motivo fica no histórico para auditoria.
+        <div className="fixed inset-0 z-50 bg-ink-900/55 flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
+          onClick={() => setShowAbandonModal(false)} role="presentation">
+          <div role="dialog" aria-modal="true" aria-labelledby="pr-abandon-title"
+            className="glass-strong liquid-edge w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 animate-scale-in"
+            onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3 mb-2">
+              <div>
+                <p className="kicker mb-1 !text-status-alert-text">Interromper</p>
+                <h3 id="pr-abandon-title" className="font-display text-[22px] leading-tight text-ink-700">Abandonar protocolo</h3>
+              </div>
+              <button onClick={() => setShowAbandonModal(false)} className="cc-btn-ghost !p-2" aria-label="Fechar">
+                <X size={16} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-400 mb-4">
+              O motivo fica no histórico para auditoria.
             </p>
-            <textarea className="input min-h-[80px]" placeholder="Ex: Cancelamento liberou quarto, não precisa walk-the-guest."
-              value={abandonReason} onChange={e => setAbandonReason(e.target.value)} autoFocus />
-            <div className="flex items-center justify-end gap-2 mt-3">
-              <button onClick={() => setShowAbandonModal(false)}
-                className="text-xs text-ink-500 hover:underline">Cancelar</button>
+            <label className="block">
+              <span className="cc-label">Motivo</span>
+              <textarea className="input min-h-[80px] resize-none" placeholder="Cancelamento liberou o quarto, não precisa realocar o hóspede."
+                value={abandonReason} onChange={e => setAbandonReason(e.target.value)} autoFocus />
+            </label>
+            <div className="flex items-center justify-end gap-2 mt-5">
+              <button onClick={() => setShowAbandonModal(false)} className="cc-btn-ghost">Cancelar</button>
               <button onClick={abandon} disabled={busy === -1 || abandonReason.trim().length < 3}
-                className="text-xs px-3 py-1.5 bg-clay-500 text-bone-50 rounded-full inline-flex items-center gap-1 disabled:opacity-50">
-                <XCircle size={11} strokeWidth={1.5} />
+                className="cc-btn-attention">
+                <XCircle size={14} strokeWidth={1.5} />
                 Confirmar abandono
               </button>
             </div>
@@ -450,5 +521,52 @@ export default function ProtocolRunnerPage() {
         </div>
       )}
     </div>
+  )
+}
+
+/** Marcador do passo: anel → preenche verdigris e desenha o check. */
+function StepCheck({ checked, busy, running, lite }: { checked: boolean; busy: boolean; running: boolean; lite: boolean }) {
+  return (
+    <span className={cn(
+      'relative flex h-6 w-6 items-center justify-center rounded-full border',
+      'transition-[background-color,border-color,box-shadow] duration-mh-base ease-mh',
+      checked
+        ? 'bg-sage-500 border-sage-500 text-bone-50 shadow-[0_0_0_4px_rgba(31,92,94,0.12)]'
+        : running
+          ? 'border-ink-200 text-ink-300 group-hover:border-sage-400 group-hover:text-sage-500'
+          : 'border-bone-300 text-bone-300',
+    )}>
+      {busy ? (
+        <Loader2 size={13} strokeWidth={1.5} className="animate-spin" />
+      ) : (
+        <AnimatePresence initial={false}>
+          {checked && (
+            <motion.svg
+              key="check"
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={lite ? false : { scale: 0.5, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.5, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+              aria-hidden
+            >
+              <motion.path
+                d="M5 12.5l4.5 4.5L19 7.5"
+                initial={lite ? false : { pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 0.35, ease: EASE, delay: 0.05 }}
+              />
+            </motion.svg>
+          )}
+        </AnimatePresence>
+      )}
+    </span>
   )
 }

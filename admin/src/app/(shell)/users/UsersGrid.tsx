@@ -48,12 +48,12 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
           <Search
             size={13}
             strokeWidth={1.5}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300"
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none z-10"
           />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="cc-input pl-9"
+            className="cc-input !pl-9 !rounded-full"
             placeholder="Nome, email, role, propriedade…"
           />
         </div>
@@ -61,7 +61,7 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
         <select
           value={role}
           onChange={(e) => setRole(e.target.value)}
-          className="cc-input max-w-[160px]"
+          className="cc-input !rounded-full max-w-[180px]"
         >
           <option value="">Todos os papéis</option>
           {roles.map((r) => (
@@ -71,7 +71,7 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
           ))}
         </select>
 
-        <label className="inline-flex items-center gap-1.5 text-[12px] text-ink-500 cursor-pointer">
+        <label className="inline-flex items-center gap-2 text-[12px] text-ink-600 cursor-pointer">
           <input
             type="checkbox"
             checked={adminsOnly}
@@ -81,7 +81,7 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
           só admins
         </label>
 
-        <label className="inline-flex items-center gap-1.5 text-[12px] text-ink-500 cursor-pointer">
+        <label className="inline-flex items-center gap-2 text-[12px] text-ink-600 cursor-pointer">
           <input
             type="checkbox"
             checked={showInactive}
@@ -91,7 +91,7 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
           incluir inativos
         </label>
 
-        <div className="ml-auto text-[11px] font-mono text-bone-500">
+        <div className="ml-auto text-[11px] font-mono text-ink-400 tabular-nums">
           {filtered.length} / {profiles.length}
         </div>
       </div>
@@ -101,10 +101,10 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
         {filtered.length === 0 ? (
           <div className="p-12 text-center">
             <p className="font-display text-[20px] text-ink-700 mb-1">
-              Nenhum perfil encontrado.
+              Nenhum perfil encontrado<em className="text-clay-400 not-italic">.</em>
             </p>
-            <p className="text-[12px] text-ink-400">
-              <Filter size={11} strokeWidth={1.5} className="inline -mt-0.5" /> Ajuste os filtros.
+            <p className="mono-label inline-flex items-center gap-1.5">
+              <Filter size={11} strokeWidth={1.5} /> ajuste os filtros
             </p>
           </div>
         ) : (
@@ -113,14 +113,12 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
               <li key={p.id}>
                 <Link
                   href={`/users/${encodeURIComponent(p.id)}`}
-                  className="flex items-center gap-4 px-5 py-3.5 mh-row group"
+                  className="flex items-center gap-4 px-5 py-3 mh-row group"
                 >
                   <div
                     className={clsx(
-                      'w-9 h-9 rounded-full shrink-0 flex items-center justify-center font-mono text-[12px]',
-                      p.is_admin
-                        ? 'bg-clay-500 text-bone-50'
-                        : 'bg-sage-50 text-sage-600',
+                      'w-9 h-9 rounded-full shrink-0 flex items-center justify-center font-mono text-[11.5px]',
+                      p.is_admin ? 'mh-avatar' : 'bg-sage-500/10 text-sage-600 ring-1 ring-sage-500/20',
                       !p.active && 'opacity-40',
                     )}
                   >
@@ -133,7 +131,7 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="font-display text-[15px] text-ink-700 truncate">
+                      <span className="font-display text-[15.5px] text-ink-700 truncate">
                         {p.name}
                       </span>
                       <span
@@ -144,16 +142,16 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
                         {p.role}
                       </span>
                       {p.is_admin ? (
-                        <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded border text-clay-500 bg-clay-50 border-clay-100 inline-flex items-center gap-1">
-                          <Shield size={9} strokeWidth={1.5} />
+                        <span className="mh-chip mh-chip-warn">
+                          <Shield size={10} strokeWidth={1.5} />
                           admin
                         </span>
                       ) : null}
                       {!p.active ? (
-                        <span className="text-[10.5px] font-mono text-bone-500">inativo</span>
+                        <span className="mh-chip mh-chip-muted">inativo</span>
                       ) : null}
                     </div>
-                    <div className="text-[11.5px] text-ink-400 font-mono mt-0.5 truncate">
+                    <div className="text-[11px] text-ink-400 font-mono mt-0.5 truncate">
                       {p.email ?? '—'} · {p.property_id ?? 'sem propriedade'}
                     </div>
                   </div>
@@ -161,7 +159,7 @@ export function UsersGrid({ profiles }: { profiles: ProfileRow[] }) {
                   <ArrowUpRight
                     size={14}
                     strokeWidth={1.5}
-                    className="text-ink-300 group-hover:text-ink-400 transition duration-cc-fast shrink-0"
+                    className="text-ink-300 group-hover:text-ink-700 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 transition duration-mh-fast ease-mh shrink-0"
                   />
                 </Link>
               </li>

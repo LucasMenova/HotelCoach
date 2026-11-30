@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { Reveal, CountUp } from '@/components/fx/Motion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
@@ -50,12 +51,22 @@ const emptyTypeForm: TypeForm = {
 const emptyRoomForm: RoomForm = { number: '', floor: '', roomTypeId: '' }
 
 const statusDot: Record<RoomStatus, string> = {
-  available: 'bg-status-ok',
-  occupied: 'bg-sage-600',
-  reserved: 'bg-status-attention',
-  cleaning: 'bg-status-attention',
-  maintenance: 'bg-status-alert',
-  out_of_order: 'bg-ink-400',
+  available: 'status-dot-green',
+  occupied: 'bg-sage-500 dark:bg-sage-300',
+  reserved: 'bg-status-progress-dot',
+  cleaning: 'status-dot-yellow',
+  maintenance: 'status-dot-red',
+  out_of_order: 'bg-ink-300',
+}
+
+// Chip de status do quarto — paleta status-*
+const statusChip: Record<RoomStatus, string> = {
+  available:    'bg-status-ready-soft text-status-ready-text border-status-ready-border',
+  occupied:     'bg-status-ready text-bone-50 border-status-ready',
+  reserved:     'bg-status-progress-soft text-status-progress-text border-status-progress-border',
+  cleaning:     'bg-status-attention-soft text-status-attention-text border-status-attention-border',
+  maintenance:  'bg-status-alert-soft text-status-alert-text border-status-alert-border',
+  out_of_order: 'bg-bone-200 text-ink-400 border-bone-300',
 }
 
 export default function RoomsPage() {
@@ -403,18 +414,19 @@ export default function RoomsPage() {
   return (
     <div className="min-h-screen">
       <Header title={t('rooms.title')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
-        <div className="flex items-start justify-between gap-4">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-10 lg:px-16 py-6 md:py-10 space-y-8">
+        <Reveal className="flex items-end justify-between gap-4">
           <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+            <p className="kicker">{t('rooms.subtitle')}</p>
+            <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[34px] md:text-mh-display-l mt-2">
               {t('rooms.title')}
             </h1>
-            <p className="text-[13px] text-cc-text-muted">{t('rooms.subtitle')}</p>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowTypeForm(true)}
-              className="flex items-center gap-2 bg-white border border-bone-200 hover:border-sage-400 text-ink-600 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors"
+              className="cc-btn-secondary"
+              aria-label={t('rooms.newType')}
             >
               <Layers size={16} strokeWidth={1.5} />
               <span className="hidden sm:inline">{t('rooms.newType')}</span>
@@ -427,7 +439,7 @@ export default function RoomsPage() {
               <span className="hidden sm:inline">{t('rooms.newRoom')}</span>
             </button>
           </div>
-        </div>
+        </Reveal>
 
         {hasRooms && (
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -440,11 +452,14 @@ export default function RoomsPage() {
         )}
 
         {showTypeForm && (
-          <div className="card-luxury p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-display text-base text-ink-600">{t('rooms.newType')}</h3>
-              <button onClick={() => setShowTypeForm(false)} className="p-1 hover:bg-bone-50 rounded-lg">
-                <X size={16} strokeWidth={1.5} className="text-ink-400" />
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 animate-slide-up">
+            <div className="flex items-start justify-between gap-3 mb-5">
+              <div>
+                <p className="kicker">{t('rooms.types')}</p>
+                <h3 className="font-display text-[22px] leading-tight text-ink-700 mt-1">{t('rooms.newType')}</h3>
+              </div>
+              <button onClick={() => setShowTypeForm(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -456,14 +471,14 @@ export default function RoomsPage() {
               <LabeledInput type="number" label={t('rooms.maxAdults')} value={typeForm.maxAdults} onChange={v => setTypeForm({ ...typeForm, maxAdults: v })} />
               <LabeledInput type="number" label={t('rooms.maxChildren')} value={typeForm.maxChildren} onChange={v => setTypeForm({ ...typeForm, maxChildren: v })} />
             </div>
-            <div className="flex justify-end gap-2 mt-4">
-              <button onClick={() => setShowTypeForm(false)} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+            <div className="flex justify-end gap-2 mt-5">
+              <button onClick={() => setShowTypeForm(false)} className="cc-btn-ghost">
                 {t('rooms.cancel')}
               </button>
               <button
                 onClick={handleCreateType}
                 disabled={saving}
-                className="px-4 py-2 bg-sage-500 hover:bg-sage-600 disabled:opacity-50 text-white rounded-xl text-sm font-medium"
+                className="cc-btn-primary"
               >
                 {t('rooms.save')}
               </button>
@@ -472,22 +487,25 @@ export default function RoomsPage() {
         )}
 
         {showRoomForm && (
-          <div className="card-luxury p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-display text-base text-ink-600">{t('rooms.newRoom')}</h3>
-              <button onClick={() => setShowRoomForm(false)} className="p-1 hover:bg-bone-50 rounded-lg">
-                <X size={16} strokeWidth={1.5} className="text-ink-400" />
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 animate-slide-up">
+            <div className="flex items-start justify-between gap-3 mb-5">
+              <div>
+                <p className="kicker">{t('rooms.rooms')}</p>
+                <h3 className="font-display text-[22px] leading-tight text-ink-700 mt-1">{t('rooms.newRoom')}</h3>
+              </div>
+              <button onClick={() => setShowRoomForm(false)} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <LabeledInput label={t('rooms.number')} value={roomForm.number} onChange={v => setRoomForm({ ...roomForm, number: v })} placeholder="101, 202, Suite 1" />
               <LabeledInput label={t('rooms.floor')} value={roomForm.floor} onChange={v => setRoomForm({ ...roomForm, floor: v })} placeholder="1" />
               <div>
-                <label className="block text-[11px] text-cc-text-muted mb-1">{t('rooms.roomType')}</label>
+                <label className="cc-label">{t('rooms.roomType')}</label>
                 <select
                   value={roomForm.roomTypeId}
                   onChange={e => setRoomForm({ ...roomForm, roomTypeId: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-bone-200 bg-white text-sm text-ink-700 focus:outline-none focus:border-sage-400"
+                  className="input"
                 >
                   <option value="">—</option>
                   {roomTypes.map(rt => (
@@ -496,14 +514,14 @@ export default function RoomsPage() {
                 </select>
               </div>
             </div>
-            <div className="flex justify-end gap-2 mt-4">
-              <button onClick={() => setShowRoomForm(false)} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+            <div className="flex justify-end gap-2 mt-5">
+              <button onClick={() => setShowRoomForm(false)} className="cc-btn-ghost">
                 {t('rooms.cancel')}
               </button>
               <button
                 onClick={handleCreateRoom}
                 disabled={saving}
-                className="px-4 py-2 bg-sage-500 hover:bg-sage-600 disabled:opacity-50 text-white rounded-xl text-sm font-medium"
+                className="cc-btn-primary"
               >
                 {t('rooms.save')}
               </button>
@@ -512,7 +530,13 @@ export default function RoomsPage() {
         )}
 
         {loading ? (
-          <div className="py-16 text-center text-[13px] text-cc-text-muted">…</div>
+          <div className="space-y-6" aria-busy="true">
+            <span className="sr-only">{t('common.loading')}</span>
+            <div className="h-72 rounded-[20px] skeleton-shimmer bg-bone-200" />
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+              {Array.from({ length: 12 }).map((_, i) => <div key={i} className="h-24 rounded-[20px] skeleton-shimmer bg-bone-200" />)}
+            </div>
+          </div>
         ) : !hasTypes ? (
           <EmptyState
             icon={<Layers size={28} strokeWidth={1.5} />}
@@ -549,12 +573,14 @@ export default function RoomsPage() {
               <RoomCalendar propertyId={propertyId} rooms={rooms} />
             )}
 
+            <Reveal>
             <section>
               <div className="flex items-center gap-2 mb-3">
-                <Layers size={14} strokeWidth={1.5} className="text-ink-400" />
-                <h2 className="text-[11px] uppercase tracking-wider text-cc-text-muted">
-                  {t('rooms.types')} · {roomTypes.length}
+                <Layers size={14} strokeWidth={1.5} className="text-sage-600" />
+                <h2 className="kicker !text-ink-500">
+                  {t('rooms.types')}
                 </h2>
+                <span className="mono-label !text-[10.5px] px-2 py-0.5 rounded-full glass-subtle tabular-nums">{roomTypes.length}</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 {roomTypes.map(rt => (
@@ -562,28 +588,28 @@ export default function RoomsPage() {
                     key={rt.id}
                     type="button"
                     onClick={() => openTypeDetail(rt.id)}
-                    className="card-luxury p-4 text-left hover:border-bone-400 transition-colors"
+                    className="card-luxury group p-4 text-left hover-lift tap-press hover:border-sage-300/70"
                   >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="text-[11px] font-mono text-cc-text-muted">{rt.code}</div>
-                        <div className="font-display text-base text-ink-700">{rt.name}</div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="mono-label !text-[10.5px]">{rt.code}</div>
+                        <div className="font-display text-[19px] text-ink-700 mt-0.5 group-hover:text-sage-600 transition-colors duration-mh-fast">{rt.name}</div>
                       </div>
                       {rt.defaultPrice != null && (
-                        <div className="text-right">
-                          <div className="font-mono text-sm text-ink-700">R$ {rt.defaultPrice.toFixed(2)}</div>
-                          <div className="text-[10px] text-cc-text-muted">{t('rooms.defaultPrice')}</div>
+                        <div className="text-right flex-shrink-0">
+                          <div className="font-mono text-sm text-ink-700 tabular-nums">R$ {rt.defaultPrice.toFixed(2)}</div>
+                          <div className="mono-label !text-[9.5px]">{t('rooms.defaultPrice')}</div>
                         </div>
                       )}
                     </div>
                     {rt.description && (
                       <p className="text-[12px] text-cc-text-muted mt-2 leading-relaxed line-clamp-2">{rt.description}</p>
                     )}
-                    <div className="flex items-center gap-3 mt-3 text-[11px] text-ink-400">
+                    <div className="flex items-center gap-3 mt-3 pt-3 border-t border-bone-200 text-[11px] text-ink-400">
                       <span>{t('rooms.maxOccupancy')}: {rt.maxOccupancy}</span>
                       <span>·</span>
-                      <span>{rt.maxAdults}A / {rt.maxChildren}C</span>
-                      <span className="ml-auto text-ink-500">
+                      <span className="font-mono">{rt.maxAdults}A / {rt.maxChildren}C</span>
+                      <span className="ml-auto text-ink-500 px-2 py-0.5 rounded-full bg-bone-100 tabular-nums">
                         {roomCountByType.get(rt.id) ?? 0} {t('rooms.rooms').toLowerCase()}
                       </span>
                     </div>
@@ -591,13 +617,16 @@ export default function RoomsPage() {
                 ))}
               </div>
             </section>
+            </Reveal>
 
+            <Reveal delay={0.05}>
             <section>
               <div className="flex items-center gap-2 mb-3">
-                <BedDouble size={14} strokeWidth={1.5} className="text-ink-400" />
-                <h2 className="text-[11px] uppercase tracking-wider text-cc-text-muted">
-                  {t('rooms.rooms')} · {rooms.length}
+                <BedDouble size={14} strokeWidth={1.5} className="text-sage-600" />
+                <h2 className="kicker !text-ink-500">
+                  {t('rooms.rooms')}
                 </h2>
+                <span className="mono-label !text-[10.5px] px-2 py-0.5 rounded-full glass-subtle tabular-nums">{rooms.length}</span>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
                 {rooms.map(r => {
@@ -612,27 +641,32 @@ export default function RoomsPage() {
                       key={r.id}
                       type="button"
                       onClick={() => openRoomDetail(r.id)}
-                      className="card-luxury p-3 text-left hover:border-bone-400 transition-colors"
+                      className={cn(
+                        'card-luxury group p-3.5 text-left hover-lift tap-press hover:border-sage-300/70',
+                        needsAttention && 'border-status-alert-border',
+                      )}
                     >
-                      <div className="flex items-center justify-between mb-1.5">
-                        <div className="font-display text-lg text-ink-700">{r.number}</div>
+                      <div className="flex items-center justify-between mb-1">
+                        <div className="font-display text-[24px] leading-none text-ink-700 tabular-nums tracking-[-0.02em]">{r.number}</div>
                         <span className={cn('w-2 h-2 rounded-full', statusDot[r.status])} aria-hidden />
                       </div>
-                      <div className="text-[11px] text-cc-text-muted truncate">
+                      <div className="mono-label !text-[10px] truncate">
                         {rt ? `${rt.code}` : '—'}
                         {r.floor ? ` · ${t('rooms.floor')} ${r.floor}` : ''}
                       </div>
-                      <div className="mt-2 text-[11px] text-ink-500">
-                        {t(`rooms.status.${r.status}` as Parameters<typeof t>[0])}
+                      <div className="mt-2.5">
+                        <span className={cn('inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border truncate max-w-full', statusChip[r.status])}>
+                          {t(`rooms.status.${r.status}` as Parameters<typeof t>[0])}
+                        </span>
                       </div>
                       {currentGuest && (
-                        <div className="mt-1.5 flex items-center gap-1 text-[10px] text-sage-600 truncate">
+                        <div className="mt-1.5 flex items-center gap-1 text-[10.5px] text-sage-600 truncate">
                           <User size={10} strokeWidth={1.5} />
                           <span className="truncate">{currentGuest.fullName.split(' ')[0]}</span>
                         </div>
                       )}
                       {needsAttention && (
-                        <div className="mt-1.5 flex items-center gap-1 text-[10px] text-status-alert">
+                        <div className="mt-1.5 flex items-center gap-1 text-[10.5px] text-status-alert-text">
                           <AlertTriangle size={10} strokeWidth={1.5} />
                           {t(`rooms.hk.${r.housekeepingStatus}` as Parameters<typeof t>[0])}
                         </div>
@@ -642,6 +676,7 @@ export default function RoomsPage() {
                 })}
               </div>
             </section>
+            </Reveal>
           </div>
         )}
       </div>
@@ -661,10 +696,15 @@ export default function RoomsPage() {
         return (
           <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
             <div className="glass-strong w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-start justify-between mb-4">
                 <div>
-                  <div className="text-[11px] font-mono text-cc-text-muted">{t('rooms.number')}</div>
-                  <h2 className="font-display text-3xl text-ink-700">#{r.number}</h2>
+                  <div className="kicker">{t('rooms.number')}</div>
+                  <div className="flex items-center gap-2.5 mt-1">
+                    <h2 className="font-display text-[40px] leading-none tracking-[-0.025em] text-ink-700 tabular-nums">{r.number}</h2>
+                    <span className={cn('text-[10.5px] font-medium px-2.5 py-0.5 rounded-full border', statusChip[r.status])}>
+                      {t(`rooms.status.${r.status}` as Parameters<typeof t>[0])}
+                    </span>
+                  </div>
                 </div>
                 <button onClick={closeRoomDetail} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
                   <X size={18} strokeWidth={1.5} />
@@ -716,10 +756,10 @@ export default function RoomsPage() {
                 {resInfo?.current ? (
                   <Link
                     href={`/manager/reservations/${resInfo.current.res.id}`}
-                    className="card-luxury p-3 flex items-center justify-between gap-3 hover:bg-bone-50/40 transition-colors"
+                    className="group p-3 rounded-[14px] bg-bone-100 border border-bone-200 flex items-center justify-between gap-3 hover:border-sage-300 transition-colors duration-mh-fast"
                   >
                     <div className="flex-1 min-w-0">
-                      <div className="text-ink-700 font-medium truncate">
+                      <div className="text-ink-700 font-medium truncate group-hover:text-sage-600 transition-colors duration-mh-fast">
                         {currentGuest?.fullName ?? '—'}
                       </div>
                       <div className="text-[11px] text-ink-500 mt-0.5">
@@ -733,7 +773,7 @@ export default function RoomsPage() {
                     <ChevronRight size={14} strokeWidth={1.5} className="text-ink-400" />
                   </Link>
                 ) : (
-                  <div className="text-sm text-ink-400 italic">Ninguém no quarto</div>
+                  <div className="text-sm text-ink-400">Ninguém no quarto.</div>
                 )}
               </div>
 
@@ -743,10 +783,10 @@ export default function RoomsPage() {
                 {resInfo?.next ? (
                   <Link
                     href={`/manager/reservations/${resInfo.next.res.id}`}
-                    className="card-luxury p-3 flex items-center justify-between gap-3 hover:bg-bone-50/40 transition-colors"
+                    className="group p-3 rounded-[14px] bg-bone-100 border border-bone-200 flex items-center justify-between gap-3 hover:border-sage-300 transition-colors duration-mh-fast"
                   >
                     <div className="flex-1 min-w-0">
-                      <div className="text-ink-700 font-medium truncate">
+                      <div className="text-ink-700 font-medium truncate group-hover:text-sage-600 transition-colors duration-mh-fast">
                         {nextGuest?.fullName ?? '—'}
                       </div>
                       <div className="text-[11px] text-ink-500 mt-0.5">
@@ -762,7 +802,7 @@ export default function RoomsPage() {
                     <ChevronRight size={14} strokeWidth={1.5} className="text-ink-400" />
                   </Link>
                 ) : (
-                  <div className="text-sm text-ink-400 italic">Sem próxima reserva nos próximos 60 dias</div>
+                  <div className="text-sm text-ink-400">Sem reserva nos próximos 60 dias.</div>
                 )}
               </div>
 
@@ -775,7 +815,7 @@ export default function RoomsPage() {
                     <div className="kicker mb-1.5">Bloqueios ativos</div>
                     <div className="space-y-1.5">
                       {myBlocks.map(b => (
-                        <div key={b.id} className="flex items-center gap-2 p-2 rounded-[10px] bg-status-alert-soft border border-status-alert-border text-xs">
+                        <div key={b.id} className="flex items-center gap-2 p-2.5 rounded-[14px] bg-status-alert-soft border border-status-alert-border text-xs">
                           <Lock size={11} strokeWidth={1.5} className="text-status-alert-text flex-shrink-0" />
                           <div className="flex-1 min-w-0">
                             <div className="text-status-alert-text font-medium">{b.kind}</div>
@@ -787,7 +827,7 @@ export default function RoomsPage() {
                           <button
                             onClick={() => releaseBlock(b.id)}
                             disabled={busyOp}
-                            className="text-[11px] text-sage-700 hover:underline inline-flex items-center gap-1"
+                            className="tap-press text-[11px] text-sage-600 inline-flex items-center gap-1 px-2.5 py-1 rounded-full hover:bg-sage-500/[0.1] transition-colors duration-mh-fast"
                           >
                             <Unlock size={11} strokeWidth={1.5} />
                             Liberar
@@ -803,7 +843,7 @@ export default function RoomsPage() {
               <div className="flex gap-2 flex-wrap mb-3">
                 <button
                   onClick={() => setShowBlockModal(r.id)}
-                  className="cc-btn-ghost text-xs inline-flex items-center gap-1"
+                  className="cc-btn-ghost !px-3 !py-1.5 !text-xs inline-flex items-center gap-1"
                 >
                   <Lock size={12} strokeWidth={1.5} />
                   Bloquear UH
@@ -811,7 +851,7 @@ export default function RoomsPage() {
                 {r.status === 'occupied' && (
                   <button
                     onClick={() => setShowMoveAll(r.id)}
-                    className="cc-btn-ghost text-xs inline-flex items-center gap-1"
+                    className="cc-btn-ghost !px-3 !py-1.5 !text-xs inline-flex items-center gap-1"
                   >
                     <Move size={12} strokeWidth={1.5} />
                     Mover todos hóspedes
@@ -845,13 +885,13 @@ export default function RoomsPage() {
                 <X size={18} strokeWidth={1.5} />
               </button>
             </div>
-            <p className="text-xs text-ink-500 mb-4">
-              Quarto fica indisponível pra venda no período. Verifica overlap com reservas ativas — se tiver, cancele/mova primeiro.
+            <p className="text-[13px] text-ink-400 mb-5">
+              O quarto sai de venda no período. Reservas ativas no intervalo precisam ser movidas antes.
             </p>
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] text-ink-600 mb-1 block">De *</label>
+                  <label className="cc-label">De *</label>
                   <input
                     type="date"
                     value={blockForm.start_date}
@@ -860,7 +900,7 @@ export default function RoomsPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] text-ink-600 mb-1 block">Até *</label>
+                  <label className="cc-label">Até *</label>
                   <input
                     type="date"
                     value={blockForm.end_date}
@@ -870,7 +910,7 @@ export default function RoomsPage() {
                 </div>
               </div>
               <div>
-                <label className="text-[11px] text-ink-600 mb-1 block">Tipo</label>
+                <label className="cc-label">Tipo</label>
                 <select
                   value={blockForm.kind}
                   onChange={(e) => setBlockForm(p => ({ ...p, kind: e.target.value }))}
@@ -885,7 +925,7 @@ export default function RoomsPage() {
                 </select>
               </div>
               <div>
-                <label className="text-[11px] text-ink-600 mb-1 block">Motivo *</label>
+                <label className="cc-label">Motivo *</label>
                 <input
                   value={blockForm.reason}
                   onChange={(e) => setBlockForm(p => ({ ...p, reason: e.target.value }))}
@@ -895,7 +935,7 @@ export default function RoomsPage() {
                 />
               </div>
               <div>
-                <label className="text-[11px] text-ink-600 mb-1 block">Notas (opcional)</label>
+                <label className="cc-label">Notas (opcional)</label>
                 <textarea
                   value={blockForm.notes}
                   onChange={(e) => setBlockForm(p => ({ ...p, notes: e.target.value }))}
@@ -937,11 +977,10 @@ export default function RoomsPage() {
                 <X size={18} strokeWidth={1.5} />
               </button>
             </div>
-            <p className="text-xs text-ink-500 mb-4">
-              Move TODAS as reservas ativas deste quarto pra outro de uma vez. Útil em eventos
-              (coordenadora pede pra mudar grupo inteiro de bloco) ou problema mecânico no quarto.
+            <p className="text-[13px] text-ink-400 mb-5">
+              Move todas as reservas ativas deste quarto de uma vez — útil em eventos ou pane no quarto.
             </p>
-            <label className="text-[11px] text-ink-600 mb-1 block">Quarto destino *</label>
+            <label className="cc-label">Quarto destino *</label>
             <select
               value={moveAllTarget}
               onChange={(e) => setMoveAllTarget(e.target.value)}
@@ -984,9 +1023,9 @@ export default function RoomsPage() {
             <div className="glass-strong w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <div className="text-[11px] font-mono text-cc-text-muted">{typeEditForm.code}</div>
-                  <h2 className="font-display text-2xl text-ink-700">{typeEditForm.name || rt.name}</h2>
-                  <p className="text-[11px] text-ink-500 mt-1">
+                  <div className="kicker">{typeEditForm.code}</div>
+                  <h2 className="font-display text-[26px] leading-tight text-ink-700 mt-1">{typeEditForm.name || rt.name}</h2>
+                  <p className="mono-label !text-[10.5px] mt-1.5">
                     {roomCountByType.get(rt.id) ?? 0} {t('rooms.rooms').toLowerCase()}
                   </p>
                 </div>
@@ -1041,18 +1080,26 @@ function SummaryTile({
   icon?: React.ReactNode
 }) {
   const toneClass =
-    tone === 'ok' ? 'text-status-ok' :
+    tone === 'ok' ? 'text-sage-600' :
     tone === 'sage' ? 'text-sage-600' :
-    tone === 'attention' ? 'text-status-attention' :
-    tone === 'alert' ? 'text-status-alert' :
+    tone === 'attention' ? 'text-status-attention-text' :
+    tone === 'alert' ? 'text-status-alert-text' :
     'text-ink-700'
+  const dotClass =
+    tone === 'ok' ? 'status-dot-green' :
+    tone === 'sage' ? 'bg-sage-500 dark:bg-sage-300' :
+    tone === 'attention' ? 'status-dot-yellow' :
+    tone === 'alert' ? 'bg-status-alert' :
+    null
   return (
-    <div className="card-luxury px-4 py-3">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-cc-text-muted">
-        {icon}
-        <span>{label}</span>
+    <div className="card-luxury px-4 py-3.5">
+      <div className="flex items-center gap-1.5 text-ink-400">
+        {dotClass ? <span className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0', dotClass)} aria-hidden /> : icon}
+        <span className="kicker !text-[10px] truncate">{label}</span>
       </div>
-      <div className={cn('font-display text-2xl leading-none mt-1', toneClass)}>{value}</div>
+      <div className={cn('font-display text-[30px] leading-none tracking-[-0.02em] tabular-nums mt-2', toneClass)}>
+        <CountUp value={value} />
+      </div>
     </div>
   )
 }
@@ -1074,13 +1121,13 @@ function LabeledInput({
 }) {
   return (
     <div className={className}>
-      <label className="block text-[11px] text-cc-text-muted mb-1">{label}</label>
+      <label className="cc-label">{label}</label>
       <input
         type={type}
         value={value}
         onChange={e => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full px-3 py-2 rounded-xl border border-bone-200 bg-white text-sm text-ink-700 focus:outline-none focus:border-sage-400"
+        className="input"
       />
     </div>
   )
