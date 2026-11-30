@@ -23,6 +23,8 @@ const marfim = {
   300: '#D2C4A8',
   400: '#AC9E83',
   500: '#7E735F',
+  600: '#5E5545',
+  700: '#3F392E',
 }
 
 const petroleo = {
@@ -47,6 +49,8 @@ const verdigris = {
   500: '#1F5C5E', // marca / selo
   600: '#17474B',
   700: '#0F3338',
+  800: '#0A2428',
+  900: '#061719',
 }
 
 const ember = {
@@ -57,6 +61,8 @@ const ember = {
   400: '#D9621C', // Ember oficial — assinatura
   500: '#BF5216', // CTA (AA com texto claro)
   600: '#963F10',
+  700: '#6E2F0C',
+  800: '#4A1F08',
 }
 
 const config: Config = {
