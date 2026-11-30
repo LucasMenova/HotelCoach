@@ -1,28 +1,65 @@
 'use client'
 
 /**
- * /settings/security · troca de senha real via Supabase Auth.
+ * /settings/security · senha + verificação em duas etapas (TOTP).
  *
- * Substitui o toast.success() fake em /settings.
- * auth.updateUser({password}) é a API oficial do Supabase.
+ * · Senha: auth.updateUser({password}) (API oficial do Supabase).
+ * · MFA: cadastro com QR/chave manual, códigos de recuperação, remoção com
+ *   reconfirmação (MfaSettingsCard) e política por papel do hotel
+ *   (MfaPolicyCard).
+ * · ?mfa=required&next=… — o middleware traz aqui quem precisa cadastrar
+ *   pela política; depois de ativar, "Continuar" leva ao destino.
+ * · ?recovered=1 — entrou com código de recuperação: cadastrar de novo.
  */
 
-import { useState } from 'react'
+import { Suspense, useCallback, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { ArrowLeft, KeyRound, Save, Eye, EyeOff, AlertCircle, Check, Loader2 } from 'lucide-react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { ArrowLeft, ArrowRight, KeyRound, Save, Eye, EyeOff, AlertCircle, Check, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { Reveal } from '@/components/fx/Motion'
 import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
+import { MfaSettingsCard } from '@/components/auth/MfaSettingsCard'
+import { MfaPolicyCard } from '@/components/auth/MfaPolicyCard'
+import { formatDateBR, type MfaStatus } from '@/components/auth/mfa'
 
 const MIN_LEN = 8
 
+function safeNext(raw: string | null): string | null {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/login')) return null
+  return raw
+}
+
 export default function SecuritySettingsPage() {
+  return (
+    <Suspense fallback={null}>
+      <SecuritySettings />
+    </Suspense>
+  )
+}
+
+function SecuritySettings() {
   const { tt } = useTheme()
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const mfaRequired = searchParams.get('mfa') === 'required'
+  const recovered = searchParams.get('recovered') === '1'
+  const nextPath = safeNext(searchParams.get('next'))
+  const [mfaStatus, setMfaStatus] = useState<MfaStatus | null>(null)
+  const [policyKey, setPolicyKey] = useState(0)
+
+  const lastFactorFlag = useRef<boolean | null>(null)
+
+  // Recarrega a política (adoção da equipe) só quando o próprio fator muda.
+  const onMfaChange = useCallback((st: MfaStatus | null) => {
+    setMfaStatus(st)
+    const flag = !!st?.has_verified_factor
+    if (lastFactorFlag.current !== null && lastFactorFlag.current !== flag) setPolicyKey((k) => k + 1)
+    lastFactorFlag.current = flag
+  }, [])
 
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
@@ -80,9 +117,57 @@ export default function SecuritySettingsPage() {
             {tt('security.title', 'Segurança')}
           </h1>
           <p className="text-sm text-ink-400 mt-2">
-            {tt('security.subtitle', 'Atualize sua senha. Mínimo de 8 caracteres.')}
+            {tt('security.subtitleMfa', 'Senha e verificação em duas etapas.')}
           </p>
         </Reveal>
+
+        {(mfaRequired || recovered) && !mfaStatus?.has_verified_factor && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-[18px] border border-status-attention-border bg-status-attention-soft px-4 py-3.5 text-sm text-status-attention-text"
+          >
+            <ShieldAlert size={18} strokeWidth={1.5} className="mt-0.5 shrink-0" />
+            <div>
+              <p className="font-medium">
+                {recovered
+                  ? tt('security.recoveredTitle', 'Você entrou com um código de recuperação.')
+                  : tt('security.requiredTitle', 'Ative a verificação em duas etapas para continuar.')}
+              </p>
+              <p className="mt-0.5 opacity-90">
+                {recovered
+                  ? tt('security.recoveredBody', 'O autenticador antigo foi desligado. Cadastre o celular de novo.')
+                  : `${tt('security.requiredBody', 'Exigência do hotel para o seu papel')}${
+                      mfaStatus?.requiring_properties?.length
+                        ? ` · ${mfaStatus.requiring_properties.map((p) => p.property_name).filter(Boolean).join(', ')}`
+                        : ''
+                    }.`}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {(mfaRequired || recovered) && mfaStatus?.has_verified_factor && (
+          <div role="status" className="flex flex-col gap-3 rounded-[18px] border border-sage-500/25 bg-sage-500/[0.08] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="inline-flex items-center gap-2 text-sm text-ink-700">
+              <ShieldCheck size={18} strokeWidth={1.5} className="text-sage-600" />
+              {tt('security.readyTitle', 'Verificação ativa. Tudo pronto.')}
+            </p>
+            <button type="button" onClick={() => router.replace(nextPath ?? '/')} className="cc-btn-primary !py-2">
+              {tt('common.continue', 'Continuar')}
+              <ArrowRight size={14} strokeWidth={1.5} />
+            </button>
+          </div>
+        )}
+
+        {!mfaRequired && !recovered && mfaStatus?.required && !mfaStatus.has_verified_factor && mfaStatus.grace_until && !mfaStatus.enforced && (
+          <p className="mono-label">
+            {tt('security.graceNote', 'verificação obrigatória a partir de')} {formatDateBR(mfaStatus.grace_until)}
+          </p>
+        )}
+
+        <MfaSettingsCard onChange={onMfaChange} highlight={mfaRequired || recovered} />
+
+        <MfaPolicyCard refreshKey={policyKey} />
 
         <form
           className="glass-strong rounded-[24px] p-5 md:p-6 space-y-5"

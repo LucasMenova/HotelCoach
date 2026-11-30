@@ -34,6 +34,9 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { InboxSummaryCard } from '@/components/inbox/InboxSummaryCard'
+import { UpsellPulseCard } from '@/components/stay/UpsellPulseCard'
+import { CrmPulseCard } from '@/components/crm/CrmPulseCard'
 
 type Dashboard = {
   ok: boolean
@@ -295,6 +298,15 @@ export default function ManagerDashboard() {
 
             {/* SAÚDE FINANCEIRA — bloco editorial unificado */}
             <FinancialHealth data={data} tt={tt} localeForDate={localeForDate} />
+
+            {/* HÓSPEDE — inbox, upsell/portal e CRM */}
+            <Block title={tt('dashboard.guestRelations', 'Relacionamento')} subtitle={tt('dashboard.guestRelationsSubtitle', 'conversas, ofertas e fidelidade')}>
+              <div className="grid gap-3 md:grid-cols-3">
+                <InboxSummaryCard />
+                <UpsellPulseCard propertyId={currentProperty?.id} />
+                <CrmPulseCard />
+              </div>
+            </Block>
 
             {/* OPERAÇÕES — 4 stats compactos */}
             <Block title={tt('dashboard.operations', 'Operações')} subtitle={tt('dashboard.opsSubtitle', 'o que precisa de atenção agora')}>

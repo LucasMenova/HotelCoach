@@ -725,6 +725,7 @@ DECLARE
   v_run text;
   v_strat numeric;
   v_base_rt text;
+  v_base_name text;
   r record;
   v_occ numeric; v_expected numeric; v_pace numeric;
   d_occ numeric; d_pick numeric; d_stly numeric; d_comp numeric; d_event numeric; d_sold numeric;
@@ -740,6 +741,7 @@ BEGIN
   p_horizon := least(greatest(coalesce(p_horizon, s.horizon_days), 7), 90);
   v_strat := CASE s.strategy WHEN 'conservadora' THEN 0.6 WHEN 'arrojada' THEN 1.4 ELSE 1.0 END;
   v_base_rt := _rev_base_room_type(p_property_id);
+  SELECT name INTO v_base_name FROM room_types WHERE id = v_base_rt;
 
   INSERT INTO rev_rms_runs (property_id, horizon_days, strategy, mode, trigger, actor)
   VALUES (p_property_id, p_horizon, s.strategy, s.mode, p_trigger, p_actor)
@@ -932,7 +934,8 @@ BEGIN
         'key', 'compset', 'label', 'Comp set', 'impact_pct', round(d_comp * v_strat * 100, 1),
         'detail', 'Mediana R$ ' || to_char(r.comp_median, 'FM999G990') || ' · '
                   || CASE WHEN v_gap >= 0 THEN round(v_gap * 100) || '% acima' ELSE round(abs(v_gap) * 100) || '% abaixo' END
-                  || ' da nossa base R$ ' || to_char(r.base_price, 'FM999G990')));
+                  || ' da nossa base (' || coalesce(v_base_name, 'tipo base') || ') R$ '
+                  || to_char(r.base_price, 'FM999G990')));
     END IF;
     IF d_sold <> 0 THEN
       v_drivers := v_drivers || jsonb_build_array(jsonb_build_object(
@@ -1524,7 +1527,7 @@ $$;
 -- Importação em lote (CSV já parseado no cliente). Linhas:
 --   { competitor, stay_date, price, channel?, sold_out?, room_category? }
 -- `competitor` aceita id ou nome (sem diferenciar maiúsculas).
-CREATE OR REPLACE FUNCTION rev_comp_rates_import(p_property_id text, p_rows jsonb, p_source text DEFAULT 'csv')
+CREATE OR REPLACE FUNCTION _rev_comp_rates_import(p_property_id text, p_rows jsonb, p_source text, p_actor text)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
@@ -1538,9 +1541,8 @@ DECLARE
   v_price numeric;
   v_sold boolean;
   v_channel text;
-  v_actor text := coalesce(_rev_actor_profile(), auth.uid()::text);
+  v_actor text := p_actor;
 BEGIN
-  PERFORM _rev_require(p_property_id, 'member');
   IF jsonb_typeof(p_rows) <> 'array' THEN RETURN jsonb_build_object('ok', false, 'error', 'invalid_rows'); END IF;
   IF jsonb_array_length(p_rows) > 3000 THEN RETURN jsonb_build_object('ok', false, 'error', 'too_many_rows'); END IF;
   IF coalesce(p_source, 'csv') NOT IN ('csv', 'provider') THEN p_source := 'csv'; END IF;
@@ -1579,10 +1581,21 @@ BEGIN
   END LOOP;
 
   INSERT INTO event_log (property_id, event_type, source_service, actor_id, actor_role, entity_type, entity_id, payload)
-  VALUES (p_property_id, 'revenue.comp_rates_imported', 'platform', auth.uid()::text, 'manager', 'comp_rates',
+  VALUES (p_property_id, 'revenue.comp_rates_imported', 'platform', coalesce(auth.uid()::text, p_actor),
+          CASE WHEN auth.uid() IS NULL THEN 'system' ELSE 'manager' END, 'comp_rates',
           p_property_id, jsonb_build_object('inserted', v_ok, 'errors', jsonb_array_length(v_err), 'source', p_source));
 
   RETURN jsonb_build_object('ok', true, 'inserted', v_ok, 'total', i, 'errors', v_err);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION rev_comp_rates_import(p_property_id text, p_rows jsonb, p_source text DEFAULT 'csv')
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $$
+BEGIN
+  PERFORM _rev_require(p_property_id, 'member');
+  RETURN _rev_comp_rates_import(p_property_id, p_rows, p_source, coalesce(_rev_actor_profile(), auth.uid()::text));
 END;
 $$;
 
@@ -1747,38 +1760,38 @@ BEGIN
   PERFORM _rev_require(p_property_id, 'member');
   IF p_to - p_from > 90 THEN p_to := p_from + 90; END IF;
 
-  CREATE TEMP TABLE IF NOT EXISTS _rev_parity_latest ON COMMIT DROP AS
-    SELECT * FROM rev_parity_checks WHERE false;
-  TRUNCATE _rev_parity_latest;
-  INSERT INTO _rev_parity_latest
+  WITH latest AS (
     SELECT DISTINCT ON (pc.stay_date, pc.room_type_id, pc.channel) pc.*
       FROM rev_parity_checks pc
      WHERE pc.property_id = p_property_id AND pc.stay_date BETWEEN p_from AND p_to
-     ORDER BY pc.stay_date, pc.room_type_id, pc.channel, pc.collected_at DESC;
-
-  SELECT coalesce(jsonb_agg(jsonb_build_object(
-           'id', l.id, 'stay_date', l.stay_date, 'room_type_id', l.room_type_id, 'room_type_name', rt.name,
-           'channel', l.channel, 'ota_price', l.ota_price, 'direct_price', l.direct_price,
-           'current_direct_price', _rev_direct_price(p_property_id, l.room_type_id, l.stay_date),
-           'diff_pct', l.diff_pct, 'status', l.status, 'source', l.source, 'collected_at', l.collected_at
-         ) ORDER BY l.stay_date, rt.default_price, l.channel), '[]'::jsonb)
-    INTO v_rows
-    FROM _rev_parity_latest l JOIN room_types rt ON rt.id = l.room_type_id;
-
-  SELECT jsonb_build_object(
-           'total', count(*), 'ok', count(*) FILTER (WHERE status = 'ok'),
-           'undercut', count(*) FILTER (WHERE status = 'undercut'),
-           'above', count(*) FILTER (WHERE status = 'above'),
-           'parity_index', CASE WHEN count(*) = 0 THEN NULL
-                                ELSE round(count(*) FILTER (WHERE status <> 'undercut')::numeric / count(*) * 100, 1) END)
-    INTO v_counts FROM _rev_parity_latest;
-
-  SELECT coalesce(jsonb_agg(jsonb_build_object('channel', channel, 'total', total, 'undercut', undercut,
-                                               'avg_diff_pct', avg_diff) ORDER BY channel), '[]'::jsonb)
-    INTO v_channels FROM (
-      SELECT channel, count(*) AS total, count(*) FILTER (WHERE status = 'undercut') AS undercut,
-             round(avg(diff_pct), 1) AS avg_diff
-        FROM _rev_parity_latest GROUP BY channel) x;
+     ORDER BY pc.stay_date, pc.room_type_id, pc.channel, pc.collected_at DESC
+  ),
+  r AS (
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+             'id', l.id, 'stay_date', l.stay_date, 'room_type_id', l.room_type_id, 'room_type_name', rt.name,
+             'channel', l.channel, 'ota_price', l.ota_price, 'direct_price', l.direct_price,
+             'current_direct_price', _rev_direct_price(p_property_id, l.room_type_id, l.stay_date),
+             'diff_pct', l.diff_pct, 'status', l.status, 'source', l.source, 'collected_at', l.collected_at
+           ) ORDER BY l.stay_date, rt.default_price, l.channel), '[]'::jsonb) AS v
+      FROM latest l JOIN room_types rt ON rt.id = l.room_type_id
+  ),
+  c AS (
+    SELECT jsonb_build_object(
+             'total', count(*), 'ok', count(*) FILTER (WHERE status = 'ok'),
+             'undercut', count(*) FILTER (WHERE status = 'undercut'),
+             'above', count(*) FILTER (WHERE status = 'above'),
+             'parity_index', CASE WHEN count(*) = 0 THEN NULL
+                                  ELSE round(count(*) FILTER (WHERE status <> 'undercut')::numeric / count(*) * 100, 1) END) AS v
+      FROM latest
+  ),
+  ch AS (
+    SELECT coalesce(jsonb_agg(jsonb_build_object('channel', channel, 'total', total, 'undercut', undercut,
+                                                 'avg_diff_pct', avg_diff) ORDER BY channel), '[]'::jsonb) AS v
+      FROM (SELECT channel, count(*) AS total, count(*) FILTER (WHERE status = 'undercut') AS undercut,
+                   round(avg(diff_pct), 1) AS avg_diff
+              FROM latest GROUP BY channel) x
+  )
+  SELECT r.v, c.v, ch.v INTO v_rows, v_counts, v_channels FROM r, c, ch;
 
   RETURN jsonb_build_object('ok', true, 'rows', v_rows, 'counts', v_counts, 'channels', v_channels);
 END;
@@ -2579,8 +2592,23 @@ BEGIN
     SELECT p.oid::regprocedure AS sig, p.proname
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public'
-       AND (p.proname LIKE '\_rev\_%' OR p.proname LIKE '\_ai\_%'
-            OR p.proname LIKE 'rev\_%' OR p.proname LIKE 'ai\_%' OR p.proname LIKE 'mcp\_%')
+       -- lista explícita: não mexe em funções de outras migrations
+       AND p.proname = ANY (ARRAY[
+         '_ai_brief_facts', '_ai_daily_brief_store', '_ai_short_name', '_ai_usage_add',
+         '_rev_actor_profile', '_rev_alert_open', '_rev_base_room_type', '_rev_comp_rate_record',
+         '_rev_comp_rates_import', '_rev_direct_price', '_rev_easter', '_rev_parity_record', '_rev_require',
+         '_rev_rms_apply', '_rev_rms_generate', 'ai_brief_facts', 'ai_chat_archive',
+         'ai_chat_messages', 'ai_chat_save_turn', 'ai_chat_threads', 'ai_daily_brief_get',
+         'ai_daily_brief_save', 'ai_reservations_lookup', 'ai_review_context', 'ai_review_reply_get',
+         'ai_review_reply_save', 'ai_usage_summary', 'mcp_call', 'mcp_endpoint_get',
+         'mcp_endpoint_rotate_key', 'mcp_endpoint_save', 'rev_alert_update', 'rev_alerts_list',
+         'rev_comp_grid', 'rev_comp_rate_add', 'rev_comp_rate_history', 'rev_comp_rates_import',
+         'rev_competitor_save', 'rev_competitor_set_active', 'rev_compset_list', 'rev_event_delete',
+         'rev_event_save', 'rev_events_list', 'rev_parity_add', 'rev_parity_import',
+         'rev_parity_overview', 'rev_rms_apply', 'rev_rms_apply_bulk', 'rev_rms_audit',
+         'rev_rms_generate', 'rev_rms_get', 'rev_rms_list', 'rev_rms_reject',
+         'rev_rms_summary', 'rev_rms_undo', 'rev_settings_get', 'rev_settings_save'
+       ])
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', f.sig);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', f.sig);
@@ -2819,7 +2847,51 @@ SELECT s.property_id, s.id,
                  ORDER BY responded_at DESC NULLS LAST LIMIT 6)
 ON CONFLICT (survey_id) DO NOTHING;
 
--- 12.10 MCP: hotel demo configurado (desligado, sem chave) com chamadas de teste.
+-- 12.10 Copiloto: conversa de exemplo do gerente demo, com respostas montadas
+-- a partir dos dados reais do hotel (modelo determinístico, sem IA).
+DO $$
+DECLARE
+  v_uid uuid := '07e6b10e-b0a3-49e9-b570-107a0aa93ba1';
+  v_thread uuid;
+  f jsonb;
+  v_recs text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM auth.users WHERE id = v_uid)
+     OR NOT EXISTS (SELECT 1 FROM properties WHERE id = 'hc-demo-01')
+     OR EXISTS (SELECT 1 FROM ai_threads WHERE property_id = 'hc-demo-01') THEN
+    RETURN;
+  END IF;
+  f := _ai_brief_facts('hc-demo-01', CURRENT_DATE);
+  SELECT string_agg(to_char((x ->> 'data')::date, 'DD/MM') || ' · ' || (x ->> 'tipo') || ': R$ '
+                    || to_char((x ->> 'atual')::numeric, 'FM999G990') || ' para R$ '
+                    || to_char((x ->> 'recomendado')::numeric, 'FM999G990'), E'\n')
+    INTO v_recs FROM jsonb_array_elements(coalesce(f -> 'rms_destaques', '[]'::jsonb)) x;
+
+  INSERT INTO ai_threads (property_id, auth_user_id, title, created_at, updated_at)
+  VALUES ('hc-demo-01', v_uid, 'Como está a semana?', now() - interval '1 day', now() - interval '1 day')
+  RETURNING id INTO v_thread;
+
+  INSERT INTO ai_messages (thread_id, property_id, role, content, created_at) VALUES
+    (v_thread, 'hc-demo-01', 'user', 'Como está a semana?', now() - interval '1 day'),
+    (v_thread, 'hc-demo-01', 'assistant',
+     'Hoje são ' || coalesce(f ->> 'chegadas', '0') || ' chegadas e ' || coalesce(f ->> 'saidas', '0') || ' saídas, com '
+     || coalesce(f ->> 'hospedados', '0') || ' hospedagens em andamento. '
+     || CASE WHEN f ->> 'ocupacao_7d_pct' IS NOT NULL THEN 'A ocupação média dos próximos 7 dias está em ' || (f ->> 'ocupacao_7d_pct') || '%. ' ELSE '' END
+     || CASE WHEN coalesce((f ->> 'rms_pendentes')::int, 0) = 0 THEN 'Nenhuma recomendação de preço pendente.'
+             ELSE (f ->> 'rms_pendentes') || ' recomendações de preço aguardam decisão.' END,
+     now() - interval '1 day' + interval '8 seconds'),
+    (v_thread, 'hc-demo-01', 'user', 'Quais recomendações de preço merecem atenção?', now() - interval '1 day' + interval '1 minute'),
+    (v_thread, 'hc-demo-01', 'assistant',
+     coalesce('As três maiores variações nos próximos 14 dias:' || E'\n' || v_recs,
+              'Nenhuma recomendação pendente nos próximos 14 dias.'),
+     now() - interval '1 day' + interval '68 seconds');
+  UPDATE ai_messages SET model = 'template',
+         tool_calls = '[{"name":"resumo_do_dia","ok":true}]'::jsonb
+   WHERE thread_id = v_thread AND role = 'assistant';
+END;
+$$;
+
+-- 12.11 MCP: hotel demo configurado (desligado, sem chave) com chamadas de teste.
 INSERT INTO mcp_endpoints (property_id, enabled, rate_limit_per_min, instructions, requests_total, last_used_at)
 SELECT 'hc-demo-01', false, 30,
        'Hotel boutique de 11 quartos nos Jardins. Café da manhã incluso na tarifa BAR. Pet friendly com aviso prévio.',
@@ -2842,7 +2914,7 @@ SELECT 'hc-demo-01', x.tool, x.status, x.client, now() - x.ago
  WHERE EXISTS (SELECT 1 FROM properties WHERE id = 'hc-demo-01')
    AND NOT EXISTS (SELECT 1 FROM mcp_request_log WHERE property_id = 'hc-demo-01');
 
--- 12.11 Uso de IA (governança): histórico dos últimos dias no demo.
+-- 12.12 Uso de IA (governança): histórico dos últimos dias no demo.
 INSERT INTO ai_usage_log (property_id, feature, model, key_source, input_tokens, output_tokens, created_at)
 SELECT 'hc-demo-01', x.feature, 'claude-opus-5-5', 'platform', x.inp, x.outp, now() - x.ago
   FROM (VALUES
