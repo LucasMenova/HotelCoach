@@ -49,8 +49,15 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
+        {/* Aplica tema e modo de efeitos antes da primeira pintura (sem flash). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var d=document.documentElement;if(localStorage.getItem('hotel-coach-theme')==='dark')d.classList.add('dark');var f=localStorage.getItem('mh-fx');if(f==='lite'||f==='full')d.dataset.fx=f}catch(e){}",
+          }}
+        />
         <link rel="icon" href={`data:image/svg+xml;utf8,${FAVICON_SVG}`} type="image/svg+xml" />
         {/* apple-touch-icon: PWA do iOS usa pra ícone na tela inicial. SVG aceito iOS 15+. */}
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.svg" />

@@ -13,7 +13,9 @@ export const supabase = createBrowserClient(supabaseUrl, supabasePublishableKey)
 // scripts). Reads SUPABASE_SECRET_KEY at call time so it never leaks into
 // the client bundle.
 export function getServiceClient() {
-  const secretKey = process.env.SUPABASE_SECRET_KEY
+  // SUPABASE_SERVICE_ROLE_KEY é o nome clássico do painel Supabase/Vercel;
+  // aceitamos ambos para não quebrar deploys que usam um ou outro.
+  const secretKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!secretKey) throw new Error('SUPABASE_SECRET_KEY not configured')
   return createClient(supabaseUrl, secretKey)
 }

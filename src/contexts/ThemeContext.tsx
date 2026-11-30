@@ -45,18 +45,32 @@ const ThemeContext = createContext<ThemeContextType>({
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('light')
   const [language, setLanguageState] = useState<Language>('pt-BR')
+  // Só persiste depois de ler o valor salvo. Sem isso, o efeito de escrita
+  // rodava na montagem com o default 'light' e sobrescrevia a preferência
+  // (flash claro a cada carga; no StrictMode a escolha se perdia).
+  const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    const saved = localStorage.getItem('hotel-coach-theme') as Theme | null
-    if (saved) setThemeState(saved)
-    const savedLang = localStorage.getItem('hotel-coach-lang') as Language | null
-    if (savedLang) setLanguageState(savedLang)
+    try {
+      const saved = localStorage.getItem('hotel-coach-theme') as Theme | null
+      if (saved === 'dark' || saved === 'light') setThemeState(saved)
+      const savedLang = localStorage.getItem('hotel-coach-lang') as Language | null
+      if (savedLang) setLanguageState(savedLang)
+    } catch {
+      /* storage bloqueado: segue o default */
+    }
+    setReady(true)
   }, [])
 
   useEffect(() => {
+    if (!ready) return
     document.documentElement.classList.toggle('dark', theme === 'dark')
-    localStorage.setItem('hotel-coach-theme', theme)
-  }, [theme])
+    try {
+      localStorage.setItem('hotel-coach-theme', theme)
+    } catch {
+      /* ignore */
+    }
+  }, [theme, ready])
 
   const setTheme = (t: Theme) => setThemeState(t)
   const toggleTheme = () => setThemeState(prev => prev === 'light' ? 'dark' : 'light')
