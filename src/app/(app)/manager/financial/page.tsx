@@ -157,7 +157,9 @@ export default function ManagerFinancialPage() {
   const [showExpense, setShowExpense] = useState(false)
   const [showCapex, setShowCapex] = useState(false)
 
-  const today = new Date()
+  // Estável entre renders: sem isso `load` muda a cada render e o
+  // usePageBootstrap refaz o fetch em loop (tela piscando no skeleton).
+  const today = useMemo(() => new Date(), [])
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1).toISOString()
   const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 1).toISOString()
 

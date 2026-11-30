@@ -117,7 +117,15 @@ function StatCard({
           />
         ) : null}
       </div>
-      <div className={`num text-[40px] leading-none tracking-[-0.02em] ${toneClass} mb-1.5`}>{display}</div>
+      <div
+        className={`num tracking-[-0.02em] ${toneClass} mb-1.5 ${
+          typeof display === 'string' && display.length > 8
+            ? 'text-[26px] leading-[1.1]'
+            : 'text-[40px] leading-none'
+        }`}
+      >
+        {display}
+      </div>
       {caption ? (
         <div className="mono-label !normal-case !tracking-[0.02em]">{caption}</div>
       ) : null}

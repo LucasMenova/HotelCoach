@@ -126,7 +126,7 @@ export async function HealthBadge() {
     <div className="inline-flex items-center gap-3.5 flex-wrap glass-subtle !rounded-full pl-3 pr-4 py-1.5">
       <span className="inline-flex items-center gap-2">
         <span className={`w-2 h-2 rounded-full ${summaryTone}`} />
-        <span className="cc-kicker !text-ink-700">{summaryLabel}</span>
+        <span className="cc-kicker text-ink-700">{summaryLabel}</span>
       </span>
       <span className="h-3 w-px bg-bone-300" aria-hidden />
       <Dot ok={appOk} label="app" />

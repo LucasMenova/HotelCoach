@@ -7,11 +7,8 @@
  * vidro escuro, dentro do shell claro do Mobius Hotel.
  */
 import { useCallback, useState } from 'react'
-import Link from 'next/link'
 import {
-  Users, Car, Wallet, Clock, MapPin, ChevronRight, Sparkles,
-  Activity, AlertCircle, CheckCircle2, BedDouble, ArrowUpRight,
-  TrendingUp, Star,
+  Car, Clock, MapPin, Sparkles, Activity, BedDouble, Star,
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
