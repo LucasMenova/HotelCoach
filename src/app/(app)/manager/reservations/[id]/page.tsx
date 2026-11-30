@@ -9,7 +9,7 @@ import {
   UserX, Move, Pencil, Split, Receipt, CreditCard, RotateCcw,
   RotateCw, ArrowRightLeft, Printer, Send, Link as LinkIcon, Star,
   History, ChevronDown, ChevronUp, Paperclip, Upload, Trash2,
-  FileText, MessageSquare, Ticket,
+  FileText, MessageSquare, Ticket, Lock, Inbox,
 } from 'lucide-react'
 import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
 import { displayPhone, defaultMessageFor, whatsappUrl } from '@/lib/whatsapp'
@@ -29,6 +29,11 @@ import {
 } from '@/lib/db-mappers'
 import { emitClientEvent } from '@/lib/client-events'
 import { ChargeDialog } from '@/components/payments'
+import { ReservationInbox } from '@/components/inbox/ReservationInbox'
+import { ReservationPortalCard } from '@/components/stay/ReservationPortalCard'
+import { PreCheckinEvidence } from '@/components/checkin/PreCheckinEvidence'
+import { FnrhForm } from '@/components/fiscal/FnrhForm'
+import { FolioTaxPanel } from '@/components/fiscal/FolioTaxPanel'
 import type {
   Reservation, ReservationItem, HotelGuest, Room, RoomType,
   Folio, FolioItem, FolioItemKind, FolioPaymentMethod,
@@ -162,7 +167,7 @@ function toYmd(d: Date): string {
 export default function ReservationDetailPage() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser } = useAuth()
   const propertyId = currentProperty?.id
@@ -205,7 +210,19 @@ export default function ReservationDetailPage() {
   const [checkinUrl, setCheckinUrl] = useState<string | null>(null)
   // Sprint 11 — histórico (event_log) da reserva
   const [history, setHistory] = useState<HistoryEvent[]>([])
-  const [infoTab, setInfoTab] = useState<'history' | 'attachments' | 'comms'>('history')
+  const [infoTab, setInfoTab] = useState<'history' | 'attachments' | 'comms' | 'inbox'>('history')
+  // Night audit (118): explica por que ações da reserva estão travadas.
+  const [auditLock, setAuditLock] = useState<{ closedThrough: string | null; reasons: { action: string; message: string }[] } | null>(null)
+  useEffect(() => {
+    if (!reservationId) return
+    let cancelled = false
+    supabase.rpc('night_audit_lock_status', { p_reservation_id: reservationId }).then(({ data, error }) => {
+      if (cancelled || error || !data) return
+      const r = data as { ok: boolean; locked?: boolean; closed_through?: string | null; reasons?: { action: string; message: string }[] }
+      setAuditLock(r.ok && r.locked ? { closedThrough: r.closed_through ?? null, reasons: r.reasons ?? [] } : null)
+    })
+    return () => { cancelled = true }
+  }, [reservationId, folioItems.length])
   const [historyExpandedId, setHistoryExpandedId] = useState<string | null>(null)
   // Round A1 — anexos (gap Sprint 9)
   const [attachments, setAttachments] = useState<AttachmentRow[]>([])
@@ -1066,7 +1083,7 @@ export default function ReservationDetailPage() {
     if (error) { toast.error(translateRpcError(error, t)); return }
     const result = data as { ok: boolean; token?: string; error?: string }
     if (!result.ok || !result.token) { toast.error(result.error ?? 'Erro'); return }
-    const url = `${window.location.origin}/book/checkin/${result.token}`
+    const url = `${window.location.origin}/checkin/${result.token}`
     setCheckinUrl(url)
     setShowCheckinLink(true)
   }
@@ -1449,6 +1466,23 @@ export default function ReservationDetailPage() {
           </InfoCard>
         </div>
 
+        {auditLock && auditLock.reasons.length > 0 && (
+          <div className="glass-subtle rounded-mh-card mb-6 px-4 py-3 flex items-start gap-3" role="status">
+            <Lock size={16} strokeWidth={1.5} className="text-clay-500 mt-0.5 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm text-ink-700 font-medium">
+                {tt('res.auditLock.title', 'Dia auditado')}
+                {auditLock.closedThrough && <span className="mono-label ml-2">{tt('res.auditLock.through', 'fechado até')} {auditLock.closedThrough}</span>}
+              </p>
+              <ul className="mt-1 space-y-0.5">
+                {auditLock.reasons.map((r) => (
+                  <li key={r.action} className="text-xs text-ink-500">{r.message}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
         {/* Sprint 12 — Pricing avançado: promo + source + cancellation preview */}
         {res && (
           <div className="card-luxury mb-6 p-5">
@@ -1767,6 +1801,12 @@ export default function ReservationDetailPage() {
           </div>
         )}
 
+        {folio && (
+          <div className="mb-6">
+            <FolioTaxPanel folioId={folio.id} onChange={() => { void load() }} />
+          </div>
+        )}
+
         {/* Folios adicionais — criados via split. Mostram resumo só;
             detalhe completo vem em feature futura. Os splits herdam a
             mesma reservation_id, então recarregam junto no load(). */}
@@ -1800,6 +1840,15 @@ export default function ReservationDetailPage() {
           </div>
         )}
 
+        {/* Hóspede e estadia: portal (107/108), pré-check-in (117) e FNRH (110). */}
+        <div className="grid gap-4 lg:grid-cols-2 mb-6">
+          <ReservationPortalCard reservationId={reservationId} hasPhone={!!guest?.phone} hasEmail={!!guest?.email} />
+          <PreCheckinEvidence reservationId={reservationId} />
+        </div>
+        <div className="mb-6">
+          <FnrhForm reservationId={reservationId} compact onChange={() => { void load() }} />
+        </div>
+
         {res.specialRequests && (
           <div className="card-luxury p-4 sm:p-5 mb-6">
             <div className="kicker mb-1.5">{t('res.specialRequests')}</div>
@@ -1818,6 +1867,7 @@ export default function ReservationDetailPage() {
                 { id: 'history' as const, label: 'Histórico', icon: History, count: history.length },
                 { id: 'attachments' as const, label: 'Anexos', icon: Paperclip, count: attachments.length },
                 { id: 'comms' as const, label: 'Comunicações', icon: MessageSquare, count: communications.length },
+                { id: 'inbox' as const, label: tt('res.tab.inbox', 'Conversa'), icon: Inbox, count: 0 },
               ]).map(tab => {
                 const active = infoTab === tab.id
                 const TabIcon = tab.icon
@@ -1834,7 +1884,9 @@ export default function ReservationDetailPage() {
                   >
                     <TabIcon size={13} strokeWidth={1.5} />
                     {tab.label}
-                    <span className={cn('font-mono text-[10px] tabular-nums', active ? 'text-sage-600' : 'text-ink-300')}>{tab.count}</span>
+                    {tab.id !== 'inbox' && (
+                      <span className={cn('font-mono text-[10px] tabular-nums', active ? 'text-sage-600' : 'text-ink-300')}>{tab.count}</span>
+                    )}
                   </button>
                 )
               })}
@@ -1956,6 +2008,12 @@ export default function ReservationDetailPage() {
                   ))}
                 </div>
               )
+            )}
+
+            {infoTab === 'inbox' && (
+              <div className="p-3 sm:p-4">
+                <ReservationInbox reservationId={reservationId} />
+              </div>
             )}
 
             {infoTab === 'history' && (

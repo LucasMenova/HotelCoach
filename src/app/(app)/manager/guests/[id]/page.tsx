@@ -28,6 +28,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { GuestCrmPanel } from '@/components/crm/GuestCrmPanel'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Guest = {
@@ -393,6 +394,9 @@ export default function GuestDetailPage() {
             </div>
           </div>
         )}
+
+        {/* Fidelidade, segmento RFV, tags e consentimentos LGPD (112) */}
+        <GuestCrmPanel guestId={guestId} className="mb-6" />
 
         {/* Notes */}
         <div className="card-luxury p-4 sm:p-5">

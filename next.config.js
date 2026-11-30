@@ -23,6 +23,15 @@ const nextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), notifications=(self), push=(self)' },
         ],
       },
+      // Widget do motor de reservas (migration 116): embutível no site do
+      // hotel. frame-ancestors substitui o X-Frame-Options: DENY acima nos
+      // navegadores atuais — só nesta rota.
+      {
+        source: '/book/:slug/embed',
+        headers: [
+          { key: 'Content-Security-Policy', value: 'frame-ancestors *' },
+        ],
+      },
       // HTML de páginas autenticadas: nunca cacheia no CDN (mas browser pode
       // usar cache via etag). Crítico pra ver fixes na hora — JS/CSS são
       // content-hashed (imutáveis), só o HTML é que precisa revalidar pra

@@ -26,6 +26,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { PreCheckinEvidence } from '@/components/checkin/PreCheckinEvidence'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
 
@@ -306,6 +307,7 @@ function PreCheckinCard({
   onResend: () => void
 }) {
   const status = STATUS_LABEL[item.status]
+  const [showEvidence, setShowEvidence] = useState(false)
   const arrivalSoon = item.days_to_arrival !== null && item.days_to_arrival <= 1
 
   return (
@@ -453,6 +455,18 @@ function PreCheckinCard({
           </div>
         </div>
       )}
+
+      <div className="mt-3 pt-3 border-t border-bone-200">
+        <button type="button" onClick={() => setShowEvidence(v => !v)} aria-expanded={showEvidence}
+          className="cc-btn-ghost !px-3 !py-1.5 !text-xs inline-flex items-center gap-1">
+          <FileText size={12} strokeWidth={1.5} /> {showEvidence ? 'Ocultar evidências' : 'Ver evidências'}
+        </button>
+        {showEvidence && (
+          <div className="mt-3">
+            <PreCheckinEvidence reservationId={item.reservation_id} />
+          </div>
+        )}
+      </div>
     </div>
   )
 }
