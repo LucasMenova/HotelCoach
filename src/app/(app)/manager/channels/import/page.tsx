@@ -38,6 +38,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { reservationMapper } from '@/lib/db-mappers'
 import { emitClientEvent } from '@/lib/client-events'
 import type { Reservation } from '@/lib/types'
@@ -149,17 +150,20 @@ export default function ChannelsPage() {
     if (authLoading || !currentUser) return
     if (!propertyId) return
     setLoadingRecent(true)
-    const { data } = await supabase.from('reservations').select('*')
-      .eq('property_id', propertyId)
-      .neq('channel', 'direct')
-      .neq('channel', 'walk_in')
-      .order('created_at', { ascending: false })
-      .limit(10)
-    setRecent((data ?? []).map(reservationMapper.fromDb))
-    setLoadingRecent(false)
-  }, [propertyId])
+    try {
+      const { data } = await supabase.from('reservations').select('*')
+        .eq('property_id', propertyId)
+        .neq('channel', 'direct')
+        .neq('channel', 'walk_in')
+        .order('created_at', { ascending: false })
+        .limit(10)
+      setRecent((data ?? []).map(reservationMapper.fromDb))
+    } finally {
+      setLoadingRecent(false)
+    }
+  }, [propertyId, authLoading, currentUser])
 
-  useEffect(() => { loadRecent() }, [loadRecent])
+  usePageBootstrap(loadRecent, setLoadingRecent)
 
   const onPickFile = (f: File) => {
     setFile(f)

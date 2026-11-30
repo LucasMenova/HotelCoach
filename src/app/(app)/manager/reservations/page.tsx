@@ -2,7 +2,6 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
 import {
   Calendar, Plus, X, User, LogIn, LogOut, Ban, Zap,
   Users as UsersIcon, BedDouble, Globe, Phone, Heart, EyeOff, Lock,
@@ -215,8 +214,6 @@ export default function ReservationsPage() {
   const { currentProperty } = useProperty()
   const { isOwner, isManager } = useAuth()
   const propertyId = currentProperty?.id
-  const searchParams = useSearchParams()
-  const prefillWaitlistId = searchParams?.get('prefill_waitlist') ?? null
   const prefillDone = useRef(false)
 
   const [loading, setLoading] = useState(true)
@@ -288,8 +285,11 @@ export default function ReservationsPage() {
   usePageBootstrap(load, setLoading)
 
   // Lista de espera → reserva: /manager/reservations?prefill_waitlist=<id>
+  // (lido de window.location para não exigir Suspense com useSearchParams)
   useEffect(() => {
-    if (!propertyId || !prefillWaitlistId || prefillDone.current) return
+    if (!propertyId || prefillDone.current) return
+    const prefillWaitlistId = new URLSearchParams(window.location.search).get('prefill_waitlist')
+    if (!prefillWaitlistId) return
     prefillDone.current = true
     void (async () => {
       const { data } = await supabase.from('reservation_waitlist')
@@ -315,7 +315,7 @@ export default function ReservationsPage() {
       })
       setShowForm(true)
     })()
-  }, [propertyId, prefillWaitlistId, tt])
+  }, [propertyId, tt])
 
   // Atalhos (desktop): Ctrl+N nova reserva, Esc fecha o formulário aberto.
   useEffect(() => {

@@ -28,6 +28,7 @@ import {
   roomMapper, roomTypeMapper, folioMapper, folioItemMapper,
 } from '@/lib/db-mappers'
 import { emitClientEvent } from '@/lib/client-events'
+import { ChargeDialog } from '@/components/payments'
 import type {
   Reservation, ReservationItem, HotelGuest, Room, RoomType,
   Folio, FolioItem, FolioItemKind, FolioPaymentMethod,
@@ -158,41 +159,12 @@ function toYmd(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
-// Sign & ledger classification for each folio_item kind.
-// charges increase the balance, payments reduce it.
-//   - charges (sign +1, goes into total_charges): room, tax, extra, service, minibar, food_beverage, laundry
-//   - discount (sign -1, goes into total_charges as a negative): reduces what we bill
-//   - payment (sign -1, goes into total_payments): guest pays us
-//   - refund  (sign +1, reduces total_payments): we give money back to guest
-//   - adjustment: user-controlled sign (accept negative input) — treated as charge line
-function ledgerClassify(kind: FolioItemKind, raw: number): {
-  signedAmount: number           // what goes in folio_items.amount
-  chargesDelta: number           // delta to folios.total_charges
-  paymentsDelta: number          // delta to folios.total_payments
-} {
-  const abs = Math.abs(raw)
-  const sign = Math.sign(raw) || 1
-  switch (kind) {
-    case 'payment':
-      return { signedAmount: -abs, chargesDelta: 0, paymentsDelta: +abs }
-    case 'refund':
-      return { signedAmount: +abs, chargesDelta: 0, paymentsDelta: -abs }
-    case 'discount':
-      return { signedAmount: -abs, chargesDelta: -abs, paymentsDelta: 0 }
-    case 'adjustment':
-      return { signedAmount: abs * sign, chargesDelta: abs * sign, paymentsDelta: 0 }
-    default:
-      // room, tax, extra, service, minibar, food_beverage, laundry
-      return { signedAmount: +abs, chargesDelta: +abs, paymentsDelta: 0 }
-  }
-}
-
 export default function ReservationDetailPage() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
   const { t } = useTheme()
   const { currentProperty } = useProperty()
-  const { currentUser, loading: authLoading } = useAuth()
+  const { currentUser } = useAuth()
   const propertyId = currentProperty?.id
   const reservationId = params.id
 
@@ -207,6 +179,7 @@ export default function ReservationDetailPage() {
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([])
   const [companionGuests, setCompanionGuests] = useState<HotelGuest[]>([])
   const [showCharge, setShowCharge] = useState(false)
+  const [showChargeDialog, setShowChargeDialog] = useState(false)
   const [chargeForm, setChargeForm] = useState<ChargeForm>(emptyCharge)
   const [showCancel, setShowCancel] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
@@ -261,155 +234,154 @@ export default function ReservationDetailPage() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    // Aguardar auth resolver — sem session as queries com RLS retornam
-    // vazio e o detalhe renderiza sem dados (bug do "precisa dar F5").
-    if (authLoading || !currentUser) return
+    // usePageBootstrap só chama load() com auth e propriedade resolvidas.
     if (!propertyId || !reservationId) return
     setLoading(true)
+    try {
+      const { data: rData, error: rErr } = await supabase
+        .from('reservations').select('*')
+        .eq('id', reservationId).eq('property_id', propertyId).maybeSingle()
+      if (rErr) { toast.error(rErr.message); return }
+      if (!rData) { toast.error(t('res.notFound')); router.push('/manager/reservations'); return }
+      const reservation = reservationMapper.fromDb(rData)
+      setRes(reservation)
 
-    const { data: rData, error: rErr } = await supabase
-      .from('reservations').select('*')
-      .eq('id', reservationId).eq('property_id', propertyId).maybeSingle()
-    if (rErr) { toast.error(rErr.message); setLoading(false); return }
-    if (!rData) { toast.error(t('res.notFound')); router.push('/manager/reservations'); return }
-    const reservation = reservationMapper.fromDb(rData)
-    setRes(reservation)
+      const [itemsRes, foliosRes, roomsRes, typesRes] = await Promise.all([
+        supabase.from('reservation_items').select('*').eq('reservation_id', reservationId),
+        supabase.from('folios').select('*').eq('reservation_id', reservationId).order('opened_at'),
+        supabase.from('rooms').select('*').eq('property_id', propertyId).eq('active', true).order('number'),
+        supabase.from('room_types').select('*').eq('property_id', propertyId).order('display_order'),
+      ])
+      const loadedItems = (itemsRes.data ?? []).map(reservationItemMapper.fromDb)
+      setItems(loadedItems)
+      setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
+      setRoomTypes((typesRes.data ?? []).map(roomTypeMapper.fromDb))
 
-    const [itemsRes, foliosRes, roomsRes, typesRes] = await Promise.all([
-      supabase.from('reservation_items').select('*').eq('reservation_id', reservationId),
-      supabase.from('folios').select('*').eq('reservation_id', reservationId).order('opened_at'),
-      supabase.from('rooms').select('*').eq('property_id', propertyId).eq('active', true).order('number'),
-      supabase.from('room_types').select('*').eq('property_id', propertyId).order('display_order'),
-    ])
-    const loadedItems = (itemsRes.data ?? []).map(reservationItemMapper.fromDb)
-    setItems(loadedItems)
-    setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
-    setRoomTypes((typesRes.data ?? []).map(roomTypeMapper.fromDb))
-
-    if (reservation.primaryGuestId) {
-      const { data: gData } = await supabase
-        .from('hotel_guests').select('*')
-        .eq('id', reservation.primaryGuestId).maybeSingle()
-      if (gData) setGuest(hotelGuestMapper.fromDb(gData))
-    }
-
-    // All folios for this reservation (primary + any splits). We still
-    // highlight the "first" one as the default folio for the charge UI,
-    // but now the split modal needs the list too.
-    const allFolios = (foliosRes.data ?? []).map(folioMapper.fromDb)
-    setFolios(allFolios)
-    const primaryFolio = allFolios[0] ?? null
-    setFolio(primaryFolio)
-    if (primaryFolio) {
-      const { data: fiData } = await supabase
-        .from('folio_items').select('*')
-        .eq('folio_id', primaryFolio.id)
-        .order('posted_at')
-      setFolioItems((fiData ?? []).map(folioItemMapper.fromDb))
-    }
-
-    // Companion guests — everyone in guest_stays for this reservation's
-    // item(s) EXCEPT the primary. Used by the split-folio picker so Lucas
-    // can send a sub-folio to an accompanying guest.
-    const itemIds = loadedItems.map(it => it.id)
-    if (itemIds.length > 0) {
-      const { data: staysData } = await supabase
-        .from('guest_stays')
-        .select('hotel_guest_id, is_primary')
-        .in('reservation_item_id', itemIds)
-      const companionIds = Array.from(new Set(
-        (staysData ?? [])
-          .filter(s => !s.is_primary && s.hotel_guest_id !== reservation.primaryGuestId)
-          .map(s => s.hotel_guest_id as string)
-          .filter(Boolean),
-      ))
-      if (companionIds.length > 0) {
-        const { data: companionsData } = await supabase
+      if (reservation.primaryGuestId) {
+        const { data: gData } = await supabase
           .from('hotel_guests').select('*')
-          .in('id', companionIds)
-        setCompanionGuests((companionsData ?? []).map(hotelGuestMapper.fromDb))
+          .eq('id', reservation.primaryGuestId).maybeSingle()
+        if (gData) setGuest(hotelGuestMapper.fromDb(gData))
+      }
+
+      // All folios for this reservation (primary + any splits). We still
+      // highlight the "first" one as the default folio for the charge UI,
+      // but now the split modal needs the list too.
+      const allFolios = (foliosRes.data ?? []).map(folioMapper.fromDb)
+      setFolios(allFolios)
+      const primaryFolio = allFolios[0] ?? null
+      setFolio(primaryFolio)
+      if (primaryFolio) {
+        const { data: fiData } = await supabase
+          .from('folio_items').select('*')
+          .eq('folio_id', primaryFolio.id)
+          .order('posted_at')
+        setFolioItems((fiData ?? []).map(folioItemMapper.fromDb))
+      }
+
+      // Companion guests — everyone in guest_stays for this reservation's
+      // item(s) EXCEPT the primary. Used by the split-folio picker so Lucas
+      // can send a sub-folio to an accompanying guest.
+      const itemIds = loadedItems.map(it => it.id)
+      if (itemIds.length > 0) {
+        const { data: staysData } = await supabase
+          .from('guest_stays')
+          .select('hotel_guest_id, is_primary')
+          .in('reservation_item_id', itemIds)
+        const companionIds = Array.from(new Set(
+          (staysData ?? [])
+            .filter(s => !s.is_primary && s.hotel_guest_id !== reservation.primaryGuestId)
+            .map(s => s.hotel_guest_id as string)
+            .filter(Boolean),
+        ))
+        if (companionIds.length > 0) {
+          const { data: companionsData } = await supabase
+            .from('hotel_guests').select('*')
+            .in('id', companionIds)
+          setCompanionGuests((companionsData ?? []).map(hotelGuestMapper.fromDb))
+        } else {
+          setCompanionGuests([])
+        }
       } else {
         setCompanionGuests([])
       }
-    } else {
-      setCompanionGuests([])
-    }
 
-    // Sprint 11 — histórico (event_log) da reserva específica.
-    // Cobre: events com entity_id = reservation.id (reserva direto)
-    // + events de folios/items dela (via filtro client-side por payload.reservationId
-    // ou folio_id matching). Pra MVP, busca os 2 cenários em paralelo:
-    // (1) entity_type='reservation' AND entity_id=res.id
-    // (2) qualquer event com payload->reservationId = res.id
-    const [byEntity, byPayload] = await Promise.all([
-      supabase.rpc('audit_log_search', {
-        p_property_id: propertyId,
-        p_event_type: null,
-        p_entity_type: 'reservation',
-        p_entity_id: reservationId,
-        p_actor_id: null,
-        p_from_date: null,
-        p_to_date: null,
-        p_limit: 100,
-      }),
-      // Busca eventos cujo payload referencia esta reserva (folio.*, room.*).
-      // Filtra client-side já que pgsql jsonb path é desnecessário pra
-      // volume tão pequeno (1 reserva = ~50 eventos no máximo).
-      supabase.from('event_log').select('id, event_type, actor_id, entity_type, entity_id, payload, created_at')
-        .eq('property_id', propertyId)
-        .or(`entity_id.eq.${reservationId},payload->>reservationId.eq.${reservationId}`)
-        .order('created_at', { ascending: false })
-        .limit(150),
-    ])
+      // Sprint 11 — histórico (event_log) da reserva específica.
+      // Cobre: events com entity_id = reservation.id (reserva direto)
+      // + events de folios/items dela (via filtro client-side por payload.reservationId
+      // ou folio_id matching). Pra MVP, busca os 2 cenários em paralelo:
+      // (1) entity_type='reservation' AND entity_id=res.id
+      // (2) qualquer event com payload->reservationId = res.id
+      const [byEntity, byPayload] = await Promise.all([
+        supabase.rpc('audit_log_search', {
+          p_property_id: propertyId,
+          p_event_type: null,
+          p_entity_type: 'reservation',
+          p_entity_id: reservationId,
+          p_actor_id: null,
+          p_from_date: null,
+          p_to_date: null,
+          p_limit: 100,
+        }),
+        // Busca eventos cujo payload referencia esta reserva (folio.*, room.*).
+        // Filtra client-side já que pgsql jsonb path é desnecessário pra
+        // volume tão pequeno (1 reserva = ~50 eventos no máximo).
+        supabase.from('event_log').select('id, event_type, actor_id, entity_type, entity_id, payload, created_at')
+          .eq('property_id', propertyId)
+          .or(`entity_id.eq.${reservationId},payload->>reservationId.eq.${reservationId}`)
+          .order('created_at', { ascending: false })
+          .limit(150),
+      ])
 
-    const eventsMap = new Map<string, HistoryEvent>()
-    if (byEntity.data && (byEntity.data as { ok: boolean; events?: HistoryEvent[] }).ok) {
-      ;((byEntity.data as { events: HistoryEvent[] }).events).forEach(ev => eventsMap.set(ev.id, ev))
-    }
-    const actorIds = new Set<string>()
-    ;(byPayload.data ?? []).forEach((row) => {
-      const r = row as { id: string; event_type: string; actor_id: string | null;
-        entity_type: string; entity_id: string;
-        payload: Record<string, unknown>; created_at: string }
-      if (!eventsMap.has(r.id)) {
-        eventsMap.set(r.id, { ...r, actor_name: null })
-        if (r.actor_id) actorIds.add(r.actor_id)
+      const eventsMap = new Map<string, HistoryEvent>()
+      if (byEntity.data && (byEntity.data as { ok: boolean; events?: HistoryEvent[] }).ok) {
+        ;((byEntity.data as { events: HistoryEvent[] }).events).forEach(ev => eventsMap.set(ev.id, ev))
       }
-    })
-
-    // Resolve actor_name pra os eventos que vieram por payload (não tem JOIN)
-    if (actorIds.size > 0) {
-      const { data: profs } = await supabase.from('profiles')
-        .select('id, name').in('id', Array.from(actorIds))
-      const profMap = new Map((profs ?? []).map(p => [p.id, p.name as string | null]))
-      eventsMap.forEach((ev, key) => {
-        if (!ev.actor_name && ev.actor_id) {
-          eventsMap.set(key, { ...ev, actor_name: profMap.get(ev.actor_id) ?? null })
+      const actorIds = new Set<string>()
+      ;(byPayload.data ?? []).forEach((row) => {
+        const r = row as { id: string; event_type: string; actor_id: string | null;
+          entity_type: string; entity_id: string;
+          payload: Record<string, unknown>; created_at: string }
+        if (!eventsMap.has(r.id)) {
+          eventsMap.set(r.id, { ...r, actor_name: null })
+          if (r.actor_id) actorIds.add(r.actor_id)
         }
       })
+
+      // Resolve actor_name pra os eventos que vieram por payload (não tem JOIN)
+      if (actorIds.size > 0) {
+        const { data: profs } = await supabase.from('profiles')
+          .select('id, name').in('id', Array.from(actorIds))
+        const profMap = new Map((profs ?? []).map(p => [p.id, p.name as string | null]))
+        eventsMap.forEach((ev, key) => {
+          if (!ev.actor_name && ev.actor_id) {
+            eventsMap.set(key, { ...ev, actor_name: profMap.get(ev.actor_id) ?? null })
+          }
+        })
+      }
+
+      setHistory(Array.from(eventsMap.values()).sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      ))
+
+      // Round A1 — anexos
+      const { data: attRows } = await supabase
+        .from('reservation_attachments').select('*')
+        .eq('reservation_id', reservationId)
+        .order('uploaded_at', { ascending: false })
+      setAttachments((attRows ?? []) as AttachmentRow[])
+
+      // Round B2 — comunicações
+      const { data: commRows } = await supabase
+        .from('reservation_communications')
+        .select('id, kind, channel, recipient, subject, content, status, sent_at, created_at')
+        .eq('reservation_id', reservationId)
+        .order('created_at', { ascending: false })
+        .limit(50)
+      setCommunications((commRows ?? []) as CommunicationRow[])
+    } finally {
+      setLoading(false)
     }
-
-    setHistory(Array.from(eventsMap.values()).sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    ))
-
-    // Round A1 — anexos
-    const { data: attRows } = await supabase
-      .from('reservation_attachments').select('*')
-      .eq('reservation_id', reservationId)
-      .order('uploaded_at', { ascending: false })
-    setAttachments((attRows ?? []) as AttachmentRow[])
-
-    // Round B2 — comunicações
-    const { data: commRows } = await supabase
-      .from('reservation_communications')
-      .select('id, kind, channel, recipient, subject, content, status, sent_at, created_at')
-      .eq('reservation_id', reservationId)
-      .order('created_at', { ascending: false })
-      .limit(50)
-    setCommunications((commRows ?? []) as CommunicationRow[])
-
-    setLoading(false)
   }, [propertyId, reservationId, router, t])
 
   usePageBootstrap(load, setLoading)
@@ -1162,24 +1134,11 @@ export default function ReservationDetailPage() {
     await load()
   }
 
-  // Sprint 7: criar pagamento online (PIX/cartão/boleto) a partir do folio
-  const createOnlinePayment = async () => {
+  // Cobrança online (Pix/cartão/boleto/link) pelo ChargeDialog de
+  // pagamentos (109): o pagamento confirmado é lançado no folio no servidor.
+  const createOnlinePayment = () => {
     if (!folio || !guest) return
-    setBusy(true)
-    const { data, error } = await supabase.rpc('payment_queue_from_folio', {
-      p_folio_id: folio.id,
-      p_amount: null,
-      p_method: 'auto',
-      p_customer_name: guest.fullName,
-      p_customer_email: guest.email ?? null,
-      p_description: `Cobrança ${res?.confirmationCode ?? folio.id}`,
-    })
-    setBusy(false)
-    if (error) { toast.error(error.message); return }
-    const result = data as { ok: boolean; payment_id?: string; error?: string }
-    if (!result.ok) { toast.error(result.error ?? 'Erro'); return }
-    toast.success('Cobrança criada — verifique em /manager/billing')
-    await load()
+    setShowChargeDialog(true)
   }
 
   const postCharge = async () => {
@@ -1189,45 +1148,23 @@ export default function ReservationDetailPage() {
     if (!chargeForm.description.trim()) { toast.error(t('res.descRequired')); return }
     setBusy(true)
 
-    const { signedAmount, chargesDelta, paymentsDelta } = ledgerClassify(chargeForm.kind, raw)
-    const id = `fi-${Date.now()}`
-
-    const { error } = await supabase.from('folio_items').insert({
-      id,
-      folio_id: folio.id,
-      property_id: propertyId,
-      kind: chargeForm.kind,
-      posted_at: new Date().toISOString(),
-      description: chargeForm.description.trim(),
-      quantity: 1,
-      unit_price: Math.abs(raw),
-      amount: signedAmount,
-      tax_amount: 0,
-      payment_method: chargeForm.paymentMethod || null,
-      fiscal_status: 'not_applicable',
-      posted_by: currentUser?.id ?? null,
-      metadata: {},
-    })
-    if (error) { toast.error(error.message); setBusy(false); return }
-
-    // Recompute folio totals using the ledger classification
-    const newCharges = folio.totalCharges + chargesDelta
-    const newPayments = folio.totalPayments + paymentsDelta
-    await supabase.from('folios').update({
-      total_charges: newCharges,
-      total_payments: newPayments,
-      balance: newCharges - newPayments,
-    }).eq('id', folio.id)
-
-    const isPaymentLike = chargeForm.kind === 'payment' || chargeForm.kind === 'refund'
-    emitClientEvent({
-      type: isPaymentLike ? 'folio.payment_posted' : 'folio.charge_posted',
-      entityType: 'folio_item', entityId: id, propertyId,
-      payload: {
-        folioId: folio.id, kind: chargeForm.kind,
-        amount: signedAmount, actorId: currentUser?.id,
-      },
-    })
+    // Lançamento e totais do folio calculados no servidor (post_folio_item):
+    // sinal pelo tipo, recálculo a partir do razão e evento no event_log.
+    try {
+      const { data, error } = await supabase.rpc('post_folio_item', {
+        p_folio_id: folio.id,
+        p_kind: chargeForm.kind,
+        p_amount: raw,
+        p_description: chargeForm.description.trim(),
+        p_payment_method: chargeForm.paymentMethod || null,
+      })
+      if (error) { toast.error(translateRpc(error, t)); setBusy(false); return }
+      if (!(data as { ok?: boolean } | null)?.ok) { toast.error(t('common.error')); setBusy(false); return }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('common.error'))
+      setBusy(false)
+      return
+    }
 
     const successMsg =
       chargeForm.kind === 'payment' ? t('res.paymentPosted') :
@@ -1582,7 +1519,16 @@ export default function ReservationDetailPage() {
                 )}
                 <div className="text-xs text-ink-500 mt-1">
                   Canal: <span className="font-medium">{res.channel}</span>
+                  {res.externalRef && (
+                    <> · ref. <span className="font-mono">{res.externalRef}</span></>
+                  )}
+                  {typeof res.sourceMetadata?.channel_manager === 'string' && (
+                    <> · via {String(res.sourceMetadata.channel_manager)}</>
+                  )}
                 </div>
+                {res.sourceMetadata?.overbooked === true && (
+                  <div className="text-xs text-status-alert-text mt-1">Entrou do canal acima do inventário (overbooking).</div>
+                )}
                 {res.commissionPct != null && res.commissionPct > 0 && (
                   <div className="text-xs text-clay-600 tabular-nums mt-1">
                     Comissão: {res.commissionPct.toFixed(1)}% · R$ {(res.commissionAmount ?? 0).toFixed(2)}
@@ -2453,6 +2399,22 @@ export default function ReservationDetailPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {folio && guest && (
+        <ChargeDialog
+          open={showChargeDialog}
+          onClose={() => setShowChargeDialog(false)}
+          propertyId={propertyId}
+          folioId={folio.id}
+          reservationId={res.id}
+          defaultAmount={folio.balance}
+          customer={{ name: guest.fullName, email: guest.email ?? null, phone: guest.phone ?? null, cpf: guest.documentType === 'cpf' ? guest.documentNumber ?? null : null }}
+          description={`${t('res.title')} ${res.confirmationCode}`}
+          referenceType="folio"
+          referenceId={folio.id}
+          onPaid={() => { void load() }}
+        />
       )}
 
       {showCharge && folio && (

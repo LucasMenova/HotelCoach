@@ -25,6 +25,7 @@ import toast from 'react-hot-toast'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { reservationMapper, reservationItemMapper, hotelGuestMapper } from '@/lib/db-mappers'
 import type { Reservation, ReservationItem, Room, HotelGuest } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -90,61 +91,64 @@ export function RoomCalendar({ propertyId, rooms }: Props) {
     if (authLoading || !currentUser) return
     if (!propertyId) return
     setLoading(true)
+    try {
 
-    // reservation_items that overlap this month:
-    //   check_in_date <= lastDay AND check_out_date > firstDay
-    const { data: itemsData, error: itemsErr } = await supabase
-      .from('reservation_items')
-      .select('*')
-      .eq('property_id', propertyId)
-      .lte('check_in_date', toYmd(lastDay))
-      .gt('check_out_date', toYmd(firstDay))
-    if (itemsErr) { toast.error(itemsErr.message); setLoading(false); return }
+      // reservation_items that overlap this month:
+      //   check_in_date <= lastDay AND check_out_date > firstDay
+      const { data: itemsData, error: itemsErr } = await supabase
+        .from('reservation_items')
+        .select('*')
+        .eq('property_id', propertyId)
+        .lte('check_in_date', toYmd(lastDay))
+        .gt('check_out_date', toYmd(firstDay))
+      if (itemsErr) { toast.error(itemsErr.message); return }
 
-    const loadedItems = (itemsData ?? []).map(reservationItemMapper.fromDb)
-    const resIds = Array.from(new Set(loadedItems.map(i => i.reservationId)))
-    if (resIds.length === 0) {
-      setItems([]); setReservations([]); setGuestsById(new Map())
-      setLoading(false); return
-    }
-
-    const { data: resData } = await supabase
-      .from('reservations').select('*')
-      .in('id', resIds)
-
-    const loadedReservations = (resData ?? []).map(reservationMapper.fromDb)
-
-    // Filter out terminal-without-room reservations — they shouldn't hold
-    // room capacity on the calendar.
-    const active = loadedReservations.filter(r =>
-      r.status !== 'cancelled' && r.status !== 'no_show',
-    )
-    const activeIds = new Set(active.map(r => r.id))
-
-    const visibleItems = loadedItems.filter(
-      i => i.roomId && activeIds.has(i.reservationId),
-    )
-
-    const guestIds = Array.from(new Set(
-      active.map(r => r.primaryGuestId).filter(Boolean) as string[],
-    ))
-    const newGuestsMap = new Map<string, HotelGuest>()
-    if (guestIds.length > 0) {
-      const { data: gData } = await supabase
-        .from('hotel_guests').select('*')
-        .in('id', guestIds)
-      for (const g of (gData ?? []).map(hotelGuestMapper.fromDb)) {
-        newGuestsMap.set(g.id, g)
+      const loadedItems = (itemsData ?? []).map(reservationItemMapper.fromDb)
+      const resIds = Array.from(new Set(loadedItems.map(i => i.reservationId)))
+      if (resIds.length === 0) {
+        setItems([]); setReservations([]); setGuestsById(new Map())
+        return
       }
-    }
 
-    setItems(visibleItems)
-    setReservations(active)
-    setGuestsById(newGuestsMap)
-    setLoading(false)
+      const { data: resData } = await supabase
+        .from('reservations').select('*')
+        .in('id', resIds)
+
+      const loadedReservations = (resData ?? []).map(reservationMapper.fromDb)
+
+      // Filter out terminal-without-room reservations — they shouldn't hold
+      // room capacity on the calendar.
+      const active = loadedReservations.filter(r =>
+        r.status !== 'cancelled' && r.status !== 'no_show',
+      )
+      const activeIds = new Set(active.map(r => r.id))
+
+      const visibleItems = loadedItems.filter(
+        i => i.roomId && activeIds.has(i.reservationId),
+      )
+
+      const guestIds = Array.from(new Set(
+        active.map(r => r.primaryGuestId).filter(Boolean) as string[],
+      ))
+      const newGuestsMap = new Map<string, HotelGuest>()
+      if (guestIds.length > 0) {
+        const { data: gData } = await supabase
+          .from('hotel_guests').select('*')
+          .in('id', guestIds)
+        for (const g of (gData ?? []).map(hotelGuestMapper.fromDb)) {
+          newGuestsMap.set(g.id, g)
+        }
+      }
+
+      setItems(visibleItems)
+      setReservations(active)
+      setGuestsById(newGuestsMap)
+    } finally {
+      setLoading(false)
+    }
   }, [propertyId, firstDay, lastDay, authLoading, currentUser])
 
-  useEffect(() => { load() }, [load])
+  usePageBootstrap(load, setLoading)
 
   const resById = useMemo(() => {
     const m = new Map<string, Reservation>()

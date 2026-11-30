@@ -31,7 +31,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { translateRpcError } from '@/lib/rpc-errors'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { cn } from '@/lib/utils'
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Dashboard = {
   ok: boolean
@@ -88,7 +88,7 @@ const PUSH_LABEL: Record<SalesStop['push_status'], { label: string; cls: string 
 }
 
 function fmtDay(ymd: string): string {
-  return new Date(`${ymd}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+  return new Date(`${ymd}T12:00:00`).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })
 }
 
 const VENDOR_LABEL: Record<string, { label: string; emoji: string }> = {

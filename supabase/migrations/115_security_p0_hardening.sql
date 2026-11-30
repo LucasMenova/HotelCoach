@@ -16,7 +16,8 @@
 --   §4  Funções SECURITY DEFINER sem checagem: dashboards admin_* liam dados
 --       de todos os hotéis com a chave anon; call_platform_cron,
 --       channel_log_sync, pms_post_missing_nightlies e pms_release_room_if_free
---       executáveis por anon. Agora só service_role.
+--       executáveis por anon. Agora só service_role. 28 RPCs de dinheiro e
+--       reserva (estorno, caixa, tarifa, cancelamento…) exigem owner/manager.
 --   §5  Correções pontuais: push (endpoint validado), handle_new_auth_user
 --       (papel e is_admin não vêm de dado controlado pelo usuário),
 --       submit_pre_checkin (#10), LGPD fail-closed (#7) com as colunas reais,
@@ -352,6 +353,109 @@ BEGIN
     CONTINUE WHEN to_regprocedure(f) IS NULL;
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated, service_role', f);
+  END LOOP;
+END $$;
+
+-- 4.2 RPCs de dinheiro/reserva que só checavam membership: staff estornava
+--     item de folio, fechava caixa, mudava tarifa em massa, cancelava reserva
+--     e nota fiscal direto pelo PostgREST (nenhuma tela /staff usa estas RPCs).
+--     Sem reescrever cada corpo: a implementação vira _sec_impl_<nome> (sem
+--     EXECUTE para clientes) e um wrapper com a MESMA assinatura exige
+--     owner/manager do hotel da entidade. Service role passa (edge
+--     functions, cron); entidade inexistente cai na resposta da própria
+--     implementação. Ficam fora as que 118 redefine depois desta migration
+--     (run/preview_night_audit, city_ledger_post_charge/transfer_folio) e a
+--     emissão fiscal da 110 (decisão de papel do domínio fiscal) — patch
+--     sugerido no relatório de segurança.
+CREATE OR REPLACE FUNCTION public.sec_require_role(p_property_id text, p_roles text[])
+RETURNS void
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF public.sec_is_trusted_backend() OR p_property_id IS NULL THEN
+    RETURN;
+  END IF;
+  IF coalesce(user_role_for(p_property_id), '') <> ALL (p_roles) THEN
+    RAISE EXCEPTION 'forbidden: requires % of the property', array_to_string(p_roles, ' or ')
+      USING ERRCODE = '42501';
+  END IF;
+END;
+$$;
+
+DO $$
+DECLARE
+  g        record;
+  v_oid    oid;
+  v_args   text;
+  v_ident  text;
+  v_names  text;
+  v_res    text;
+  v_impl   text;
+  v_auth   boolean;
+  v_svc    boolean;
+BEGIN
+  FOR g IN SELECT * FROM (VALUES
+      ('apply_promo_code', 'reservation'), ('remove_promo_code', 'reservation'),
+      ('auto_apply_package_discount', 'reservation'), ('generate_pre_checkin_token', 'reservation'),
+      ('cancel_reservation', 'reservation'),
+      ('approve_pre_checkin', 'pre_checkin'), ('reject_pre_checkin', 'pre_checkin'),
+      ('budget_vs_actual', 'property'), ('budget_year_summary', 'property'),
+      ('bulk_update_rates', 'property'), ('analytics_cancellations', 'property'),
+      ('close_cash_day', 'property'), ('preview_cash_day', 'property'), ('open_cashier_session', 'property'),
+      ('list_corporate_accounts_with_balance', 'property'), ('list_promo_codes_with_stats', 'property'),
+      ('close_cashier_session', 'cashier_session'),
+      ('cancel_fiscal_invoice', 'invoice'),
+      ('fb_close_order', 'fb_order'), ('fb_register_payment', 'fb_order'), ('fb_payment_methods_report', 'fb_outlet'),
+      ('mark_folio_proforma_sent', 'folio'), ('payment_queue_from_folio', 'folio'), ('split_folio', 'source_folio'),
+      ('post_taxes_on_folio_item', 'folio_item'), ('transfer_folio_item', 'folio_item'), ('void_folio_item', 'folio_item'),
+      ('mice_add_invoice_item', 'event')
+    ) AS t(fn, kind)
+  LOOP
+    v_impl := '_sec_impl_' || g.fn;
+    SELECT p.oid INTO v_oid FROM pg_proc p
+     WHERE p.pronamespace = 'public'::regnamespace AND p.proname = g.fn
+       AND p.prorettype = 'jsonb'::regtype AND NOT p.proretset AND p.proargmodes IS NULL;
+    CONTINUE WHEN v_oid IS NULL;
+    CONTINUE WHEN EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname = v_impl);
+
+    v_args  := pg_get_function_arguments(v_oid);
+    v_ident := pg_get_function_identity_arguments(v_oid);
+    SELECT string_agg(quote_ident(a.n), ', ' ORDER BY a.i) INTO v_names
+      FROM pg_proc p, unnest(p.proargnames) WITH ORDINALITY AS a(n, i) WHERE p.oid = v_oid;
+    v_res := CASE g.kind
+      WHEN 'property'        THEN 'p_property_id'
+      WHEN 'reservation'     THEN '(SELECT x.property_id FROM public.reservations x WHERE x.id = p_reservation_id)'
+      WHEN 'pre_checkin'     THEN '(SELECT x.property_id FROM public.reservation_pre_checkin_data x WHERE x.id = p_pre_checkin_id)'
+      WHEN 'cashier_session' THEN '(SELECT x.property_id FROM public.cashier_sessions x WHERE x.id = p_session_id)'
+      WHEN 'invoice'         THEN '(SELECT x.property_id FROM public.fiscal_invoices x WHERE x.id = p_invoice_id)'
+      WHEN 'fb_order'        THEN '(SELECT x.property_id FROM public.fb_orders x WHERE x.id = p_order_id)'
+      WHEN 'fb_outlet'       THEN '(SELECT x.property_id FROM public.fb_outlets x WHERE x.id = p_outlet_id)'
+      WHEN 'folio'           THEN '(SELECT x.property_id FROM public.folios x WHERE x.id = p_folio_id)'
+      WHEN 'source_folio'    THEN '(SELECT x.property_id FROM public.folios x WHERE x.id = p_source_folio_id)'
+      WHEN 'folio_item'      THEN '(SELECT x.property_id FROM public.folio_items x WHERE x.id = p_folio_item_id)'
+      WHEN 'event'           THEN '(SELECT x.property_id FROM public.events x WHERE x.id = p_event_id)'
+    END;
+    v_auth := has_function_privilege('authenticated', v_oid, 'EXECUTE');
+    v_svc  := has_function_privilege('service_role', v_oid, 'EXECUTE');
+
+    EXECUTE format('ALTER FUNCTION public.%I(%s) RENAME TO %I', g.fn, v_ident, v_impl);
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%I(%s) FROM PUBLIC, anon, authenticated, service_role', v_impl, v_ident);
+    EXECUTE format($w$
+      CREATE FUNCTION public.%1$I(%2$s) RETURNS jsonb
+      LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+      AS $f$
+      BEGIN
+        PERFORM public.sec_require_role(%3$s, ARRAY['owner', 'manager']);
+        RETURN public.%4$I(%5$s);
+      END
+      $f$
+    $w$, g.fn, v_args, v_res, v_impl, v_names);
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%I(%s) FROM PUBLIC, anon', g.fn, v_ident);
+    IF v_auth THEN EXECUTE format('GRANT EXECUTE ON FUNCTION public.%I(%s) TO authenticated', g.fn, v_ident); END IF;
+    IF v_svc  THEN EXECUTE format('GRANT EXECUTE ON FUNCTION public.%I(%s) TO service_role', g.fn, v_ident); END IF;
+    EXECUTE format('COMMENT ON FUNCTION public.%I(%s) IS %L', g.fn, v_ident,
+                   'Gate owner/manager (migration 115) sobre ' || v_impl || '.');
   END LOOP;
 END $$;
 

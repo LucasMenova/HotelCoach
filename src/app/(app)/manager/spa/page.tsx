@@ -801,6 +801,7 @@ function AppointmentModal({
             )}
           </div>
         )}
+        <ConfirmHost />
       </div>
     </div>
   )

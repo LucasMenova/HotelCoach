@@ -253,10 +253,11 @@ export default function IntegrationsPage() {
 
                   <div className="mt-auto flex flex-wrap gap-2">
                     {spec.managedAt ? (
-                      <Link href={spec.managedAt} className="cc-btn-secondary !py-2 !text-xs">
+                      <Link href={spec.managedAt} className="cc-btn-ghost !py-2 !text-xs">
                         Gerenciar <ExternalLink size={12} strokeWidth={1.5} />
                       </Link>
-                    ) : (
+                    ) : null}
+                    {(
                       <>
                         <button type="button" onClick={() => openForm(spec)} className="cc-btn-secondary !py-2 !text-xs">
                           <Plug size={13} strokeWidth={1.5} />

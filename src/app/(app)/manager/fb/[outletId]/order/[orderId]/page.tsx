@@ -23,6 +23,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
 
 type OrderItem = {
   id: string
@@ -131,28 +132,32 @@ export default function OrderDetailPage() {
   const [showCloseModal, setShowCloseModal] = useState(false)
   const [showTransferModal, setShowTransferModal] = useState(false)
   const [showLinkModal, setShowLinkModal] = useState(false)
+  const { confirm, ConfirmHost } = useConfirm()
 
   const load = useCallback(async () => {
     if (authLoading || !currentUser || !orderId) return
     setLoading(true)
-    const [oRes, mRes] = await Promise.all([
-      supabase.rpc('fb_get_order', { p_order_id: orderId }),
-      supabase.rpc('fb_get_menu', { p_outlet_id: outletId }),
-    ])
-    if (!oRes.error && oRes.data) {
-      const r = oRes.data as { ok: boolean; order?: Order; error?: string }
-      if (!r.ok) {
-        toast.error(r.error || 'Comanda não encontrada')
-        router.push(`/manager/fb/${outletId}`)
-        return
+    try {
+      const [oRes, mRes] = await Promise.all([
+        supabase.rpc('fb_get_order', { p_order_id: orderId }),
+        supabase.rpc('fb_get_menu', { p_outlet_id: outletId }),
+      ])
+      if (!oRes.error && oRes.data) {
+        const r = oRes.data as { ok: boolean; order?: Order; error?: string }
+        if (!r.ok) {
+          toast.error(r.error || 'Comanda não encontrada')
+          router.push(`/manager/fb/${outletId}`)
+          return
+        }
+        setOrder(r.order ?? null)
       }
-      setOrder(r.order ?? null)
+      if (!mRes.error && mRes.data) {
+        const r = mRes.data as { ok: boolean; menu: MenuCategory[] }
+        setMenu(r?.menu ?? [])
+      }
+    } finally {
+      setLoading(false)
     }
-    if (!mRes.error && mRes.data) {
-      const r = mRes.data as { ok: boolean; menu: MenuCategory[] }
-      setMenu(r?.menu ?? [])
-    }
-    setLoading(false)
   }, [authLoading, currentUser, orderId, outletId, router])
 
   usePageBootstrap(load, setLoading)
@@ -183,7 +188,8 @@ export default function OrderDetailPage() {
   }
 
   async function handleRemoveItem(itemId: string) {
-    if (!confirm('Cancelar este item?')) return
+    const ok = await confirm({ title: 'Cancelar este item?', description: 'O item sai da comanda e da cozinha.', confirmLabel: 'Cancelar item', cancelLabel: 'Voltar', variant: 'danger' })
+    if (!ok) return
     const { data, error } = await supabase.rpc('fb_remove_item', {
       p_order_item_id: itemId, p_reason: 'cancelado pelo garçom',
     })
@@ -515,6 +521,7 @@ export default function OrderDetailPage() {
         <LinkReservationModal order={order} onClose={() => setShowLinkModal(false)}
           onSuccess={() => { setShowLinkModal(false); load() }} />
       )}
+      <ConfirmHost />
     </div>
   )
 }
@@ -570,21 +577,32 @@ function CloseOrderModal({
     }
 
     setBusy(true)
-    const { data, error } = await supabase.rpc('fb_register_payment', {
-      p_order_id: order.id,
-      p_amount: amt,
-      p_method: method,
-      p_reservation_id: method === 'charge_to_room' ? selectedRes : null,
-      p_payer_name: payerName.trim() || null,
-      p_reference: reference.trim() || null,
-      p_notes: null,
-    })
+    // Valor total → fb_close_order (quita o restante e fecha a comanda numa
+    // operação); parcial → fb_register_payment.
+    const { data, error } = mode === 'full'
+      ? await supabase.rpc('fb_close_order', {
+          p_order_id: order.id,
+          p_method: method,
+          p_reservation_id: method === 'charge_to_room' ? selectedRes : null,
+          p_reference: reference.trim() || null,
+          p_notes: payerName.trim() ? `Pagante: ${payerName.trim()}` : null,
+        })
+      : await supabase.rpc('fb_register_payment', {
+          p_order_id: order.id,
+          p_amount: amt,
+          p_method: method,
+          p_reservation_id: method === 'charge_to_room' ? selectedRes : null,
+          p_payer_name: payerName.trim() || null,
+          p_reference: reference.trim() || null,
+          p_notes: null,
+        })
     setBusy(false)
     if (error) { toast.error(error.message); return }
     const r = data as { ok: boolean; error?: string; order_closed?: boolean; remaining?: number }
     if (!r.ok) {
       toast.error(r.error === 'no_open_folio_for_reservation' ? 'Reserva não tem folio aberto' :
                   r.error === 'amount_exceeds_remaining' ? 'Valor excede o restante' :
+                  r.error === 'already_closed' ? 'Comanda já fechada' :
                   r.error || 'Erro ao registrar pagamento')
       return
     }

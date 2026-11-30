@@ -32,6 +32,7 @@ import type { LaundryOrder, LaundryStatus, LaundryKind, Room } from '@/lib/types
 import { Reveal } from '@/components/fx/Motion'
 import { useFx } from '@/components/fx/FxProvider'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
 
 const KIND_LABEL: Record<LaundryKind, { label: string; icon: typeof User }> = {
   guest: { label: 'Hóspede', icon: User },
@@ -90,6 +91,7 @@ export default function LaundryPage() {
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
+  const { confirm, ConfirmHost } = useConfirm()
   const [orders, setOrders] = useState<LaundryOrder[]>([])
   const [rooms, setRooms] = useState<Room[]>([])
   const [showForm, setShowForm] = useState(false)
@@ -100,13 +102,16 @@ export default function LaundryPage() {
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
-    const [ordersRes, roomsRes] = await Promise.all([
-      supabase.from('laundry_orders').select('*').eq('property_id', propertyId).order('requested_at', { ascending: false }),
-      supabase.from('rooms').select('*').eq('property_id', propertyId).eq('active', true).order('number'),
-    ])
-    setOrders((ordersRes.data ?? []).map(laundryOrderMapper.fromDb))
-    setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
-    setLoading(false)
+    try {
+      const [ordersRes, roomsRes] = await Promise.all([
+        supabase.from('laundry_orders').select('*').eq('property_id', propertyId).order('requested_at', { ascending: false }),
+        supabase.from('rooms').select('*').eq('property_id', propertyId).eq('active', true).order('number'),
+      ])
+      setOrders((ordersRes.data ?? []).map(laundryOrderMapper.fromDb))
+      setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
+    } finally {
+      setLoading(false)
+    }
   }, [propertyId])
 
   usePageBootstrap(load, setLoading)
@@ -149,7 +154,7 @@ export default function LaundryPage() {
   }
 
   const cancel = async (order: LaundryOrder) => {
-    if (!confirm('Cancelar esta ordem?')) return
+    if (!(await confirm({ title: 'Cancelar esta ordem?', description: 'A ordem sai da fila da lavanderia.', confirmLabel: 'Cancelar ordem', cancelLabel: 'Voltar', variant: 'danger' }))) return
     await advance(order, 'cancelled')
   }
 
@@ -423,6 +428,7 @@ export default function LaundryPage() {
           </div>
         )}
       </div>
+      <ConfirmHost />
     </div>
   )
 }

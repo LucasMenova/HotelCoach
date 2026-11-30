@@ -82,6 +82,11 @@ const RANGES = [
   { id: 'ytd',  label: 'Ano' },
 ]
 
+const MEAL_PLAN_LABEL: Record<string, string> = {
+  ep: 'Só hospedagem (EP)', cp: 'Café da manhã (CP)', map: 'Meia pensão (MAP)',
+  ap: 'Pensão completa (AP)', ai: 'All inclusive', unknown: 'Sem tarifa',
+}
+
 function getDateRange(rangeId: string): { start: string; end: string } {
   const today = new Date(); today.setHours(0,0,0,0)
   const end = new Date(today)
@@ -108,19 +113,22 @@ export default function AnalyticsPage() {
   const [guests, setGuests] = useState<GuestRow[]>([])
   const [channels, setChannels] = useState<ChannelRow[]>([])
   const [cancels, setCancels] = useState<CancelStats | null>(null)
+  const [mealPlans, setMealPlans] = useState<Array<{ meal_plan: string; count: number; revenue: number }>>([])
 
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
+    try {
     const { start, end } = getDateRange(range)
     const year = new Date().getFullYear()
 
-    const [a, b, c, d, e] = await Promise.all([
+    const [a, b, c, d, e, f] = await Promise.all([
       supabase.rpc('analytics_revpar_adr', { p_property_id: propertyId, p_start_date: start, p_end_date: end }),
       supabase.rpc('analytics_occupancy_history', { p_property_id: propertyId, p_year: year }),
       supabase.rpc('analytics_top_guests', { p_property_id: propertyId, p_limit: 10, p_order_by: 'spend' }),
       supabase.rpc('analytics_revenue_by_channel', { p_property_id: propertyId, p_start_date: start, p_end_date: end }),
       supabase.rpc('analytics_cancellations', { p_property_id: propertyId, p_start_date: start, p_end_date: end }),
+      supabase.rpc('analytics_meal_plan_breakdown', { p_property_id: propertyId, p_date_from: start, p_date_to: end }),
     ])
 
     if (a.data?.ok) setRevpar(a.data)
@@ -128,8 +136,10 @@ export default function AnalyticsPage() {
     if (c.data?.ok) setGuests(c.data.guests ?? [])
     if (d.data?.ok) setChannels(d.data.channels ?? [])
     if (e.data?.ok) setCancels(e.data)
-
-    setLoading(false)
+    setMealPlans(f.data?.ok ? (f.data.by_meal_plan ?? []) : [])
+    } finally {
+      setLoading(false)
+    }
   }, [propertyId, range])
 
   usePageBootstrap(load, setLoading)
@@ -375,6 +385,35 @@ export default function AnalyticsPage() {
                   </div>
                 </div>
               </div>
+            )}
+          </Panel>
+        </Reveal>
+
+        {/* Regime de alimentação */}
+        <Reveal delay={0.18}>
+          <Panel kicker="Tarifas" title="Regime de alimentação" meta={`${mealPlans.reduce((n, m) => n + Number(m.count), 0)} reservas`}>
+            {mealPlans.length === 0 ? (
+              <ChartEmpty loading={loading} />
+            ) : (
+              <ul className="divide-y divide-bone-200">
+                {(() => {
+                  const total = mealPlans.reduce((n, m) => n + Number(m.revenue), 0) || 1
+                  return mealPlans.map(m => (
+                    <li key={m.meal_plan} className="py-2.5 grid grid-cols-[1fr_auto] gap-3 items-center">
+                      <div className="min-w-0">
+                        <div className="text-sm text-ink-700">{MEAL_PLAN_LABEL[m.meal_plan] ?? m.meal_plan}</div>
+                        <div className="mt-1 h-1.5 rounded-full bg-bone-100 overflow-hidden">
+                          <div className="h-full rounded-full bg-sage-500" style={{ width: `${(Number(m.revenue) / total) * 100}%` }} />
+                        </div>
+                      </div>
+                      <div className="text-right font-mono text-[12px] tabular-nums text-ink-700">
+                        {Number(m.revenue).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })}
+                        <div className="mono-label">{m.count} reservas</div>
+                      </div>
+                    </li>
+                  ))
+                })()}
+              </ul>
             )}
           </Panel>
         </Reveal>

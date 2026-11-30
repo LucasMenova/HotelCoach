@@ -211,7 +211,6 @@ export function ReceiptOcrModal({
         <div className="space-y-3">
           <div className="flex gap-3 items-start">
             {previewUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img src={previewUrl} alt={tt('ocr.preview', 'Recibo')} className="h-24 w-20 object-cover rounded-[10px] border border-cc-border" />
             ) : (
               <span className="h-24 w-20 rounded-[10px] border border-cc-border flex items-center justify-center text-ink-300"><FileImage size={20} strokeWidth={1.5} /></span>

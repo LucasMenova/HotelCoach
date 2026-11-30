@@ -23,6 +23,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
 
 type Campaign = {
   id: string
@@ -107,6 +108,7 @@ export default function CampaignDetailPage() {
   const campaignId = String(params?.id ?? '')
 
   const [loading, setLoading] = useState(true)
+  const { confirm, ConfirmHost } = useConfirm()
   const [campaign, setCampaign] = useState<Campaign | null>(null)
   const [recipients, setRecipients] = useState<Recipient[]>([])
   const [sending, setSending] = useState(false)
@@ -114,27 +116,30 @@ export default function CampaignDetailPage() {
   const load = useCallback(async () => {
     if (authLoading || !currentUser || !propertyId || !campaignId) return
     setLoading(true)
-    const [listRes, recRes] = await Promise.all([
-      supabase.rpc('campaign_list', { p_property_id: propertyId, p_status_filter: 'all' }),
-      supabase.rpc('campaign_recipients_list', { p_campaign_id: campaignId }),
-    ])
-    if (!listRes.error) {
-      const r = listRes.data as { ok: boolean; campaigns: Campaign[] } | null
-      const found = (r?.campaigns ?? []).find(c => c.id === campaignId)
-      setCampaign(found ?? null)
+    try {
+      const [listRes, recRes] = await Promise.all([
+        supabase.rpc('campaign_list', { p_property_id: propertyId, p_status_filter: 'all' }),
+        supabase.rpc('campaign_recipients_list', { p_campaign_id: campaignId }),
+      ])
+      if (!listRes.error) {
+        const r = listRes.data as { ok: boolean; campaigns: Campaign[] } | null
+        const found = (r?.campaigns ?? []).find(c => c.id === campaignId)
+        setCampaign(found ?? null)
+      }
+      if (!recRes.error) {
+        const r = recRes.data as { ok: boolean; recipients: Recipient[] } | null
+        setRecipients(r?.recipients ?? [])
+      }
+    } finally {
+      setLoading(false)
     }
-    if (!recRes.error) {
-      const r = recRes.data as { ok: boolean; recipients: Recipient[] } | null
-      setRecipients(r?.recipients ?? [])
-    }
-    setLoading(false)
-  }, [propertyId, campaignId])
+  }, [propertyId, campaignId, authLoading, currentUser])
 
   usePageBootstrap(load, setLoading)
 
   const sendNow = async () => {
     if (!campaign) return
-    if (!confirm(`Enviar a campanha "${campaign.name}" agora? Esta ação não pode ser desfeita.`)) return
+    if (!(await confirm({ title: `Enviar "${campaign.name}" agora?`, description: 'O envio não pode ser desfeito.', confirmLabel: 'Enviar campanha' }))) return
     setSending(true)
     const { data, error } = await supabase.rpc('campaign_send', { p_campaign_id: campaignId })
     setSending(false)
@@ -348,6 +353,7 @@ export default function CampaignDetailPage() {
           </section>
         </Reveal>
       </div>
+      <ConfirmHost />
     </div>
   )
 }

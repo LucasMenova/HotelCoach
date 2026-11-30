@@ -225,6 +225,30 @@ export const INTEGRATIONS: KindSpec[] = [
         config: [],
         secrets: [],
       },
+      {
+        id: 'channex',
+        name: 'Channex',
+        description: 'Channel manager white-label com API aberta: ARI, reservas e webhooks.',
+        docsUrl: 'https://docs.channex.io',
+        config: [
+          { key: 'property_id', label: 'Property ID (Channex)', placeholder: 'UUID da propriedade no Channex', required: true },
+          {
+            key: 'api_base_url',
+            label: 'URL da API',
+            type: 'url',
+            placeholder: 'https://app.channex.io/api/v1',
+            hint: 'Em branco: staging no modo sandbox, app.channex.io no modo produção.',
+          },
+        ],
+        secrets: [
+          { key: 'api_key', label: 'user-api-key', required: true },
+          {
+            key: 'webhook_token',
+            label: 'Token do webhook',
+            hint: 'Mesmo valor do header x-mobius-webhook-token configurado no webhook do Channex (URL: /api/channels/channex/webhook).',
+          },
+        ],
+      },
     ],
   },
   {

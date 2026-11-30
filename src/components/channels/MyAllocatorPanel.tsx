@@ -29,6 +29,7 @@ import {
 import toast from 'react-hot-toast'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
 
 type Connection = {
   id: string
@@ -84,6 +85,7 @@ const fmtTime = (iso: string | null) => {
 
 export function MyAllocatorPanel({ propertyId }: { propertyId: string }) {
   const [loading, setLoading] = useState(true)
+  const { confirm, ConfirmHost } = useConfirm()
   const [connection, setConnection] = useState<Connection | null>(null)
   const [showConnect, setShowConnect] = useState(false)
   const [showMapping, setShowMapping] = useState(false)
@@ -105,29 +107,31 @@ export function MyAllocatorPanel({ propertyId }: { propertyId: string }) {
   // ─── Load ──────────────────────────────────────────────────────────
   const load = useCallback(async () => {
     setLoading(true)
-    const [statusRes, rtRes] = await Promise.all([
-      supabase.rpc('channel_get_status', { p_property_id: propertyId }),
-      supabase.from('room_types')
-        .select('id, code, name')
-        .eq('property_id', propertyId)
-        .eq('active', true)
-        .order('display_order'),
-    ])
+    try {
+      const [statusRes, rtRes] = await Promise.all([
+        supabase.rpc('channel_get_status', { p_property_id: propertyId }),
+        supabase.from('room_types')
+          .select('id, code, name')
+          .eq('property_id', propertyId)
+          .eq('active', true)
+          .order('display_order'),
+      ])
 
-    const list = (statusRes.data?.connections ?? []) as Connection[]
-    const myalloc = list.find(c => c.vendor === 'myallocator') ?? null
-    setConnection(myalloc)
-    setDomusRoomTypes(rtRes.data ?? [])
+      const list = (statusRes.data?.connections ?? []) as Connection[]
+      const myalloc = list.find(c => c.vendor === 'myallocator') ?? null
+      setConnection(myalloc)
+      setDomusRoomTypes(rtRes.data ?? [])
 
-    if (myalloc) {
-      const { data: m } = await supabase
-        .from('channel_mappings')
-        .select('*')
-        .eq('connection_id', myalloc.id)
-      setMappings(m ?? [])
+      if (myalloc) {
+        const { data: m } = await supabase
+          .from('channel_mappings')
+          .select('*')
+          .eq('connection_id', myalloc.id)
+        setMappings(m ?? [])
+      }
+    } finally {
+      setLoading(false)
     }
-
-    setLoading(false)
   }, [propertyId])
 
   useEffect(() => { load() }, [load])
@@ -156,7 +160,7 @@ export function MyAllocatorPanel({ propertyId }: { propertyId: string }) {
         return
       }
       toast.success(j.mock_mode
-        ? 'Conexão salva (modo mock — credenciais Mobius Hotel pendentes)'
+        ? 'Conexão salva como pendente: credenciais de vendor do MyAllocator ainda não configuradas na plataforma.'
         : `Conectado: ${j.property_name || 'MyAllocator'}`,
       )
       setShowConnect(false)
@@ -184,29 +188,25 @@ export function MyAllocatorPanel({ propertyId }: { propertyId: string }) {
   // ─── Save mapping ──────────────────────────────────────────────────
   const saveMapping = async (domusRoomTypeId: string, external: ExternalRoomType | null) => {
     if (!connection) return
-    if (!external) {
-      // Desativar mapping
-      const existing = mappings.find(m => m.domus_room_type_id === domusRoomTypeId)
-      if (existing) {
-        await supabase.from('channel_mappings').update({ active: false }).eq('id', existing.id)
-      }
-    } else {
-      const existing = mappings.find(m => m.domus_room_type_id === domusRoomTypeId)
-      if (existing) {
-        await supabase.from('channel_mappings').update({
-          external_room_type_id: external.ota_room_id,
-          external_room_type_name: external.ota_room_name,
-          active: true,
-        }).eq('id', existing.id)
-      } else {
-        await supabase.from('channel_mappings').insert({
-          connection_id: connection.id,
-          domus_room_type_id: domusRoomTypeId,
-          external_room_type_id: external.ota_room_id,
-          external_room_type_name: external.ota_room_name,
-          active: true,
+    const existing = mappings.find(m => m.domus_room_type_id === domusRoomTypeId)
+    // Escrita só por RPC com checagem de papel (channel_mapping_upsert/delete).
+    const { data: res, error } = !external
+      ? existing
+        ? await supabase.rpc('channel_mapping_delete', { p_mapping_id: existing.id })
+        : { data: { ok: true }, error: null }
+      : await supabase.rpc('channel_mapping_upsert', {
+          p_connection_id: connection.id,
+          p_domus_room_type_id: domusRoomTypeId,
+          p_external_room_type_id: external.ota_room_id,
+          p_external_room_type_name: external.ota_room_name,
+          p_external_rate_plan_id: existing?.external_rate_plan_id ?? null,
+          p_external_rate_plan_name: null,
+          p_domus_rate_plan_id: null,
+          p_active: true,
         })
-      }
+    if (error || !(res as { ok?: boolean } | null)?.ok) {
+      toast.error(error?.message ?? (res as { error?: string } | null)?.error ?? 'Não foi possível salvar.')
+      return
     }
     const { data } = await supabase.from('channel_mappings').select('*').eq('connection_id', connection.id)
     setMappings(data ?? [])
@@ -221,7 +221,7 @@ export function MyAllocatorPanel({ propertyId }: { propertyId: string }) {
       const r = await fetch('/api/channels/myallocator/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ connection_id: connection.id, days: 90 }),
+        body: JSON.stringify({ connection_id: connection.id, days: 365 }),
       })
       const j = await r.json()
       if (!r.ok || !j.ok) {
@@ -236,7 +236,7 @@ export function MyAllocatorPanel({ propertyId }: { propertyId: string }) {
   // ─── Disconnect ────────────────────────────────────────────────────
   const disconnect = async () => {
     if (!connection) return
-    if (!confirm('Desconectar do MyAllocator? Reservas já recebidas não serão apagadas.')) return
+    if (!(await confirm({ title: 'Desconectar do MyAllocator?', description: 'Reservas já recebidas não são apagadas.', confirmLabel: 'Desconectar', variant: 'danger' }))) return
     await fetch('/api/channels/myallocator/disconnect', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -574,6 +574,7 @@ export function MyAllocatorPanel({ propertyId }: { propertyId: string }) {
           )}
         </div>
       )}
+      <ConfirmHost />
     </div>
   )
 }

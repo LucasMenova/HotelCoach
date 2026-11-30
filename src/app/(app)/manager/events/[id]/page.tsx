@@ -126,13 +126,16 @@ export default function EventDetailPage() {
   const load = useCallback(async () => {
     if (authLoading || !currentUser || !eventId) return
     setLoading(true)
-    const { data, error } = await supabase.rpc('mice_get_event', { p_event_id: eventId })
-    if (!error && data) {
-      const r = data as { ok: boolean; event?: EventDetail; error?: string }
-      if (!r.ok) { toast.error(r.error || 'Evento não encontrado'); setLoading(false); return }
-      setEvt(r.event ?? null)
+    try {
+      const { data, error } = await supabase.rpc('mice_get_event', { p_event_id: eventId })
+      if (!error && data) {
+        const r = data as { ok: boolean; event?: EventDetail; error?: string }
+        if (!r.ok) { toast.error(r.error || 'Evento não encontrado'); return }
+        setEvt(r.event ?? null)
+      }
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }, [authLoading, currentUser, eventId])
 
   usePageBootstrap(load, setLoading)
@@ -688,6 +691,9 @@ function ContractTab({
           </div>
         )}
       </div>
+      {c.status !== 'signed' && c.status !== 'cancelled' && (
+        <SignContractForm contractId={c.id} defaultName={event.organizer_name} defaultDoc={event.organizer_doc || ''} onSigned={onChange} />
+      )}
       {c.status === 'signed' && c.signed_by_name && (
         <div className="mt-5 pt-5 border-t border-cc-border">
           <div className="kicker !text-[10px] mb-1">Assinado por</div>
@@ -700,6 +706,45 @@ function ContractTab({
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+// Registra a assinatura de um contrato pendente (mice_sign_contract):
+// contrato → assinado, evento → contrato assinado.
+function SignContractForm({ contractId, defaultName, defaultDoc, onSigned }: {
+  contractId: string; defaultName: string; defaultDoc: string; onSigned: () => void
+}) {
+  const [name, setName] = useState(defaultName)
+  const [doc, setDoc] = useState(defaultDoc)
+  const [busy, setBusy] = useState(false)
+
+  async function sign() {
+    if (!name.trim() || !doc.trim()) { toast.error('Informe nome e documento de quem assina'); return }
+    setBusy(true)
+    try {
+      const { data, error } = await supabase.rpc('mice_sign_contract', {
+        p_contract_id: contractId, p_signed_by_name: name.trim(), p_signed_by_doc: doc.trim(),
+      })
+      const r = data as { ok: boolean; error?: string } | null
+      if (error || !r?.ok) { toast.error('Não foi possível registrar a assinatura. Tente de novo em um momento.'); return }
+      toast.success('Contrato assinado')
+      onSigned()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-5 pt-5 border-t border-cc-border space-y-3">
+      <div className="kicker !text-[10px]">Registrar assinatura</div>
+      <div className="grid gap-2 sm:grid-cols-[1fr_200px_auto]">
+        <input value={name} onChange={e => setName(e.target.value)} placeholder="Nome de quem assina" aria-label="Nome de quem assina" className="input !py-2 !text-sm" />
+        <input value={doc} onChange={e => setDoc(e.target.value)} placeholder="CPF ou CNPJ" aria-label="Documento" className="input !py-2 !text-sm font-mono" />
+        <button type="button" onClick={sign} disabled={busy} className="cc-btn-secondary">
+          <FileText size={14} strokeWidth={1.5} />{busy ? 'Registrando…' : 'Assinado'}
+        </button>
+      </div>
     </div>
   )
 }

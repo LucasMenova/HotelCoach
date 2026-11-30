@@ -21,6 +21,7 @@ import { Reveal, CountUp } from '@/components/fx/Motion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { translateRpcError } from '@/lib/rpc-errors'
 import toast from 'react-hot-toast'
+import Link from 'next/link'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
@@ -116,25 +117,28 @@ export default function BillingPage() {
     if (authLoading || !currentUser) return
     if (!propertyId) return
     setLoading(true)
+    try {
 
-    const [invRes, payRes, accRes, sesRes, profRes] = await Promise.all([
-      supabase.from('fiscal_invoices').select('*').eq('property_id', propertyId).order('created_at', { ascending: false }).limit(100),
-      supabase.from('payments').select('*').eq('property_id', propertyId).order('created_at', { ascending: false }).limit(100),
-      supabase.from('city_ledger_accounts').select('*').eq('property_id', propertyId).order('name'),
-      supabase.from('cashier_sessions').select('*').eq('property_id', propertyId).order('opened_at', { ascending: false }).limit(50),
-      supabase.from('profiles').select('id, name').eq('property_id', propertyId),
-    ])
-    setInvoices((invRes.data ?? []) as FiscalInvoice[])
-    setPayments((payRes.data ?? []) as Payment[])
-    setAccounts((accRes.data ?? []) as CityLedgerAccount[])
-    setSessions((sesRes.data ?? []) as CashierSession[])
-    const m = new Map<string, string>()
-    ;(profRes.data ?? []).forEach((p: { id: string; name: string | null }) => {
-      m.set(p.id, p.name ?? p.id)
-    })
-    setProfilesById(m)
-    setLoading(false)
-  }, [propertyId])
+      const [invRes, payRes, accRes, sesRes, profRes] = await Promise.all([
+        supabase.from('fiscal_invoices').select('*').eq('property_id', propertyId).order('created_at', { ascending: false }).limit(100),
+        supabase.from('payments').select('*').eq('property_id', propertyId).order('created_at', { ascending: false }).limit(100),
+        supabase.from('city_ledger_accounts').select('*').eq('property_id', propertyId).order('name'),
+        supabase.from('cashier_sessions').select('*').eq('property_id', propertyId).order('opened_at', { ascending: false }).limit(50),
+        supabase.from('profiles').select('id, name').eq('property_id', propertyId),
+      ])
+      setInvoices((invRes.data ?? []) as FiscalInvoice[])
+      setPayments((payRes.data ?? []) as Payment[])
+      setAccounts((accRes.data ?? []) as CityLedgerAccount[])
+      setSessions((sesRes.data ?? []) as CashierSession[])
+      const m = new Map<string, string>()
+      ;(profRes.data ?? []).forEach((p: { id: string; name: string | null }) => {
+        m.set(p.id, p.name ?? p.id)
+      })
+      setProfilesById(m)
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId, authLoading, currentUser])
 
   usePageBootstrap(load, setLoading)
 
@@ -251,6 +255,11 @@ export default function BillingPage() {
         <div key={tab} className="animate-fade-in">
           {tab === 'invoices' && <InvoicesTab invoices={invoices} onRefresh={load} />}
           {tab === 'payments' && <PaymentsTab payments={payments} />}
+          {tab === 'ledger' && (
+            <Link href="/manager/city-ledger" className="mb-3 inline-flex items-center gap-1.5 cc-btn-secondary !py-1.5 !text-xs">
+              Extrato, faturamento de folios e baixas · contas a faturar
+            </Link>
+          )}
           {tab === 'ledger' && (
             <LedgerTab
               accounts={accounts}

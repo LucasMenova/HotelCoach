@@ -105,19 +105,22 @@ export default function PreCheckinsPage() {
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
-    const [dashRes, listRes] = await Promise.all([
-      supabase.rpc('pre_checkin_dashboard', { p_property_id: propertyId }),
-      supabase.rpc('pre_checkin_list', { p_property_id: propertyId, p_status: filter }),
-    ])
-    if (!dashRes.error) setDashboard(dashRes.data as Dashboard)
-    if (listRes.error) {
-      toast.error(listRes.error.message)
-      setItems([])
-    } else {
-      const r = listRes.data as { ok: boolean; pre_checkins: PreCheckin[] } | null
-      setItems(r?.pre_checkins ?? [])
+    try {
+      const [dashRes, listRes] = await Promise.all([
+        supabase.rpc('pre_checkin_dashboard', { p_property_id: propertyId }),
+        supabase.rpc('pre_checkin_list', { p_property_id: propertyId, p_status: filter }),
+      ])
+      if (!dashRes.error) setDashboard(dashRes.data as Dashboard)
+      if (listRes.error) {
+        toast.error(listRes.error.message)
+        setItems([])
+      } else {
+        const r = listRes.data as { ok: boolean; pre_checkins: PreCheckin[] } | null
+        setItems(r?.pre_checkins ?? [])
+      }
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }, [propertyId, filter])
 
   usePageBootstrap(load, setLoading)

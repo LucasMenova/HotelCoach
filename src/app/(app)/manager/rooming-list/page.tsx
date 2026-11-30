@@ -78,23 +78,26 @@ export default function RoomingListPage() {
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
-    const { data, error } = await supabase.rpc('rooming_list', {
-      p_property_id: propertyId,
-      p_target_date: date,
-    })
-    if (error) { toast.error(error.message); setLoading(false); return }
-    const result = data as {
-      ok: boolean
-      arrivals: Arrival[]
-      departures: Departure[]
-      in_house: InHouse[]
+    try {
+      const { data, error } = await supabase.rpc('rooming_list', {
+        p_property_id: propertyId,
+        p_target_date: date,
+      })
+      if (error) { toast.error(error.message); return }
+      const result = data as {
+        ok: boolean
+        arrivals: Arrival[]
+        departures: Departure[]
+        in_house: InHouse[]
+      }
+      if (result.ok) {
+        setArrivals(result.arrivals)
+        setDepartures(result.departures)
+        setInHouse(result.in_house)
+      }
+    } finally {
+      setLoading(false)
     }
-    if (result.ok) {
-      setArrivals(result.arrivals)
-      setDepartures(result.departures)
-      setInHouse(result.in_house)
-    }
-    setLoading(false)
   }, [propertyId, date])
 
   usePageBootstrap(load, setLoading)
@@ -209,11 +212,10 @@ function EmptyHere({ msg }: { msg: string }) {
 
 function ArrivalRow({ a, hotelName }: { a: Arrival; hotelName?: string }) {
   return (
-    <Link
-      href={`/manager/reservations/${a.reservation_id}`}
-      className="group block px-4 py-3 sm:px-5 hover:bg-sage-500/[0.05] transition-colors duration-mh-fast ease-mh"
-    >
+    <div className="group px-4 py-3 sm:px-5 hover:bg-sage-500/[0.05] transition-colors duration-mh-fast ease-mh">
       <div className="flex items-start gap-3 flex-wrap">
+        {/* Link e WhatsApp são irmãos: <a> dentro de <Link> é HTML inválido. */}
+        <Link href={`/manager/reservations/${a.reservation_id}`} className="flex items-start gap-3 flex-1 min-w-0">
         <div className="w-11 h-11 rounded-full bg-gradient-to-br from-sage-400 to-sage-600 text-bone-50 flex items-center justify-center font-display text-lg shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]">
           {a.guest_name.charAt(0).toUpperCase()}
         </div>
@@ -245,12 +247,12 @@ function ArrivalRow({ a, hotelName }: { a: Arrival; hotelName?: string }) {
             </p>
           )}
         </div>
+        </Link>
         {a.guest_phone && (
           <a
             href={whatsappUrl(a.guest_phone, `Olá ${a.guest_name.split(' ')[0]}, aqui é da recepção do ${hotelName ?? 'hotel'}. Aguardo sua chegada!`)}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
             className="tap-press text-[11px] font-mono tabular-nums inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sage-500/[0.08] text-sage-600 border border-sage-500/20 hover:bg-sage-500/[0.14] transition-colors duration-mh-fast flex-shrink-0"
           >
             <Phone size={11} strokeWidth={1.5} />
@@ -258,7 +260,7 @@ function ArrivalRow({ a, hotelName }: { a: Arrival; hotelName?: string }) {
           </a>
         )}
       </div>
-    </Link>
+    </div>
   )
 }
 

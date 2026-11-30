@@ -94,6 +94,17 @@ const CHECKS: Record<string, Check> = {
     return statusResult(r.status, 'Chave Anthropic aceita.')
   },
   ttlock: (i) => checkLocksIntegration(i),
+  async channex(i) {
+    const pid = String(i.config.property_id ?? '')
+    if (!pid) return { ok: false, error: 'Informe o Property ID do Channex.' }
+    const fromConfig = typeof i.config.api_base_url === 'string' ? i.config.api_base_url : ''
+    const base = (fromConfig || process.env.CHANNEX_BASE_URL || (i.mode === 'live' ? 'https://app.channex.io/api/v1' : 'https://staging.channex.io/api/v1')).replace(/\/+$/, '')
+    const r = await probe(`${base}/properties/${encodeURIComponent(pid)}`, {
+      headers: { 'user-api-key': i.secrets.api_key || process.env.CHANNEX_API_KEY || '' },
+    })
+    if (r.status === 404) return { ok: false, error: 'Propriedade não encontrada no Channex.' }
+    return statusResult(r.status, 'Propriedade Channex acessível.')
+  },
   async omie(i) {
     const r = await probe('https://app.omie.com.br/api/v1/geral/empresas/', {
       method: 'POST',

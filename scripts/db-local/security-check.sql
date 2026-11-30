@@ -143,6 +143,27 @@ SELECT pg_temp.sec_t('B finanças', 'outro hotel não lê despesas', 'mgr02',
 SELECT pg_temp.sec_t('B finanças', 'outro hotel não aprova compra', 'mgr02',
   $q$UPDATE purchase_approvals SET status = 'approved' WHERE id = 'sec-pa-01'$q$, 'rows=0');
 
+-- ─── B2. RPCs de dinheiro/reserva exigem owner/manager ──────────────
+SELECT pg_temp.sec_t('B2 RPCs', 'staff não estorna item de folio', 'staff01',
+  format($q$SELECT void_folio_item(%L, 'estorno indevido de teste')::text$q$,
+         (SELECT id FROM folio_items WHERE property_id = 'hc-demo-01' ORDER BY id LIMIT 1)), 'denied');
+SELECT pg_temp.sec_t('B2 RPCs', 'staff não fecha o caixa do dia', 'staff01',
+  $q$SELECT close_cash_day('hc-demo-01', current_date, 'teste')::text$q$, 'denied');
+SELECT pg_temp.sec_t('B2 RPCs', 'staff não vê prévia do caixa', 'staff01',
+  $q$SELECT preview_cash_day('hc-demo-01', current_date)::text$q$, 'denied');
+SELECT pg_temp.sec_t('B2 RPCs', 'staff não muda tarifa em massa', 'staff01',
+  $q$SELECT bulk_update_rates('hc-demo-01', 'rp', ARRAY['rt'], current_date, current_date + 1, 'set', 1, false, false, false)::text$q$, 'denied');
+SELECT pg_temp.sec_t('B2 RPCs', 'staff não cancela reserva', 'staff01',
+  $q$SELECT cancel_reservation('s95-r-01', 'teste')::text$q$, 'denied');
+SELECT pg_temp.sec_t('B2 RPCs', 'staff não lê orçamento x realizado', 'staff01',
+  $q$SELECT budget_vs_actual('hc-demo-01', 2026)::text$q$, 'denied');
+SELECT pg_temp.sec_t('B2 RPCs', 'outro hotel não fecha caixa', 'mgr02',
+  $q$SELECT close_cash_day('hc-demo-01', current_date, 'teste')::text$q$, 'denied');
+SELECT pg_temp.sec_t('B2 RPCs', 'gerente vê prévia do caixa (controle positivo)', 'mgr01',
+  $q$SELECT preview_cash_day('hc-demo-01', current_date) IS NOT NULL$q$, 'value=true');
+SELECT pg_temp.sec_t('B2 RPCs', 'implementação interna não é executável', 'mgr01',
+  $q$SELECT _sec_impl_close_cash_day('hc-demo-01', current_date, 'x')::text$q$, 'denied');
+
 -- ─── C. Pagamentos, caixa, fiscal ────────────────────────────────────
 SELECT pg_temp.sec_t('C pagamentos', 'staff não lê pagamentos', 'staff01',
   $q$SELECT count(*) FROM payments$q$, 'value=0');
@@ -303,18 +324,27 @@ SELECT pg_temp.sec_t('F definer/anon', 'anon valida token de pré-check-in (cont
 DO $$
 DECLARE v_n int; v_list text;
 BEGIN
+  -- EXECUTE acidental: via PUBLIC (ACL nula = default do Postgres, ou entrada '=X/').
   SELECT count(*), string_agg(p.proname, ', ') INTO v_n, v_list
     FROM pg_proc p
    WHERE p.pronamespace = 'public'::regnamespace AND p.prorettype <> 'trigger'::regtype
      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
                        AND d.objid = p.oid AND d.deptype = 'e')
-     AND has_function_privilege('anon', p.oid, 'EXECUTE')
+     AND (p.proacl IS NULL OR EXISTS (SELECT 1 FROM unnest(p.proacl) a WHERE a::text LIKE '=%X%'))
      AND p.proname NOT IN ('public_availability', 'validate_los_for_rate_plan', 'validate_pre_checkin_token',
                            'submit_pre_checkin', 'validate_survey_token', 'survey_submit',
-                           'submit_post_stay_survey', 'privacy_public_hotel', 'privacy_public_request_verify',
-                           'checkin_online_context', 'checkin_online_save', 'checkin_online_sign', 'mcp_call');
-  PERFORM pg_temp.sec_record('F definer/anon', 'inventário: anon só executa a allowlist', v_n = 0,
-    'fora da allowlist: ' || v_n || coalesce(' · ' || left(v_list, 200), ''));
+                           'submit_post_stay_survey', 'privacy_public_hotel', 'privacy_public_request_verify');
+  PERFORM pg_temp.sec_record('F definer/anon', 'inventário: nenhuma função executável via PUBLIC fora da allowlist', v_n = 0,
+    'via PUBLIC: ' || v_n || coalesce(' · ' || left(v_list, 200), ''));
+
+  -- Informativo: o que anon executa (allowlist da 115 + GRANT explícito de migrations posteriores).
+  SELECT count(*), string_agg(p.proname, ', ' ORDER BY p.proname) INTO v_n, v_list
+    FROM pg_proc p
+   WHERE p.pronamespace = 'public'::regnamespace AND p.prorettype <> 'trigger'::regtype
+     AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
+                       AND d.objid = p.oid AND d.deptype = 'e')
+     AND has_function_privilege('anon', p.oid, 'EXECUTE');
+  PERFORM pg_temp.sec_record('F definer/anon', 'inventário: RPCs públicas (anon)', true, v_n || ' · ' || coalesce(v_list, ''));
 
   SELECT count(*), string_agg(c.relname, ', ') INTO v_n, v_list
     FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')

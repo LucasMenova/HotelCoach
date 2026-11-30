@@ -587,7 +587,7 @@ END $$;
 CREATE OR REPLACE FUNCTION preview_night_audit(p_property_id text, p_audit_date date)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 BEGIN
-  PERFORM ops__require_member(p_property_id);
+  PERFORM ops__require_manager(p_property_id);
   RETURN night_audit__preview(p_property_id, p_audit_date);
 END $$;
 
@@ -597,7 +597,7 @@ CREATE OR REPLACE FUNCTION run_night_audit(
 ) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
 DECLARE v_actor text; v_res jsonb;
 BEGIN
-  v_actor := ops__require_member(p_property_id);
+  v_actor := ops__require_manager(p_property_id);
   v_res := night_audit__execute(p_property_id, p_audit_date, p_notes, v_actor, 'manual');
   PERFORM night_audit__log_run(p_property_id, p_audit_date, 'manual',
     CASE WHEN (v_res->>'ok')::boolean THEN 'ok' ELSE 'error' END,

@@ -15,6 +15,7 @@ import {
   CheckCircle2, Users, Wallet, Star, Sparkles, AlertTriangle,
 } from 'lucide-react'
 import { useProperty } from '@/contexts/PropertyContext'
+import { useAuth } from '@/contexts/AuthContext'
 import { useFx } from '@/components/fx/FxProvider'
 import { supabase } from '@/lib/supabase'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
@@ -66,7 +67,11 @@ function eventLabel(t: string, payload: any): string {
   return map[t] || t.replace(/_/g, ' ').replace(/\./g, ' · ')
 }
 
-function eventLink(e: Event): string {
+function eventLink(e: Event, isStaff: boolean): string {
+  if (isStaff) {
+    if (e.entity_type === 'maintenance_ticket') return `/staff/tickets/${e.entity_id}`
+    return '/staff'
+  }
   if (e.entity_type === 'reservation') return `/manager/reservations/${e.entity_id}`
   if (e.entity_type === 'folio') return `/manager/financial`
   if (e.entity_type === 'order' && e.payload?.outlet_id) return `/manager/fb/${e.payload.outlet_id}`
@@ -79,6 +84,8 @@ function eventLink(e: Event): string {
 export function NotificationBell() {
   const { currentProperty } = useProperty()
   const propertyId = currentProperty?.id
+  const { currentUser } = useAuth()
+  const isStaff = currentUser?.role === 'staff'
 
   const [events, setEvents] = useState<Event[]>([])
   const [readIds, setReadIds] = useState<Set<string>>(new Set())
@@ -244,7 +251,7 @@ export function NotificationBell() {
                     transition={{ duration: 0.2, delay: rich ? Math.min(i, 8) * 0.025 : 0, ease: [0.2, 0.8, 0.2, 1] }}
                   >
                     <Link
-                      href={eventLink(e)}
+                      href={eventLink(e, isStaff)}
                       onClick={() => { markRead(e.id); setOpen(false) }}
                       className={cn(
                         'group flex items-start gap-3 px-2.5 py-2.5 rounded-[16px] transition-colors duration-mh-fast ease-mh',

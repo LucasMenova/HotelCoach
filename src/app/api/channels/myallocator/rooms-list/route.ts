@@ -7,9 +7,8 @@
  * Body: { connection_id }
  */
 import { NextRequest, NextResponse } from 'next/server'
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import { getServiceClient } from '@/lib/supabase'
+import { requirePropertyRole } from '@/lib/integrations/channels/session.server'
 import { listRoomTypes } from '@/lib/integrations/myallocator'
 
 type Body = { connection_id?: string }
@@ -21,14 +20,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'missing_connection_id' }, { status: 400 })
   }
 
-  const cookieStore = cookies()
-  const auth = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } },
-  )
-  const { data: { user } } = await auth.auth.getUser()
-  if (!user) return NextResponse.json({ ok: false, error: 'unauthenticated' }, { status: 401 })
 
   const svc = getServiceClient()
   const { data: conn } = await svc
@@ -40,14 +31,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'connection_not_found' }, { status: 404 })
   }
 
-  // Membership check
-  const { data: mem } = await svc
-    .from('property_memberships')
-    .select('property_id')
-    .eq('auth_user_id', user.id)
-    .eq('property_id', conn.property_id)
-    .maybeSingle()
-  if (!mem) return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
+  const gate = await requirePropertyRole(conn.property_id, ['owner', 'manager'])
+  if ('response' in gate) return gate.response
 
   const start = Date.now()
   const result = await listRoomTypes({

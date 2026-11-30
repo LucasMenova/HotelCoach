@@ -117,26 +117,29 @@ export default function TimelinePage() {
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
-    if (view === 'day') {
-      const { data, error } = await supabase.rpc('timeline_day', {
-        p_property_id: propertyId, p_date: dateStr,
-      })
-      if (!error) {
-        const r = data as { ok: boolean; entries: Entry[] } | null
-        setEntries(r?.entries ?? [])
+    try {
+      if (view === 'day') {
+        const { data, error } = await supabase.rpc('timeline_day', {
+          p_property_id: propertyId, p_date: dateStr,
+        })
+        if (!error) {
+          const r = data as { ok: boolean; entries: Entry[] } | null
+          setEntries(r?.entries ?? [])
+        }
+      } else {
+        const weekStart = new Date(selectedDate)
+        weekStart.setDate(selectedDate.getDate() - selectedDate.getDay())
+        const { data, error } = await supabase.rpc('timeline_week_summary', {
+          p_property_id: propertyId, p_start_date: ymd(weekStart),
+        })
+        if (!error) {
+          const r = data as { ok: boolean; days: DaySummary[] } | null
+          setWeekSummary(r?.days ?? [])
+        }
       }
-    } else {
-      const weekStart = new Date(selectedDate)
-      weekStart.setDate(selectedDate.getDate() - selectedDate.getDay())
-      const { data, error } = await supabase.rpc('timeline_week_summary', {
-        p_property_id: propertyId, p_start_date: ymd(weekStart),
-      })
-      if (!error) {
-        const r = data as { ok: boolean; days: DaySummary[] } | null
-        setWeekSummary(r?.days ?? [])
-      }
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }, [propertyId, view, dateStr, selectedDate])
 
   usePageBootstrap(load, setLoading)

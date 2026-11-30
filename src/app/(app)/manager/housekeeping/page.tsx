@@ -62,6 +62,7 @@ type HkTask = {
 }
 
 type StaffProfile = { id: string; name: string | null; role: string | null }
+type TaskSummary = { pending: number; in_progress: number; completed: number; urgent: number }
 
 const TASK_KIND_LABELS: Record<HkTask['kind'], string> = {
   turn_down: 'Arrumação noturna',
@@ -125,6 +126,7 @@ export default function HousekeepingPage() {
   const [staff, setStaff] = useState<StaffProfile[]>([])
   const [generatingTasks, setGeneratingTasks] = useState(false)
   const [taskBusy, setTaskBusy] = useState<string | null>(null)
+  const [taskSummary, setTaskSummary] = useState<TaskSummary | null>(null)
   // Round C2 — discrepância
   const [discrepancy, setDiscrepancy] = useState<Array<{
     reservation_id: string; confirmation_code: string;
@@ -138,6 +140,7 @@ export default function HousekeepingPage() {
     if (authLoading || !currentUser) return
     if (!propertyId) return
     setLoading(true)
+    try {
 
     const today = toYmd(new Date())
     const [roomsRes, typesRes, resRes, itemsRes, guestsRes, tasksRes, staffRes] = await Promise.all([
@@ -151,10 +154,9 @@ export default function HousekeepingPage() {
         .lte('check_in_date', today)
         .gt('check_out_date', today),
       supabase.from('hotel_guests').select('*').eq('property_id', propertyId),
-      supabase.from('housekeeping_tasks').select('*')
-        .eq('property_id', propertyId)
-        .eq('scheduled_for', today)
-        .order('priority', { ascending: false }),
+      // Tarefas do dia já ordenadas por prioridade + resumo (pendente,
+      // em andamento, concluída, urgente) numa chamada.
+      supabase.rpc('housekeeping_kanban_view', { p_property_id: propertyId, p_date: today }),
       supabase.from('profiles').select('id, name, role')
         .eq('property_id', propertyId).eq('active', true)
         .order('name'),
@@ -185,10 +187,14 @@ export default function HousekeepingPage() {
       gMap.set(guest.id, guest)
     })
     setGuestById(gMap)
-    setTasks((tasksRes.data ?? []) as HkTask[])
+    const kanban = tasksRes.data as { ok: boolean; tasks?: Omit<HkTask, 'property_id'>[]; summary?: TaskSummary } | null
+    setTasks((kanban?.tasks ?? []).map(t => ({ ...t, property_id: propertyId })) as HkTask[])
+    setTaskSummary(kanban?.summary ?? null)
     setStaff((staffRes.data ?? []) as StaffProfile[])
-    setLoading(false)
-  }, [propertyId])
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId, authLoading, currentUser])
 
   const generateTasks = async () => {
     if (!propertyId) return
@@ -496,7 +502,10 @@ export default function HousekeepingPage() {
               </p>
               <h2 className="font-display text-[22px] leading-tight tracking-[-0.02em] text-ink-700">Tarefas do dia</h2>
               <p className="mono-label mt-1 tabular-nums">
-                {pendingTasks} pendentes · {doneTasks} concluídas
+                {taskSummary
+                  ? `${taskSummary.pending} pendentes · ${taskSummary.in_progress} em andamento · ${taskSummary.completed} concluídas`
+                  : `${pendingTasks} pendentes · ${doneTasks} concluídas`}
+                {taskSummary && taskSummary.urgent > 0 && <span className="text-status-alert-text"> · {taskSummary.urgent} urgentes</span>}
               </p>
             </div>
             <button

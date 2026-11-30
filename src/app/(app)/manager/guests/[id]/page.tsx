@@ -119,6 +119,16 @@ function formatDateBR(d: string | null): string {
   return `${String(day).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`
 }
 
+type HistorySummary = {
+  ok: boolean
+  total_visits: number
+  total_nights: number
+  total_spent: number
+  avg_lead_time_days: number
+  channels: Record<string, number>
+  top_room_types: Array<{ room_type_id: string; name: string; visits: number }>
+}
+
 export default function GuestDetailPage() {
   const params = useParams()
   const router = useRouter()
@@ -134,20 +144,27 @@ export default function GuestDetailPage() {
   const [editingNotes, setEditingNotes] = useState(false)
   const [notesDraft, setNotesDraft] = useState('')
   const [savingNotes, setSavingNotes] = useState(false)
+  const [historySummary, setHistorySummary] = useState<HistorySummary | null>(null)
 
   const load = useCallback(async () => {
     if (authLoading || !currentUser || !propertyId || !guestId) return
     setLoading(true)
-    const { data: r, error } = await supabase.rpc('guest_crm_detail', {
-      p_property_id: propertyId, p_guest_id: guestId,
-    })
-    setLoading(false)
-    if (error) { toast.error(error.message); return }
-    const result = r as DetailResult | null
-    if (!result?.ok) { toast.error(result?.error ?? 'Erro'); return }
-    setData(result)
-    setNotesDraft(result.guest.notes ?? '')
-  }, [propertyId, guestId])
+    try {
+      const [{ data: r, error }, hist] = await Promise.all([
+        supabase.rpc('guest_crm_detail', { p_property_id: propertyId, p_guest_id: guestId }),
+        supabase.rpc('guest_history_summary', { p_guest_id: guestId }),
+      ])
+      if (error) { toast.error(error.message); return }
+      const result = r as DetailResult | null
+      if (!result?.ok) { toast.error(result?.error ?? 'Erro'); return }
+      setData(result)
+      setNotesDraft(result.guest.notes ?? '')
+      const h = hist.data as HistorySummary | null
+      setHistorySummary(h?.ok ? h : null)
+    } finally {
+      setLoading(false)
+    }
+  }, [authLoading, currentUser, propertyId, guestId])
 
   usePageBootstrap(load, setLoading)
 
@@ -344,6 +361,27 @@ export default function GuestDetailPage() {
             value={stats.last_stay ? formatDateBR(stats.last_stay) : '—'}
             hint={stats.first_stay ? `1ª: ${formatDateBR(stats.first_stay)}` : 'sem estadia'} />
         </div>
+
+        {historySummary && (historySummary.top_room_types.length > 0 || Object.keys(historySummary.channels).length > 0) && (
+          <div className="card-luxury p-4 sm:p-5 grid gap-4 sm:grid-cols-3">
+            <div>
+              <div className="kicker !text-[10px] mb-1">Antecedência média</div>
+              <div className="font-display text-[20px] text-ink-700 tabular-nums">{historySummary.avg_lead_time_days} dias</div>
+            </div>
+            <div>
+              <div className="kicker !text-[10px] mb-1">Quartos preferidos</div>
+              <div className="text-sm text-ink-700">
+                {historySummary.top_room_types.slice(0, 3).map(r => `${r.name} · ${r.visits}`).join('  ·  ') || '—'}
+              </div>
+            </div>
+            <div>
+              <div className="kicker !text-[10px] mb-1">Canais</div>
+              <div className="text-sm text-ink-700">
+                {Object.entries(historySummary.channels).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, n]) => `${c.replace('_', '.')} · ${n}`).join('  ·  ') || '—'}
+              </div>
+            </div>
+          </div>
+        )}
 
         {(stats.no_show_count > 0 || stats.cancel_count > 0) && (
           <div className="rounded-[14px] px-4 py-3 border border-status-attention-border bg-status-attention-soft flex items-center gap-2">

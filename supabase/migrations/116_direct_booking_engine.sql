@@ -2750,7 +2750,7 @@ BEGIN
     INTO v_pending;
 
   RETURN jsonb_build_object(
-    'id', v_b.id, 'code', v_b.code, 'status', v_b.status,
+    'id', v_b.id, 'code', v_b.code, 'status', v_b.status, 'property_id', v_b.property_id,
     'created_at', v_b.created_at, 'confirmed_at', v_b.confirmed_at, 'cancelled_at', v_b.cancelled_at,
     'cancelled_by', v_b.cancelled_by, 'cancel_reason', v_b.cancel_reason, 'cancel_fee', v_b.cancel_fee,
     'needs_refund', v_b.needs_refund,

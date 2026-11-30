@@ -81,16 +81,19 @@ export default function ProtocolsPage() {
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
-    const [dashRes, listRes] = await Promise.all([
-      supabase.rpc('protocol_dashboard', { p_property_id: propertyId }),
-      supabase.rpc('protocol_list', { p_property_id: propertyId }),
-    ])
-    if (!dashRes.error) setDashboard(dashRes.data as Dashboard)
-    if (!listRes.error) {
-      const r = listRes.data as { ok: boolean; protocols: Protocol[] } | null
-      setProtocols(r?.protocols ?? [])
+    try {
+      const [dashRes, listRes] = await Promise.all([
+        supabase.rpc('protocol_dashboard', { p_property_id: propertyId }),
+        supabase.rpc('protocol_list', { p_property_id: propertyId }),
+      ])
+      if (!dashRes.error) setDashboard(dashRes.data as Dashboard)
+      if (!listRes.error) {
+        const r = listRes.data as { ok: boolean; protocols: Protocol[] } | null
+        setProtocols(r?.protocols ?? [])
+      }
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }, [propertyId])
 
   usePageBootstrap(load, setLoading)

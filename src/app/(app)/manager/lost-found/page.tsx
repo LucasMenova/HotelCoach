@@ -33,6 +33,8 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { useFx } from '@/components/fx/FxProvider'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
+import { usePrompt } from '@/components/shared/PromptDialog'
 
 const CATEGORY_LABELS: Record<LostItemCategory, string> = {
   document: 'Documento',
@@ -103,6 +105,8 @@ export default function LostFoundPage() {
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
+  const { confirm, ConfirmHost } = useConfirm()
+  const { prompt, PromptHost } = usePrompt()
   const [items, setItems] = useState<LostItem[]>([])
   const [rooms, setRooms] = useState<Room[]>([])
   const [showForm, setShowForm] = useState(false)
@@ -115,13 +119,16 @@ export default function LostFoundPage() {
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
-    const [itemsRes, roomsRes] = await Promise.all([
-      supabase.from('lost_and_found').select('*').eq('property_id', propertyId).order('found_at', { ascending: false }),
-      supabase.from('rooms').select('*').eq('property_id', propertyId).eq('active', true).order('number'),
-    ])
-    setItems((itemsRes.data ?? []).map(lostItemMapper.fromDb))
-    setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
-    setLoading(false)
+    try {
+      const [itemsRes, roomsRes] = await Promise.all([
+        supabase.from('lost_and_found').select('*').eq('property_id', propertyId).order('found_at', { ascending: false }),
+        supabase.from('rooms').select('*').eq('property_id', propertyId).eq('active', true).order('number'),
+      ])
+      setItems((itemsRes.data ?? []).map(lostItemMapper.fromDb))
+      setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
+    } finally {
+      setLoading(false)
+    }
   }, [propertyId])
 
   usePageBootstrap(load, setLoading)
@@ -189,7 +196,13 @@ export default function LostFoundPage() {
   }
 
   const dispose = async (itemId: string, disposition: 'donated' | 'disposed') => {
-    const reason = prompt(disposition === 'donated' ? 'Pra quem foi doado?' : 'Motivo do descarte:')
+    const reason = await prompt({
+      title: disposition === 'donated' ? 'Doar item' : 'Descartar item',
+      label: disposition === 'donated' ? 'Pra quem foi doado?' : 'Motivo do descarte',
+      placeholder: disposition === 'donated' ? 'Instituição ou pessoa' : 'Ex.: prazo de guarda vencido (90 dias)',
+      confirmLabel: disposition === 'donated' ? 'Registrar doação' : 'Registrar descarte',
+      required: true,
+    })
     if (!reason) return
     const { error } = await supabase.rpc('dispose_lost_item', {
       p_item_id: itemId,
@@ -202,7 +215,7 @@ export default function LostFoundPage() {
   }
 
   const remove = async (id: string) => {
-    if (!confirm('Remover este registro?')) return
+    if (!(await confirm({ title: 'Remover este registro?', description: 'O item sai do histórico de achados e perdidos.', confirmLabel: 'Remover', variant: 'danger' }))) return
     const { error } = await supabase.from('lost_and_found').delete().eq('id', id)
     if (error) { toast.error(error.message); return }
     toast.success('Removido')
@@ -527,6 +540,8 @@ export default function LostFoundPage() {
           </div>
         )}
       </div>
+      <PromptHost />
+      <ConfirmHost />
     </div>
   )
 }

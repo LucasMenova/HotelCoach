@@ -94,16 +94,19 @@ export default function PoliciesPage() {
     if (authLoading || !currentUser) return
     if (!propertyId) return
     setLoading(true)
-    const { data, error } = await supabase.rpc('get_property_policies', {
-      p_property_id: propertyId,
-    })
-    setLoading(false)
-    if (error) { toast.error('Erro ao carregar políticas'); return }
-    const r = data as { ok?: boolean; name?: string; policies?: Policies; error?: string } | null
-    if (!r?.ok) { toast.error(r?.error ?? 'Erro'); return }
-    setHotelName(r.name ?? '')
-    setPolicies(r.policies ?? {})
-  }, [propertyId])
+    try {
+      const { data, error } = await supabase.rpc('get_property_policies', {
+        p_property_id: propertyId,
+      })
+      if (error) { toast.error('Erro ao carregar políticas'); return }
+      const r = data as { ok?: boolean; name?: string; policies?: Policies; error?: string } | null
+      if (!r?.ok) { toast.error(r?.error ?? 'Erro'); return }
+      setHotelName(r.name ?? '')
+      setPolicies(r.policies ?? {})
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId, authLoading, currentUser])
 
   usePageBootstrap(load, setLoading)
 

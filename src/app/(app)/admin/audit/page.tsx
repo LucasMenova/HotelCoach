@@ -13,7 +13,7 @@
 // UX philosophy (aligned with Finding #01 — owner home): calm, scannable,
 // filter-light. One search box + 2 dropdowns, not a kitchen sink.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import Header from '@/components/layout/Header'
 import { useFx } from '@/components/fx/FxProvider'
@@ -28,6 +28,7 @@ import {
 import clsx from 'clsx'
 
 import { getBcpLocaleNow } from '@/lib/utils'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 interface EventRow {
   id: string
   event_type: string
@@ -90,18 +91,23 @@ export default function OwnerAuditPage() {
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
-  async function load() {
+  const tRef = useRef(t)
+  tRef.current = t
+  const propertyId = currentProperty?.id
+
+  const load = useCallback(async () => {
+    if (!propertyId) return
     setLoading(true)
     setError(null)
     try {
       const { data: sess } = await supabase.auth.getSession()
       const token = sess.session?.access_token
       if (!token) {
-        setError(t('audit.sessionExpired'))
+        setError(tRef.current('audit.sessionExpired'))
         return
       }
       const params = new URLSearchParams({
-        property: currentProperty.id,
+        property: propertyId,
         limit: '200',
       })
       if (serviceFilter) params.set('service', serviceFilter)
@@ -115,7 +121,7 @@ export default function OwnerAuditPage() {
       )
       if (!res.ok) {
         const text = await res.text().catch(() => '')
-        setError(`${t('audit.loadFailed')} (HTTP ${res.status}) ${text}`.trim())
+        setError(`${tRef.current('audit.loadFailed')} (HTTP ${res.status}) ${text}`.trim())
         return
       }
       const data = (await res.json()) as { events: EventRow[] }
@@ -125,12 +131,9 @@ export default function OwnerAuditPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [propertyId, serviceFilter, typeFilter])
 
-  useEffect(() => {
-    void load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentProperty.id, serviceFilter, typeFilter])
+  usePageBootstrap(load, setLoading)
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()

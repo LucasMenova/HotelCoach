@@ -1992,7 +1992,9 @@ BEGIN
     END IF;
     PERFORM pms_lock_inventory(p_property_id, v_types);
 
-    IF v_res.id IS NOT NULL AND v_res.source_metadata->>'channel_hash' = v_hash AND v_res.status NOT IN ('cancelled', 'no_show') THEN
+    -- Mesmo conteúdo já aplicado (inclui reentrega antiga depois de um
+    -- cancelamento: não ressuscita a reserva).
+    IF v_res.id IS NOT NULL AND v_res.source_metadata->>'channel_hash' = v_hash THEN
       v_outcome := 'duplicate';
     ELSIF v_res.id IS NOT NULL AND v_res.status NOT IN ('tentative', 'confirmed') THEN
       v_outcome := 'needs_review';
@@ -3221,6 +3223,17 @@ SELECT 'conn-s114-channex', v.direction, v.kind, v.status, v.req, v.resp, v.ms, 
   ) AS v(direction, kind, status, req, resp, ms, err, ago)
  WHERE EXISTS (SELECT 1 FROM channel_connections WHERE id = 'conn-s114-channex')
    AND NOT EXISTS (SELECT 1 FROM channel_sync_log WHERE connection_id = 'conn-s114-channex');
+
+-- Integração do hotel demo passa a apontar para o Channex (106 semeou
+-- MyAllocator sem conexão nem segredo). Sem segredos: aguardando a chave.
+UPDATE property_integrations
+   SET provider = 'channex', mode = 'sandbox', status = 'pending',
+       config = jsonb_build_object('property_id', '5d2c9b1e-7a4f-4c3e-9b8a-2f6e1d0c3b7a'),
+       last_error = 'Sandbox validado. Informe a API key de produção para ativar o envio.',
+       updated_at = now()
+ WHERE property_id = 'hc-demo-01' AND kind = 'channel_manager' AND provider = 'myallocator'
+   AND secrets = '{}'::jsonb
+   AND NOT EXISTS (SELECT 1 FROM channel_connections WHERE property_id = 'hc-demo-01' AND vendor = 'myallocator');
 
 -- Hóspedes das reservas demonstrativas
 INSERT INTO hotel_guests (id, property_id, full_name, email, phone, document_type, document_number, guest_category)
