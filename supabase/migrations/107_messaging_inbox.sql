@@ -914,6 +914,9 @@ BEGIN
   IF v_comm IS NOT NULL THEN
     UPDATE reservation_communications
        SET status        = CASE WHEN v_status = 'failed' THEN 'failed' WHEN v_status = 'queued' THEN 'queued' ELSE 'sent' END,
+           -- a fila pode cair para outro canal (ex.: WhatsApp sem template → e-mail)
+           channel       = p_channel,
+           recipient     = coalesce(CASE WHEN p_channel = 'email' THEN p_email ELSE p_phone END, recipient),
            provider      = coalesce(p_provider, provider),
            provider_id   = coalesce(p_provider_message_id, provider_id),
            sent_at       = CASE WHEN v_status IN ('sent', 'delivered', 'read') THEN coalesce(sent_at, now()) ELSE sent_at END,

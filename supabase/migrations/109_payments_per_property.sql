@@ -610,45 +610,55 @@ CREATE OR REPLACE FUNCTION payment_charge_context(
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
 AS $$
 DECLARE
-  v_role  text := user_role_for(p_property_id);
-  v_folio record;
-  v_res   record;
-  v_guest record;
+  v_role         text := user_role_for(p_property_id);
+  v_folio_id     text;
+  v_folio_status text;
+  v_balance      numeric;
+  v_folio_guest  text;
+  v_res_id       text := p_reservation_id;
+  v_code         text;
+  v_res_guest    text;
+  v_res_total    numeric;
+  v_guest        jsonb := '{}'::jsonb;
 BEGIN
   IF v_role IS NULL OR v_role NOT IN ('owner', 'manager', 'staff') THEN
     RETURN jsonb_build_object('ok', false, 'error', 'forbidden');
   END IF;
 
   IF p_folio_id IS NOT NULL THEN
-    SELECT f.id, f.reservation_id, f.balance, f.status, f.primary_guest_id
-      INTO v_folio FROM folios f WHERE f.id = p_folio_id AND f.property_id = p_property_id;
-    IF NOT FOUND THEN
+    SELECT f.id, f.status, f.balance, f.primary_guest_id, f.reservation_id
+      INTO v_folio_id, v_folio_status, v_balance, v_folio_guest, v_res_id
+      FROM folios f WHERE f.id = p_folio_id AND f.property_id = p_property_id;
+    IF v_folio_id IS NULL THEN
       RETURN jsonb_build_object('ok', false, 'error', 'folio_not_found');
     END IF;
   END IF;
 
-  SELECT r.id, r.confirmation_code, r.primary_guest_id, r.total_amount
-    INTO v_res FROM reservations r
-   WHERE r.property_id = p_property_id
-     AND r.id = coalesce(p_reservation_id, v_folio.reservation_id);
+  IF v_res_id IS NOT NULL THEN
+    SELECT r.id, r.confirmation_code, r.primary_guest_id, r.total_amount
+      INTO v_res_id, v_code, v_res_guest, v_res_total
+      FROM reservations r WHERE r.id = v_res_id AND r.property_id = p_property_id;
+    IF v_res_id IS NULL AND p_reservation_id IS NOT NULL THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'reservation_not_found');
+    END IF;
+  END IF;
 
-  SELECT g.full_name, g.email, g.document_number, g.phone
-    INTO v_guest FROM hotel_guests g
-   WHERE g.id = coalesce(v_folio.primary_guest_id, v_res.primary_guest_id);
+  SELECT jsonb_build_object('name', g.full_name, 'email', g.email, 'document', g.document_number, 'phone', g.phone)
+    INTO v_guest
+    FROM hotel_guests g WHERE g.id = coalesce(v_folio_guest, v_res_guest);
 
   RETURN jsonb_build_object(
     'ok', true,
     'role', v_role,
     'actor_id', pms_current_profile_id(),
     'property_id', p_property_id,
-    'folio_id', v_folio.id,
-    'folio_status', v_folio.status,
-    'balance', coalesce(v_folio.balance, 0),
-    'reservation_id', v_res.id,
-    'confirmation_code', v_res.confirmation_code,
-    'reservation_total', v_res.total_amount,
-    'guest', jsonb_build_object('name', v_guest.full_name, 'email', v_guest.email,
-                                'document', v_guest.document_number, 'phone', v_guest.phone)
+    'folio_id', v_folio_id,
+    'folio_status', v_folio_status,
+    'balance', coalesce(v_balance, 0),
+    'reservation_id', v_res_id,
+    'confirmation_code', v_code,
+    'reservation_total', v_res_total,
+    'guest', coalesce(v_guest, '{}'::jsonb)
   );
 END;
 $$;
@@ -1022,7 +1032,9 @@ INSERT INTO payments (
 SELECT v.id, 'hc-demo-01', f.id, r.id, v.amount, 'BRL', v.method, v.provider, v.mode, v.status,
        v.external_id, v.pix, v.pix, v.checkout_url, v.boleto_url, v.boleto_line,
        v.card_brand, v.card_last4, v.installments, g.full_name, g.email, g.document_number, v.description,
-       v.reference_type, r.id, v.simulated, v.authorize_only,
+       v.reference_type,
+       CASE v.reference_type WHEN 'folio' THEN f.id WHEN 'upsell' THEN 'spa-booking-' || v.id ELSE r.id END,
+       v.simulated, v.authorize_only,
        v.expires_at, v.paid_at, v.authorized_at, v.captured_at, v.captured_amount, v.cancelled_at, v.cancel_reason,
        v.refunded_at, v.refund_amount, v.refund_reason, v.fee_amount, v.net_amount, v.error_message,
        CASE WHEN fi.id IS NOT NULL THEN fi.id END, 0, v.reconciled_at, v.reconciliation_note,
@@ -1122,7 +1134,7 @@ FROM (VALUES
   ('pay-s109-11', 's95-f-05', 1000.00, 'card', 'asaas', 'live', 'cancelled',
    'pay_demo_s109_11', NULL, 'https://www.asaas.com/i/demo-s109-11', NULL, NULL,
    'amex', '1009', 1, 'Caução de consumo DOM-S95005', 'deposit',
-   true::boolean AND false, true, NULL,
+   false, true, NULL,
    NULL, (CURRENT_DATE - 1)::timestamptz + interval '16 hours', NULL, NULL,
    (CURRENT_DATE - 1)::timestamptz + interval '16 hours 40 minutes', 'Substituída por antecipação da estadia',
    NULL, NULL, NULL, NULL, NULL, NULL,
