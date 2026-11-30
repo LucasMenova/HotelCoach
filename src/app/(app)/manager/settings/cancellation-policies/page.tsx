@@ -189,7 +189,7 @@ export default function CancellationPoliciesPage() {
   return (
     <div className="page-enter min-h-screen">
       <Header title="Políticas de cancelamento" />
-      <div className="mx-auto max-w-4xl px-6 md:px-10 py-6 space-y-5">
+      <div className="mx-auto max-w-4xl px-5 md:px-10 py-8 space-y-7">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <Reveal className="min-w-0 max-w-2xl">
             <p className="kicker mb-3">Configurações · comercial</p>

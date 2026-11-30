@@ -12,9 +12,11 @@
  * Sprint 10 gap completion. RLS já protege.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, Save, Trash2, X, FileText, Code, ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
+import { Plus, Save, Trash2, X, FileText, Code, ChevronDown, ChevronUp, Sparkles, Info } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { Reveal } from '@/components/fx/Motion'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -129,7 +131,7 @@ export default function TemplatesPage() {
     }
     setBusy(false)
     if (inserted > 0) toast.success(`${inserted} templates padrão criados`)
-    else toast('Nenhum template novo criado (já existem)', { icon: 'ℹ️' })
+    else toast('Nenhum template novo. O conjunto padrão já existe.', { icon: <Info size={16} strokeWidth={1.5} /> })
     load()
   }
 
@@ -178,32 +180,39 @@ export default function TemplatesPage() {
 
   if (loading) {
     return (
-      <div className="page-enter">
+      <div className="page-enter min-h-screen">
         <Header title="Templates de mensagem" />
-        <div className="p-8 text-center text-sm text-ink-500">{t('common.loading')}</div>
+        <div className="mx-auto max-w-[1100px] px-5 md:px-10 py-8 space-y-4" aria-busy="true" aria-live="polite">
+          <div className="h-20 w-72 max-w-full rounded-[20px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+          <div className="h-12 rounded-[20px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+          <div className="h-64 rounded-[20px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+          <span className="sr-only">{t('common.loading')}</span>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title="Templates de mensagem" />
-      <div className="mx-auto max-w-[1100px] px-6 md:px-10 py-6 space-y-5">
+      <div className="mx-auto max-w-[1100px] px-5 md:px-10 py-8 space-y-7">
 
         {/* Header limpo: título + contagem + ações */}
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="font-display text-3xl text-ink-700">Templates</h1>
-            <p className="text-sm text-ink-500 mt-1">
-              {templates.length} {templates.length === 1 ? 'modelo configurado' : 'modelos configurados'}
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <Reveal className="min-w-0 max-w-2xl">
+            <p className="kicker mb-3">Configurações · comunicação</p>
+            <h1 className="font-display text-ink-700 text-mh-display-m lg:text-mh-display-l">Templates</h1>
+            <p className="mt-2 text-sm text-ink-400">Mensagens automáticas por momento da estadia, canal e idioma.</p>
+            <p className="mono-label mt-3">
+              {templates.length} {templates.length === 1 ? 'modelo' : 'modelos'}
               {' · '}
-              {templates.filter(t => t.active).length} ativo{templates.filter(t => t.active).length !== 1 ? 's' : ''}
+              {templates.filter(t => t.active).length} {templates.filter(t => t.active).length === 1 ? 'ativo' : 'ativos'}
             </p>
-          </div>
+          </Reveal>
           {templates.length > 0 && (
             <button
               onClick={() => setShowCreate(true)}
-              className="cc-btn-primary inline-flex items-center gap-2"
+              className="cc-btn-primary !py-2"
             >
               <Plus size={14} strokeWidth={1.5} />
               Novo template
@@ -212,16 +221,16 @@ export default function TemplatesPage() {
         </div>
 
         {/* Placeholders — collapsable info card (não polui o header) */}
-        <div className="card-glass overflow-hidden">
+        <div className="card-luxury overflow-hidden">
           <button
             onClick={() => setShowPlaceholders(s => !s)}
-            className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-bone-100/40 transition-colors"
+            aria-expanded={showPlaceholders}
+            className="w-full flex items-center justify-between px-5 py-3.5 text-left transition-colors duration-mh-fast hover:bg-sage-500/[0.04]"
           >
             <div className="inline-flex items-center gap-2">
               <Code size={14} strokeWidth={1.5} className="text-ink-500" />
               <span className="text-sm font-medium text-ink-700">Placeholders disponíveis</span>
-              <span className="text-xs text-ink-400">·</span>
-              <span className="text-xs text-ink-500">{PLACEHOLDERS.length} variáveis</span>
+              <span className="mono-label">{PLACEHOLDERS.length} variáveis</span>
             </div>
             {showPlaceholders ? (
               <ChevronUp size={14} strokeWidth={1.5} className="text-ink-400" />
@@ -230,11 +239,11 @@ export default function TemplatesPage() {
             )}
           </button>
           {showPlaceholders && (
-            <div className="border-t border-bone-300/40 p-4 grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div className="border-t border-bone-200 px-5 py-4 grid grid-cols-1 md:grid-cols-2 gap-2.5 animate-fade-in">
               {PLACEHOLDERS.map(p => (
                 <div key={p.key} className="flex items-baseline gap-3 text-sm">
                   <code
-                    className="font-mono text-[11px] text-sage-800 bg-sage-50 px-1.5 py-0.5 rounded shrink-0 select-all"
+                    className="font-mono text-[11px] text-sage-700 bg-sage-50 border border-sage-200 px-2 py-0.5 rounded-full shrink-0 select-all"
                     title="Clique pra copiar"
                   >
                     {`{{${p.key}}}`}
@@ -247,45 +256,47 @@ export default function TemplatesPage() {
         </div>
 
         {templates.length === 0 ? (
-          <div className="card-glass p-12 text-center">
-            <FileText size={32} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
-            <p className="font-display text-lg text-ink-700 mb-1.5">Sem templates ainda.</p>
-            <p className="text-sm text-ink-500 mb-6 max-w-md mx-auto">
-              Carregue o conjunto padrão com 5 mensagens prontas em PT-BR:
-              pre-arrival D-3 · D-1 · link de check-in · pesquisa pós-stay.
-            </p>
-            <div className="inline-flex items-center gap-3 flex-wrap justify-center">
-              <button
-                onClick={seedDefaults}
-                disabled={busy}
-                className="cc-btn-primary inline-flex items-center gap-2"
-              >
-                <Sparkles size={14} strokeWidth={1.5} />
-                Carregar conjunto padrão
-              </button>
-              <button
-                onClick={() => setShowCreate(true)}
-                className="text-sm text-ink-500 hover:text-ink-700 inline-flex items-center gap-1.5"
-              >
-                <Plus size={14} strokeWidth={1.5} />
-                ou criar do zero
-              </button>
-            </div>
+          <div className="card-luxury">
+            <EmptyState
+              icon={<FileText size={24} strokeWidth={1.5} />}
+              title="Nenhum template ainda."
+              description="Carregue o conjunto padrão com 5 mensagens em PT-BR: pré-chegada D-3 e D-1, link de check-in e pesquisa pós-estadia."
+              meta="templates · 0"
+              action={
+                <div className="inline-flex items-center gap-2 flex-wrap justify-center">
+                  <button
+                    onClick={seedDefaults}
+                    disabled={busy}
+                    className="cc-btn-primary"
+                  >
+                    <Sparkles size={14} strokeWidth={1.5} />
+                    Carregar conjunto padrão
+                  </button>
+                  <button
+                    onClick={() => setShowCreate(true)}
+                    className="cc-btn-ghost"
+                  >
+                    <Plus size={14} strokeWidth={1.5} />
+                    Criar do zero
+                  </button>
+                </div>
+              }
+            />
           </div>
         ) : (
-          <div className="card-glass divide-y divide-cc-border">
+          <div className="card-luxury overflow-hidden divide-y divide-bone-200">
             {templates.map(tpl => {
               const editing = editingId === tpl.id
               return (
-                <div key={tpl.id} className="p-4">
+                <div key={tpl.id} className="px-5 py-4">
                   <div className="flex items-center gap-2 flex-wrap mb-2">
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-sage-50 text-sage-800 border border-sage-200 font-medium">
+                    <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-sage-50 text-sage-700 border border-sage-200">
                       {KIND_LABELS[tpl.kind] ?? tpl.kind}
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-600 border border-bone-300">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-600 border border-bone-300 font-mono uppercase tracking-[0.06em]">
                       {tpl.channel}
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-600 border border-bone-300">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-bone-100 text-ink-600 border border-bone-300 font-mono uppercase tracking-[0.06em]">
                       {tpl.language}
                     </span>
                     {!tpl.active && (
@@ -293,13 +304,13 @@ export default function TemplatesPage() {
                         inativo
                       </span>
                     )}
-                    <span className="ml-auto text-[10px] text-ink-400">
+                    <span className="ml-auto mono-label">
                       {new Date(tpl.updated_at).toLocaleDateString(getBcpLocaleNow())}
                     </span>
                   </div>
 
                   {editing ? (
-                    <div className="space-y-2">
+                    <div className="space-y-3 animate-fade-in">
                       {tpl.channel === 'email' && (
                         <input
                           value={tpl.subject ?? ''}
@@ -314,12 +325,12 @@ export default function TemplatesPage() {
                         rows={5}
                         className="input"
                       />
-                      <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+                      <label className="inline-flex items-center gap-2.5 text-sm text-ink-700 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={tpl.active}
                           onChange={(e) => setTemplates(prev => prev.map(p => p.id === tpl.id ? { ...p, active: e.target.checked } : p))}
-                          className="rounded border-bone-300 text-sage-700"
+                          className="h-4 w-4 rounded accent-sage-500"
                         />
                         Template ativo
                       </label>
@@ -327,28 +338,28 @@ export default function TemplatesPage() {
                         <button
                           onClick={() => save(tpl)}
                           disabled={busy}
-                          className="cc-btn-primary inline-flex items-center gap-1.5 text-sm"
+                          className="cc-btn-primary !py-2"
                         >
                           <Save size={13} strokeWidth={1.5} />
                           Salvar
                         </button>
                         <button
                           onClick={() => { setEditingId(null); load() }}
-                          className="cc-btn-ghost text-sm"
+                          className="cc-btn-ghost !py-2"
                         >
                           Cancelar
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <div onClick={() => setEditingId(tpl.id)} className="cursor-pointer hover:bg-bone-50/50 -m-1 p-1 rounded transition">
-                      {tpl.subject && <p className="text-sm font-medium text-ink-700 mb-1">{tpl.subject}</p>}
-                      <p className="text-sm text-ink-600 whitespace-pre-wrap">{tpl.body}</p>
-                      <div className="flex items-center gap-2 mt-2">
-                        <button onClick={(e) => { e.stopPropagation(); setEditingId(tpl.id) }} className="text-[11px] text-sage-700 hover:underline">
+                    <div onClick={() => setEditingId(tpl.id)} className="cursor-pointer -mx-2 px-2 py-1.5 rounded-[12px] transition-colors duration-mh-fast hover:bg-sage-500/[0.04]">
+                      {tpl.subject && <p className="font-display text-lg leading-snug text-ink-700 mb-1">{tpl.subject}</p>}
+                      <p className="text-sm leading-relaxed text-ink-600 whitespace-pre-wrap">{tpl.body}</p>
+                      <div className="flex items-center gap-3 mt-2.5">
+                        <button onClick={(e) => { e.stopPropagation(); setEditingId(tpl.id) }} className="text-[11px] font-medium text-sage-600 hover:text-sage-700 transition-colors duration-mh-fast">
                           Editar
                         </button>
-                        <button onClick={(e) => { e.stopPropagation(); remove(tpl.id) }} className="text-[11px] text-status-alert-text hover:underline">
+                        <button onClick={(e) => { e.stopPropagation(); remove(tpl.id) }} className="text-[11px] font-medium text-ink-400 hover:text-status-alert transition-colors duration-mh-fast">
                           Remover
                         </button>
                       </div>
@@ -363,23 +374,28 @@ export default function TemplatesPage() {
 
       {showCreate && (
         <div
-          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-ink-900/30 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-ink-900/55"
           onClick={() => setShowCreate(false)}
         >
           <div
-            className="w-full md:max-w-lg md:rounded-[14px] rounded-t-2xl p-6 shadow-xl
-                       bg-bone-50/85 backdrop-blur-2xl border border-bone-300/60 max-h-[90vh] overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            className="glass-strong w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-6 md:p-7 max-h-[90vh] overflow-y-auto animate-scale-in"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">Novo template</h2>
-              <button onClick={() => setShowCreate(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+            <div className="flex items-start justify-between gap-3 mb-6">
+              <div>
+                <p className="kicker mb-2">Comunicação</p>
+                <h2 className="font-display text-[26px] leading-tight text-ink-700">Novo template</h2>
+              </div>
+              <button onClick={() => setShowCreate(false)} aria-label="Fechar" className="inline-flex items-center justify-center w-9 h-9 -mr-1.5 -mt-1 rounded-full text-ink-400 hover:text-ink-700 hover:bg-ink-700/[0.06] dark:hover:bg-bone-100/10 transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
-            <div className="space-y-3">
+            <div className="space-y-4">
               <div className="grid grid-cols-3 gap-2">
                 <select
+                  aria-label="Momento"
                   value={createForm.kind}
                   onChange={(e) => setCreateForm(p => ({ ...p, kind: e.target.value }))}
                   className="input"
@@ -389,6 +405,7 @@ export default function TemplatesPage() {
                   ))}
                 </select>
                 <select
+                  aria-label="Canal"
                   value={createForm.channel}
                   onChange={(e) => setCreateForm(p => ({ ...p, channel: e.target.value }))}
                   className="input"
@@ -398,6 +415,7 @@ export default function TemplatesPage() {
                   <option value="sms">SMS</option>
                 </select>
                 <select
+                  aria-label="Idioma"
                   value={createForm.language}
                   onChange={(e) => setCreateForm(p => ({ ...p, language: e.target.value }))}
                   className="input"
@@ -420,13 +438,13 @@ export default function TemplatesPage() {
                 onChange={(e) => setCreateForm(p => ({ ...p, body: e.target.value }))}
                 rows={6}
                 placeholder="Olá {{guest_first_name}}, ..."
-                className="input"
+                className="input font-mono !text-[13px] leading-relaxed"
               />
-              <p className="text-[10px] text-ink-500">
+              <p className="font-mono text-[10.5px] leading-relaxed text-ink-400">
                 Placeholders: <code>{'{{guest_first_name}}'}</code> <code>{'{{hotel_name}}'}</code> <code>{'{{check_in_date}}'}</code> <code>{'{{checkin_link}}'}</code> <code>{'{{survey_link}}'}</code> <code>{'{{reservation_code}}'}</code>
               </p>
             </div>
-            <div className="flex gap-2 mt-5">
+            <div className="flex gap-2 mt-7">
               <button onClick={() => setShowCreate(false)} className="cc-btn-ghost flex-1" disabled={busy}>
                 Cancelar
               </button>

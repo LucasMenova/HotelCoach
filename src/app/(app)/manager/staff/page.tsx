@@ -16,9 +16,12 @@ import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import {
   Award, AlertCircle, AlertTriangle, CheckCircle2, ChevronRight,
-  Plus, Search, Users, X, TrendingUp, TrendingDown, Minus,
+  Plus, Search, Users, X, TrendingUp, TrendingDown, Minus, CalendarDays,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { motion } from 'framer-motion'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
@@ -64,7 +67,7 @@ const LEVEL_TONE: Record<string, { label: string; cls: string; icon: React.React
   excellent: { label: 'Excelente', cls: 'bg-sage-50 text-sage-700 border-sage-200', icon: <Award size={11} strokeWidth={1.5} /> },
   good:      { label: 'Boa',       cls: 'bg-sage-50 text-sage-700 border-sage-200', icon: <CheckCircle2 size={11} strokeWidth={1.5} /> },
   watch:     { label: 'Atenção',   cls: 'bg-clay-50 text-clay-600 border-clay-200', icon: <AlertTriangle size={11} strokeWidth={1.5} /> },
-  critical:  { label: 'Crítico',   cls: 'bg-clay-100 text-clay-600 border-clay-300', icon: <AlertCircle size={11} strokeWidth={1.5} /> },
+  critical:  { label: 'Crítico',   cls: 'bg-status-alert-soft text-status-alert-text border-status-alert-border', icon: <AlertCircle size={11} strokeWidth={1.5} /> },
 }
 
 function ScoreDot({ score }: { score: number | null }) {
@@ -186,31 +189,35 @@ export default function StaffListPage() {
   }
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter">
       <Header title={tt('staff.title', 'Equipe')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6 animate-fade-in">
-        <div className="flex items-end justify-between flex-wrap gap-3">
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
           <div>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[28px] md:text-[36px]">
+            <p className="kicker">Pessoas · equipe</p>
+            <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[34px] md:text-[44px] mt-2">
               {tt('staff.title', 'Equipe')}
             </h1>
-            <p className="text-sm text-ink-500 mt-1">
-              {counts.total} {counts.total === 1 ? tt('staff.member', 'membro') : tt('staff.members', 'membros')}
+            <p className="text-sm text-ink-400 mt-2">
+              <span className="font-mono tabular-nums">{counts.total}</span> {counts.total === 1 ? tt('staff.member', 'membro') : tt('staff.members', 'membros')}
               {' · '}
-              {counts.onDuty} {tt('staff.onDutyNow', 'em serviço agora')}
+              <span className="font-mono tabular-nums">{counts.onDuty}</span> {tt('staff.onDutyNow', 'em serviço agora')}
             </p>
           </div>
-          <button
-            onClick={() => setShowAdd(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm cc-btn-primary tap-press transition-all"
-          >
-            <Plus size={14} strokeWidth={1.5} />
-            {tt('staff.addMember', 'Novo membro')}
-          </button>
-        </div>
+          <div className="flex gap-2 flex-wrap">
+            <Link href="/manager/staff/schedule" className="cc-btn-secondary">
+              <CalendarDays size={14} strokeWidth={1.5} />
+              {tt('staff.schedule', 'Escala')}
+            </Link>
+            <button onClick={() => setShowAdd(true)} className="cc-btn-primary">
+              <Plus size={14} strokeWidth={1.5} />
+              {tt('staff.addMember', 'Novo membro')}
+            </button>
+          </div>
+        </Reveal>
 
         {/* KPIs */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 stagger-in">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <Kpi label={tt('staff.kpi.total', 'Total ativos')} value={counts.total} />
           <Kpi label={tt('staff.kpi.onDuty', 'Em serviço')} value={counts.onDuty} tone="ok" />
           <Kpi label={tt('staff.kpi.excellent', 'Excelentes')} value={counts.excellent} tone="ok" />
@@ -219,7 +226,7 @@ export default function StaffListPage() {
 
         {/* Toolbar */}
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-1 p-1 bg-bone-100 rounded-full">
+          <div className="flex items-center gap-1 p-1 glass-subtle !rounded-full max-w-full overflow-x-auto" role="tablist">
             {([
               { id: 'all' as const, label: `${tt('common.all', 'Todos')} (${counts.total})` },
               { id: 'on_duty' as const, label: `${tt('staff.onDuty', 'Em serviço')} (${counts.onDuty})` },
@@ -228,99 +235,110 @@ export default function StaffListPage() {
               <button
                 key={f.id}
                 onClick={() => setFilter(f.id)}
+                role="tab"
+                aria-selected={filter === f.id}
                 className={cn(
-                  'px-3 py-1.5 text-xs rounded-full transition-all',
-                  filter === f.id ? 'mh-nav-pill text-ink-700 font-medium' : 'text-ink-500 hover:text-ink-700',
+                  'relative px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap transition-colors duration-mh-fast ease-mh',
+                  filter === f.id ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
                 )}
               >
-                {f.label}
+                {filter === f.id && (
+                  <motion.span layoutId="staff-filter" className="absolute inset-0 rounded-full mh-nav-pill"
+                    transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                )}
+                <span className="relative">{f.label}</span>
               </button>
             ))}
           </div>
           <div className="relative flex-1 min-w-[200px] max-w-md">
-            <Search size={14} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+            <Search size={14} strokeWidth={1.5} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400 z-10 pointer-events-none" />
             <input
               type="search"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={tt('staff.searchPlaceholder', 'Buscar por nome, email, função…')}
-              className="w-full pl-9 pr-3 py-2 text-sm input !rounded-full"
+              className="input !rounded-full !pl-9 !py-2 !text-sm"
             />
           </div>
         </div>
 
         {/* Lista */}
         {loading ? (
-          <div className="card-luxury p-12 text-center text-sm text-ink-400">
-            {tt('common.loading', 'Carregando…')}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3" aria-busy="true">
+            {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-40 rounded-[20px] skeleton-shimmer" />)}
+            <p className="mono-label text-center md:col-span-2 lg:col-span-3">{tt('common.loading', 'Carregando…')}</p>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="card-luxury p-12 text-center">
-            <Users size={28} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
-            <p className="text-sm text-ink-700 font-medium">
-              {staff.length === 0
+          <div className="card-luxury">
+            <EmptyState
+              icon={<Users size={28} strokeWidth={1.5} />}
+              title={staff.length === 0
                 ? tt('staff.empty.noTeam', 'Nenhum membro cadastrado.')
                 : tt('staff.empty.noMatch', 'Nenhum membro com esses filtros.')}
-            </p>
-            {staff.length === 0 && (
-              <button
-                onClick={() => setShowAdd(true)}
-                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-sm cc-btn-primary"
-              >
-                <Plus size={14} strokeWidth={1.5} />
-                {tt('staff.addFirst', 'Adicionar primeiro membro')}
-              </button>
-            )}
+              action={staff.length === 0 ? (
+                <button onClick={() => setShowAdd(true)} className="cc-btn-secondary">
+                  <Plus size={14} strokeWidth={1.5} />
+                  {tt('staff.addFirst', 'Adicionar primeiro membro')}
+                </button>
+              ) : undefined}
+            />
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 stagger-in">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {filtered.map(s => (
               <Link
                 key={s.id}
                 href={`/manager/staff/${s.id}`}
                 className={cn(
-                  'card-luxury p-4 hover-lift tap-press cursor-pointer transition-all group',
+                  'card-luxury p-4 md:p-5 hover-lift cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay-400/60',
                   busyId === s.id && 'opacity-50',
                 )}
               >
                 <div className="flex items-start gap-3">
-                  {s.avatar ? (
-                    <img
-                      src={s.avatar}
-                      alt={s.name}
-                      className="w-12 h-12 rounded-full object-cover ring-1 ring-bone-200 flex-shrink-0"
-                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-                    />
-                  ) : (
-                    <div className="w-12 h-12 rounded-full bg-bone-100 flex items-center justify-center text-sage-700 font-display text-lg flex-shrink-0">
-                      {s.name.charAt(0).toUpperCase()}
-                    </div>
-                  )}
+                  <div className="relative flex-shrink-0">
+                    {s.avatar ? (
+                      <img
+                        src={s.avatar}
+                        alt={s.name}
+                        className={cn('w-12 h-12 rounded-full object-cover ring-2 ring-offset-2 ring-offset-transparent',
+                          s.on_duty ? 'ring-sage-300' : 'ring-bone-300/60')}
+                        onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
+                      />
+                    ) : (
+                      <div className={cn('w-12 h-12 rounded-full glass-subtle !rounded-full flex items-center justify-center text-sage-700 font-display text-lg ring-2 ring-offset-2 ring-offset-transparent',
+                        s.on_duty ? 'ring-sage-300' : 'ring-bone-300/60')}>
+                        {s.name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()}
+                      </div>
+                    )}
+                    {s.on_duty && (
+                      <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[color:var(--color-canvas)] status-dot-green" aria-hidden />
+                    )}
+                  </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-medium text-ink-700 truncate">{s.name}</p>
-                        <p className="text-[11px] text-ink-500 truncate">
+                        <p className="font-display text-lg leading-tight text-ink-700 truncate">{s.name}</p>
+                        <p className="mono-label truncate mt-0.5">
                           {STAFF_ROLE_LABEL[s.staff_role ?? 'general']}
                         </p>
                       </div>
-                      <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-500 flex-shrink-0 mt-0.5" />
+                      <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-600 group-hover:translate-x-0.5 transition-transform duration-mh-base ease-mh flex-shrink-0 mt-1" />
                     </div>
 
                     <div className="flex items-center gap-2 mt-2 flex-wrap">
                       <span
                         className={cn(
-                          'inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full',
-                          s.on_duty ? 'bg-sage-50 text-sage-700' : 'bg-bone-100 text-ink-400',
+                          'inline-flex items-center gap-1 text-[10.5px] px-2 py-0.5 rounded-full border',
+                          s.on_duty ? 'bg-sage-50 text-sage-700 border-sage-200' : 'bg-bone-100 text-ink-400 border-cc-border',
                         )}
                       >
-                        <span className={cn('w-1.5 h-1.5 rounded-full', s.on_duty ? 'bg-sage-500 animate-pulse' : 'bg-ink-300')} />
+                        <span className={cn('w-1.5 h-1.5 rounded-full', s.on_duty ? 'bg-sage-500 animate-pulse-gentle' : 'bg-ink-300')} />
                         {s.on_duty ? tt('staff.onDuty', 'Em serviço') : tt('staff.offDuty', 'Fora')}
                       </span>
 
                       {s.level && (
                         <span className={cn(
-                          'inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border',
+                          'inline-flex items-center gap-1 text-[10.5px] px-2 py-0.5 rounded-full border',
                           LEVEL_TONE[s.level].cls,
                         )}>
                           {LEVEL_TONE[s.level].icon}
@@ -330,8 +348,8 @@ export default function StaffListPage() {
 
                       {s.trend !== null && s.trend !== 0 && (
                         <span className={cn(
-                          'inline-flex items-center gap-0.5 text-[10px] tabular-nums',
-                          s.trend > 0 ? 'text-sage-700' : 'text-clay-600',
+                          'inline-flex items-center gap-0.5 font-mono text-[10px] tabular-nums',
+                          s.trend > 0 ? 'text-sage-700' : 'text-status-alert-text',
                         )}>
                           {s.trend > 0 ? <TrendingUp size={10} strokeWidth={1.5} />
                             : s.trend < 0 ? <TrendingDown size={10} strokeWidth={1.5} />
@@ -341,7 +359,7 @@ export default function StaffListPage() {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-3 mt-2.5 text-[11px] text-ink-500">
+                    <div className="flex items-center gap-3 mt-2.5 font-mono text-[11px] text-ink-500">
                       {s.current_score !== null && <ScoreDot score={s.current_score} />}
                       {(s.tasks_today ?? 0) > 0 && (
                         <span className="tabular-nums">
@@ -353,19 +371,19 @@ export default function StaffListPage() {
                 </div>
 
                 {/* Action row (não navega) */}
-                <div className="flex items-center gap-2 mt-3 pt-3 border-t border-bone-100">
+                <div className="flex items-center gap-1 mt-4 pt-3 border-t border-cc-border -mx-1">
                   <button
                     onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleDuty(s) }}
                     disabled={busyId === s.id}
-                    className="text-[11px] text-ink-500 hover:text-sage-700 disabled:opacity-50 transition-colors"
+                    className="text-[11px] px-2 py-1 rounded-full text-ink-500 hover:text-sage-700 hover:bg-sage-500/10 disabled:opacity-50 transition-colors duration-mh-fast ease-mh"
                   >
                     {s.on_duty ? tt('staff.markOff', 'Marcar fora de serviço') : tt('staff.markOn', 'Marcar em serviço')}
                   </button>
-                  <span className="text-ink-200">·</span>
+                  <span className="text-ink-300">·</span>
                   <button
                     onClick={(e) => { e.preventDefault(); e.stopPropagation(); deactivate(s) }}
                     disabled={busyId === s.id}
-                    className="text-[11px] text-ink-400 hover:text-clay-600 disabled:opacity-50 transition-colors"
+                    className="text-[11px] px-2 py-1 rounded-full text-ink-400 hover:text-alert-soft hover:bg-alert-soft/10 disabled:opacity-50 transition-colors duration-mh-fast ease-mh"
                   >
                     {tt('staff.deactivate', 'Desativar')}
                   </button>
@@ -391,13 +409,13 @@ export default function StaffListPage() {
 
 function Kpi({ label, value, tone = 'default' }: { label: string; value: number; tone?: 'default' | 'ok' | 'alert' | 'mute' }) {
   const cls = tone === 'ok' ? 'text-sage-700'
-    : tone === 'alert' ? 'text-clay-600'
+    : tone === 'alert' ? 'text-status-alert-text'
     : tone === 'mute' ? 'text-ink-400'
     : 'text-ink-700'
   return (
-    <div className="card-luxury p-4">
-      <p className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">{label}</p>
-      <p className={cn('font-display text-2xl mt-1 tabular-nums', cls)}>{value}</p>
+    <div className={cn('card-luxury p-4 md:p-5', tone === 'alert' && '!border-status-alert-border')}>
+      <p className="kicker !text-[10px]">{label}</p>
+      <CountUp value={value} className={cn('block font-display text-[30px] leading-none mt-2.5 tabular-nums', cls)} />
     </div>
   )
 }
@@ -460,14 +478,14 @@ function AddStaffModal({
           <button
             onClick={onClose}
             disabled={busy}
-            className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700 disabled:opacity-50 transition-colors"
+            className="cc-btn-ghost"
           >
             {tt('common.cancel', 'Cancelar')}
           </button>
           <button
             onClick={submit}
             disabled={busy || !name.trim()}
-            className="px-4 py-2 text-sm cc-btn-primary disabled:opacity-50 transition-all tap-press"
+            className="cc-btn-primary"
           >
             {busy ? tt('common.saving', 'Salvando…') : tt('staff.add', 'Adicionar')}
           </button>
@@ -482,14 +500,14 @@ function AddStaffModal({
             onChange={(e) => setName(e.target.value)}
             placeholder="Maria Silva"
             autoFocus
-            className="w-full px-3 py-2 text-sm input"
+            className="input !py-2.5 !text-sm"
           />
         </Field>
         <Field label={tt('staff.fieldRole', 'Função')}>
           <select
             value={staffRole}
             onChange={(e) => setStaffRole(e.target.value)}
-            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 outline-none transition-colors"
+            className="input !py-2.5 !text-sm"
           >
             {Object.entries(STAFF_ROLE_LABEL).map(([k, v]) => (
               <option key={k} value={k}>{v}</option>
@@ -503,7 +521,7 @@ function AddStaffModal({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="maria@hotel.com"
-              className="w-full px-3 py-2 text-sm input"
+              className="input !py-2.5 !text-sm"
             />
           </Field>
           <Field label={tt('staff.fieldPhone', 'Telefone')}>
@@ -512,7 +530,7 @@ function AddStaffModal({
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+55 21 9..."
-              className="w-full px-3 py-2 text-sm input"
+              className="input !py-2.5 !text-sm"
             />
           </Field>
         </div>
@@ -527,7 +545,7 @@ function AddStaffModal({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">{label}</span>
+      <span className="cc-label">{label}</span>
       {children}
     </label>
   )
