@@ -108,7 +108,7 @@ export default function LoginPage() {
 
         {/* Monograma em grande escala, fita como textura de fundo */}
         <span aria-hidden className="pointer-events-none absolute -right-24 top-1/2 -translate-y-1/2 hidden lg:block opacity-[0.09]">
-          <MobiusMark size={520} color="#EDE4D3" accent="#EA9864" />
+          <MobiusMark size={520} color="#EDE4D3" accent="#EDE4D3" />
         </span>
 
         <div className="relative z-10 max-w-md">

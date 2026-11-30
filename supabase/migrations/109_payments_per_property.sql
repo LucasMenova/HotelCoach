@@ -562,7 +562,7 @@ BEGIN
       v_source,
       CASE WHEN v_to <> v_from THEN v_from END,
       CASE WHEN v_to <> v_from THEN v_to END,
-      CASE WHEN v_refund IS NOT NULL THEN v_refund
+      CASE WHEN v_refund IS NOT NULL THEN v_refund - coalesce(v_pay.refund_amount, 0)
            WHEN v_to = 'paid' THEN coalesce(v_new.captured_amount, v_new.amount)
            ELSE NULL END,
       coalesce(v_event -> 'payload', '{}'::jsonb), v_actor, v_dedupe
