@@ -1142,6 +1142,7 @@ html.dark:not([data-fx="lite"]) .mh-tooltip { background-color: rgba(12, 38, 46,
 
 .dark .text-alert-soft,
 .dark .text-status-alert-text { color: #F0919C !important; }
+.dark .bg-alert-soft { background-color: #E07A86; }
 
 /* Variantes (hover/group/!important) não casam com `.text-ink-700` —
    cobertas aqui pra não sumirem no escuro. */

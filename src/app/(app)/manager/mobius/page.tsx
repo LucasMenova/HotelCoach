@@ -15,7 +15,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { useFx } from '@/components/fx/FxProvider'
 import { DriveShell, DriveEmpty, DriveSkeleton } from './_components/DriveShell'
@@ -82,6 +82,8 @@ export default function MobiusHubPage() {
   const { currentUser, loading: authLoading } = useAuth()
   const { tt } = useTheme()
   const { mode: fxMode } = useFx()
+  const reduceMotion = useReducedMotion()
+  const fxLite = fxMode === 'lite' || !!reduceMotion
   const [loading, setLoading] = useState(true)
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
   const [requests, setRequests] = useState<Request[]>([])
@@ -186,11 +188,11 @@ export default function MobiusHubPage() {
               </div>
               {split && (
                 <div className="mt-6 flex h-2 w-full overflow-hidden rounded-full bg-mob-marfim/[0.06]" aria-hidden>
-                  <motion.div className="h-full bg-sage-300" initial={fxMode === 'lite' ? false : { width: 0 }}
+                  <motion.div className="h-full bg-sage-300" initial={fxLite ? false : { width: 0 }}
                     animate={{ width: `${split.hotel * 100}%` }} transition={{ duration: 0.9, ease: [0.2, 0.8, 0.2, 1], delay: 0.2 }} />
-                  <motion.div className="h-full bg-mob-marfim/40" initial={fxMode === 'lite' ? false : { width: 0 }}
+                  <motion.div className="h-full bg-mob-marfim/40" initial={fxLite ? false : { width: 0 }}
                     animate={{ width: `${split.drivers * 100}%` }} transition={{ duration: 0.9, ease: [0.2, 0.8, 0.2, 1], delay: 0.3 }} />
-                  <motion.div className="h-full bg-mob-ember" initial={fxMode === 'lite' ? false : { width: 0 }}
+                  <motion.div className="h-full bg-mob-ember" initial={fxLite ? false : { width: 0 }}
                     animate={{ width: `${split.fee * 100}%` }} transition={{ duration: 0.9, ease: [0.2, 0.8, 0.2, 1], delay: 0.4 }} />
                 </div>
               )}

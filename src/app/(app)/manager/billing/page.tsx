@@ -15,7 +15,8 @@ import {
   Receipt, CreditCard, Building2, Wallet, Plus, Send,
   AlertCircle, CheckCircle2, Clock, X, Search, Ban, Check, Loader2, ExternalLink,
 } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { translateRpcError } from '@/lib/rpc-errors'
@@ -226,11 +227,7 @@ export default function BillingPage() {
                   )}
                 >
                   {active && (
-                    <motion.span
-                      layoutId="billing-tab-pill"
-                      className="absolute inset-0 rounded-full mh-nav-pill"
-                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                    />
+                    <ActivePill layoutId="billing-tab-pill" className="mh-nav-pill" />
                   )}
                   <span className="relative inline-flex items-center gap-1.5">
                     {it.icon}
@@ -1026,5 +1023,18 @@ function PaymentStatusBadge({ status }: { status: Payment['status'] }) {
       {cfg.icon}
       {cfg.label}
     </span>
+  )
+}
+
+/** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
+function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      layoutId={layoutId}
+      className={`absolute inset-0 rounded-full ${className}`}
+      transition={mode === 'lite' || reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 32 }}
+    />
   )
 }

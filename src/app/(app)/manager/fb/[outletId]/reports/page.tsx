@@ -16,7 +16,8 @@ import {
   ArrowLeft, Wallet, Activity, Users, ChefHat, TrendingUp,
   AlertTriangle, Award, Clock,
 } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
@@ -145,8 +146,7 @@ export default function FBReportsPage() {
                 className={cn('relative px-3.5 py-1.5 rounded-full font-mono tabular-nums transition-colors duration-mh-fast ease-mh',
                   days === d ? 'text-ink-700' : 'text-ink-400 hover:text-ink-700')}>
                 {days === d && (
-                  <motion.span layoutId="fb-report-days" className="absolute inset-0 rounded-full mh-nav-pill"
-                    transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                  <ActivePill layoutId="fb-report-days" className="mh-nav-pill" />
                 )}
                 <span className="relative">{d}d</span>
               </button>
@@ -447,5 +447,18 @@ function KPI({
       <CountUp value={Number(value) || 0} format={format} className={cn('block font-display text-[28px] md:text-[32px] leading-none mt-2.5 tabular-nums tracking-[-0.015em]', cls)} />
       {hint && <div className="font-mono text-[11px] text-ink-400 mt-2">{hint}</div>}
     </div>
+  )
+}
+
+/** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
+function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      layoutId={layoutId}
+      className={`absolute inset-0 rounded-full ${className}`}
+      transition={mode === 'lite' || reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 32 }}
+    />
   )
 }

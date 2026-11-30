@@ -19,7 +19,8 @@ import {
   Plus, Search, Users, X, TrendingUp, TrendingDown, Minus, CalendarDays,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
@@ -243,8 +244,7 @@ export default function StaffListPage() {
                 )}
               >
                 {filter === f.id && (
-                  <motion.span layoutId="staff-filter" className="absolute inset-0 rounded-full mh-nav-pill"
-                    transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                  <ActivePill layoutId="staff-filter" className="mh-nav-pill" />
                 )}
                 <span className="relative">{f.label}</span>
               </button>
@@ -548,5 +548,18 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <span className="cc-label">{label}</span>
       {children}
     </label>
+  )
+}
+
+/** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
+function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      layoutId={layoutId}
+      className={`absolute inset-0 rounded-full ${className}`}
+      transition={mode === 'lite' || reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 32 }}
+    />
   )
 }

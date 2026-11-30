@@ -14,7 +14,8 @@ import {
   Briefcase, Cake, Mic2, Building2, Clock,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
@@ -205,8 +206,7 @@ export default function EventDetailPage() {
                   active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700'
                 )}>
                 {active && (
-                  <motion.span layoutId="event-detail-tab" className="absolute inset-0 rounded-full mh-nav-pill"
-                    transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                  <ActivePill layoutId="event-detail-tab" className="mh-nav-pill" />
                 )}
                 <span className="relative inline-flex items-center gap-1.5">
                   {b.label}
@@ -1099,5 +1099,18 @@ function NewInvoiceItemModal({
         </div>
       </div>
     </div>
+  )
+}
+
+/** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
+function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      layoutId={layoutId}
+      className={`absolute inset-0 rounded-full ${className}`}
+      transition={mode === 'lite' || reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 32 }}
+    />
   )
 }

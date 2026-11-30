@@ -19,7 +19,7 @@ import {
   Bed, TrendingUp, DollarSign, Sparkles, Wrench, Check, Loader2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { useFx } from '@/components/fx/FxProvider'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -79,6 +79,8 @@ export default function NightAuditPage() {
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const { mode: fxMode } = useFx()
+  const reduceMotion = useReducedMotion()
+  const fxLite = fxMode === 'lite' || !!reduceMotion
   const propertyId = currentProperty?.id
 
   const today = useMemo(() => toYmd(new Date()), [])
@@ -209,7 +211,7 @@ export default function NightAuditPage() {
                 <div className="mt-4 h-1.5 w-full rounded-full bg-bone-200 overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={stepsDone}>
                   <motion.div
                     className="h-full rounded-full bg-gradient-to-r from-sage-500 via-sage-400 to-clay-400"
-                    initial={fxMode === 'lite' ? false : { width: 0 }}
+                    initial={fxLite ? false : { width: 0 }}
                     animate={{ width: `${progress * 100}%` }}
                     transition={{ duration: 0.9, ease: [0.2, 0.8, 0.2, 1], delay: 0.2 }}
                   />
@@ -219,7 +221,7 @@ export default function NightAuditPage() {
                   {steps.map((s, i) => (
                     <motion.li
                       key={s.id}
-                      initial={fxMode === 'lite' ? false : { opacity: 0, y: 6 }}
+                      initial={fxLite ? false : { opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0, transitionEnd: { transform: 'none' } }}
                       transition={{ duration: 0.4, delay: 0.25 + i * 0.06, ease: [0.2, 0.8, 0.2, 1] }}
                       className={`flex items-center gap-3 rounded-[14px] border px-3 py-2.5 ${

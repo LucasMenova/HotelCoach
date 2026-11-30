@@ -953,11 +953,18 @@ BEGIN
     CASE WHEN v_status = 'failed' THEN now() END
   ) RETURNING id INTO v_msg;
 
+  -- Resposta de alguém da equipe = conversa lida.
+  IF v_actor IS NOT NULL THEN
+    UPDATE inbox_messages SET read_at = now()
+     WHERE conversation_id = v_conv AND direction = 'inbound' AND read_at IS NULL;
+  END IF;
+
   UPDATE inbox_conversations
      SET last_message_at      = now(),
          last_message_preview = left(regexp_replace(p_body, '\s+', ' ', 'g'), 160),
          last_direction       = 'outbound',
          status               = 'open',
+         unread_count         = CASE WHEN v_actor IS NOT NULL THEN 0 ELSE unread_count END,
          reservation_id       = coalesce(v_res, reservation_id),
          updated_at           = now()
    WHERE id = v_conv;

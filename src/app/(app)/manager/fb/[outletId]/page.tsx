@@ -14,7 +14,8 @@ import {
   UtensilsCrossed, ChefHat, BarChart2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
@@ -271,8 +272,7 @@ export default function OutletDetailPage() {
                       active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700'
                     )}>
                     {active && (
-                      <motion.span layoutId="fb-outlet-tab" className="absolute inset-0 rounded-full mh-nav-pill"
-                        transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                      <ActivePill layoutId="fb-outlet-tab" className="mh-nav-pill" />
                     )}
                     <span className="relative inline-flex items-center gap-1.5">
                       {b.icon}{b.label}
@@ -545,4 +545,17 @@ function OrderStatusPill({ status }: { status: string }) {
     status === 'served' ? 'Servida' :
     status === 'closed' ? 'Fechada' : 'Cancelada'
   return <span className={cn('inline-block text-[10.5px] px-2 py-0.5 rounded-full border whitespace-nowrap', cls)}>{label}</span>
+}
+
+/** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
+function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      layoutId={layoutId}
+      className={`absolute inset-0 rounded-full ${className}`}
+      transition={mode === 'lite' || reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 32 }}
+    />
+  )
 }

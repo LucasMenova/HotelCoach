@@ -15,7 +15,8 @@ import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { useTheme } from '@/contexts/ThemeContext'
 import { DriveShell, DriveEmpty, DriveSkeleton, MOB_MODAL_SCRIM, MOB_MODAL_PANEL } from '../_components/DriveShell'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
@@ -108,8 +109,7 @@ export default function MobiusDriversPage() {
                   ? 'text-mob-petroleo'
                   : 'text-mob-marfim-muted hover:text-mob-marfim')}>
               {filter === f.id && (
-                <motion.span layoutId="mob-kyc-filter" className="absolute inset-0 rounded-full bg-mob-marfim"
-                  transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                <ActivePill layoutId="mob-kyc-filter" className="bg-mob-marfim" />
               )}
               <span className="relative">{f.label}</span>
             </button>
@@ -533,5 +533,18 @@ function Info({ label, value, mono, icon }: { label: string; value: string; mono
         {icon}{value}
       </div>
     </div>
+  )
+}
+
+/** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
+function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      layoutId={layoutId}
+      className={`absolute inset-0 rounded-full ${className}`}
+      transition={mode === 'lite' || reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 32 }}
+    />
   )
 }

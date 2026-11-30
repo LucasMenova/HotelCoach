@@ -17,7 +17,8 @@
  */
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { LayoutGrid, Users, Sparkles, Wallet } from 'lucide-react'
 import type { ReactNode } from 'react'
 import MobiusLogo from '@/components/brand/MobiusLogo'
@@ -98,11 +99,7 @@ function DriveNav() {
               )}
             >
               {active && (
-                <motion.span
-                  layoutId="mobius-drive-nav"
-                  className="absolute inset-0 rounded-full border border-mob-marfim/15 bg-mob-marfim/[0.09] shadow-[inset_0_1px_0_rgba(237,228,211,0.12)]"
-                  transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                />
+                <ActivePill layoutId="mobius-drive-nav" className="border border-mob-marfim/15 bg-mob-marfim/[0.09] shadow-[inset_0_1px_0_rgba(237,228,211,0.12)]" />
               )}
               <span className="relative inline-flex items-center gap-1.5">
                 {it.icon}
@@ -153,5 +150,18 @@ export function DriveSkeleton({ rows = 3, kpis = 4 }: { rows?: number; kpis?: nu
       ))}
       <p className="mob-kicker text-center pt-1">Carregando…</p>
     </div>
+  )
+}
+
+/** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
+function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      layoutId={layoutId}
+      className={`absolute inset-0 rounded-full ${className}`}
+      transition={mode === 'lite' || reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 32 }}
+    />
   )
 }

@@ -19,7 +19,7 @@ import {
   Lock, Unlock, X, Check, Loader2, ChevronRight,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { useFx } from '@/components/fx/FxProvider'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -92,6 +92,8 @@ export default function CashClosePage() {
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const { mode: fxMode } = useFx()
+  const reduceMotion = useReducedMotion()
+  const fxLite = fxMode === 'lite' || !!reduceMotion
   const propertyId = currentProperty?.id
 
   const today = useMemo(() => toYmd(new Date()), [])
@@ -277,7 +279,7 @@ export default function CashClosePage() {
             <div className="mt-3 h-1.5 w-full rounded-full bg-bone-200 overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={stepsDone}>
               <motion.div
                 className="h-full rounded-full bg-gradient-to-r from-sage-500 to-sage-400"
-                initial={fxMode === 'lite' ? false : { width: 0 }}
+                initial={fxLite ? false : { width: 0 }}
                 animate={{ width: `${progress * 100}%` }}
                 transition={{ duration: 0.9, ease: [0.2, 0.8, 0.2, 1], delay: 0.2 }}
               />
@@ -448,7 +450,7 @@ export default function CashClosePage() {
                       <div className="mt-2 h-1 rounded-full bg-bone-200 overflow-hidden">
                         <motion.div
                           className={`h-full rounded-full ${isUnknown ? 'bg-alert-soft' : 'bg-sage-400'}`}
-                          initial={fxMode === 'lite' ? false : { width: 0 }}
+                          initial={fxLite ? false : { width: 0 }}
                           animate={{ width: `${share * 100}%` }}
                           transition={{ duration: 0.8, delay: 0.25 + i * 0.05, ease: [0.2, 0.8, 0.2, 1] }}
                         />

@@ -12,7 +12,8 @@ import {
   Building2, Heart, Briefcase, Cake, Mic2, Search, MapPin, Clock, FileCheck2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
+import { useFx } from '@/components/fx/FxProvider'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
@@ -186,8 +187,7 @@ export default function EventsHubPage() {
                     className={cn('relative px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors duration-mh-fast ease-mh',
                       filter === b.id ? 'text-ink-700' : 'text-ink-400 hover:text-ink-700')}>
                     {filter === b.id && (
-                      <motion.span layoutId="events-filter" className="absolute inset-0 rounded-full mh-nav-pill"
-                        transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                      <ActivePill layoutId="events-filter" className="mh-nav-pill" />
                     )}
                     <span className="relative">{b.label}</span>
                   </button>
@@ -473,5 +473,18 @@ function NewEventModal({ onClose, onSuccess }: { onClose: () => void; onSuccess:
         </div>
       </div>
     </div>
+  )
+}
+
+/** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
+function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      layoutId={layoutId}
+      className={`absolute inset-0 rounded-full ${className}`}
+      transition={mode === 'lite' || reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 32 }}
+    />
   )
 }

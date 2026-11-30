@@ -23,7 +23,7 @@ import {
   AlertCircle, Calendar, Clock, ChevronRight, FileText, Loader2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Reveal, CountUp } from '@/components/fx/Motion'
 import { useFx } from '@/components/fx/FxProvider'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -309,11 +309,7 @@ export default function ManagerFinancialPage() {
                   )}
                 >
                   {active && (
-                    <motion.span
-                      layoutId="fin-tab-pill"
-                      className="absolute inset-0 rounded-full mh-nav-pill"
-                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                    />
+                    <ActivePill layoutId="fin-tab-pill" className="mh-nav-pill" />
                   )}
                   <span className="relative inline-flex items-center gap-1.5">
                     {t.label}
@@ -388,10 +384,11 @@ const EASE_MH = [0.2, 0.8, 0.2, 1] as const
 
 function GrowBar({ pct, className, delay = 0 }: { pct: number; className: string; delay?: number }) {
   const { mode } = useFx()
+  const reduce = useReducedMotion()
   return (
     <motion.div
       className={cn('h-full rounded-full', className)}
-      initial={mode === 'lite' ? false : { width: 0 }}
+      initial={mode === 'lite' || reduce ? false : { width: 0 }}
       animate={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
       transition={{ duration: 0.9, delay, ease: EASE_MH }}
     />
@@ -979,5 +976,18 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <span className="cc-label">{label}</span>
       {children}
     </label>
+  )
+}
+
+/** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
+function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      layoutId={layoutId}
+      className={`absolute inset-0 rounded-full ${className}`}
+      transition={mode === 'lite' || reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 32 }}
+    />
   )
 }
