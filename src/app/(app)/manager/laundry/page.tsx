@@ -18,7 +18,7 @@
  * próxima coluna ao avançar (Framer layoutId). Skeleton só na 1ª carga.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Plus, X, Save, ArrowRight, User, Sparkles, Bed, Truck, Shirt } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -156,7 +156,8 @@ export default function LaundryPage() {
   const filtered = kindFilter === 'all' ? orders : orders.filter(o => o.kind === kindFilter)
 
   const { mode: fxMode } = useFx()
-  const lite = fxMode === 'lite'
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
   const activeCount = orders.filter(o => o.status !== 'delivered' && o.status !== 'cancelled').length
 
   return (
@@ -195,7 +196,7 @@ export default function LaundryPage() {
                 className={cn(
                   'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
                   'transition-colors duration-mh-fast ease-mh tap-press',
-                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-mh-ink-primary',
                 )}
               >
                 {active && (
@@ -342,7 +343,7 @@ export default function LaundryPage() {
                   <div className="px-3.5 pt-3.5 pb-3 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className={cn('h-2 w-2 rounded-full flex-shrink-0', STATUS_DOT[status])} />
-                      <h3 className="kicker !text-ink-700 truncate">{STATUS_LABEL[status]}</h3>
+                      <h3 className="kicker !text-mh-ink-primary truncate">{STATUS_LABEL[status]}</h3>
                     </div>
                     <span className="font-mono text-[11px] tabular-nums text-ink-400">{cards.length}</span>
                   </div>
@@ -395,7 +396,7 @@ export default function LaundryPage() {
                                 <div className="flex items-center gap-1 pt-2.5 mt-2.5 border-t border-bone-200">
                                   <button
                                     onClick={() => advance(o, nextStatus)}
-                                    className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-medium text-ink-700 px-2 py-1.5 rounded-full tap-press transition-colors duration-mh-fast ease-mh hover:bg-sage-500/[0.08] hover:text-sage-700"
+                                    className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-medium text-ink-700 px-2 py-1.5 rounded-full tap-press transition-colors duration-mh-fast ease-mh hover:bg-sage-500/[0.08] hover:text-mh-brand"
                                   >
                                     {STATUS_LABEL[nextStatus]}
                                     <ArrowRight size={12} strokeWidth={1.5} />
@@ -404,7 +405,7 @@ export default function LaundryPage() {
                                     onClick={() => cancel(o)}
                                     aria-label="Cancelar ordem"
                                     title="Cancelar ordem"
-                                    className="p-1.5 rounded-full text-ink-300 tap-press transition-colors duration-mh-fast ease-mh hover:text-status-alert-text hover:bg-status-alert-soft"
+                                    className="p-1.5 rounded-full text-ink-300 tap-press transition-colors duration-mh-fast ease-mh hover:text-mh-alert-critical hover:bg-alert-soft/10"
                                   >
                                     <X size={12} strokeWidth={1.5} />
                                   </button>

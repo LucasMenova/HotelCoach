@@ -8,7 +8,7 @@
  * vidro, tabela com cabeçalho fosco e régua de nível por item.
  */
 import { useCallback, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Plus, Minus, Package, X, PackageX, AlertTriangle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -42,7 +42,8 @@ export default function InventoryPage() {
   const { currentProperty } = useProperty()
   const { tt } = useTheme()
   const { mode: fxMode } = useFx()
-  const lite = fxMode === 'lite'
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -159,7 +160,7 @@ export default function InventoryPage() {
                   className={cn(
                     'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
                     'transition-colors duration-mh-fast ease-mh tap-press',
-                    active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                    active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-mh-ink-primary',
                   )}
                 >
                   {active && (
@@ -324,7 +325,7 @@ export default function InventoryPage() {
                         <td className="px-5 py-3.5 text-right">
                           <div className="inline-flex items-center gap-1">
                             <button onClick={() => adjustQty(it, -1)} aria-label={`Remover 1 ${it.unit}`}
-                              className="w-7 h-7 rounded-full border border-bone-200 text-ink-400 inline-flex items-center justify-center tap-press transition-colors duration-mh-fast ease-mh hover:text-ink-700 hover:border-bone-300 hover:bg-sage-500/[0.06]">
+                              className="w-7 h-7 rounded-full border border-bone-200 text-ink-400 inline-flex items-center justify-center tap-press transition-colors duration-mh-fast ease-mh hover:text-mh-ink-primary hover:border-bone-300 hover:bg-sage-500/[0.06]">
                               <Minus size={13} strokeWidth={1.5} />
                             </button>
                             <button onClick={() => adjustQty(it, 1)} aria-label={`Adicionar 1 ${it.unit}`}

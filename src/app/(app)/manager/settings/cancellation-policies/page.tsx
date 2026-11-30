@@ -13,13 +13,14 @@
  * Uma política pode ser marcada como "default" — usada quando rate_plan
  * não tem política específica.
  *
- * Sprint 12 · liquid glass · DOMUS pattern
+ * Sprint 12 · Mobius Hotel liquid glass
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, Trash2, Star, AlertCircle, Edit2, Save, X } from 'lucide-react'
+import { Plus, Trash2, Star, AlertCircle, Edit2, Save, X, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { Reveal } from '@/components/fx/Motion'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -186,19 +187,21 @@ export default function CancellationPoliciesPage() {
   }
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title="Políticas de cancelamento" />
       <div className="mx-auto max-w-4xl px-6 md:px-10 py-6 space-y-5">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="font-display text-3xl text-ink-700">Políticas de cancelamento</h1>
-            <p className="text-sm text-ink-500 mt-1">
-              {policies.length} {policies.length === 1 ? 'política' : 'políticas'} configurada{policies.length !== 1 && 's'}
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <Reveal className="min-w-0 max-w-2xl">
+            <p className="kicker mb-3">Configurações · comercial</p>
+            <h1 className="font-display text-ink-700 text-mh-display-m lg:text-mh-display-l">Políticas de cancelamento</h1>
+            <p className="mt-2 text-sm text-ink-400">Janela grátis, multas e regras de alteração ligadas às tarifas.</p>
+            <p className="mono-label mt-3">
+              {policies.length} {policies.length === 1 ? 'política configurada' : 'políticas configuradas'}
             </p>
-          </div>
+          </Reveal>
           <button
             onClick={startCreate}
-            className="bg-clay-400 hover:bg-clay-500 text-white px-4 py-2 rounded-full text-sm font-medium inline-flex items-center gap-2 transition-colors"
+            className="cc-btn-primary !py-2"
           >
             <Plus size={16} strokeWidth={1.5} />
             Nova política
@@ -206,12 +209,12 @@ export default function CancellationPoliciesPage() {
         </div>
 
         {showForm && (
-          <div className="card-glass p-6 space-y-4 ring-1 ring-clay-300/50">
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 md:p-7 space-y-5 animate-slide-up">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-xl text-ink-700">
+              <h3 className="font-display text-[26px] leading-tight text-ink-700">
                 {editingId ? 'Editar política' : 'Nova política'}
               </h3>
-              <button onClick={cancel} className="text-ink-500 hover:text-ink-700">
+              <button onClick={cancel} aria-label="Fechar" className="inline-flex items-center justify-center w-9 h-9 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-ink-700/[0.06] dark:hover:bg-bone-100/10 transition-colors duration-mh-fast">
                 <X size={18} strokeWidth={1.5} />
               </button>
             </div>
@@ -279,13 +282,13 @@ export default function CancellationPoliciesPage() {
               </FormField>
             </div>
 
-            <div className="space-y-3 pt-3 border-t border-bone-300/40">
-              <label className="flex items-center gap-2 text-sm text-ink-700">
+            <div className="space-y-3 pt-3 border-t border-bone-200">
+              <label className="flex items-center gap-2.5 text-sm text-ink-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.allowModification}
                   onChange={e => setForm({ ...form, allowModification: e.target.checked })}
-                  className="rounded border-bone-400"
+                  className="h-4 w-4 rounded accent-sage-500"
                 />
                 <span>Permite modificação de datas (estender/encurtar)</span>
               </label>
@@ -296,30 +299,30 @@ export default function CancellationPoliciesPage() {
                       type="number" min="0"
                       value={form.modificationUntilHours}
                       onChange={e => setForm({ ...form, modificationUntilHours: e.target.value })}
-                      className="form-input max-w-xs"
+                      className="input max-w-xs"
                     />
                   </FormField>
                 </div>
               )}
-              <label className="flex items-center gap-2 text-sm text-ink-700">
+              <label className="flex items-center gap-2.5 text-sm text-ink-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.isDefault}
                   onChange={e => setForm({ ...form, isDefault: e.target.checked })}
-                  className="rounded border-bone-400"
+                  className="h-4 w-4 rounded accent-sage-500"
                 />
                 <span>Marcar como política padrão (usada quando tarifa não tem política)</span>
               </label>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-bone-300/40">
-              <button onClick={cancel} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+            <div className="flex justify-end gap-2 pt-3 border-t border-bone-200">
+              <button onClick={cancel} className="cc-btn-ghost">
                 Cancelar
               </button>
               <button
                 onClick={save}
                 disabled={busy}
-                className="bg-clay-400 hover:bg-clay-500 text-white px-4 py-2 rounded-full text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50"
+                className="cc-btn-primary"
               >
                 <Save size={14} strokeWidth={1.5} />
                 {busy ? 'Salvando…' : 'Salvar'}
@@ -329,25 +332,39 @@ export default function CancellationPoliciesPage() {
         )}
 
         {loading ? (
-          <div className="card-glass p-12 text-center text-sm text-ink-500">Carregando…</div>
+          <div className="space-y-3" aria-busy="true" aria-live="polite">
+            {[0, 1, 2].map(i => (
+              <div key={i} className="h-28 rounded-[20px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+            ))}
+            <span className="sr-only">Carregando</span>
+          </div>
         ) : policies.length === 0 ? (
-          <div className="card-glass p-12 text-center">
-            <p className="font-display text-lg text-ink-600 mb-1">Nenhuma política configurada.</p>
-            <p className="text-sm text-ink-500">Crie a primeira pra ligar a tarifas e proteger receita.</p>
+          <div className="card-luxury">
+            <EmptyState
+              icon={<ShieldCheck size={24} strokeWidth={1.5} />}
+              title="Nenhuma política configurada."
+              description="Crie a primeira para ligar às tarifas e proteger a receita."
+              meta="políticas · 0"
+              action={
+                <button onClick={startCreate} className="cc-btn-secondary">
+                  <Plus size={14} strokeWidth={1.5} /> Nova política
+                </button>
+              }
+            />
           </div>
         ) : (
           <div className="space-y-3">
             {policies.map(p => (
-              <div key={p.id} className="card-glass p-4 hover:ring-1 hover:ring-sage-300/50 transition-all">
+              <div key={p.id} className="card-luxury p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-mono text-[10px] uppercase tracking-wide bg-bone-200/60 text-ink-700 px-1.5 py-0.5 rounded">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] border border-bone-300 bg-bone-100 text-ink-600 px-2 py-0.5 rounded-full">
                         {p.code}
                       </span>
-                      <h3 className="font-display text-lg text-ink-700">{p.name}</h3>
+                      <h3 className="font-display text-xl leading-tight text-ink-700">{p.name}</h3>
                       {p.isDefault && (
-                        <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wide text-sage-700 bg-sage-100/60 px-1.5 py-0.5 rounded">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-[0.08em] text-sage-700 bg-sage-50 border border-sage-200 px-2 py-0.5 rounded-full">
                           <Star size={10} strokeWidth={1.5} fill="currentColor" />
                           Padrão
                         </span>
@@ -356,14 +373,14 @@ export default function CancellationPoliciesPage() {
                     {p.description && (
                       <p className="text-sm text-ink-500 mb-2">{p.description}</p>
                     )}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mt-3">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mt-4 pt-4 border-t border-bone-200">
                       <PolicyStat label="Janela grátis" value={`${p.freeUntilHours}h`} />
                       <PolicyStat label="Multa tardia" value={`${p.lateCancelFeePct}%`} accent={p.lateCancelFeePct > 50 ? 'alert' : 'normal'} />
                       <PolicyStat label="No-show" value={`${p.noShowFeePct}%`} accent={p.noShowFeePct > 50 ? 'alert' : 'normal'} />
                       <PolicyStat label="Check-out antec." value={`${p.earlyCheckoutFeePct}%`} />
                     </div>
                     {!p.allowModification && (
-                      <div className="mt-3 inline-flex items-center gap-1.5 text-[11px] text-ink-500">
+                      <div className="mt-3 inline-flex items-center gap-1.5 text-[11px] text-status-attention-text">
                         <AlertCircle size={11} strokeWidth={1.5} />
                         Não permite modificação
                       </div>
@@ -373,23 +390,24 @@ export default function CancellationPoliciesPage() {
                     {!p.isDefault && (
                       <button
                         onClick={() => setAsDefault(p.id)}
-                        className="p-1.5 rounded text-sage-700 hover:bg-sage-100/50"
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-full text-sage-600 hover:bg-sage-500/10 transition-colors duration-mh-fast"
                         title="Marcar como padrão"
+                        aria-label="Marcar como padrão"
                       >
                         <Star size={14} strokeWidth={1.5} />
                       </button>
                     )}
                     <button
                       onClick={() => startEdit(p)}
-                      className="p-1.5 rounded text-ink-500 hover:bg-bone-200/60 hover:text-ink-700"
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-full text-ink-400 hover:text-ink-700 hover:bg-ink-700/[0.06] dark:hover:bg-bone-100/10 transition-colors duration-mh-fast"
                     >
-                      <Edit2 size={14} strokeWidth={1.5} />
+                      <Edit2 size={14} strokeWidth={1.5} /><span className="sr-only">Editar</span>
                     </button>
                     <button
                       onClick={() => remove(p.id)}
-                      className="p-1.5 rounded text-status-alert hover:bg-status-alert/10"
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-full text-ink-400 hover:text-status-alert hover:bg-status-alert/10 transition-colors duration-mh-fast"
                     >
-                      <Trash2 size={14} strokeWidth={1.5} />
+                      <Trash2 size={14} strokeWidth={1.5} /><span className="sr-only">Remover</span>
                     </button>
                   </div>
                 </div>
@@ -405,9 +423,9 @@ export default function CancellationPoliciesPage() {
 function FormField({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-ink-700 mb-1">{label}</label>
+      <label className="cc-label">{label}</label>
       {children}
-      {hint && <p className="text-[10px] text-ink-500 mt-1">{hint}</p>}
+      {hint && <p className="text-[11px] text-ink-400 mt-1.5">{hint}</p>}
     </div>
   )
 }
@@ -415,9 +433,9 @@ function FormField({ label, hint, children }: { label: string; hint?: string; ch
 function PolicyStat({ label, value, accent }: { label: string; value: string; accent?: 'alert' | 'normal' }) {
   return (
     <div>
-      <div className="text-[10px] uppercase tracking-wide text-ink-500">{label}</div>
+      <div className="mono-label">{label}</div>
       <div className={cn(
-        'font-mono text-sm tabular-nums mt-0.5',
+        'font-display text-xl leading-tight tabular-nums mt-0.5',
         accent === 'alert' ? 'text-status-alert' : 'text-ink-700',
       )}>
         {value}

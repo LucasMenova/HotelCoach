@@ -15,7 +15,7 @@
  * modal de devolução com scrim petróleo e painel glass-strong.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   Plus, Trash2, X, Save, Search, Box, MapPin, ArrowRight, FileText, Smartphone,
   Gem, Shirt, Briefcase, Droplet, Pill, Banknote, CalendarDays,
@@ -211,7 +211,8 @@ export default function LostFoundPage() {
 
 
   const { mode: fxMode } = useFx()
-  const lite = fxMode === 'lite'
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
 
   return (
     <div className="page-enter min-h-screen">
@@ -273,7 +274,7 @@ export default function LostFoundPage() {
                   className={cn(
                     'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
                     'transition-colors duration-mh-fast ease-mh tap-press',
-                    active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                    active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-mh-ink-primary',
                   )}
                 >
                   {active && (
@@ -503,7 +504,7 @@ export default function LostFoundPage() {
                         </button>
                         <button
                           onClick={() => dispose(item.id, 'disposed')}
-                          className="cc-btn-ghost !px-3 !py-1 !text-xs hover:!text-status-alert-text"
+                          className="cc-btn-ghost !px-3 !py-1 !text-xs hover:!text-mh-alert-critical"
                         >
                           Descartar
                         </button>
@@ -514,7 +515,7 @@ export default function LostFoundPage() {
                         onClick={() => remove(item.id)}
                         aria-label="Remover registro"
                         title="Remover registro"
-                        className="p-2 rounded-full text-ink-300 shrink-0 tap-press transition-colors duration-mh-fast ease-mh hover:text-status-alert-text hover:bg-status-alert-soft"
+                        className="p-2 rounded-full text-ink-300 shrink-0 tap-press transition-colors duration-mh-fast ease-mh hover:text-mh-alert-critical hover:bg-alert-soft/10"
                       >
                         <Trash2 size={14} strokeWidth={1.5} />
                       </button>

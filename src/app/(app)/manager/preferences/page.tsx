@@ -422,7 +422,7 @@ function FieldRow(props: FieldRowProps) {
           >
             {saving ? <Loader2 size={14} strokeWidth={1.5} className="animate-spin" /> : <Check size={14} strokeWidth={1.5} />}
           </button>
-          <button onClick={onCancel} className="p-2 rounded-full text-ink-400 tap-press transition-colors duration-mh-fast ease-mh hover:bg-sage-500/[0.06] hover:text-ink-700" aria-label="Cancelar" title="Cancelar">
+          <button onClick={onCancel} className="p-2 rounded-full text-ink-400 tap-press transition-colors duration-mh-fast ease-mh hover:bg-sage-500/[0.06] hover:text-mh-ink-primary" aria-label="Cancelar" title="Cancelar">
             <X size={14} strokeWidth={1.5} />
           </button>
         </div>
@@ -431,7 +431,7 @@ function FieldRow(props: FieldRowProps) {
           <span className={cn('text-sm font-medium text-ink-700', (type === 'time' || type === 'number') && 'font-mono tabular-nums')}>{value}</span>
           <button
             onClick={onEdit}
-            className="p-1.5 rounded-full text-ink-300 tap-press transition-colors duration-mh-fast ease-mh hover:text-sage-600 hover:bg-sage-500/[0.08] group-hover:text-ink-400"
+            className="p-1.5 rounded-full text-ink-300 tap-press transition-colors duration-mh-fast ease-mh hover:text-mh-brand hover:bg-sage-500/[0.08] group-hover:text-mh-ink-muted"
             aria-label={`Editar ${label}`}
             title="Editar"
           >
@@ -463,7 +463,7 @@ function TextAreaRow({
         {!editing && (
           <button
             onClick={onEdit}
-            className="p-1.5 rounded-full text-ink-300 tap-press transition-colors duration-mh-fast ease-mh hover:text-sage-600 hover:bg-sage-500/[0.08] group-hover:text-ink-400"
+            className="p-1.5 rounded-full text-ink-300 tap-press transition-colors duration-mh-fast ease-mh hover:text-mh-brand hover:bg-sage-500/[0.08] group-hover:text-mh-ink-muted"
             aria-label={`Editar ${label}`}
             title="Editar"
           >

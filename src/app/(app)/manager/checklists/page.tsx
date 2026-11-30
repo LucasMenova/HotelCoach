@@ -15,7 +15,7 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   Clock, Plus, ClipboardList, ChevronRight, User, MapPin,
 } from 'lucide-react'
@@ -79,7 +79,8 @@ export default function ChecklistsPage() {
   const { tt } = useTheme()
   const { currentProperty } = useProperty()
   const { mode: fxMode } = useFx()
-  const lite = fxMode === 'lite'
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
   const propertyId = currentProperty?.id
 
   const [executions, setExecutions] = useState<Execution[]>([])
@@ -214,7 +215,7 @@ export default function ChecklistsPage() {
                 className={cn(
                   'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
                   'transition-colors duration-mh-fast ease-mh tap-press',
-                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-mh-ink-primary',
                 )}
               >
                 {active && (
@@ -263,7 +264,7 @@ export default function ChecklistsPage() {
               >
                 <span className={cn(
                   'mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-bone-200 text-ink-400',
-                  'transition-colors duration-mh-base ease-mh group-hover:text-sage-600 group-hover:border-sage-200',
+                  'transition-colors duration-mh-base ease-mh group-hover:text-mh-brand group-hover:border-sage-200',
                 )}>
                   <ClipboardList size={14} strokeWidth={1.5} />
                 </span>
@@ -303,7 +304,7 @@ export default function ChecklistsPage() {
                 <ChevronRight
                   size={16}
                   strokeWidth={1.5}
-                  className="text-ink-300 group-hover:text-ink-600 group-hover:translate-x-0.5 transition-transform duration-mh-base ease-mh flex-shrink-0 mt-2"
+                  className="text-ink-300 group-hover:text-mh-ink-secondary group-hover:translate-x-0.5 transition-transform duration-mh-base ease-mh flex-shrink-0 mt-2"
                 />
               </Link>
             ))}

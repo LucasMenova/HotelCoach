@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   CheckCircle2, Plus, AlertTriangle, User, Calendar, Play, SkipForward, ListChecks,
 } from 'lucide-react'
@@ -100,7 +100,8 @@ export default function TasksPage() {
   const { currentProperty } = useProperty()
   const { currentUser } = useAuth()
   const { mode: fxMode } = useFx()
-  const lite = fxMode === 'lite'
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
   const propertyId = currentProperty?.id
 
   const [tasks, setTasks] = useState<Task[]>([])
@@ -248,7 +249,7 @@ export default function TasksPage() {
                 className={cn(
                   'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
                   'transition-colors duration-mh-fast ease-mh tap-press',
-                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-mh-ink-primary',
                 )}
               >
                 {active && (
@@ -375,7 +376,7 @@ function TaskRow({
               <button
                 onClick={() => onSetStatus('done')}
                 disabled={busy}
-                className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs !text-sage-700 dark:!text-sage-300"
+                className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs !text-mh-brand"
               >
                 <CheckCircle2 size={12} strokeWidth={1.5} />
                 Concluir
@@ -491,7 +492,7 @@ function NewTaskModal({
                   'transition-colors duration-mh-fast ease-mh',
                   priority === p
                     ? 'border-sage-400 bg-sage-50 text-ink-700 font-medium'
-                    : 'border-bone-200 text-ink-400 hover:text-ink-700 hover:border-bone-300',
+                    : 'border-bone-200 text-ink-400 hover:text-mh-ink-primary hover:border-bone-300',
                 )}
               >
                 <span className={cn('w-1.5 h-1.5 rounded-full', PRIORITY_DOT[p])} />

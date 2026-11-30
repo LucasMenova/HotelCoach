@@ -27,6 +27,10 @@ function fmtBRL(v: number) {
   return Number(v || 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
 }
 
+function fmtRating(n: number) {
+  return n.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+}
+
 export default function SuppliersPage() {
   const { currentProperty } = useProperty()
   const propertyId = currentProperty?.id
@@ -105,7 +109,7 @@ export default function SuppliersPage() {
               <div className="mt-3 flex items-baseline gap-2">
                 <CountUp
                   value={avgRating}
-                  format={(n) => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                  format={fmtRating}
                   className="font-display text-[32px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums"
                 />
                 <Star size={16} strokeWidth={1.5} className="text-clay-400 fill-clay-400" />
@@ -223,12 +227,12 @@ export default function SuppliersPage() {
                 </div>
                 <div className="space-y-1.5 text-[12px] text-ink-500 mt-4">
                   {s.phone && (
-                    <a href={`tel:${s.phone.replace(/\s/g, '')}`} className="flex items-center gap-2 font-mono tabular-nums hover:text-sage-700 transition-colors duration-mh-fast ease-mh">
+                    <a href={`tel:${s.phone.replace(/\s/g, '')}`} className="flex items-center gap-2 font-mono tabular-nums hover:text-mh-brand transition-colors duration-mh-fast ease-mh">
                       <Phone size={12} strokeWidth={1.5} className="text-ink-300" />{s.phone}
                     </a>
                   )}
                   {s.email && (
-                    <a href={`mailto:${s.email}`} className="flex items-center gap-2 truncate hover:text-sage-700 transition-colors duration-mh-fast ease-mh">
+                    <a href={`mailto:${s.email}`} className="flex items-center gap-2 truncate hover:text-mh-brand transition-colors duration-mh-fast ease-mh">
                       <Mail size={12} strokeWidth={1.5} className="text-ink-300 flex-shrink-0" /><span className="truncate">{s.email}</span>
                     </a>
                   )}

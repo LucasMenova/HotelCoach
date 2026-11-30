@@ -414,7 +414,7 @@ export default function MaintenanceDetailPage() {
                       step.state === 'todo' ? 'text-ink-400' : 'text-ink-700 font-medium',
                     )}>
                       {step.label}
-                      {step.state === 'current' && <span className="ml-2 mono-label !text-clay-600">agora</span>}
+                      {step.state === 'current' && <span className="ml-2 mono-label !text-mh-accent">agora</span>}
                       {isNext && <span className="ml-2 mono-label">próximo</span>}
                     </p>
                     {step.detail && <p className="text-[13px] text-ink-400 mt-0.5">{step.detail}</p>}
@@ -429,7 +429,7 @@ export default function MaintenanceDetailPage() {
         {/* Resolution notes */}
         {ticket.resolution_notes && (
           <div className="cc-card-agora p-5">
-            <p className="kicker mb-1 !text-sage-700">{tt('maint.resolutionTitle', 'Resolução')}</p>
+            <p className="kicker mb-1 !text-mh-brand">{tt('maint.resolutionTitle', 'Resolução')}</p>
             <p className="text-sm text-ink-700 leading-relaxed whitespace-pre-wrap">
               {ticket.resolution_notes}
             </p>
@@ -449,7 +449,7 @@ export default function MaintenanceDetailPage() {
               <button
                 onClick={handleUnassign}
                 disabled={busy || isResolved}
-                className="cc-btn-ghost !px-3 !py-1.5 !text-xs hover:!text-status-alert-text"
+                className="cc-btn-ghost !px-3 !py-1.5 !text-xs hover:!text-mh-alert-critical"
               >
                 <X size={12} strokeWidth={1.5} />
                 {tt('maint.unassign', 'Remover')}
@@ -491,7 +491,7 @@ export default function MaintenanceDetailPage() {
                       href={waLink(supplier.phone)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs !text-sage-700 dark:!text-sage-300"
+                      className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs !text-mh-brand"
                     >
                       <MessageSquare size={12} strokeWidth={1.5} />
                       WhatsApp
@@ -515,7 +515,7 @@ export default function MaintenanceDetailPage() {
               className={cn(
                 'w-full py-3 rounded-[14px] border border-dashed border-bone-300 text-sm font-medium text-ink-500',
                 'inline-flex items-center justify-center gap-2 tap-press',
-                'transition-colors duration-mh-fast ease-mh hover:border-sage-400 hover:text-sage-700 hover:bg-sage-500/[0.05]',
+                'transition-colors duration-mh-fast ease-mh hover:border-sage-400 hover:text-mh-brand hover:bg-sage-500/[0.05]',
               )}
             >
               <Plus size={14} strokeWidth={1.5} />

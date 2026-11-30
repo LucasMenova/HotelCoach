@@ -21,7 +21,7 @@
  * caso de uso desktop-first onde o drag nativo é estável.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   Sparkles, AlertTriangle, BedDouble, User, Wrench, CheckCircle2, ClipboardList,
   Plus, Check, Play, Loader2, ShieldCheck,
@@ -106,6 +106,8 @@ export default function HousekeepingPage() {
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
   const { mode: fxMode } = useFx()
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -425,9 +427,9 @@ export default function HousekeepingPage() {
                 <motion.div
                   key={c.id}
                   className={cn('h-full first:rounded-l-full last:rounded-r-full', HK_TONE[c.id].bar)}
-                  initial={fxMode === 'lite' ? false : { width: 0 }}
+                  initial={lite ? false : { width: 0 }}
                   animate={{ width: `${pct}%` }}
-                  transition={{ duration: fxMode === 'lite' ? 0 : 0.7, ease: EASE }}
+                  transition={{ duration: lite ? 0 : 0.7, ease: EASE }}
                 />
               )
             })}
@@ -474,7 +476,7 @@ export default function HousekeepingPage() {
                 typeById={typeById}
                 currentByRoom={currentByRoom}
                 guestById={guestById}
-                animate={fxMode !== 'lite'}
+                animate={!lite}
               />
             ))}
           </div>
@@ -602,7 +604,7 @@ export default function HousekeepingPage() {
         {discrepancy.length > 0 && (
           <section className="space-y-3 pt-2">
             <Reveal>
-              <p className="kicker mb-1.5 inline-flex items-center gap-1.5 !text-status-attention-text">
+              <p className="kicker mb-1.5 inline-flex items-center gap-1.5 !text-mh-accent">
                 <AlertTriangle size={12} strokeWidth={1.5} />
                 Conferência
               </p>
@@ -732,7 +734,7 @@ function Column({
       <div className="relative px-4 pt-4 pb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className={cn('h-2 w-2 rounded-full flex-shrink-0', hk.bar)} />
-          <span className="kicker !text-ink-700 truncate">
+          <span className="kicker !text-mh-ink-primary truncate">
             {t(`rooms.hk.${col}` as Parameters<typeof t>[0])}
           </span>
         </div>

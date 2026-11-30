@@ -221,7 +221,7 @@ export default function ProtocolDetailPage() {
         {/* Execuções em andamento */}
         {inProgress.length > 0 && (
           <div className="cc-card-agora p-5">
-            <p className="kicker mb-3 inline-flex items-center gap-2 !text-sage-700">
+            <p className="kicker mb-3 inline-flex items-center gap-2 !text-mh-brand">
               <span className="h-1.5 w-1.5 rounded-full bg-sage-500 animate-pulse-gentle" />
               {inProgress.length} {inProgress.length === 1 ? 'execução em andamento' : 'execuções em andamento'}
             </p>
@@ -299,7 +299,7 @@ export default function ProtocolDetailPage() {
                         <p className="text-[12px] text-ink-500 mt-1 line-clamp-1">“{e.notes}”</p>
                       )}
                     </div>
-                    <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-600 group-hover:translate-x-0.5 transition-transform duration-mh-base ease-mh" />
+                    <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-mh-ink-secondary group-hover:translate-x-0.5 transition-transform duration-mh-base ease-mh" />
                   </Link>
                 )
               })}

@@ -7,7 +7,7 @@
  * vidro, check animado (traço desenhado) ao marcar como comprado.
  */
 import { useCallback, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Plus, X, ShoppingCart, Store, Tag } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -34,7 +34,8 @@ function fmtBRL(v: number) {
 export default function ShoppingPage() {
   const { currentProperty } = useProperty()
   const { mode: fxMode } = useFx()
-  const lite = fxMode === 'lite'
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -147,7 +148,7 @@ export default function ShoppingPage() {
                 className={cn(
                   'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
                   'transition-colors duration-mh-fast ease-mh tap-press',
-                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-mh-ink-primary',
                 )}
               >
                 {active && (

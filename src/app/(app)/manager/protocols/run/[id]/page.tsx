@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowLeft, CheckCircle2, Clock, AlertTriangle,
   XCircle, Save, X, MessageSquare, User, Check, Loader2, BookOpen,
@@ -173,7 +173,8 @@ export default function ProtocolRunnerPage() {
 
 
   const { mode: fxMode } = useFx()
-  const lite = fxMode === 'lite'
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
 
   if (loading && !exec) {
     return (
@@ -402,7 +403,7 @@ export default function ProtocolRunnerPage() {
                           </div>
                         ) : !isCompleted ? (
                           <button onClick={() => setEditingNoteFor(step.order)}
-                            className="text-[11px] text-ink-400 hover:text-ink-700 inline-flex items-center gap-1 transition-colors duration-mh-fast ease-mh">
+                            className="text-[11px] text-ink-400 hover:text-mh-ink-primary inline-flex items-center gap-1 transition-colors duration-mh-fast ease-mh">
                             <MessageSquare size={12} strokeWidth={1.5} />
                             Adicionar anotação
                           </button>
@@ -411,7 +412,7 @@ export default function ProtocolRunnerPage() {
                             setStepNotes(s => ({ ...s, [step.order]: completed?.notes ?? '' }))
                             setEditingNoteFor(step.order)
                           }}
-                            className="text-[11px] text-ink-400 hover:text-ink-700 inline-flex items-center gap-1 transition-colors duration-mh-fast ease-mh">
+                            className="text-[11px] text-ink-400 hover:text-mh-ink-primary inline-flex items-center gap-1 transition-colors duration-mh-fast ease-mh">
                             <MessageSquare size={12} strokeWidth={1.5} />
                             {completed?.notes ? 'Editar nota' : 'Adicionar nota'}
                           </button>
@@ -429,7 +430,7 @@ export default function ProtocolRunnerPage() {
         {isRunning && (
           <div className="glass p-4 flex items-center justify-between flex-wrap gap-3">
             <button onClick={() => setShowAbandonModal(true)}
-              className="cc-btn-ghost !px-3.5 !py-2 !text-xs hover:!text-status-alert-text">
+              className="cc-btn-ghost !px-3.5 !py-2 !text-xs hover:!text-mh-alert-critical">
               <XCircle size={13} strokeWidth={1.5} />
               Abandonar
             </button>
@@ -494,7 +495,7 @@ export default function ProtocolRunnerPage() {
             onClick={e => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3 mb-2">
               <div>
-                <p className="kicker mb-1 !text-status-alert-text">Interromper</p>
+                <p className="kicker mb-1 !text-mh-alert-critical">Interromper</p>
                 <h3 id="pr-abandon-title" className="font-display text-[22px] leading-tight text-ink-700">Abandonar protocolo</h3>
               </div>
               <button onClick={() => setShowAbandonModal(false)} className="cc-btn-ghost !p-2" aria-label="Fechar">
@@ -533,7 +534,7 @@ function StepCheck({ checked, busy, running, lite }: { checked: boolean; busy: b
       checked
         ? 'bg-sage-500 border-sage-500 text-bone-50 shadow-[0_0_0_4px_rgba(31,92,94,0.12)]'
         : running
-          ? 'border-ink-200 text-ink-300 group-hover:border-sage-400 group-hover:text-sage-500'
+          ? 'border-ink-200 text-ink-300 group-hover:border-sage-400 group-hover:text-mh-brand'
           : 'border-bone-300 text-bone-300',
     )}>
       {busy ? (

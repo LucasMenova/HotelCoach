@@ -9,7 +9,7 @@
  */
 import { useCallback, useState } from 'react'
 import Link from 'next/link'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   Plus, Wrench, AlertTriangle, X, ChevronRight, Clock, MapPin, User,
 } from 'lucide-react'
@@ -80,7 +80,8 @@ export default function MaintenancePage() {
   const { currentUser } = useAuth()
   const { tt } = useTheme()
   const { mode: fxMode } = useFx()
-  const lite = fxMode === 'lite'
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -195,7 +196,7 @@ export default function MaintenancePage() {
                 className={cn(
                   'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
                   'transition-colors duration-mh-fast ease-mh tap-press',
-                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-mh-ink-primary',
                 )}
               >
                 {active && (
@@ -342,7 +343,7 @@ export default function MaintenancePage() {
                     )}
                   </div>
                   <ChevronRight size={16} strokeWidth={1.5}
-                    className="text-ink-300 group-hover:text-ink-600 group-hover:translate-x-0.5 transition-transform duration-mh-base ease-mh shrink-0 mt-2" />
+                    className="text-ink-300 group-hover:text-mh-ink-secondary group-hover:translate-x-0.5 transition-transform duration-mh-base ease-mh shrink-0 mt-2" />
                 </Link>
               )
             })}

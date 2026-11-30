@@ -7,7 +7,7 @@
  * trilha de rastreio (pedido → transporte → recebido) e chips status-*.
  */
 import { useCallback, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Plus, X, Package, Truck, CheckCircle2, CalendarClock, Building2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -55,7 +55,8 @@ export default function DeliveriesPage() {
   const { currentProperty } = useProperty()
   const { tt } = useTheme()
   const { mode: fxMode } = useFx()
-  const lite = fxMode === 'lite'
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -157,7 +158,7 @@ export default function DeliveriesPage() {
                 className={cn(
                   'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
                   'transition-colors duration-mh-fast ease-mh tap-press',
-                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-mh-ink-primary',
                 )}
               >
                 {active && (
@@ -302,7 +303,7 @@ export default function DeliveriesPage() {
                                   transition={{ duration: lite ? 0 : 0.5, delay: lite ? 0 : i * 0.12, ease: [0.2, 0.8, 0.2, 1] }}
                                 />
                               </div>
-                              <p className={cn('mono-label !text-[9.5px] mt-1 truncate', i <= stage ? '!text-ink-500' : '')}>{label}</p>
+                              <p className={cn('mono-label !text-[9.5px] mt-1 truncate', i <= stage ? '!text-mh-ink-secondary' : '')}>{label}</p>
                             </div>
                           ))}
                         </div>

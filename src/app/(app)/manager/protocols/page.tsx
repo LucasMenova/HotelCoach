@@ -194,7 +194,7 @@ function ProtocolCard({ protocol }: { protocol: Protocol }) {
       )}
       <Link href={`/manager/protocols/${protocol.id}`} className="block group">
         <div className="flex items-center gap-2 flex-wrap mb-1.5">
-          <h3 className="font-display text-[19px] leading-tight tracking-[-0.01em] text-ink-700 group-hover:text-sage-600 transition-colors duration-mh-fast ease-mh">
+          <h3 className="font-display text-[19px] leading-tight tracking-[-0.01em] text-ink-700 group-hover:text-mh-brand transition-colors duration-mh-fast ease-mh">
             {protocol.title}
           </h3>
           <span className={cn(CHIP, prio.cls)}>

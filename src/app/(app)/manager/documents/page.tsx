@@ -18,7 +18,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   FileText, File, Image as ImageIcon, FileSpreadsheet, Search, Plus, Star,
   Eye, Trash2, FolderOpen, Lock, Users, Shield, AlertCircle, Tag, CalendarClock,
@@ -195,7 +195,8 @@ export default function DocumentsPage() {
 
 
   const { mode: fxMode } = useFx()
-  const lite = fxMode === 'lite'
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
   const isCategoryFilter = filter !== 'all' && filter !== 'starred' && filter !== 'expiring'
   const quickFilters = [
     { id: 'all',      label: 'Todos',      count: counts.total },
@@ -265,7 +266,7 @@ export default function DocumentsPage() {
                   className={cn(
                     'relative inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap',
                     'transition-colors duration-mh-fast ease-mh tap-press',
-                    active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                    active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-mh-ink-primary',
                   )}
                 >
                   {active && (
@@ -371,7 +372,7 @@ function DocCard({
             <button
               onClick={onToggleStar}
               disabled={busy}
-              className="p-1 -m-1 rounded-full text-ink-300 hover:text-clay-400 disabled:opacity-50 transition-[color,transform] duration-mh-fast ease-mh-spring active:scale-90 flex-shrink-0"
+              className="p-1 -m-1 rounded-full text-ink-300 hover:text-mh-accent disabled:opacity-50 transition-[color,transform] duration-mh-fast ease-mh-spring active:scale-90 flex-shrink-0"
               title={doc.starred ? 'Desfavoritar' : 'Favoritar'}
               aria-label={doc.starred ? 'Desfavoritar' : 'Favoritar'}
               aria-pressed={doc.starred}
@@ -424,7 +425,7 @@ function DocCard({
           <div className="flex items-center gap-0.5">
             <button
               onClick={() => toast(tt('docs.openTodo', 'Abertura de arquivo · em breve com Storage'))}
-              className="p-1.5 rounded-full text-ink-400 tap-press transition-colors duration-mh-fast ease-mh hover:text-ink-700 hover:bg-sage-500/[0.08]"
+              className="p-1.5 rounded-full text-ink-400 tap-press transition-colors duration-mh-fast ease-mh hover:text-mh-ink-primary hover:bg-sage-500/[0.08]"
               title="Abrir"
               aria-label="Abrir documento"
             >
@@ -433,7 +434,7 @@ function DocCard({
             <button
               onClick={onDelete}
               disabled={busy}
-              className="p-1.5 rounded-full text-ink-400 tap-press disabled:opacity-50 transition-colors duration-mh-fast ease-mh hover:text-status-alert-text hover:bg-status-alert-soft"
+              className="p-1.5 rounded-full text-ink-400 tap-press disabled:opacity-50 transition-colors duration-mh-fast ease-mh hover:text-mh-alert-critical hover:bg-alert-soft/10"
               title="Excluir"
               aria-label="Excluir documento"
             >

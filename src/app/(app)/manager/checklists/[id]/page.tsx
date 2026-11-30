@@ -18,7 +18,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowLeft, CheckCircle2, Clock, User, MapPin, ClipboardList,
   AlertCircle, Loader2,
@@ -67,7 +67,8 @@ export default function ChecklistDetailPage() {
   const { tt } = useTheme()
   const { currentProperty } = useProperty()
   const { mode: fxMode } = useFx()
-  const lite = fxMode === 'lite'
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
   const propertyId = currentProperty?.id
 
   const [exec, setExec] = useState<Execution | null>(null)
