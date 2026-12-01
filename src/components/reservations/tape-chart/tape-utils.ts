@@ -145,7 +145,7 @@ export function holidayName(day: string): string | undefined {
 
 export const STATUS_STYLE: Record<GridItem['status'], { bar: string; label: string; dot: string }> = {
   tentative:   { bar: 'bg-status-attention-soft text-status-attention-text border border-status-attention-border', label: 'Pendente', dot: 'bg-status-attention-dot' },
-  confirmed:   { bar: 'bg-sage-200 text-sage-700 border border-sage-300/70 dark:bg-sage-600/70 dark:text-bone-50 dark:border-sage-500', label: 'Confirmada', dot: 'bg-sage-300' },
+  confirmed:   { bar: 'bg-sage-200 text-sage-700 border border-sage-300/70 dark:bg-sage-600 dark:text-bone-50 dark:border-sage-500', label: 'Confirmada', dot: 'bg-sage-300' },
   checked_in:  { bar: 'bg-sage-500 text-bone-50 border border-sage-600', label: 'Hospedada', dot: 'bg-sage-500' },
   checked_out: { bar: 'bg-bone-200 text-ink-400 border border-bone-300 dark:bg-ink-600 dark:text-bone-300 dark:border-ink-500', label: 'Encerrada', dot: 'bg-bone-300' },
 }

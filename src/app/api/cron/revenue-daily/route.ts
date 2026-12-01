@@ -11,6 +11,7 @@
 // Auth: Vercel Cron envia Authorization: Bearer <CRON_SECRET>.
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { noStoreFetch } from '@/lib/supabase'
 import { getPropertyIntegration } from '@/lib/integrations/credentials.server'
 import { fetchProviderRates } from '@/lib/revenue/rate-shopping.server'
 import { resolveAnthropicKey, todayBR } from '@/lib/ai/anthropic.server'
@@ -42,7 +43,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
   if (!SERVICE_ROLE_KEY) return NextResponse.json({ error: 'service key ausente' }, { status: 500 })
-  const svc = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } })
+  // no-store: rota GET-only — sem isto o Next 14 guarda as RPCs no Data Cache (QA 2026-12)
+  const svc = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false }, global: { fetch: noStoreFetch } })
 
   const only = req.nextUrl.searchParams.get('property')
   let q = svc.from('properties').select('id').eq('status', 'active')

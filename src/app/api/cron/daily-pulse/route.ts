@@ -17,6 +17,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { noStoreFetch } from '@/lib/supabase'
 import { appUrl } from '@/lib/appUrl'
 import { dispatchQueuedCommunications, type DispatchSummary } from '@/lib/integrations/messaging/queue.server'
 
@@ -54,8 +55,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 
+  // no-store: rota GET-only — sem isto o Next 14 guarda as RPCs no Data Cache (QA 2026-12)
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
     auth: { persistSession: false },
+    global: { fetch: noStoreFetch },
   })
 
   const today = new Date()

@@ -848,7 +848,7 @@ export default function TapeChart({ onCreate, onChanged }: Props) {
       <div
         ref={scrollRef}
         className="card-luxury !p-0 overflow-auto relative select-none outline-none focus-visible:ring-2 focus-visible:ring-clay-400/60"
-        style={{ maxHeight: 'calc(100vh - 260px)', minHeight: 320 }}
+        style={{ maxHeight: 'max(440px, calc(100vh - 260px))', minHeight: 320 }}
         role="grid"
         aria-label={tt('tape.title', 'Mapa de reservas')}
         aria-rowcount={navRows.length}
@@ -862,8 +862,8 @@ export default function TapeChart({ onCreate, onChanged }: Props) {
       >
         <div style={{ width: bodyW, minWidth: '100%' }}>
           {/* Cabeçalho de dias */}
-          <div className="sticky top-0 z-30 flex bg-mh-surface/95 border-b border-bone-200" style={{ height: HEADER_H }}>
-            <div className="sticky left-0 z-10 bg-mh-surface/95 border-r border-bone-200 px-3 flex flex-col justify-center shrink-0" style={{ width: roomCol }}>
+          <div className="sticky top-0 z-30 flex bg-mh-surface border-b border-bone-200" style={{ height: HEADER_H }}>
+            <div className="sticky left-0 z-10 bg-mh-surface border-r border-bone-200 px-3 flex flex-col justify-center shrink-0" style={{ width: roomCol }}>
               <span className="kicker !text-[10px]">{tt('tape.rooms', 'Quartos')}</span>
               <span className="mono-label !text-[9.5px] mt-0.5">{tt('tape.free', 'livres')} / {tt('tape.night', 'noite')}</span>
             </div>
@@ -983,7 +983,7 @@ export default function TapeChart({ onCreate, onChanged }: Props) {
                 <div
                   aria-hidden
                   className={cn('absolute rounded-full border-2 border-dashed pointer-events-none flex items-center gap-1.5 px-2.5 text-[11px] font-medium shadow-cc-md z-20',
-                    bad ? 'border-status-alert bg-status-alert-soft/80 text-status-alert-text' : 'border-clay-500 bg-mh-surface/85 text-ink-700')}
+                    bad ? 'border-status-alert bg-status-alert-soft/80 text-status-alert-text' : 'border-clay-500 bg-mh-surface text-ink-700')}
                   style={{ top: offsets[ri] + 5, height: rows[ri].height - 10, left: roomCol + s * dayW + 2, width: Math.max((e - s) * dayW - 4, 24) }}
                 >
                   <MoveRight size={12} strokeWidth={1.5} className="shrink-0" />
@@ -1133,7 +1133,7 @@ const GroupRow = memo(function GroupRow({ row, top, roomCol, dayW, dayList, avai
 }) {
   return (
     <div role="presentation" className="absolute left-0 right-0 flex items-stretch border-b border-bone-200 bg-sage-500/[0.04]" style={{ top, height: row.height }}>
-      <div className="sticky left-0 z-10 bg-mh-surface/95 border-r border-bone-200 px-3 flex items-center gap-2 shrink-0" style={{ width: roomCol }}>
+      <div className="sticky left-0 z-10 bg-mh-surface border-r border-bone-200 px-3 flex items-center gap-2 shrink-0" style={{ width: roomCol }}>
         <span className="font-display text-[14px] text-ink-700 truncate">{row.type.name}</span>
         <span className="mono-label !text-[9.5px] shrink-0">{roomsCount}</span>
       </div>
@@ -1176,7 +1176,7 @@ const ItemRow = memo(function ItemRow({
     >
       <div
         role="rowheader"
-        className="sticky left-0 z-10 bg-mh-surface/95 border-r border-bone-200 px-3 flex items-center gap-2 shrink-0"
+        className="sticky left-0 z-10 bg-mh-surface border-r border-bone-200 px-3 flex items-center gap-2 shrink-0"
         style={{ width: roomCol }}
       >
         {room ? (
