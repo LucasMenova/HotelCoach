@@ -599,4 +599,224 @@ BEGIN
   PERFORM pg_temp.qa_t(A, 'token com curinga LIKE não casa', 'anon', $q$SELECT checkin_online_context('%')::text$q$, '~"ok": ?false|invalid|not_found', 'alto');
 END $$;
 
+
+-- ═════════════════════════════════════════════════════════════════════
+-- F5. Fidelidade: pontos após estadia (trigger de check-out), expiração;
+--     CRM: audiência de segmento respeita consentimento (inclusive retirada).
+-- ═════════════════════════════════════════════════════════════════════
+DO $$
+DECLARE
+  A constant text := 'F5 fidelidade/CRM';
+  v_step text; v_state text; v_msg text; r jsonb; v_res text; v_folio text; v_mem text := 'lm-l112-01';
+  v_guest text; v_bal0 int; v_bal1 int; v_bal2 int; v_t0 timestamptz := now();
+BEGIN
+  BEGIN
+    v_step := 'estadia de membro';
+    SELECT guest_id, points_balance INTO v_guest, v_bal0 FROM loyalty_members WHERE id = v_mem;
+    PERFORM pg_temp.qa_as('mgr01');
+    r := create_reservation('hc-demo-01', jsonb_build_object('walk_in', true, 'channel', 'walk_in',
+           'guest', jsonb_build_object('id', v_guest), 'check_in', current_date, 'check_out', current_date + 1,
+           'rooms', jsonb_build_array(jsonb_build_object('room_type_id', 'rt-ste', 'rate_plan_id', 'rp-bar',
+                                                         'room_id', 'rm-301', 'adults', 2, 'children', 0))));
+    v_res := r ->> 'reservationId'; v_folio := r ->> 'folioId';
+    PERFORM pg_temp.qa_record(A, 'walk-in do membro criado', (r ->> 'ok')::boolean, left(r::text, 140), 'alto');
+    r := post_folio_item(v_folio, 'payment', -(SELECT balance FROM folios WHERE id = v_folio), 'Quitação', 'pix');
+    PERFORM check_out_reservation(v_res);
+    PERFORM pg_temp.qa_reset();
+    v_bal1 := (SELECT points_balance FROM loyalty_members WHERE id = v_mem);
+    PERFORM pg_temp.qa_record(A, 'check-out credita pontos de fidelidade (ledger earn da reserva)',
+      v_bal1 > v_bal0 AND EXISTS (SELECT 1 FROM loyalty_ledger WHERE member_id = v_mem AND reservation_id = v_res AND kind = 'earn'),
+      format('saldo %s → %s', v_bal0, v_bal1), 'alto');
+    PERFORM pg_temp.qa_record(A, 'event_log grava o acúmulo',
+      EXISTS (SELECT 1 FROM event_log WHERE created_at >= v_t0 AND event_type LIKE 'loyalty.%'
+                AND (entity_id = v_mem OR payload::text LIKE '%' || v_res || '%')),
+      (SELECT string_agg(DISTINCT event_type, ', ') FROM event_log WHERE created_at >= v_t0 AND event_type LIKE 'loyalty.%'), 'médio');
+    PERFORM pg_temp.qa_as('mgr01');
+    r := loyalty_accrue_reservation('hc-demo-01', v_res);
+    PERFORM pg_temp.qa_reset();
+    PERFORM pg_temp.qa_eq(A, 'acúmulo manual repetido não credita em dobro',
+      (SELECT points_balance FROM loyalty_members WHERE id = v_mem), v_bal1);
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+    PERFORM pg_temp.qa_reset();
+    PERFORM pg_temp.qa_flow_err(A, v_step, v_state, v_msg);
+  END;
+
+  BEGIN
+    v_step := 'expiração';
+    -- fixture: lote de 300 pontos vencido ontem (como se tivesse sido ganho há 2 anos)
+    v_bal1 := (SELECT points_balance FROM loyalty_members WHERE id = v_mem);
+    INSERT INTO loyalty_ledger (id, property_id, member_id, kind, points, balance_after, points_remaining, expires_at, reason, created_at)
+    VALUES ('ll-qa-exp-01', 'hc-demo-01', v_mem, 'earn', 300, v_bal1 + 300, 300, current_date - 1, 'Lote QA vencido', now() - interval '2 years');
+    UPDATE loyalty_members SET points_balance = points_balance + 300, lifetime_points = lifetime_points + 300 WHERE id = v_mem;
+    PERFORM pg_temp.qa_t(A, 'staff não roda expiração de pontos', 'staff01',
+      $q$SELECT loyalty_expire_points('hc-demo-01')::text$q$, 'denied');
+    PERFORM pg_temp.qa_as('mgr01');
+    r := loyalty_expire_points('hc-demo-01');
+    PERFORM pg_temp.qa_reset();
+    v_bal2 := (SELECT points_balance FROM loyalty_members WHERE id = v_mem);
+    PERFORM pg_temp.qa_record(A, 'expiração baixa o lote vencido e grava ledger expire',
+      v_bal2 = v_bal1 AND EXISTS (SELECT 1 FROM loyalty_ledger WHERE member_id = v_mem AND kind = 'expire' AND created_at >= v_t0),
+      format('saldo após lote %s → %s · %s', v_bal1 + 300, v_bal2, left(r::text, 120)), 'alto');
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+    PERFORM pg_temp.qa_reset();
+    PERFORM pg_temp.qa_flow_err(A, v_step, v_state, v_msg);
+  END;
+
+  BEGIN
+    v_step := 'CRM × consentimento';
+    PERFORM pg_temp.qa_as('mgr01');
+    r := crm_segment_audience('hc-demo-01', 'all', 'email');
+    PERFORM pg_temp.qa_reset();
+    PERFORM pg_temp.qa_record(A, 'audiência inclui quem consentiu e exclui quem recusou',
+      r::text LIKE '%sec-g-optin%' AND r::text NOT LIKE '%sec-g-optout%', format('elegíveis=%s de %s', r ->> 'eligible', r ->> 'total'), 'alto');
+    PERFORM pg_temp.qa_as('mgr01');
+    PERFORM privacy_consent_record('hc-demo-01', 'hg-l112-01', 'marketing_email', false, 'front_desk', 'consent', NULL, 'Retirou no balcão (QA)');
+    r := crm_segment_audience('hc-demo-01', 'all', 'email');
+    PERFORM pg_temp.qa_reset();
+    PERFORM pg_temp.qa_record(A, 'retirada de consentimento tira o hóspede da audiência',
+      r::text NOT LIKE '%hg-l112-01%', format('elegíveis=%s', r ->> 'eligible'), 'alto');
+    PERFORM pg_temp.qa_record(A, 'audiência não inclui titulares anonimizados',
+      NOT EXISTS (SELECT 1 FROM jsonb_array_elements(r -> 'recipients') x
+                   JOIN hotel_guests g ON g.id = x ->> 'guest_id' WHERE g.anonymized_at IS NOT NULL), '-', 'alto');
+    PERFORM pg_temp.qa_t(A, 'outro hotel não lê audiência', 'mgr02',
+      $q$SELECT crm_segment_audience('hc-demo-01', 'all', 'email')::text$q$, 'denied', 'crítico');
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+    PERFORM pg_temp.qa_reset();
+    PERFORM pg_temp.qa_flow_err(A, v_step, v_state, v_msg);
+  END;
+END $$;
+
+
+-- ═════════════════════════════════════════════════════════════════════
+-- F6. RMS (119): gerar → aplicar → tarifa gravada em rates → desfazer volta
+--     exatamente ao valor anterior (todos os planos do tipo/data).
+-- ═════════════════════════════════════════════════════════════════════
+DO $$
+DECLARE
+  A constant text := 'F6 RMS';
+  v_step text; v_state text; v_msg text; r jsonb; rec record; v_before jsonb; v_after jsonb; v_undo jsonb; v_change text;
+  v_t0 timestamptz := now();
+BEGIN
+  BEGIN
+    v_step := 'gerar';
+    PERFORM pg_temp.qa_as('mgr01');
+    r := rev_rms_generate('hc-demo-01', 30);
+    PERFORM pg_temp.qa_reset();
+    PERFORM pg_temp.qa_record(A, 'rev_rms_generate gera recomendações', (r ->> 'ok')::boolean AND (r ->> 'recommendations')::int > 0,
+      left(r::text, 160), 'alto');
+    SELECT * INTO rec FROM rev_recommendations
+     WHERE property_id = 'hc-demo-01' AND status = 'pending' AND stay_date >= current_date + 3
+       AND room_type_id = 'rt-std' AND recommended_price IS NOT NULL
+       AND EXISTS (SELECT 1 FROM rates x WHERE x.property_id = 'hc-demo-01' AND x.room_type_id = 'rt-std' AND x.date = stay_date AND x.price > 0)
+     ORDER BY stay_date LIMIT 1;
+    IF rec.id IS NULL THEN RAISE EXCEPTION 'nenhuma recomendação pendente com tarifa cadastrada'; END IF;
+    SELECT jsonb_object_agg(rate_plan_id, price) INTO v_before FROM rates
+     WHERE property_id = 'hc-demo-01' AND room_type_id = rec.room_type_id AND date = rec.stay_date;
+
+    v_step := 'aplicar';
+    PERFORM pg_temp.qa_t(A, 'staff não aplica recomendação', 'staff01',
+      format($q$SELECT rev_rms_apply('hc-demo-01', '%s')::text$q$, rec.id), 'refused');
+    PERFORM pg_temp.qa_t(A, 'outro hotel não aplica recomendação', 'mgr02',
+      format($q$SELECT rev_rms_apply('hc-demo-01', '%s')::text$q$, rec.id), 'refused', 'crítico');
+    PERFORM pg_temp.qa_as('mgr01');
+    r := rev_rms_apply('hc-demo-01', rec.id, NULL);
+    PERFORM pg_temp.qa_reset();
+    v_change := r ->> 'change_id';
+    SELECT jsonb_object_agg(rate_plan_id, price) INTO v_after FROM rates
+     WHERE property_id = 'hc-demo-01' AND room_type_id = rec.room_type_id AND date = rec.stay_date;
+    PERFORM pg_temp.qa_record(A, 'aplicação grava a nova tarifa em rates',
+      coalesce((r ->> 'ok')::boolean, false) AND v_after IS DISTINCT FROM v_before AND (r ->> 'rates_updated')::int >= 1,
+      format('%s · antes=%s depois=%s', left(r::text, 120), v_before, v_after), 'alto');
+    PERFORM pg_temp.qa_eq(A, 'recomendação fica applied', (SELECT status FROM rev_recommendations WHERE id = rec.id), 'applied');
+    PERFORM pg_temp.qa_evt(A, 'revenue.rms_applied', NULL, v_t0);
+
+    v_step := 'desfazer';
+    PERFORM pg_temp.qa_as('mgr01');
+    v_undo := rev_rms_undo('hc-demo-01', v_change);
+    PERFORM pg_temp.qa_reset();
+    SELECT jsonb_object_agg(rate_plan_id, price) INTO v_after FROM rates
+     WHERE property_id = 'hc-demo-01' AND room_type_id = rec.room_type_id AND date = rec.stay_date;
+    PERFORM pg_temp.qa_record(A, 'desfazer volta TODAS as tarifas ao valor anterior (centavo a centavo)',
+      coalesce((v_undo ->> 'ok')::boolean, false) AND v_after = v_before,
+      format('antes=%s depois do undo=%s · %s', v_before, v_after, left(v_undo::text, 100)), 'médio');
+    PERFORM pg_temp.qa_t(A, 'desfazer duas vezes é recusado', 'mgr01',
+      format($q$SELECT rev_rms_undo('hc-demo-01', '%s')::text$q$, v_change), '~already_reverted', 'médio');
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+    PERFORM pg_temp.qa_reset();
+    PERFORM pg_temp.qa_flow_err(A, v_step, v_state, v_msg);
+  END;
+END $$;
+
+-- ═════════════════════════════════════════════════════════════════════
+-- F7. API pública v1 (111): chave válida / inválida / revogada / expirada,
+--     escopo e isolamento por hotel. A verificação do escopo por rota é
+--     feita no suite HTTP (http-checks.mjs).
+-- ═════════════════════════════════════════════════════════════════════
+DO $$
+DECLARE
+  A constant text := 'F7 API v1';
+  v_step text; v_state text; v_msg text; r jsonb; k jsonb; v_hash text; v_t0 timestamptz := now();
+BEGIN
+  BEGIN
+    v_step := 'criar chave';
+    PERFORM pg_temp.qa_t(A, 'staff não cria chave de API', 'staff01',
+      $q$SELECT api_key_create('hc-demo-01', 'x', 'test', ARRAY['availability:read'])::text$q$, 'refused');
+    PERFORM pg_temp.qa_t(A, 'outro hotel não cria chave para hc-demo-01', 'mgr02',
+      $q$SELECT api_key_create('hc-demo-01', 'x', 'test', ARRAY['availability:read'])::text$q$, 'refused', 'crítico');
+    PERFORM pg_temp.qa_as('mgr01');
+    k := api_key_create('hc-demo-01', 'Integração QA', 'test', ARRAY['availability:read'], 60);
+    PERFORM pg_temp.qa_reset();
+    v_hash := encode(sha256(convert_to(k ->> 'secret', 'UTF8')), 'hex');
+    PERFORM pg_temp.qa_record(A, 'segredo devolvido uma vez; banco guarda só o hash',
+      k ->> 'secret' LIKE 'mh_test_%' AND NOT EXISTS (SELECT 1 FROM api_keys ak WHERE to_jsonb(ak)::text LIKE '%' || (k ->> 'secret') || '%')
+        AND EXISTS (SELECT 1 FROM api_keys WHERE id = k ->> 'id' AND key_hash = v_hash),
+      'prefix=' || (k ->> 'prefix'), 'crítico');
+    PERFORM pg_temp.qa_t(A, 'gerente não lê key_hash pela tabela', 'mgr01',
+      format($q$SELECT key_hash FROM api_keys WHERE id = '%s'$q$, k ->> 'id'), 'refused', 'alto');
+    PERFORM pg_temp.qa_evt(A, 'api_key.created', k ->> 'id', v_t0);
+
+    v_step := 'autenticar';
+    PERFORM pg_temp.qa_as('service');
+    r := api_key_authenticate(v_hash, '198.51.100.7');
+    PERFORM pg_temp.qa_reset();
+    PERFORM pg_temp.qa_record(A, 'chave válida autentica no hotel certo com o escopo dado',
+      (r ->> 'ok')::boolean AND (r ->> 'property_id') = 'hc-demo-01' AND (r -> 'scopes') = '["availability:read"]'::jsonb,
+      left(r::text, 160), 'crítico');
+    PERFORM pg_temp.qa_t(A, 'chave inválida é recusada', 'service',
+      $q$SELECT api_key_authenticate(encode(sha256('mh_test_chave_errada'::bytea), 'hex'))::text$q$, '~invalid_api_key');
+    PERFORM pg_temp.qa_t(A, 'hash vazio/NULL é recusado', 'service', $q$SELECT api_key_authenticate(NULL)::text$q$, '~invalid_api_key');
+    PERFORM pg_temp.qa_t(A, 'anon não chama api_key_authenticate', 'anon',
+      format($q$SELECT api_key_authenticate('%s')::text$q$, v_hash), 'denied');
+    PERFORM pg_temp.qa_t(A, 'gerente não chama api_key_authenticate pelo browser', 'mgr01',
+      format($q$SELECT api_key_authenticate('%s')::text$q$, v_hash), 'denied');
+
+    v_step := 'revogar';
+    PERFORM pg_temp.qa_t(A, 'outro hotel não revoga a chave', 'mgr02',
+      format($q$SELECT api_key_revoke('hc-demo-01', '%s', 'x')::text$q$, k ->> 'id'), 'refused', 'crítico');
+    PERFORM pg_temp.qa_as('mgr01');
+    r := api_key_revoke('hc-demo-01', k ->> 'id', 'Rotação QA');
+    PERFORM pg_temp.qa_reset();
+    PERFORM pg_temp.qa_t(A, 'chave revogada é recusada', 'service', format($q$SELECT api_key_authenticate('%s')::text$q$, v_hash), '~api_key_revoked');
+    PERFORM pg_temp.qa_evt(A, 'api_key.revoked', k ->> 'id', v_t0);
+
+    v_step := 'expirada';
+    PERFORM pg_temp.qa_as('mgr01');
+    k := api_key_create('hc-demo-01', 'Integração QA 2', 'test', ARRAY['reservations:read'], 60);
+    PERFORM pg_temp.qa_reset();
+    UPDATE api_keys SET expires_at = now() - interval '1 minute' WHERE id = k ->> 'id';
+    PERFORM pg_temp.qa_t(A, 'chave expirada é recusada', 'service',
+      format($q$SELECT api_key_authenticate('%s')::text$q$, encode(sha256(convert_to(k ->> 'secret', 'UTF8')), 'hex')), '~api_key_expired');
+    PERFORM pg_temp.qa_t(A, 'escopo inválido é recusado na criação', 'mgr01',
+      $q$SELECT api_key_create('hc-demo-01', 'x', 'test', ARRAY['admin:*'])::text$q$, 'blocked', 'médio');
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+    PERFORM pg_temp.qa_reset();
+    PERFORM pg_temp.qa_flow_err(A, v_step, v_state, v_msg);
+  END;
+END $$;
+
 \i :qa_dir/footer.sql

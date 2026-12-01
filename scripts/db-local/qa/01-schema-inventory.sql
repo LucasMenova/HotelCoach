@@ -138,6 +138,20 @@ BEGIN
            has_schema_privilege('anon', 'public', 'CREATE')), 'crítico');
 END $$;
 
+
+-- ── F2. Funções que chamam pgcrypto sem qualificar precisam de extensions
+--        no search_path (no Supabase o pgcrypto fica no schema extensions).
+DO $$
+DECLARE v text; n int;
+BEGIN
+  SELECT count(*), string_agg(p.oid::regprocedure::text, ' ') INTO n, v FROM pg_proc p
+   WHERE p.pronamespace = 'public'::regnamespace AND p.prolang = (SELECT oid FROM pg_language WHERE lanname = 'plpgsql')
+     AND p.prosrc ~ '(^|[^.[:alnum:]_])(gen_random_bytes|digest|hmac|crypt|gen_salt|pgp_sym_encrypt|pgp_sym_decrypt)[[:space:]]*\('
+     AND coalesce(array_to_string(p.proconfig, ','), '') !~ 'extensions';
+  PERFORM pg_temp.qa_record('F definer', 'pgcrypto sem schema só em função com extensions no search_path', n = 0,
+    format('%s quebram em runtime (42883): %s', n, coalesce(v, '-')), 'alto');
+END $$;
+
 -- ── G. EXECUTE para anon só na allowlist ───────────────────────────────
 DO $$
 DECLARE v text; n int; tot int;

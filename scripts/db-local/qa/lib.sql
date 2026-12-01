@@ -13,6 +13,7 @@
 -- Expectativas de qa_t:
 --   denied            SQLSTATE 42501
 --   blocked           42501 OU 0 linhas afetadas OU erro de CHECK/RLS (nada gravado)
+--   refused           42501 ou resposta/erro de recusa (forbidden, ok:false, not_found…)
 --   ok                sem erro
 --   rows=N | value=X  | sqlstate=XXXXX
 --   ~regex            o texto do 1º valor casa com a regex (case-insensitive)
@@ -105,10 +106,12 @@ BEGIN
   PERFORM pg_temp.qa_reset();
 END $$;
 
-CREATE FUNCTION pg_temp.qa_match(p_expect text, p_state text, p_got text) RETURNS boolean
+CREATE FUNCTION pg_temp.qa_match(p_expect text, p_state text, p_got text, p_msg text DEFAULT NULL) RETURNS boolean
 LANGUAGE sql AS $$
   SELECT CASE
     WHEN p_expect = 'denied'  THEN p_state = '42501'
+    WHEN p_expect = 'refused' THEN coalesce(p_state = '42501', false)
+                                OR (coalesce(p_got, '') || ' ' || coalesce(p_msg, '')) ~* '(forbidden|"ok": ?false|not_found|unauthori|permission denied|manager_only)'
     WHEN p_expect = 'blocked' THEN p_state IN ('42501', '23514', '22023', 'P0001') OR p_got IN ('rows=0', 'value=0', 'value=<null>')
     WHEN p_expect = 'ok'      THEN p_state IS NULL
     WHEN left(p_expect, 2) = '!~' THEN p_state IS NULL AND NOT (p_got ~* substr(p_expect, 3))
@@ -122,7 +125,7 @@ RETURNS void LANGUAGE plpgsql AS $$
 DECLARE r record;
 BEGIN
   r := pg_temp.qa_exec(p_persona, p_sql);
-  PERFORM pg_temp.qa_record(p_area, p_name, pg_temp.qa_match(p_expect, r.o_state, r.o_got),
+  PERFORM pg_temp.qa_record(p_area, p_name, pg_temp.qa_match(p_expect, r.o_state, r.o_got, r.o_msg),
     p_persona || ' · ' || left(r.o_got, 160) || ' (esperado ' || p_expect || ')'
       || CASE WHEN r.o_msg IS NOT NULL THEN ' · ' || left(r.o_msg, 120) ELSE '' END, p_sev);
 END $$;
