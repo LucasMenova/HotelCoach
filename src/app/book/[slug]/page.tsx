@@ -37,6 +37,7 @@ import { BookingFooter, BookingNotice, BookingTopbar, accentVars } from '@/compo
 import { StayCalendar } from '@/components/booking/StayCalendar'
 import { RoomOffersCard, offerKey } from '@/components/booking/RoomOffers'
 import { CheckoutPanel } from '@/components/booking/CheckoutPanel'
+import { TurnstileWidget, useTurnstile } from '@/components/booking/Turnstile'
 import {
   captureAttribution, defaultStay, errorText, fetchCalendar, fetchEngine, getSessionId, lastBooking, postJson,
   readDeepLink, rememberBooking, searchOffers, track,
@@ -65,6 +66,7 @@ export default function PublicBookingPage() {
   const [hold, setHold] = useState<Hold | null>(null)
   const [holding, setHolding] = useState(false)
   const [holdError, setHoldError] = useState<string | null>(null)
+  const captcha = useTurnstile()
   const [highlight, setHighlight] = useState<string | null>(null)
   const [fromPrice, setFromPrice] = useState<number | null>(null)
   const [savedBooking, setSavedBooking] = useState<{ token: string; code: string } | null>(null)
@@ -211,6 +213,11 @@ export default function PublicBookingPage() {
 
   const startCheckout = async () => {
     if (!stay || cart.length === 0 || !engine) return
+    if (captcha.enabled && !captcha.token) {
+      setHoldError(errorText('captcha_pending', tt))
+      return
+    }
+    const captchaToken = captcha.consume()
     setHolding(true)
     setHoldError(null)
     const res = await postJson<{ hold?: { token: string; expires_at: string }; quote?: Quote; value?: number }>(
@@ -230,6 +237,7 @@ export default function PublicBookingPage() {
           children: c.children,
         })),
         attribution: attribution.current,
+        captcha_token: captchaToken,
       },
     )
     setHolding(false)
@@ -659,6 +667,7 @@ export default function PublicBookingPage() {
                     })}
                   </ul>
                 )}
+                {captcha.enabled && <TurnstileWidget ref={captcha.ref} action="hold" onToken={captcha.setToken} className="mb-2" />}
                 {holdError && (
                   <p className="mb-2 rounded-[12px] bg-status-alert-soft px-3 py-2 text-[13px] text-status-alert-text" role="alert">
                     {holdError}

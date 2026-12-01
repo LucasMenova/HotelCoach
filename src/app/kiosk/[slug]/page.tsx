@@ -937,7 +937,7 @@ function LookupScreen({
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
-                placeholder="DOM-S95011"
+                placeholder="MH-S95011"
                 className={cn(inputCls, 'font-mono tracking-[0.06em]')}
               />
             </Field>

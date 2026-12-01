@@ -30,7 +30,7 @@ export type IssueKeyInput = {
   sessionId?: string | null
   validFrom: Date
   validUntil: Date
-  /** Aparece no nome da senha dentro do app do provedor (ex.: "Hóspede · DOM-S95011"). */
+  /** Aparece no nome da senha dentro do app do provedor (ex.: "Hóspede · MH-S95011"). */
   label?: string | null
   issuedVia?: 'kiosk' | 'front_desk' | 'manager'
 }

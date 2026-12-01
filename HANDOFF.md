@@ -64,7 +64,9 @@ security-check (139/139) verdes em Postgres 16 local.**
 6. **Vercel (Production e Preview):** `CRON_SECRET`, `SUPABASE_SECRET_KEY`,
    `NEXT_PUBLIC_MOBIUS_URL` (ou manter `NEXT_PUBLIC_DOMUS_URL`),
    `ANTHROPIC_API_KEY` (copiloto/IA), opcionais `MH_MFA_COOKIE_SECRET`,
-   `MCP_ALLOWED_ORIGINS`, `CHANNEX_*`, `STAY_SIMULATED_PAYMENTS`.
+   `MCP_ALLOWED_ORIGINS`, `CHANNEX_*`, `STAY_SIMULATED_PAYMENTS`,
+   `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (CAPTCHA
+   Cloudflare Turnstile no motor direto; sempre as duas juntas).
    Remover `NEXT_PUBLIC_DEMO_PASSWORD` se existir. As variáveis de Preview
    estão faltando desde julho — é por isso que todo preview falha.
 7. **Crons:** `vercel.json` está diário (Hobby). No Pro, ajustar frequências

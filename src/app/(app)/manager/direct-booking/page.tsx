@@ -11,7 +11,7 @@
  * arrependimento (CDC), contato e termos; extras do checkout; distribuição
  * (link público, widget embutível, feeds do Google Hotel Center).
  */
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import * as Icons from 'lucide-react'
 import {
@@ -135,27 +135,40 @@ type Overview = {
   integration: { provider: string; status: string; mode: string; partner_key: string | null; hotel_id: string | null } | null
 }
 
-const STEPS: { key: keyof Overview['funnel']; label: string }[] = [
-  { key: 'view', label: 'Visitas' },
-  { key: 'search', label: 'Buscas' },
-  { key: 'select', label: 'Seleção de tarifa' },
-  { key: 'hold', label: 'Quartos segurados' },
-  { key: 'checkout', label: 'Checkout concluído' },
-  { key: 'paid', label: 'Pagas' },
-]
+type TT = (key: string, fallback: string) => string
 
-const STATUS: Record<Overview['recent'][number]['status'], { label: string; cls: string }> = {
-  confirmed: { label: 'Confirmada', cls: 'bg-status-ready-soft text-status-ready-text' },
-  pending_payment: { label: 'Aguardando pagamento', cls: 'bg-status-attention-soft text-status-attention-text' },
-  cancelled: { label: 'Cancelada', cls: 'bg-bone-100 text-ink-500 dark:bg-bone-100/10' },
-  expired: { label: 'Expirada', cls: 'bg-bone-100 text-ink-400 dark:bg-bone-100/10' },
+/** Substitui {chave} no texto traduzido. */
+function fill(text: string, vars: Record<string, string | number>) {
+  return Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), text)
 }
 
-const PRICING_LABEL: Record<Extra['pricing'], string> = {
-  per_stay: 'por estadia',
-  per_night: 'por noite',
-  per_guest: 'por hóspede',
-  per_guest_night: 'por hóspede/noite',
+function funnelSteps(tt: TT): { key: keyof Overview['funnel']; label: string }[] {
+  return [
+    { key: 'view', label: tt('directBooking.step.view', 'Visitas') },
+    { key: 'search', label: tt('directBooking.step.search', 'Buscas') },
+    { key: 'select', label: tt('directBooking.step.select', 'Seleção de tarifa') },
+    { key: 'hold', label: tt('directBooking.step.hold', 'Quartos segurados') },
+    { key: 'checkout', label: tt('directBooking.step.checkout', 'Checkout concluído') },
+    { key: 'paid', label: tt('directBooking.step.paid', 'Pagas') },
+  ]
+}
+
+function statusMap(tt: TT): Record<Overview['recent'][number]['status'], { label: string; cls: string }> {
+  return {
+    confirmed: { label: tt('directBooking.status.confirmed', 'Confirmada'), cls: 'bg-status-ready-soft text-status-ready-text' },
+    pending_payment: { label: tt('directBooking.status.pending', 'Aguardando pagamento'), cls: 'bg-status-attention-soft text-status-attention-text' },
+    cancelled: { label: tt('directBooking.status.cancelled', 'Cancelada'), cls: 'bg-bone-100 text-ink-500 dark:bg-bone-100/10' },
+    expired: { label: tt('directBooking.status.expired', 'Expirada'), cls: 'bg-bone-100 text-ink-400 dark:bg-bone-100/10' },
+  }
+}
+
+function pricingLabels(tt: TT): Record<Extra['pricing'], string> {
+  return {
+    per_stay: tt('directBooking.pricing.perStay', 'por estadia'),
+    per_night: tt('directBooking.pricing.perNight', 'por noite'),
+    per_guest: tt('directBooking.pricing.perGuest', 'por hóspede'),
+    per_guest_night: tt('directBooking.pricing.perGuestNight', 'por hóspede/noite'),
+  }
 }
 
 function ExtraIcon({ name }: { name: string }) {
@@ -167,12 +180,12 @@ function origin() {
   return typeof window === 'undefined' ? '' : window.location.origin
 }
 
-async function copy(text: string, label: string) {
+async function copy(text: string, label: string, tt: TT) {
   try {
     await navigator.clipboard.writeText(text)
-    toast.success(`${label} copiado.`)
+    toast.success(fill(tt('directBooking.copy.done', '{label} copiado.'), { label }))
   } catch {
-    toast.error('Não foi possível copiar.')
+    toast.error(tt('directBooking.copy.failed', 'Não foi possível copiar.'))
   }
 }
 
@@ -180,6 +193,9 @@ export default function DirectBookingPage() {
   const { currentProperty } = useProperty()
   const propertyId = currentProperty?.id
   const { tt } = useTheme()
+  // tt muda de identidade a cada render do ThemeProvider: ref evita recarregar em loop.
+  const ttRef = useRef(tt)
+  ttRef.current = tt
 
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<Overview | null>(null)
@@ -198,6 +214,7 @@ export default function DirectBookingPage() {
       const { data: r, error } = await supabase.rpc('direct_booking_overview', { p_property_id: propertyId, p_days: days })
       if (!error && r) {
         const ov = r as Overview
+        const tt = ttRef.current
         setData(ov)
         setForm(
           ov.settings ?? {
@@ -219,7 +236,7 @@ export default function DirectBookingPage() {
             max_advance_days: 365,
             min_advance_hours: 2,
             service_fee_pct: 0,
-            service_fee_label: 'Taxa de serviço',
+            service_fee_label: tt('directBooking.defaults.feeLabel', 'Taxa de serviço'),
             withdrawal_days: 7,
             terms_text: null,
             contact_email: null,
@@ -244,8 +261,8 @@ export default function DirectBookingPage() {
 
   const snippet = useMemo(() => {
     if (!settings) return ''
-    return `<div data-mobius-book="${settings.slug}" data-mode="${embedMode}"${embedMode === 'button' ? ' data-label="Reservar"' : ''}></div>\n<script async src="${origin()}/mobius-book.js"></script>`
-  }, [settings, embedMode])
+    return `<div data-mobius-book="${settings.slug}" data-mode="${embedMode}"${embedMode === 'button' ? ` data-label="${tt('directBooking.embed.buttonLabel', 'Reservar')}"` : ''}></div>\n<script async src="${origin()}/mobius-book.js"></script>`
+  }, [settings, embedMode, tt])
 
   const fblExample = useMemo(() => {
     if (!settings || !data) return ''
@@ -290,16 +307,22 @@ export default function DirectBookingPage() {
       if (error || !res?.ok) {
         const msg =
           res?.error === 'slug_taken'
-            ? 'Esse endereço já está em uso. Escolha outro.'
+            ? tt('directBooking.err.slugTaken', 'Esse endereço já está em uso. Escolha outro.')
             : res?.error === 'slug_invalid'
-              ? 'Endereço inválido: use letras minúsculas, números e hífen.'
+              ? tt('directBooking.err.slugInvalid', 'Endereço inválido: use letras minúsculas, números e hífen.')
               : res?.error === 'invalid_value'
-                ? 'Algum valor está fora do permitido. Confira percentuais e prazos.'
-                : 'Não foi possível salvar. Tente de novo em um momento.'
+                ? tt('directBooking.err.invalidValue', 'Algum valor está fora do permitido. Confira percentuais e prazos.')
+                : tt('directBooking.err.save', 'Não foi possível salvar. Tente de novo em um momento.')
         toast.error(msg)
         return
       }
-      toast.success(patch && 'published' in patch ? (patch.published ? 'Motor publicado.' : 'Motor despublicado.') : 'Configuração salva.')
+      toast.success(
+        patch && 'published' in patch
+          ? patch.published
+            ? tt('directBooking.toast.published', 'Motor publicado.')
+            : tt('directBooking.toast.unpublished', 'Motor despublicado.')
+          : tt('directBooking.toast.saved', 'Configuração salva.'),
+      )
       await load()
     } finally {
       setSaving(false)
@@ -309,7 +332,7 @@ export default function DirectBookingPage() {
   const saveExtra = async () => {
     if (!propertyId || !extraForm) return
     if (!extraForm.name?.trim() || !(Number(extraForm.price) >= 0)) {
-      toast.error('Informe nome e preço.')
+      toast.error(tt('directBooking.extra.errRequired', 'Informe nome e preço.'))
       return
     }
     setSavingExtra(true)
@@ -320,10 +343,14 @@ export default function DirectBookingPage() {
       })
       const res = r as { ok: boolean; error?: string } | null
       if (error || !res?.ok) {
-        toast.error(res?.error === 'code_taken' ? 'Já existe um extra com esse código.' : 'Não foi possível salvar o extra.')
+        toast.error(
+          res?.error === 'code_taken'
+            ? tt('directBooking.extra.errCodeTaken', 'Já existe um extra com esse código.')
+            : tt('directBooking.extra.errSave', 'Não foi possível salvar o extra.'),
+        )
         return
       }
-      toast.success('Extra salvo.')
+      toast.success(tt('directBooking.extra.saved', 'Extra salvo.'))
       setExtraForm(null)
       await load()
     } finally {
@@ -338,18 +365,18 @@ export default function DirectBookingPage() {
       p_extra: { id: x.id, active: !x.active },
     })
     if ((r as { ok?: boolean } | null)?.ok) {
-      toast.success(x.active ? 'Extra ocultado do motor.' : 'Extra visível no motor.')
+      toast.success(x.active ? tt('directBooking.extra.hidden', 'Extra ocultado do motor.') : tt('directBooking.extra.shown', 'Extra visível no motor.'))
       await load()
-    } else toast.error('Não foi possível alterar o extra.')
+    } else toast.error(tt('directBooking.extra.errToggle', 'Não foi possível alterar o extra.'))
   }
 
   const rotate = async () => {
     if (!propertyId) return
     const { data: r } = await supabase.rpc('booking_engine_rotate_feed_token', { p_property_id: propertyId })
     if ((r as { ok?: boolean } | null)?.ok) {
-      toast.success('Chave dos feeds trocada. Atualize as URLs no Hotel Center.')
+      toast.success(tt('directBooking.feed.rotated', 'Chave dos feeds trocada. Atualize as URLs no Hotel Center.'))
       await load()
-    } else toast.error('Não foi possível trocar a chave.')
+    } else toast.error(tt('directBooking.feed.errRotate', 'Não foi possível trocar a chave.'))
   }
 
   const resend = async (id: string) => {
@@ -361,13 +388,21 @@ export default function DirectBookingPage() {
         body: JSON.stringify({ booking_id: id }),
       })
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; simulated?: boolean; error?: string }
-      if (json.ok) toast.success(json.simulated ? 'Mensagem registrada (modo demonstração).' : 'Mensagem reenviada ao hóspede.')
-      else toast.error('Não foi possível reenviar. Confira a mensageria em Integrações.')
+      if (json.ok)
+        toast.success(
+          json.simulated
+            ? tt('directBooking.resend.simulated', 'Mensagem registrada (modo demonstração).')
+            : tt('directBooking.resend.done', 'Mensagem reenviada ao hóspede.'),
+        )
+      else toast.error(tt('directBooking.resend.failed', 'Não foi possível reenviar. Confira a mensageria em Integrações.'))
     } finally {
       setResending(null)
     }
   }
 
+  const STEPS = funnelSteps(tt)
+  const STATUS = statusMap(tt)
+  const PRICING_LABEL = pricingLabels(tt)
   const k = data?.kpis
   const funnelMax = Math.max(1, data?.funnel.view ?? 0)
   const conversion = data && data.funnel.view > 0 ? (data.funnel.paid / data.funnel.view) * 100 : 0
@@ -392,7 +427,7 @@ export default function DirectBookingPage() {
               {settings && (
                 <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="cc-btn-secondary">
                   <ExternalLink size={15} strokeWidth={1.5} />
-                  {settings.published ? 'Abrir motor' : 'Pré-visualizar'}
+                  {settings.published ? tt('directBooking.open', 'Abrir motor') : tt('directBooking.preview', 'Pré-visualizar')}
                 </a>
               )}
               {canEdit && form && (
@@ -403,7 +438,7 @@ export default function DirectBookingPage() {
                   className={settings?.published ? 'cc-btn-secondary' : 'cc-btn-primary'}
                 >
                   {saving ? <Loader2 size={15} strokeWidth={1.5} className="animate-spin" /> : <Globe size={15} strokeWidth={1.5} />}
-                  {settings?.published ? 'Despublicar' : 'Publicar motor'}
+                  {settings?.published ? tt('directBooking.unpublish', 'Despublicar') : tt('directBooking.publish', 'Publicar motor')}
                 </button>
               )}
             </div>
@@ -418,32 +453,32 @@ export default function DirectBookingPage() {
           </div>
         ) : !data || !k ? (
           <div className="card-luxury">
-            <EmptyState title="Painel indisponível." meta="código · E-116 · motor" />
+            <EmptyState title={tt('directBooking.unavailable', 'Painel indisponível.')} meta={tt('directBooking.unavailableMeta', 'código · E-116 · motor')} />
           </div>
         ) : (
           <>
             {/* KPIs */}
             <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Kpi
-                label="Receita direta"
+                label={tt('directBooking.kpi.revenue', 'Receita direta')}
                 value={<CountUp value={k.revenue} format={(n) => formatBRL(Math.round(n), 0)} />}
-                meta={`${k.confirmed} confirmadas · ${data.days} dias`}
+                meta={fill(tt('directBooking.kpi.revenueMeta', '{n} confirmadas · {d} dias'), { n: k.confirmed, d: data.days })}
                 accent
               />
               <Kpi
-                label="Comissão economizada"
+                label={tt('directBooking.kpi.saved', 'Comissão economizada')}
                 value={<CountUp value={k.commission_saved} format={(n) => formatBRL(Math.round(n), 0)} />}
-                meta={`vs. OTA a ${Number(k.ota_commission_pct)}%`}
+                meta={fill(tt('directBooking.kpi.savedMeta', 'vs. OTA a {pct}%'), { pct: Number(k.ota_commission_pct) })}
               />
               <Kpi
-                label="Conversão"
+                label={tt('directBooking.kpi.conversion', 'Conversão')}
                 value={<CountUp value={conversion} format={(n) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`} />}
-                meta={`${data.funnel.paid} pagas de ${data.funnel.view} visitas`}
+                meta={fill(tt('directBooking.kpi.conversionMeta', '{paid} pagas de {views} visitas'), { paid: data.funnel.paid, views: data.funnel.view })}
               />
               <Kpi
-                label="Ticket médio"
+                label={tt('directBooking.kpi.avg', 'Ticket médio')}
                 value={<CountUp value={k.avg_value} format={(n) => formatBRL(Math.round(n), 0)} />}
-                meta={`${k.room_nights} diárias · ${k.pending} aguardando`}
+                meta={fill(tt('directBooking.kpi.avgMeta', '{nights} diárias · {pending} aguardando'), { nights: k.room_nights, pending: k.pending })}
               />
             </section>
 
@@ -455,16 +490,16 @@ export default function DirectBookingPage() {
                   onClick={() => setDays(d)}
                   className={cn('rounded-full px-3 py-1 text-xs transition-colors duration-mh-fast', days === d ? 'bg-ink-700 text-bone-50' : 'text-ink-500 hover:bg-ink-700/5')}
                 >
-                  {d} dias
+                  {fill(tt('directBooking.days', '{d} dias'), { d })}
                 </button>
               ))}
-              <button type="button" onClick={() => void load()} className="cc-btn-ghost !px-2 !py-1 !text-xs" aria-label="Atualizar">
+              <button type="button" onClick={() => void load()} className="cc-btn-ghost !px-2 !py-1 !text-xs" aria-label={tt('directBooking.refresh', 'Atualizar')}>
                 <RefreshCw size={13} strokeWidth={1.5} />
               </button>
               {k.needs_refund > 0 && (
                 <span className="rounded-full bg-status-alert-soft px-3 py-1 text-xs text-status-alert-text">
-                  {k.needs_refund} {k.needs_refund === 1 ? 'estorno pendente' : 'estornos pendentes'} ·{' '}
-                  <Link href="/manager/payments" className="underline">Pagamentos</Link>
+                  {k.needs_refund} {k.needs_refund === 1 ? tt('directBooking.refund.one', 'estorno pendente') : tt('directBooking.refund.many', 'estornos pendentes')} ·{' '}
+                  <Link href="/manager/payments" className="underline">{tt('directBooking.refund.link', 'Pagamentos')}</Link>
                 </span>
               )}
             </div>
@@ -472,8 +507,8 @@ export default function DirectBookingPage() {
             <section className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
               {/* Funil */}
               <div className="card-luxury p-5 sm:p-6">
-                <p className="kicker mb-1">Funil</p>
-                <h2 className="font-display text-[22px] text-ink-700">Da visita ao pagamento.</h2>
+                <p className="kicker mb-1">{tt('directBooking.funnel.kicker', 'Funil')}</p>
+                <h2 className="font-display text-[22px] text-ink-700">{tt('directBooking.funnel.title', 'Da visita ao pagamento.')}</h2>
                 <ol className="mt-5 space-y-3">
                   {STEPS.map((s, i) => {
                     const v = data.funnel[s.key]
@@ -498,15 +533,15 @@ export default function DirectBookingPage() {
                     )
                   })}
                 </ol>
-                <p className="mono-label mt-4">sessões únicas por etapa · últimos {data.days} dias</p>
+                <p className="mono-label mt-4">{fill(tt('directBooking.funnel.meta', 'sessões únicas por etapa · últimos {d} dias'), { d: data.days })}</p>
               </div>
 
               {/* Origens */}
               <div className="card-luxury p-5 sm:p-6">
-                <p className="kicker mb-1">Origem</p>
-                <h2 className="font-display text-[22px] text-ink-700">De onde vêm as reservas.</h2>
+                <p className="kicker mb-1">{tt('directBooking.source.kicker', 'Origem')}</p>
+                <h2 className="font-display text-[22px] text-ink-700">{tt('directBooking.source.title', 'De onde vêm as reservas.')}</h2>
                 {data.by_source.length === 0 ? (
-                  <p className="mt-6 text-sm text-ink-400">Sem reservas confirmadas no período.</p>
+                  <p className="mt-6 text-sm text-ink-400">{tt('directBooking.source.empty', 'Sem reservas confirmadas no período.')}</p>
                 ) : (
                   <ul className="mt-5 space-y-3">
                     {data.by_source.map((s) => (
@@ -524,7 +559,7 @@ export default function DirectBookingPage() {
                     ))}
                   </ul>
                 )}
-                <p className="mono-label mt-4">UTM e referência gravadas em cada reserva</p>
+                <p className="mono-label mt-4">{tt('directBooking.source.meta', 'UTM e referência gravadas em cada reserva')}</p>
               </div>
             </section>
 
@@ -532,26 +567,29 @@ export default function DirectBookingPage() {
             <section className="card-luxury overflow-hidden">
               <div className="flex flex-wrap items-end justify-between gap-3 p-5 sm:p-6">
                 <div>
-                  <p className="kicker mb-1">Reservas diretas</p>
-                  <h2 className="font-display text-[22px] text-ink-700">Mais recentes.</h2>
+                  <p className="kicker mb-1">{tt('directBooking.recent.kicker', 'Reservas diretas')}</p>
+                  <h2 className="font-display text-[22px] text-ink-700">{tt('directBooking.recent.title', 'Mais recentes.')}</h2>
                 </div>
                 <Link href="/manager/reservations" className="cc-btn-ghost !px-3 !py-1.5 !text-xs">
-                  Todas as reservas
+                  {tt('directBooking.recent.all', 'Todas as reservas')}
                 </Link>
               </div>
               {data.recent.length === 0 ? (
-                <EmptyState title="Nenhuma reserva direta ainda." description="Publique o motor e compartilhe o link no Instagram, no Google e no site." />
+                <EmptyState
+                  title={tt('directBooking.recent.emptyTitle', 'Nenhuma reserva direta ainda.')}
+                  description={tt('directBooking.recent.emptyDesc', 'Publique o motor e compartilhe o link no Instagram, no Google e no site.')}
+                />
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[760px] text-sm">
                     <thead>
                       <tr className="border-y border-bone-200 text-left">
-                        <th className="mono-label px-5 py-2.5 font-normal">Código</th>
-                        <th className="mono-label px-3 py-2.5 font-normal">Hóspede</th>
-                        <th className="mono-label px-3 py-2.5 font-normal">Estadia</th>
-                        <th className="mono-label px-3 py-2.5 font-normal">Origem</th>
-                        <th className="mono-label px-3 py-2.5 text-right font-normal">Total</th>
-                        <th className="mono-label px-3 py-2.5 font-normal">Situação</th>
+                        <th className="mono-label px-5 py-2.5 font-normal">{tt('directBooking.col.code', 'Código')}</th>
+                        <th className="mono-label px-3 py-2.5 font-normal">{tt('directBooking.col.guest', 'Hóspede')}</th>
+                        <th className="mono-label px-3 py-2.5 font-normal">{tt('directBooking.col.stay', 'Estadia')}</th>
+                        <th className="mono-label px-3 py-2.5 font-normal">{tt('directBooking.col.source', 'Origem')}</th>
+                        <th className="mono-label px-3 py-2.5 text-right font-normal">{tt('directBooking.col.total', 'Total')}</th>
+                        <th className="mono-label px-3 py-2.5 font-normal">{tt('directBooking.col.status', 'Situação')}</th>
                         <th className="px-5 py-2.5" />
                       </tr>
                     </thead>
@@ -571,7 +609,8 @@ export default function DirectBookingPage() {
                           <td className="px-3 py-3 text-ink-500">
                             {formatDayMonth(r.check_in)} → {formatDayMonth(r.check_out)}
                             <span className="mono-label ml-2">
-                              {r.nights}n{r.rooms_count > 1 ? ` · ${r.rooms_count}q` : ''}
+                              {fill(tt('directBooking.recent.nightsShort', '{n}n'), { n: r.nights })}
+                              {r.rooms_count > 1 ? ` · ${fill(tt('directBooking.recent.roomsShort', '{n}q'), { n: r.rooms_count })}` : ''}
                             </span>
                           </td>
                           <td className="px-3 py-3 text-ink-500">
@@ -581,14 +620,14 @@ export default function DirectBookingPage() {
                           <td className="px-3 py-3 text-right tabular-nums text-ink-700">
                             {formatBRL(r.total)}
                             {r.payment_option === 'deposit' && r.status === 'confirmed' && (
-                              <span className="block text-[11px] text-ink-400">sinal {formatBRL(r.amount_paid, 0)}</span>
+                              <span className="block text-[11px] text-ink-400">{fill(tt('directBooking.recent.deposit', 'sinal {v}'), { v: formatBRL(r.amount_paid, 0) })}</span>
                             )}
                           </td>
                           <td className="px-3 py-3">
                             <span className={cn('inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium', STATUS[r.status].cls)}>
                               {STATUS[r.status].label}
                             </span>
-                            {r.needs_refund && <span className="ml-1 text-[11px] text-status-alert-text">estorno</span>}
+                            {r.needs_refund && <span className="ml-1 text-[11px] text-status-alert-text">{tt('directBooking.recent.refund', 'estorno')}</span>}
                           </td>
                           <td className="px-5 py-3 text-right">
                             <button
@@ -596,10 +635,10 @@ export default function DirectBookingPage() {
                               onClick={() => resend(r.id)}
                               disabled={resending === r.id}
                               className="cc-btn-ghost !px-2 !py-1 !text-xs"
-                              title="Reenviar mensagem ao hóspede"
+                              title={tt('directBooking.recent.resendTitle', 'Reenviar mensagem ao hóspede')}
                             >
                               {resending === r.id ? <Loader2 size={13} strokeWidth={1.5} className="animate-spin" /> : <Send size={13} strokeWidth={1.5} />}
-                              Reenviar
+                              {tt('directBooking.recent.resend', 'Reenviar')}
                             </button>
                           </td>
                         </tr>
@@ -614,12 +653,12 @@ export default function DirectBookingPage() {
             <section className="grid gap-4 lg:grid-cols-2">
               <div className="card-luxury space-y-4 p-5 sm:p-6">
                 <div>
-                  <p className="kicker mb-1">Site do hotel</p>
-                  <h2 className="font-display text-[22px] text-ink-700">Link e widget.</h2>
+                  <p className="kicker mb-1">{tt('directBooking.site.kicker', 'Site do hotel')}</p>
+                  <h2 className="font-display text-[22px] text-ink-700">{tt('directBooking.site.title', 'Link e widget.')}</h2>
                 </div>
                 {settings ? (
                   <>
-                    <CopyRow label="Link público" value={publicUrl} />
+                    <CopyRow label={tt('directBooking.site.publicLink', 'Link público')} value={publicUrl} />
                     <div>
                       <div className="mb-2 flex flex-wrap items-center gap-1.5">
                         {(['bar', 'calendar', 'button'] as const).map((m) => (
@@ -629,58 +668,68 @@ export default function DirectBookingPage() {
                             onClick={() => setEmbedMode(m)}
                             className={cn('rounded-full px-3 py-1 text-xs', embedMode === m ? 'bg-ink-700 text-bone-50' : 'text-ink-500 hover:bg-ink-700/5')}
                           >
-                            {m === 'bar' ? 'Barra de busca' : m === 'calendar' ? 'Calendário' : 'Botão'}
+                            {m === 'bar'
+                              ? tt('directBooking.embed.bar', 'Barra de busca')
+                              : m === 'calendar'
+                                ? tt('directBooking.embed.calendar', 'Calendário')
+                                : tt('directBooking.embed.button', 'Botão')}
                           </button>
                         ))}
                       </div>
                       <pre className="overflow-x-auto rounded-[14px] bg-ink-700 p-3 font-mono text-[11px] leading-relaxed text-bone-100">{snippet}</pre>
                       <div className="mt-2 flex flex-wrap gap-2">
-                        <button type="button" onClick={() => copy(snippet, 'Snippet')} className="cc-btn-secondary !py-1.5 !text-xs">
-                          <Copy size={13} strokeWidth={1.5} /> Copiar snippet
+                        <button type="button" onClick={() => copy(snippet, tt('directBooking.embed.snippet', 'Snippet'), tt)} className="cc-btn-secondary !py-1.5 !text-xs">
+                          <Copy size={13} strokeWidth={1.5} /> {tt('directBooking.embed.copy', 'Copiar snippet')}
                         </button>
                         {embedMode !== 'button' && (
                           <a href={`/book/${settings.slug}/embed?mode=${embedMode}&target=_blank`} target="_blank" rel="noopener noreferrer" className="cc-btn-ghost !py-1.5 !text-xs">
-                            <ExternalLink size={13} strokeWidth={1.5} /> Ver widget
+                            <ExternalLink size={13} strokeWidth={1.5} /> {tt('directBooking.embed.view', 'Ver widget')}
                           </a>
                         )}
                       </div>
                       <p className="mt-2 text-[12px] text-ink-400">
-                        Reservas vindas do widget entram com origem “Widget no site” (utm_medium=widget e domínio do site).
+                        {tt('directBooking.embed.note', 'Reservas vindas do widget entram com origem “Widget no site” (utm_medium=widget e domínio do site).')}
                       </p>
                     </div>
                   </>
                 ) : (
-                  <p className="text-sm text-ink-400">Salve a configuração para gerar o link.</p>
+                  <p className="text-sm text-ink-400">{tt('directBooking.site.saveFirst', 'Salve a configuração para gerar o link.')}</p>
                 )}
               </div>
 
               <div className="card-luxury space-y-4 p-5 sm:p-6">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="kicker mb-1">Metabuscadores</p>
-                    <h2 className="font-display text-[22px] text-ink-700">Google Hotel Center.</h2>
+                    <p className="kicker mb-1">{tt('directBooking.meta.kicker', 'Metabuscadores')}</p>
+                    <h2 className="font-display text-[22px] text-ink-700">{tt('directBooking.meta.title', 'Google Hotel Center.')}</h2>
                   </div>
                   <span className="mono-label">
-                    {data.integration ? `${data.integration.status === 'connected' ? 'conectado' : data.integration.status === 'pending' ? 'aguardando verificação' : data.integration.status}` : 'não conectado'}
+                    {data.integration
+                      ? data.integration.status === 'connected'
+                        ? tt('directBooking.meta.connected', 'conectado')
+                        : data.integration.status === 'pending'
+                          ? tt('directBooking.meta.pending', 'aguardando verificação')
+                          : data.integration.status
+                      : tt('directBooking.meta.notConnected', 'não conectado')}
                   </span>
                 </div>
                 {settings?.google_feed_enabled && feedKey ? (
                   <>
-                    <CopyRow label="Lista de hotéis (Hotel List)" value={`${feedBase}/hotel-list?key=${feedKey}`} />
-                    <CopyRow label="Preços e disponibilidade (Transaction)" value={`${feedBase}/prices?key=${feedKey}&days=90&nights=3`} />
-                    <CopyRow label="Pull / Live query (POST)" value={`${feedBase}/query?key=${feedKey}`} />
-                    <CopyRow label="Landing pages (Point of Sale)" value={`${feedBase}/landing-pages?key=${feedKey}`} />
-                    <CopyRow label="Free Booking Link · exemplo" value={fblExample} />
+                    <CopyRow label={tt('directBooking.meta.hotelList', 'Lista de hotéis (Hotel List)')} value={`${feedBase}/hotel-list?key=${feedKey}`} />
+                    <CopyRow label={tt('directBooking.meta.prices', 'Preços e disponibilidade (Transaction)')} value={`${feedBase}/prices?key=${feedKey}&days=90&nights=3`} />
+                    <CopyRow label={tt('directBooking.meta.query', 'Pull / Live query (POST)')} value={`${feedBase}/query?key=${feedKey}`} />
+                    <CopyRow label={tt('directBooking.meta.landing', 'Landing pages (Point of Sale)')} value={`${feedBase}/landing-pages?key=${feedKey}`} />
+                    <CopyRow label={tt('directBooking.meta.fbl', 'Free Booking Link · exemplo')} value={fblExample} />
                     {canEdit && (
                       <button type="button" onClick={rotate} className="cc-btn-ghost !px-2 !py-1 !text-xs">
-                        <RefreshCw size={13} strokeWidth={1.5} /> Trocar chave dos feeds
+                        <RefreshCw size={13} strokeWidth={1.5} /> {tt('directBooking.meta.rotate', 'Trocar chave dos feeds')}
                       </button>
                     )}
                   </>
                 ) : (
                   <p className="text-sm text-ink-400">
-                    Ligue o feed do Google na configuração abaixo. Partner key e ID do hotel ficam em{' '}
-                    <Link href="/manager/integrations" className="underline">Integrações</Link>.
+                    {tt('directBooking.meta.off', 'Ligue o feed do Google na configuração abaixo. Partner key e ID do hotel ficam em')}{' '}
+                    <Link href="/manager/integrations" className="underline">{tt('directBooking.meta.integrations', 'Integrações')}</Link>.
                   </p>
                 )}
               </div>
@@ -691,57 +740,57 @@ export default function DirectBookingPage() {
               <section className="card-luxury p-5 sm:p-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
-                    <p className="kicker mb-1">Configuração</p>
-                    <h2 className="font-display text-[22px] text-ink-700">Marca, pagamento e políticas.</h2>
+                    <p className="kicker mb-1">{tt('directBooking.config.kicker', 'Configuração')}</p>
+                    <h2 className="font-display text-[22px] text-ink-700">{tt('directBooking.config.title', 'Marca, pagamento e políticas.')}</h2>
                   </div>
                   <span className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs', settings?.published ? 'bg-status-ready-soft text-status-ready-text' : 'bg-bone-100 text-ink-500 dark:bg-bone-100/10')}>
                     {settings?.published ? <BadgeCheck size={13} strokeWidth={1.5} /> : <Search size={13} strokeWidth={1.5} />}
-                    {settings?.published ? 'Publicado' : 'Não publicado'}
+                    {settings?.published ? tt('directBooking.config.published', 'Publicado') : tt('directBooking.config.unpublished', 'Não publicado')}
                   </span>
                 </div>
                 <fieldset disabled={!canEdit} className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  <Field label="Endereço público (/book/…)">
+                  <Field label={tt('directBooking.field.slug', 'Endereço público (/book/…)')}>
                     <input className="cc-input font-mono" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase() })} />
                   </Field>
-                  <Field label="Cor de destaque">
+                  <Field label={tt('directBooking.field.accent', 'Cor de destaque')}>
                     <div className="flex items-center gap-2">
                       <input type="color" className="h-10 w-12 cursor-pointer rounded-[10px] border border-bone-200 bg-transparent" value={form.accent_color} onChange={(e) => setForm({ ...form, accent_color: e.target.value })} />
                       <input className="cc-input font-mono uppercase" value={form.accent_color} onChange={(e) => setForm({ ...form, accent_color: e.target.value })} />
                       <span className="inline-flex h-10 shrink-0 items-center rounded-full px-3 text-xs" style={{ background: form.accent_color, color: onColor(form.accent_color) }}>
-                        Reservar
+                        {tt('directBooking.embed.buttonLabel', 'Reservar')}
                       </span>
                     </div>
                   </Field>
-                  <Field label="Chamada do hero">
+                  <Field label={tt('directBooking.field.headline', 'Chamada do hero')}>
                     <input className="cc-input" maxLength={140} value={form.headline ?? ''} onChange={(e) => setForm({ ...form, headline: e.target.value })} />
                   </Field>
-                  <Field label="Logo (URL https)">
+                  <Field label={tt('directBooking.field.logo', 'Logo (URL https)')}>
                     <input className="cc-input" value={form.logo_url ?? ''} onChange={(e) => setForm({ ...form, logo_url: e.target.value })} />
                   </Field>
-                  <Field label="Foto de capa (URL https)">
+                  <Field label={tt('directBooking.field.cover', 'Foto de capa (URL https)')}>
                     <input className="cc-input" value={form.cover_url ?? ''} onChange={(e) => setForm({ ...form, cover_url: e.target.value })} />
                   </Field>
-                  <Field label="Contato · telefone / WhatsApp">
+                  <Field label={tt('directBooking.field.phone', 'Contato · telefone / WhatsApp')}>
                     <input className="cc-input" value={form.contact_phone ?? ''} onChange={(e) => setForm({ ...form, contact_phone: e.target.value })} />
                   </Field>
-                  <Field label="Contato · e-mail" className="lg:col-span-1">
+                  <Field label={tt('directBooking.field.email', 'Contato · e-mail')} className="lg:col-span-1">
                     <input className="cc-input" type="email" value={form.contact_email ?? ''} onChange={(e) => setForm({ ...form, contact_email: e.target.value })} />
                   </Field>
-                  <Field label="Sobre o hotel" className="md:col-span-2">
+                  <Field label={tt('directBooking.field.about', 'Sobre o hotel')} className="md:col-span-2">
                     <textarea className="cc-input min-h-[72px]" maxLength={1200} value={form.about ?? ''} onChange={(e) => setForm({ ...form, about: e.target.value })} />
                   </Field>
 
-                  <Field label="Pagamento na reserva">
+                  <Field label={tt('directBooking.field.paymentMode', 'Pagamento na reserva')}>
                     <select className="cc-input" value={form.payment_mode} onChange={(e) => setForm({ ...form, payment_mode: e.target.value as Settings['payment_mode'] })}>
-                      <option value="choice">Hóspede escolhe (sinal ou total)</option>
-                      <option value="deposit">Só sinal</option>
-                      <option value="full">Só total</option>
+                      <option value="choice">{tt('directBooking.paymentMode.choice', 'Hóspede escolhe (sinal ou total)')}</option>
+                      <option value="deposit">{tt('directBooking.paymentMode.deposit', 'Só sinal')}</option>
+                      <option value="full">{tt('directBooking.paymentMode.full', 'Só total')}</option>
                     </select>
                   </Field>
-                  <Field label="Sinal (%)">
+                  <Field label={tt('directBooking.field.depositPct', 'Sinal (%)')}>
                     <input className="cc-input" type="number" min={10} max={100} value={form.deposit_pct} onChange={(e) => setForm({ ...form, deposit_pct: Number(e.target.value) })} />
                   </Field>
-                  <Field label="Formas de pagamento">
+                  <Field label={tt('directBooking.field.methods', 'Formas de pagamento')}>
                     <div className="flex h-10 items-center gap-4">
                       {(['pix', 'card'] as const).map((m) => (
                         <label key={m} className="inline-flex items-center gap-2 text-sm text-ink-700">
@@ -755,58 +804,70 @@ export default function DirectBookingPage() {
                               })
                             }
                           />
-                          {m === 'pix' ? 'Pix' : 'Cartão'}
+                          {m === 'pix' ? 'Pix' : tt('directBooking.method.card', 'Cartão')}
                         </label>
                       ))}
                     </div>
                   </Field>
-                  <Field label="Hold do carrinho (min)">
+                  <Field label={tt('directBooking.field.hold', 'Hold do carrinho (min)')}>
                     <input className="cc-input" type="number" min={5} max={30} value={form.hold_minutes} onChange={(e) => setForm({ ...form, hold_minutes: Number(e.target.value) })} />
                   </Field>
-                  <Field label="Prazo para pagar (min)">
+                  <Field label={tt('directBooking.field.paymentWindow', 'Prazo para pagar (min)')}>
                     <input className="cc-input" type="number" min={15} max={1440} value={form.payment_window_minutes} onChange={(e) => setForm({ ...form, payment_window_minutes: Number(e.target.value) })} />
                   </Field>
-                  <Field label="Antecedência mínima (h)">
+                  <Field label={tt('directBooking.field.minAdvance', 'Antecedência mínima (h)')}>
                     <input className="cc-input" type="number" min={0} max={72} value={form.min_advance_hours} onChange={(e) => setForm({ ...form, min_advance_hours: Number(e.target.value) })} />
                   </Field>
-                  <Field label="Taxa sobre a estadia (%)">
+                  <Field label={tt('directBooking.field.feePct', 'Taxa sobre a estadia (%)')}>
                     <input className="cc-input" type="number" min={0} max={20} step="0.5" value={form.service_fee_pct} onChange={(e) => setForm({ ...form, service_fee_pct: Number(e.target.value) })} />
                   </Field>
-                  <Field label="Nome da taxa">
+                  <Field label={tt('directBooking.field.feeLabel', 'Nome da taxa')}>
                     <input className="cc-input" maxLength={40} value={form.service_fee_label} onChange={(e) => setForm({ ...form, service_fee_label: e.target.value })} />
                   </Field>
-                  <Field label="Arrependimento sem custo (dias)">
+                  <Field label={tt('directBooking.field.withdrawal', 'Arrependimento sem custo (dias)')}>
                     <input className="cc-input" type="number" min={0} max={30} value={form.withdrawal_days} onChange={(e) => setForm({ ...form, withdrawal_days: Number(e.target.value) })} />
                   </Field>
-                  <Field label="Quartos por reserva">
+                  <Field label={tt('directBooking.field.maxRooms', 'Quartos por reserva')}>
                     <input className="cc-input" type="number" min={1} max={8} value={form.max_rooms} onChange={(e) => setForm({ ...form, max_rooms: Number(e.target.value) })} />
                   </Field>
-                  <Field label="Estadia máxima (noites)">
+                  <Field label={tt('directBooking.field.maxNights', 'Estadia máxima (noites)')}>
                     <input className="cc-input" type="number" min={1} max={60} value={form.max_nights} onChange={(e) => setForm({ ...form, max_nights: Number(e.target.value) })} />
                   </Field>
-                  <Field label="Comissão média das OTAs (%)">
+                  <Field label={tt('directBooking.field.otaPct', 'Comissão média das OTAs (%)')}>
                     <input className="cc-input" type="number" min={0} max={40} value={form.ota_commission_pct} onChange={(e) => setForm({ ...form, ota_commission_pct: Number(e.target.value) })} />
                   </Field>
-                  <Field label="Condições da reserva (exibidas no checkout)" className="md:col-span-2 lg:col-span-3">
+                  <Field label={tt('directBooking.field.terms', 'Condições da reserva (exibidas no checkout)')} className="md:col-span-2 lg:col-span-3">
                     <textarea className="cc-input min-h-[72px]" maxLength={4000} value={form.terms_text ?? ''} onChange={(e) => setForm({ ...form, terms_text: e.target.value })} />
                   </Field>
                   <label className="inline-flex items-center gap-2 text-sm text-ink-700 md:col-span-2">
                     <input type="checkbox" checked={form.google_feed_enabled} onChange={(e) => setForm({ ...form, google_feed_enabled: e.target.checked })} />
-                    Publicar feeds do Google Hotel Center (Free Booking Links)
+                    {tt('directBooking.field.googleFeed', 'Publicar feeds do Google Hotel Center (Free Booking Links)')}
                   </label>
                 </fieldset>
                 {canEdit && (
                   <div className="mt-5 flex justify-end">
                     <button type="button" onClick={() => save()} disabled={saving} className="cc-btn-primary">
                       {saving ? <Loader2 size={15} strokeWidth={1.5} className="animate-spin" /> : <Save size={15} strokeWidth={1.5} />}
-                      Salvar configuração
+                      {tt('directBooking.config.save', 'Salvar configuração')}
                     </button>
                   </div>
                 )}
                 <p className="mono-label mt-4">
-                  catálogo · {data.catalog.room_types} tipos · {data.catalog.rooms} quartos · {data.catalog.rate_plans} planos · {data.catalog.packages} pacotes ·{' '}
-                  {data.catalog.rates_next_90} dias com tarifa nos próximos 90 ·{' '}
-                  <Link href="/manager/rates" className="underline">Tarifas</Link>
+                  {fill(
+                    tt(
+                      'directBooking.config.catalog',
+                      'catálogo · {types} tipos · {rooms} quartos · {plans} planos · {packages} pacotes · {days} dias com tarifa nos próximos 90',
+                    ),
+                    {
+                      types: data.catalog.room_types,
+                      rooms: data.catalog.rooms,
+                      plans: data.catalog.rate_plans,
+                      packages: data.catalog.packages,
+                      days: data.catalog.rates_next_90,
+                    },
+                  )}{' '}
+                  ·{' '}
+                  <Link href="/manager/rates" className="underline">{tt('directBooking.config.rates', 'Tarifas')}</Link>
                 </p>
               </section>
             )}
@@ -816,17 +877,17 @@ export default function DirectBookingPage() {
               <div className="card-luxury p-5 sm:p-6">
                 <div className="flex items-end justify-between gap-3">
                   <div>
-                    <p className="kicker mb-1">Extras no checkout</p>
-                    <h2 className="font-display text-[22px] text-ink-700">Upsell na reserva.</h2>
+                    <p className="kicker mb-1">{tt('directBooking.extras.kicker', 'Extras no checkout')}</p>
+                    <h2 className="font-display text-[22px] text-ink-700">{tt('directBooking.extras.title', 'Upsell na reserva.')}</h2>
                   </div>
                   {canEdit && (
                     <button type="button" onClick={() => setExtraForm({ pricing: 'per_stay', max_qty: 1, icon: 'Sparkles', active: true })} className="cc-btn-secondary !py-1.5 !text-xs">
-                      <Plus size={13} strokeWidth={1.5} /> Novo extra
+                      <Plus size={13} strokeWidth={1.5} /> {tt('directBooking.extras.new', 'Novo extra')}
                     </button>
                   )}
                 </div>
                 {data.extras.length === 0 ? (
-                  <p className="mt-5 text-sm text-ink-400">Nenhum extra. Café avulso, estacionamento e transfer costumam converter bem.</p>
+                  <p className="mt-5 text-sm text-ink-400">{tt('directBooking.extras.empty', 'Nenhum extra. Café avulso, estacionamento e transfer costumam converter bem.')}</p>
                 ) : (
                   <ul className="mt-4 divide-y divide-bone-200/70">
                     {data.extras.map((x) => (
@@ -839,15 +900,15 @@ export default function DirectBookingPage() {
                             <span className="block truncate text-sm text-ink-700">{x.name}</span>
                             <span className="block text-[12px] text-ink-400">
                               {formatBRL(x.price)} · {PRICING_LABEL[x.pricing]}
-                              {x.only_meal_plans?.includes('ep') ? ' · só tarifas sem café' : ''}
+                              {x.only_meal_plans?.includes('ep') ? ` · ${tt('directBooking.extras.onlyEp', 'só tarifas sem café')}` : ''}
                             </span>
                           </span>
                         </span>
                         {canEdit && (
                           <span className="flex shrink-0 gap-1">
-                            <button type="button" onClick={() => setExtraForm(x)} className="cc-btn-ghost !px-2 !py-1 !text-xs">Editar</button>
+                            <button type="button" onClick={() => setExtraForm(x)} className="cc-btn-ghost !px-2 !py-1 !text-xs">{tt('directBooking.extras.edit', 'Editar')}</button>
                             <button type="button" onClick={() => toggleExtra(x)} className="cc-btn-ghost !px-2 !py-1 !text-xs">
-                              {x.active ? 'Ocultar' : 'Mostrar'}
+                              {x.active ? tt('directBooking.extras.hide', 'Ocultar') : tt('directBooking.extras.show', 'Mostrar')}
                             </button>
                           </span>
                         )}
@@ -858,10 +919,10 @@ export default function DirectBookingPage() {
               </div>
 
               <div className="card-luxury p-5 sm:p-6">
-                <p className="kicker mb-1">Promoções</p>
-                <h2 className="font-display text-[22px] text-ink-700">Códigos do canal direto.</h2>
+                <p className="kicker mb-1">{tt('directBooking.promo.kicker', 'Promoções')}</p>
+                <h2 className="font-display text-[22px] text-ink-700">{tt('directBooking.promo.title', 'Códigos do canal direto.')}</h2>
                 {data.promo_codes.length === 0 ? (
-                  <p className="mt-5 text-sm text-ink-400">Nenhum código ativo para o canal direto.</p>
+                  <p className="mt-5 text-sm text-ink-400">{tt('directBooking.promo.empty', 'Nenhum código ativo para o canal direto.')}</p>
                 ) : (
                   <ul className="mt-4 space-y-2.5">
                     {data.promo_codes.slice(0, 6).map((p) => (
@@ -875,7 +936,7 @@ export default function DirectBookingPage() {
                             {p.discount_type === 'percent' ? `${Number(p.discount_value)}%` : formatBRL(p.discount_value, 0)}
                           </span>
                           <span className={cn('mono-label', !p.live && 'text-status-alert-text')}>
-                            {p.live ? `${p.direct_uses} usos no motor` : 'fora da validade'}
+                            {p.live ? fill(tt('directBooking.promo.uses', '{n} usos no motor'), { n: p.direct_uses }) : tt('directBooking.promo.expired', 'fora da validade')}
                           </span>
                         </span>
                       </li>
@@ -883,8 +944,8 @@ export default function DirectBookingPage() {
                   </ul>
                 )}
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Link href="/manager/settings/promo-codes" className="cc-btn-ghost !px-2 !py-1 !text-xs"><Tag size={13} strokeWidth={1.5} /> Códigos</Link>
-                  <Link href="/manager/settings/packages" className="cc-btn-ghost !px-2 !py-1 !text-xs"><TrendingUp size={13} strokeWidth={1.5} /> Pacotes</Link>
+                  <Link href="/manager/settings/promo-codes" className="cc-btn-ghost !px-2 !py-1 !text-xs"><Tag size={13} strokeWidth={1.5} /> {tt('directBooking.promo.codes', 'Códigos')}</Link>
+                  <Link href="/manager/settings/packages" className="cc-btn-ghost !px-2 !py-1 !text-xs"><TrendingUp size={13} strokeWidth={1.5} /> {tt('directBooking.promo.packages', 'Pacotes')}</Link>
                 </div>
               </div>
             </section>
@@ -895,39 +956,39 @@ export default function DirectBookingPage() {
       <Modal
         open={!!extraForm}
         onClose={() => setExtraForm(null)}
-        title={extraForm?.id ? 'Editar extra' : 'Novo extra'}
+        title={extraForm?.id ? tt('directBooking.extra.editTitle', 'Editar extra') : tt('directBooking.extras.new', 'Novo extra')}
         footer={
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setExtraForm(null)} className="cc-btn-ghost">Cancelar</button>
+            <button type="button" onClick={() => setExtraForm(null)} className="cc-btn-ghost">{tt('directBooking.cancel', 'Cancelar')}</button>
             <button type="button" onClick={saveExtra} disabled={savingExtra} className="cc-btn-primary">
               {savingExtra ? <Loader2 size={15} strokeWidth={1.5} className="animate-spin" /> : <Check size={15} strokeWidth={1.5} />}
-              Salvar extra
+              {tt('directBooking.extra.save', 'Salvar extra')}
             </button>
           </div>
         }
       >
         {extraForm && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nome" className="sm:col-span-2">
+            <Field label={tt('directBooking.extra.name', 'Nome')} className="sm:col-span-2">
               <input className="cc-input" maxLength={80} value={extraForm.name ?? ''} onChange={(e) => setExtraForm({ ...extraForm, name: e.target.value })} />
             </Field>
-            <Field label="Descrição" className="sm:col-span-2">
+            <Field label={tt('directBooking.extra.description', 'Descrição')} className="sm:col-span-2">
               <input className="cc-input" maxLength={300} value={extraForm.description ?? ''} onChange={(e) => setExtraForm({ ...extraForm, description: e.target.value })} />
             </Field>
-            <Field label="Preço (R$)">
+            <Field label={tt('directBooking.extra.price', 'Preço (R$)')}>
               <input className="cc-input" type="number" min={0} step="0.01" value={extraForm.price ?? ''} onChange={(e) => setExtraForm({ ...extraForm, price: Number(e.target.value) })} />
             </Field>
-            <Field label="Cobrança">
+            <Field label={tt('directBooking.extra.pricing', 'Cobrança')}>
               <select className="cc-input" value={extraForm.pricing ?? 'per_stay'} onChange={(e) => setExtraForm({ ...extraForm, pricing: e.target.value as Extra['pricing'] })}>
                 {Object.entries(PRICING_LABEL).map(([v, l]) => (
                   <option key={v} value={v}>{l}</option>
                 ))}
               </select>
             </Field>
-            <Field label="Quantidade máxima">
+            <Field label={tt('directBooking.extra.maxQty', 'Quantidade máxima')}>
               <input className="cc-input" type="number" min={1} max={10} value={extraForm.max_qty ?? 1} onChange={(e) => setExtraForm({ ...extraForm, max_qty: Number(e.target.value) })} />
             </Field>
-            <Field label="Ícone (Lucide)">
+            <Field label={tt('directBooking.extra.icon', 'Ícone (Lucide)')}>
               <input className="cc-input font-mono" value={extraForm.icon ?? 'Sparkles'} onChange={(e) => setExtraForm({ ...extraForm, icon: e.target.value })} />
             </Field>
             <label className="inline-flex items-center gap-2 text-sm text-ink-700 sm:col-span-2">
@@ -936,7 +997,7 @@ export default function DirectBookingPage() {
                 checked={!!extraForm.only_meal_plans?.includes('ep')}
                 onChange={(e) => setExtraForm({ ...extraForm, only_meal_plans: e.target.checked ? ['ep'] : [] })}
               />
-              Oferecer só para tarifas sem café da manhã
+              {tt('directBooking.extra.onlyEp', 'Oferecer só para tarifas sem café da manhã')}
             </label>
           </div>
         )}
@@ -965,12 +1026,16 @@ function Field({ label, children, className }: { label: string; children: React.
 }
 
 function CopyRow({ label, value }: { label: string; value: string }) {
+  const { tt } = useTheme()
   return (
     <div>
       <p className="cc-label">{label}</p>
       <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 truncate rounded-[12px] bg-bone-100 px-3 py-2 font-mono text-[11px] text-ink-600 dark:bg-bone-100/5">{value}</code>
-        <button type="button" onClick={() => copy(value, label)} className="cc-btn-ghost shrink-0 !px-2 !py-1.5" aria-label={`Copiar ${label}`}>
+        <button type="button" onClick={() => copy(value, label, tt)}
+          className="cc-btn-ghost shrink-0 !px-2 !py-1.5"
+          aria-label={fill(tt('directBooking.copy.aria', 'Copiar {label}'), { label })}
+        >
           <Copy size={13} strokeWidth={1.5} />
         </button>
       </div>

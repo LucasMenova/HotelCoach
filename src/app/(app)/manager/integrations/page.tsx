@@ -19,9 +19,15 @@ import { Modal } from '@/components/shared/Modal'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
 import { Reveal } from '@/components/fx/Motion'
 import { useProperty } from '@/contexts/PropertyContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn } from '@/lib/utils'
+import {
+  InboundWebhookSecretCard,
+  fetchInboundSecretStatus,
+  type InboundSecretStatus,
+} from '@/components/integrations/InboundWebhookSecretCard'
 import {
   INTEGRATIONS,
   getProviderSpec,
@@ -61,22 +67,34 @@ export default function IntegrationsPage() {
   const { currentProperty } = useProperty()
   const propertyId = currentProperty?.id
   const { confirm, ConfirmHost } = useConfirm()
+  const { tt } = useTheme()
 
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<IntegrationSummary[]>([])
   const [form, setForm] = useState<FormState | null>(null)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<IntegrationKind | null>(null)
+  const [webhookStatus, setWebhookStatus] = useState<InboundSecretStatus>({ state: 'forbidden' })
 
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
     try {
-      const { data, error } = await supabase.rpc('integration_list', { p_property_id: propertyId })
-      if (!error && Array.isArray(data)) setItems(data as IntegrationSummary[])
+      const [list, whStatus] = await Promise.all([
+        supabase.rpc('integration_list', { p_property_id: propertyId }),
+        fetchInboundSecretStatus(propertyId),
+      ])
+      if (!list.error && Array.isArray(list.data)) setItems(list.data as IntegrationSummary[])
+      setWebhookStatus(whStatus)
     } finally {
       setLoading(false)
     }
+  }, [propertyId])
+
+  // Recarrega só o cartão do webhook (sem o skeleton da página inteira).
+  const refreshWebhook = useCallback(async () => {
+    if (!propertyId) return
+    setWebhookStatus(await fetchInboundSecretStatus(propertyId))
   }, [propertyId])
 
   usePageBootstrap(load, setLoading)
@@ -295,6 +313,13 @@ export default function IntegrationsPage() {
               )
             })}
           </div>
+        )}
+
+        {!loading && propertyId && webhookStatus.state !== 'forbidden' && (
+          <section className="space-y-3">
+            <p className="kicker">{tt('whSecret.kicker', 'Webhooks recebidos')}</p>
+            <InboundWebhookSecretCard propertyId={propertyId} status={webhookStatus} onRefresh={refreshWebhook} confirm={confirm} />
+          </section>
         )}
       </main>
 

@@ -15,6 +15,7 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { formatBRL, formatDateTime, formatLongDate, mealPlanLabel } from '@/lib/booking/format'
 import type { Attribution, EnginePublic, EngineExtra, Quote } from '@/lib/booking/types'
 import { errorText, newIdempotencyKey, postJson } from './engine-client'
+import { TurnstileWidget, useTurnstile } from './Turnstile'
 
 type Hold = { token: string; expiresAt: string; quote: Quote }
 
@@ -71,6 +72,7 @@ export function CheckoutPanel({
   const [optIn, setOptIn] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const captcha = useTurnstile()
 
   const meals = useMemo(() => new Set(quote.rooms.map((r) => r.meal_plan)), [quote.rooms])
   const offeredExtras = useMemo(
@@ -114,6 +116,11 @@ export function CheckoutPanel({
       setError(errorText('terms_required', tt))
       return
     }
+    if (captcha.enabled && !captcha.token) {
+      setError(errorText('captcha_pending', tt))
+      return
+    }
+    const captchaToken = captcha.consume()
     setBusy(true)
     const res = await postJson<{
       booking?: { token: string; code: string }
@@ -138,6 +145,7 @@ export function CheckoutPanel({
       payment_method: method,
       terms_accepted: terms,
       marketing_opt_in: optIn,
+      captcha_token: captchaToken,
     })
     setBusy(false)
     if (res.ok && res.booking) {
@@ -492,6 +500,7 @@ export function CheckoutPanel({
             <span className="text-ink-500">{tt('book.summary.dueNow', 'Pagar agora')}</span>
             <span className="font-medium tabular-nums text-ink-700">{formatBRL(dueNow)}</span>
           </div>
+          {captcha.enabled && <TurnstileWidget ref={captcha.ref} action="checkout" onToken={captcha.setToken} className="mt-4" />}
           {error && (
             <p className="mt-4 rounded-[14px] bg-status-alert-soft px-3 py-2 text-[13px] text-status-alert-text" role="alert">
               {error}

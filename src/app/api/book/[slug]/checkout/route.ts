@@ -4,7 +4,12 @@
  * Corpo: { idempotency_key, hold_token, expected_total, guest: { name,
  * email, phone, document_number, country }, extras: [{ id, qty }],
  * arrival_time, special_requests, payment_option ('deposit'|'full'),
- * payment_method ('pix'|'card'), terms_accepted, marketing_opt_in }
+ * payment_method ('pix'|'card'), terms_accepted, marketing_opt_in,
+ * captcha_token? }
+ *
+ * 0. CAPTCHA opcional (Cloudflare Turnstile): com TURNSTILE_SECRET_KEY no
+ *    ambiente, valida `captcha_token` (action 'checkout') antes de qualquer
+ *    escrita; falha → 403 { ok:false, error:'captcha_failed' }.
  *
  * 1. booking_checkout (service role): lock por tipo + recontagem de
  *    inventário + preço conferido contra o total exibido + criação atômica
@@ -32,6 +37,7 @@ import {
   unavailable,
   userAgent,
 } from '@/lib/booking/server'
+import { captchaFailed, verifyCaptcha } from '@/lib/booking/turnstile'
 import type { ChargeInfo } from '@/lib/booking/types'
 
 export const dynamic = 'force-dynamic'
@@ -48,6 +54,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   const body = await readBody(req)
   const svc = serviceClient()
   if (!svc) return unavailable()
+  if (!(await verifyCaptcha(req, body.captcha_token, 'checkout'))) return captchaFailed()
 
   const g = (body.guest && typeof body.guest === 'object' ? body.guest : {}) as Record<string, unknown>
   const extras = Array.isArray(body.extras) ? body.extras.slice(0, 12) : []

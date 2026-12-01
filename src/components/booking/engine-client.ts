@@ -254,6 +254,10 @@ export function errorText(code: string | undefined, tt: (k: string, f: string) =
       return tt('book.err.extra', 'Um dos extras não está disponível para estes quartos.')
     case 'package_unavailable':
       return tt('book.err.package', 'O pacote não vale para estas datas.')
+    case 'captcha_failed':
+      return tt('book.err.captcha', 'Não foi possível confirmar a verificação de segurança. Aguarde a nova verificação e tente de novo.')
+    case 'captcha_pending':
+      return tt('book.err.captchaPending', 'Aguarde a verificação de segurança terminar.')
     case 'empty_cart':
       return tt('book.err.emptyCart', 'Escolha ao menos um quarto.')
     case 'too_many_rooms':
