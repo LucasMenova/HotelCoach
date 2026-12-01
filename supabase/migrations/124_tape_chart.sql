@@ -327,8 +327,10 @@ BEGIN
       FOR v_e IN SELECT value FROM jsonb_array_elements(coalesce(v_q->'errors', '[]'::jsonb)) LOOP
         CONTINUE WHEN v_e->>'code' IN ('no_availability', 'occupancy_exceeded', 'invalid_dates', 'stay_too_long');
         CONTINUE WHEN v_in_house AND v_e->>'code' = 'past_check_in';
-        IF NOT v_dates_chg AND v_e->>'code' = ANY (v_restr_codes) THEN
-          v_warnings := v_warnings || v_e;   -- só troca de tipo: estadia já vendida
+        IF (NOT v_dates_chg OR v_in_house) AND v_e->>'code' = ANY (v_restr_codes) THEN
+          -- só troca de tipo, ou extensão de quem já está hospedado: a
+          -- estadia já foi vendida; restrição de distribuição vira aviso.
+          v_warnings := v_warnings || v_e;
         ELSE
           v_errors := v_errors || (v_e || jsonb_build_object('overridable', v_e->>'code' = ANY (v_restr_codes)));
         END IF;
@@ -339,7 +341,7 @@ BEGIN
       END LOOP;
     END IF;
 
-    v_old_avg := coalesce(it.rate_amount / nullif(it.nights, 0), 0);
+    v_old_avg := round(coalesce(it.rate_amount / nullif(it.nights, 0), 0), 2);
     FOR i IN 0 .. greatest(v_nights - 1, -1) LOOP
       v_d := v_new_ci + i;
       v_old_price := NULL; v_kept := false;
@@ -372,9 +374,19 @@ BEGIN
     END LOOP;
   END IF;
 
-  v_tax := _tape_tax(it.property_id, v_sub, greatest(v_nights, 0), it.adults, it.children);
   v_full_tax := _tape_tax(it.property_id, v_full_sub, greatest(v_nights, 0), it.adults, it.children);
-  v_new_total := v_sub + (v_tax->>'tax_amount')::numeric + coalesce(it.extras_amount, 0) - coalesce(it.discount_amount, 0);
+  IF NOT (v_dates_chg OR v_type_chg OR v_reprice) THEN
+    -- Só troca de quarto do mesmo tipo: valores da reserva não mudam.
+    v_sub := it.rate_amount;
+    v_tax := jsonb_build_object('tax_amount', it.tax_amount, 'unchanged', true);
+    v_new_total := it.total_amount;
+    IF jsonb_typeof(it.nightly_breakdown) = 'array' AND jsonb_array_length(it.nightly_breakdown) > 0 THEN
+      v_nightly := it.nightly_breakdown;
+    END IF;
+  ELSE
+    v_tax := _tape_tax(it.property_id, v_sub, greatest(v_nights, 0), it.adults, it.children);
+    v_new_total := v_sub + (v_tax->>'tax_amount')::numeric + coalesce(it.extras_amount, 0) - coalesce(it.discount_amount, 0);
+  END IF;
 
   -- Disponibilidade do tipo (exclui o próprio item, que já conta nas noites
   -- antigas do tipo antigo). Nunca vira aviso.
@@ -596,8 +608,9 @@ DECLARE
   v_profile  text := pms_current_profile_id();
   v_posted   integer := 0;
   v_voided   integer := 0;
-  v_pn       integer;
-  v_psum     numeric;
+  v_i        integer;
+  v_n        jsonb;
+  v_tz       text;
   v_folio_tot jsonb;
 BEGIN
   IF v_pid IS NULL THEN
@@ -627,6 +640,7 @@ BEGIN
   SELECT * INTO it FROM reservation_items WHERE id = p_item_id;   -- já travado no plano
   SELECT * INTO r FROM reservations WHERE id = it.reservation_id;
   v_in_house := r.status = 'checked_in' OR it.status = 'in_house';
+  v_tz := (SELECT timezone FROM hotels WHERE property_id = v_pid);
   v_new_room := v_plan->'after'->>'room_id';
   v_new_type := v_plan->'after'->>'room_type_id';
   v_ci := (v_plan->'after'->>'check_in')::date;
@@ -724,8 +738,26 @@ BEGIN
                                    'reason', 'stay_shortened', 'via', 'tape_chart'));
         v_voided := v_voided + 1;
       END LOOP;
-      SELECT posted_nights, added_charges INTO v_pn, v_psum FROM pms_post_missing_nightlies(v_folio, it.id);
-      v_posted := coalesce(v_pn, 0);
+      -- Só as noites novas (índice > noites antigas). pms_post_missing_nightlies
+      -- relançaria noites antigas de folios legados sem metadata.nightIndex.
+      FOR v_i IN (it.nights + 1) .. v_nights LOOP
+        CONTINUE WHEN EXISTS (
+          SELECT 1 FROM folio_items fi JOIN folios fo ON fo.id = fi.folio_id
+           WHERE fo.reservation_id = r.id AND fi.kind = 'room' AND NOT fi.voided
+             AND fi.metadata->>'nightIndex' = v_i::text
+             AND (fi.metadata->>'itemId' = it.id
+                  OR (NOT fi.metadata ? 'itemId' AND (fo.reservation_item_id IS NULL OR fo.reservation_item_id = it.id))));
+        v_n := (v_int->'nightly'->(v_i - 1));
+        INSERT INTO folio_items (id, folio_id, property_id, kind, posted_at, description,
+                                 quantity, unit_price, amount, tax_amount, fiscal_status, posted_by, metadata)
+        VALUES ('fi-' || replace(gen_random_uuid()::text, '-', ''), v_folio, v_pid, 'room',
+                (v_ci + (v_i - 1))::timestamp AT TIME ZONE coalesce(v_tz, 'America/Sao_Paulo'),
+                'Diária ' || v_i || '/' || v_nights || coalesce(' — quarto ' || (SELECT number FROM rooms WHERE id = v_new_room), ''),
+                1, coalesce((v_n->>'price')::numeric, 0), coalesce((v_n->>'price')::numeric, 0),
+                coalesce((v_n->>'taxes')::numeric, 0), 'not_applicable', v_profile,
+                jsonb_build_object('nightIndex', v_i, 'itemId', it.id, 'via', 'tape_chart'));
+        v_posted := v_posted + 1;
+      END LOOP;
       FOR v_folio IN SELECT id FROM folios WHERE reservation_id = r.id AND status = 'open' LOOP
         v_folio_tot := pms_recompute_folio_totals(v_folio);
       END LOOP;
@@ -805,13 +837,15 @@ DECLARE
   v_bd    jsonb;
   v_n     integer;
   v_code  text;
+  v_tax   numeric;
+  v_dep   numeric;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM properties WHERE id = 'hc-demo-01') THEN RETURN; END IF;
 
   FOR s IN SELECT * FROM (VALUES
-      -- id, hóspede, tipo, chegada (+dias), noites, canal, status, preço/noite, sinal
+      -- id, hóspede, tipo, chegada (+dias), noites, canal, status, preço/noite, sinal (-1 = pré-pago total)
       ('s124-renata',  'hg-s124-renata',  'rt-ste', 2, 3, 'booking_com', 'confirmed', 890.00, 0.00),
-      ('s124-thiago',  'hg-s124-thiago',  'rt-std', 1, 2, 'airbnb',      'confirmed', 420.00, 840.00),
+      ('s124-thiago',  'hg-s124-thiago',  'rt-std', 1, 2, 'airbnb',      'confirmed', 420.00, -1),
       ('s124-camila',  'hg-s124-camila',  'rt-dlx', 3, 4, 'direct',      'confirmed', 610.00, 732.00),
       ('s124-eduardo', 'hg-s124-eduardo', 'rt-std', 5, 2, 'expedia',     'tentative', 435.00, 0.00),
       ('s124-luiza',   'hg-s124-luiza',   'rt-dlx', 7, 3, 'whatsapp',    'confirmed', 640.00, 0.00),
@@ -839,6 +873,8 @@ BEGIN
 
     v_n := s.nights;
     v_price := s.price * v_n;
+    v_tax := (_tape_tax('hc-demo-01', v_price, v_n, 2, 0)->>'tax_amount')::numeric;
+    v_dep := CASE WHEN s.deposit < 0 THEN v_price + v_tax ELSE s.deposit END;
     SELECT jsonb_agg(jsonb_build_object('date', to_char(v_today + s.off + g, 'YYYY-MM-DD'),
                                         'price', s.price, 'base_price', s.price, 'taxes', 0) ORDER BY g)
       INTO v_bd FROM generate_series(0, v_n - 1) g;
@@ -846,11 +882,11 @@ BEGIN
 
     INSERT INTO reservations (id, property_id, confirmation_code, channel, status, primary_guest_id,
                               check_in_date, check_out_date, nights, adults, children, currency,
-                              subtotal_amount, total_amount, payment_status, source_metadata, source_category,
+                              subtotal_amount, tax_amount, total_amount, payment_status, source_metadata, source_category,
                               confirmed_at, created_at)
     VALUES ('res-' || s.id, 'hc-demo-01', v_code, s.channel, s.status, s.guest,
-            v_today + s.off, v_today + s.off + v_n, v_n, 2, 0, 'BRL', v_price, v_price,
-            CASE WHEN s.deposit >= v_price THEN 'paid' WHEN s.deposit > 0 THEN 'partial' ELSE 'unpaid' END,
+            v_today + s.off, v_today + s.off + v_n, v_n, 2, 0, 'BRL', v_price, v_tax, v_price + v_tax,
+            CASE WHEN v_dep >= v_price + v_tax THEN 'paid' WHEN v_dep > 0 THEN 'partial' ELSE 'unpaid' END,
             '{"via":"seed","seed":"124"}'::jsonb,
             CASE WHEN s.channel IN ('booking_com', 'airbnb', 'expedia') THEN 'ota' ELSE 'direct' END,
             CASE WHEN s.status = 'confirmed' THEN now() - interval '6 days' END, now() - interval '6 days')
@@ -858,10 +894,10 @@ BEGIN
 
     INSERT INTO reservation_items (id, reservation_id, property_id, room_type_id, room_id, rate_plan_id,
                                    check_in_date, check_out_date, nights, adults, children,
-                                   rate_amount, total_amount, nightly_breakdown, status, created_at)
+                                   rate_amount, tax_amount, total_amount, nightly_breakdown, status, created_at)
     VALUES ('ri-' || s.id, 'res-' || s.id, 'hc-demo-01', s.rtype, v_room,
             (SELECT id FROM rate_plans WHERE property_id = 'hc-demo-01' AND active ORDER BY display_order, created_at LIMIT 1),
-            v_today + s.off, v_today + s.off + v_n, v_n, 2, 0, v_price, v_price, v_bd, 'assigned', now() - interval '6 days')
+            v_today + s.off, v_today + s.off + v_n, v_n, 2, 0, v_price, v_tax, v_price + v_tax, v_bd, 'assigned', now() - interval '6 days')
     ON CONFLICT DO NOTHING;
 
     INSERT INTO guest_stays (id, hotel_guest_id, reservation_item_id, property_id, is_primary)
@@ -874,12 +910,12 @@ BEGIN
             now() - interval '6 days')
     ON CONFLICT DO NOTHING;
 
-    IF s.deposit > 0 THEN
+    IF v_dep > 0 THEN
       INSERT INTO folio_items (id, folio_id, property_id, kind, posted_at, description,
                                quantity, unit_price, amount, tax_amount, payment_method, fiscal_status, metadata)
       VALUES ('fi-' || s.id || '-sinal', 'fo-' || s.id, 'hc-demo-01', 'payment', now(),
               CASE WHEN s.channel = 'airbnb' THEN 'Pré-pago pela OTA' ELSE 'Sinal via Pix' END,
-              1, -s.deposit, -s.deposit, 0,
+              1, -v_dep, -v_dep, 0,
               CASE WHEN s.channel = 'airbnb' THEN 'ota_prepaid' ELSE 'pix' END, 'not_applicable',
               '{"seed":"124"}'::jsonb)
       ON CONFLICT DO NOTHING;
@@ -896,7 +932,7 @@ BEGIN
   INSERT INTO room_blocks (id, property_id, room_id, start_date, end_date, kind, reason, notes, status)
   SELECT 'rb-s124-' || v.tag, 'hc-demo-01', ro.id, v_today + v.off, v_today + v.off + v.len - 1, v.kind, v.reason, v.notes, 'active'
     FROM (VALUES
-      ('ac',    'rt-dlx', 0,  4, 'maintenance', 'Troca do ar-condicionado', 'Split Daikin 12.000 BTU · técnico agendado'),
+      ('ac',    'rt-dlx', 3,  3, 'maintenance', 'Troca do ar-condicionado', 'Split Daikin 12.000 BTU · técnico agendado'),
       ('owner', 'rt-ste', 12, 3, 'owner_use',   'Uso do proprietário',      'Família do proprietário · fim de semana')
     ) AS v(tag, rtype, off, len, kind, reason, notes)
     JOIN LATERAL (
