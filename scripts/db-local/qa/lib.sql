@@ -72,7 +72,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION pg_temp.qa_record(p_area text, p_name text, p_ok boolean, p_detail text, p_sev text DEFAULT NULL) RETURNS void
-LANGUAGE sql AS $$ INSERT INTO qa_results (ok, area, name, detail, sev) VALUES (coalesce(p_ok, false), p_area, p_name, p_detail, p_sev) $$;
+LANGUAGE sql AS $$ INSERT INTO qa_results (ok, area, name, detail, sev) VALUES (coalesce(p_ok, false), p_area, p_name, coalesce(p_detail, '-'), p_sev) $$;
 
 CREATE FUNCTION pg_temp.qa_set(p_k text, p_v text) RETURNS void
 LANGUAGE sql AS $$ INSERT INTO qa_vars VALUES (p_k, p_v) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v $$;
