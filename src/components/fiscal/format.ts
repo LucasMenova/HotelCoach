@@ -25,7 +25,9 @@ export function dateTime(v: string | null | undefined): string {
 
 export function monthLabel(v: string | Date): string {
   const d = typeof v === 'string' ? new Date(`${v.slice(0, 10)}T12:00:00`) : v
-  return new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(d)
+  const label = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(d)
+  // Só a primeira letra: "Dezembro de 2026" (CSS capitalize viraria "De").
+  return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
 export function ymd(d: Date): string {

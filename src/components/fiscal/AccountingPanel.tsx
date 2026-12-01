@@ -247,7 +247,7 @@ export function AccountingPanel({ propertyId, month, canEdit }: { propertyId: st
               <div>
                 <p className="kicker mb-1">{tt('accounting.kicker', 'Escritório contábil')}</p>
                 <h2 className="font-display text-lg text-ink-700">
-                  {tt('accounting.title', 'Lançamentos de')} <span className="capitalize">{monthLabel(month)}</span>
+                  {tt('accounting.title', 'Lançamentos de')} <span>{monthLabel(month)}</span>
                 </h2>
                 <p className="mono-label mt-1">{tt('accounting.meta', 'partidas dobradas · receitas, recebimentos, taxas, despesas e city ledger')}</p>
               </div>
@@ -377,7 +377,7 @@ export function AccountingPanel({ propertyId, month, canEdit }: { propertyId: st
                 {history.map((h) => (
                   <li key={h.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
                     <span className="font-mono text-xs uppercase text-ink-500">{h.format}</span>
-                    <span className="capitalize text-ink-700">{monthLabel(`${h.competence}-01`)}</span>
+                    <span className="text-ink-700">{monthLabel(`${h.competence}-01`)}</span>
                     <span className="text-xs text-ink-400">{h.entries_count} {tt('accounting.entriesShort', 'lançamentos')} · {brl(h.total_amount)}{h.issues_count ? ` · ${h.issues_count} ${tt('accounting.issuesShort', 'a classificar')}` : ''}</span>
                     <span className="ml-auto font-mono text-[11px] text-ink-400">{dateTime(h.created_at)}{h.created_by_name ? ` · ${h.created_by_name}` : ''}</span>
                   </li>

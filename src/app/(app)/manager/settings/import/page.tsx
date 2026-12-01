@@ -534,7 +534,7 @@ export default function OnboardingImportPage() {
                 {parsing ? <Loader2 size={22} strokeWidth={1.5} className="animate-spin" /> : <Upload size={22} strokeWidth={1.5} />}
               </span>
               <p className="font-display text-xl text-ink-700">
-                {parsing ? tt('import.reading', 'Lendo a planilha…') : tt('import.drop', 'Solte o arquivo de ' + KIND_META[kind].label.toLowerCase())}
+                {parsing ? tt('import.reading', 'Lendo a planilha…') : tt('import.drop', 'Solte o arquivo de {kind}').replace('{kind}', KIND_META[kind].label.toLowerCase())}
               </p>
               <p className="mono-label mt-2">CSV · XLSX · até 15 MB · {kind === 'reservations' ? '2.000' : '5.000'} linhas</p>
               <input

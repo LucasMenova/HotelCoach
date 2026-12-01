@@ -19,9 +19,9 @@ Leia também:
 
 ## Estado atual em uma linha
 
-**120 migrations · ~150 páginas · 5 edge functions · PT/EN/ES completos
+**127 migrations · ~160 páginas · 5 edge functions · PT/EN/ES completos
 · typecheck, lint, testes e build verdes no CI · migrations 000–120 e
-security-check (139/139) verdes em Postgres 16 local.**
+security-check (139/139) e suíte de QA (1.200/1.200, `scripts/db-local/qa/run-all.sh`) verdes em Postgres 16 local.**
 
 ## O que entrou na v3 (PR #2)
 
@@ -46,14 +46,21 @@ security-check (139/139) verdes em Postgres 16 local.**
   finanças/pagamentos/fiscal/canais, anon sem acesso a tabelas, console SQL
   read-only e auditado, webhook Technogym com HMAC, credenciais fora do repo.
 
+- **Depois da comparação com a TOTVS (01/12):** importador de dados de
+  outro PMS/planilha (123), RD Station (123), mapa de reservas com arrastar
+  e soltar (124), reforma tributária IBS/CBS + NFS-e Nacional + exportação
+  contábil + Omie (125), telas de cozinha (KDS) e impressão térmica (126).
+  Ver `docs/plans/comparativo-totvs-2026-12.md` e
+  `docs/qa/relatorio-integracao-seguranca-2026-12.md`.
+
 ## Checklist de deploy da v3
 
 1. **Rotacionar senhas** que ficaram no histórico do git: `lucas@hotelcoach.dev`,
    `diego@menova.tech` e a senha das contas demo. Regenerar ou apagar
    `docs/CONTEXTO-DOMUS-HOTEL.pdf` (contém a senha antiga em texto).
    Trocar o PIN do MyAllocator e segredos de integração gravados antes da 115.
-2. **Backup do banco** e aplicar as migrations 105–120 em ordem
-   (`npx tsx scripts/migrations/apply-migrations.ts 105-120`).
+2. **Backup do banco** e aplicar as migrations 105–127 em ordem
+   (`npx tsx scripts/migrations/apply-migrations.ts 105-127`).
 3. **Admins:** garantir `app_metadata.admin_access=true` em quem usa o
    admin (console, seed, impersonação). Conferir
    `SELECT id, auth_user_id FROM profiles WHERE is_admin`.

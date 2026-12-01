@@ -235,7 +235,7 @@ export default function FiscalPage() {
             onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>
             <ChevronLeft size={16} strokeWidth={1.5} />
           </button>
-          <p className="min-w-[140px] text-center font-display text-lg capitalize text-ink-700">{monthLabel(month)}</p>
+          <p className="min-w-[140px] text-center font-display text-lg text-ink-700">{monthLabel(month)}</p>
           <button type="button" className="cc-btn-ghost !px-2 !py-1.5" aria-label={tt('fiscal.page.nextMonth', 'Próximo mês')} disabled={isCurrentMonth}
             onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>
             <ChevronRight size={16} strokeWidth={1.5} />
