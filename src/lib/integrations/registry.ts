@@ -22,6 +22,7 @@ export type IntegrationKind =
   | 'rate_shopping'
   | 'ai'
   | 'pos_terminal'
+  | 'marketing'
 
 export type IntegrationField = {
   key: string
@@ -340,6 +341,30 @@ export const INTEGRATIONS: KindSpec[] = [
           },
         ],
         secrets: [{ key: 'api_key', label: 'API key', required: true, hint: 'Enviada como Authorization: Bearer.' }],
+      },
+    ],
+  },
+  {
+    kind: 'marketing',
+    label: 'Marketing',
+    description: 'Envia hóspedes com consentimento e segmentos do CRM.',
+    icon: 'Megaphone',
+    providers: [
+      {
+        id: 'rd_station',
+        name: 'RD Station Marketing',
+        description: 'Contatos com consentimento LGPD viram conversões; segmentos viram tags.',
+        docsUrl: 'https://developers.rdstation.com',
+        config: [
+          { key: 'conversion_identifier', label: 'Identificador da conversão', placeholder: 'mobius-hotel-hospede' },
+          { key: 'tag_prefix', label: 'Prefixo das tags', placeholder: 'mobius-' },
+        ],
+        secrets: [
+          { key: 'api_key', label: 'Chave de API', hint: 'Chave de API; ou preencha os três campos OAuth.' },
+          { key: 'client_id', label: 'Client ID (OAuth)' },
+          { key: 'client_secret', label: 'Client secret (OAuth)' },
+          { key: 'refresh_token', label: 'Refresh token (OAuth)' },
+        ],
       },
     ],
   },

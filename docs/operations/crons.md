@@ -21,6 +21,7 @@ troque pela frequência recomendada:
 | `/api/cron/webhooks-dispatch` | `45 4 * * *` | `* * * * *` | Entrega webhooks da API pública com retentativa |
 | `/api/payments/cron/sync` | `25 5 * * *` | `*/10 * * * *` | Reconcilia cobranças com o PSP |
 | `/api/fiscal/cron/sync` | `35 5 * * *` | `*/15 * * * *` | Consulta notas pendentes na prefeitura/SEFAZ |
+| `/api/cron/rdstation-sync` | `17 6 * * *` | igual | Envia ao RD Station hóspedes com consentimento e tags de segmento |
 | `/api/kiosk/cron/purge` | `55 3 * * *` | igual | Apaga fotos/dados temporários do quiosque |
 
 `/api/cron/myallocator-sync` é legado (substituído por `channels-ari` e

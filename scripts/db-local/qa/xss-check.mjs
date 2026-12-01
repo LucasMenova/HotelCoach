@@ -90,19 +90,22 @@ async function main() {
   const dialogs = []
   page.on('dialog', async (d) => { dialogs.push(d.message()); await d.dismiss() })
 
-  await page.goto(`${APP}/login`, { waitUntil: 'domcontentloaded', timeout: 180000 })
-  // Só depois da hidratação o React escuta o input: repete até o botão habilitar.
-  for (let i = 0; i < 30; i++) {
-    await page.fill('#email', '').catch(() => {})
-    await page.type('#email', 'lucas@hotelcoach.dev', { delay: 5 }).catch(() => {})
-    await page.fill('#password', '').catch(() => {})
-    await page.type('#password', 'qualquer-senha', { delay: 5 }).catch(() => {})
-    const enabled = await page.evaluate(() => { const b = document.querySelector('button[type=submit]'); return !!b && !b.hasAttribute('disabled') })
-    if (enabled) break
-    await page.waitForTimeout(2000)
+  // Login pelo formulário real. Em next dev frio a 1ª compilação demora e o
+  // React só escuta o input depois da hidratação: tenta até 4 vezes.
+  for (let attempt = 0; attempt < 4 && (attempt === 0 || page.url().includes('/login')); attempt++) {
+    await page.goto(`${APP}/login`, { waitUntil: 'domcontentloaded', timeout: 180000 }).catch(() => {})
+    for (let i = 0; i < 30; i++) {
+      await page.fill('#email', '').catch(() => {})
+      await page.type('#email', 'lucas@hotelcoach.dev', { delay: 5 }).catch(() => {})
+      await page.fill('#password', '').catch(() => {})
+      await page.type('#password', 'qualquer-senha', { delay: 5 }).catch(() => {})
+      const enabled = await page.evaluate(() => { const b = document.querySelector('button[type=submit]'); return !!b && !b.hasAttribute('disabled') }).catch(() => false)
+      if (enabled) break
+      await page.waitForTimeout(2000)
+    }
+    await page.press('#password', 'Enter').catch(() => {})
+    await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 120000 }).catch(() => {})
   }
-  await page.press('#password', 'Enter')
-  await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 120000 }).catch(() => {})
   check('login', 'login pelo formulário real', !page.url().includes('/login'), page.url(), 'médio')
 
   const routes = ['/manager', '/manager/guests', '/manager/inbox', '/manager/reservations', '/manager/rooming-list', '/manager/maintenance',

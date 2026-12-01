@@ -22,7 +22,7 @@ import {
   FolderOpen, CalendarClock, Globe, Shield, BedDouble, CalendarCheck, Tag, UserCircle, Clock, MessageCircle, ClipboardCheck,
   Receipt, History, ShieldCheck, Layers, Ticket, Building2, FileText, Box, WashingMachine, TrendingUp, Megaphone, Star,
   Target, UtensilsCrossed, PartyPopper, Flower2, Car, Plus, Inbox, ScanFace, CreditCard, Landmark, Gift, PieChart,
-  Sparkles, Lock, Code2, MessageSquare, ChefHat, CalendarRange, ListChecks, FileSpreadsheet, Gauge, Sun, Sparkle, MoreHorizontal,
+  Sparkles, Lock, Code2, MessageSquare, ChefHat, Upload, CalendarRange, ListChecks, FileSpreadsheet, Gauge, Sun, Sparkle, MoreHorizontal,
 } from 'lucide-react'
 import { useTheme } from '@/contexts/ThemeContext'
 
@@ -180,6 +180,7 @@ export function useNavItems() {
         { label: tt('nav.contracts', 'Contratos'), href: '/manager/settings/contracts', icon: ic(FileText) },
         { label: tt('nav.documents', 'Documentos'), href: '/manager/documents', icon: ic(FolderOpen) },
         { label: tt('nav.integrations', 'Integrações'), href: '/manager/integrations', icon: ic(Plug) },
+        { label: tt('nav.import', 'Importar dados'), href: '/manager/settings/import', icon: ic(Upload), keywords: 'importacao planilha csv migrar onboarding' },
         { label: tt('nav.developers', 'Desenvolvedores'), href: '/manager/developers', icon: ic(Code2), keywords: 'api webhooks chaves' },
         { label: tt('nav.newProperty', 'Nova propriedade'), href: '/setup/new-property', icon: ic(Plus) },
       ],

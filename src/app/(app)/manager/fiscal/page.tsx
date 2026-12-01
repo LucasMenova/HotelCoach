@@ -2,7 +2,8 @@
 
 /**
  * /manager/fiscal — NFS-e de hospedagem, NFC-e do restaurante/bar, impostos
- * do folio e FNRH Digital, por propriedade.
+ * do folio, FNRH Digital, reforma tributária (IBS/CBS, NFS-e Nacional) e
+ * exportação contábil / Omie (migration 125), por propriedade.
  *
  * Dados: fiscal_dashboard · fiscal_invoice_list · fiscal_pending_documents ·
  * fiscal_settings_get (migration 110). Emissão/cancelamento passam pelas
@@ -10,7 +11,7 @@
  * demonstração quando não há credenciais).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, FileText, IdCard, Landmark, Loader2, Receipt, RefreshCw, Search, Settings2, UtensilsCrossed } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, FileText, IdCard, Landmark, Loader2, Receipt, RefreshCw, Search, Settings2, UtensilsCrossed } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
 import { Reveal } from '@/components/fx/Motion'
@@ -39,14 +40,17 @@ import { InvoiceDetailModal } from '@/components/fiscal/InvoiceDetailModal'
 import { IssueInvoiceModal, type IssueTarget } from '@/components/fiscal/IssueInvoiceModal'
 import { FiscalSettingsPanel } from '@/components/fiscal/FiscalSettingsPanel'
 import { FnrhPanel } from '@/components/fiscal/FnrhPanel'
+import { ReformaPanel } from '@/components/fiscal/ReformaPanel'
+import { AccountingPanel } from '@/components/fiscal/AccountingPanel'
 import { brl, dateTime, monthLabel, shortDate, ymd } from '@/components/fiscal/format'
 
-type Tab = 'notes' | 'issue' | 'fnrh' | 'settings'
+type Tab = 'notes' | 'issue' | 'fnrh' | 'accounting' | 'settings'
 
 const TABS: { id: Tab; label: string; icon: typeof Receipt }[] = [
   { id: 'notes', label: 'Notas', icon: Receipt },
   { id: 'issue', label: 'Emitir', icon: FileText },
   { id: 'fnrh', label: 'FNRH', icon: IdCard },
+  { id: 'accounting', label: 'Contabilidade', icon: BookOpen },
   { id: 'settings', label: 'Configuração', icon: Settings2 },
 ]
 
@@ -415,16 +419,21 @@ export default function FiscalPage() {
 
         {tab === 'fnrh' && propertyId ? <FnrhPanel propertyId={propertyId} demo={fnrhDemo} /> : null}
 
+        {tab === 'accounting' && propertyId ? <AccountingPanel propertyId={propertyId} month={month} canEdit={canEdit} /> : null}
+
         {tab === 'settings' && propertyId ? (
-          <FiscalSettingsPanel
-            propertyId={propertyId}
-            data={settings}
-            canEdit={canEdit}
-            onSaved={(next) => {
-              setSettings(next)
-              void load()
-            }}
-          />
+          <div className="space-y-5">
+            <FiscalSettingsPanel
+              propertyId={propertyId}
+              data={settings}
+              canEdit={canEdit}
+              onSaved={(next) => {
+                setSettings(next)
+                void load()
+              }}
+            />
+            <ReformaPanel propertyId={propertyId} settings={settings?.settings ?? null} canEdit={canEdit} month={month} onSaved={() => void load()} />
+          </div>
         ) : null}
       </main>
 

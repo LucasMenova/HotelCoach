@@ -26,6 +26,6 @@ export function getServiceClient() {
 // guardada da 1ª: chave de API revogada continuava autenticando, contador de
 // rate limit não andava, crons GET não executavam de novo e o portal do
 // hóspede mostrava saldo antigo. Achado QA 2026-12 (docs/qa/).
-function noStoreFetch(input: RequestInfo | URL, init?: RequestInit) {
+export function noStoreFetch(input: RequestInfo | URL, init?: RequestInit) {
   return fetch(input, { ...init, cache: 'no-store' })
 }

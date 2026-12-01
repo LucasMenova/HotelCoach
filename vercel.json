@@ -2,15 +2,49 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "crons": [
-    { "path": "/api/cron/daily-pulse", "schedule": "0 9 * * *" },
-    { "path": "/api/cron/night-audit", "schedule": "20 6 * * *" },
-    { "path": "/api/cron/revenue-daily", "schedule": "41 8 * * *" },
-    { "path": "/api/cron/channels-ari", "schedule": "10 4 * * *" },
-    { "path": "/api/cron/channels-reconcile", "schedule": "17 5 * * *" },
-    { "path": "/api/cron/direct-booking", "schedule": "40 4 * * *" },
-    { "path": "/api/cron/webhooks-dispatch", "schedule": "45 4 * * *" },
-    { "path": "/api/payments/cron/sync", "schedule": "25 5 * * *" },
-    { "path": "/api/fiscal/cron/sync", "schedule": "35 5 * * *" },
-    { "path": "/api/kiosk/cron/purge", "schedule": "55 3 * * *" }
+    {
+      "path": "/api/cron/daily-pulse",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/cron/night-audit",
+      "schedule": "20 6 * * *"
+    },
+    {
+      "path": "/api/cron/revenue-daily",
+      "schedule": "41 8 * * *"
+    },
+    {
+      "path": "/api/cron/channels-ari",
+      "schedule": "10 4 * * *"
+    },
+    {
+      "path": "/api/cron/channels-reconcile",
+      "schedule": "17 5 * * *"
+    },
+    {
+      "path": "/api/cron/direct-booking",
+      "schedule": "40 4 * * *"
+    },
+    {
+      "path": "/api/cron/webhooks-dispatch",
+      "schedule": "45 4 * * *"
+    },
+    {
+      "path": "/api/payments/cron/sync",
+      "schedule": "25 5 * * *"
+    },
+    {
+      "path": "/api/fiscal/cron/sync",
+      "schedule": "35 5 * * *"
+    },
+    {
+      "path": "/api/kiosk/cron/purge",
+      "schedule": "55 3 * * *"
+    },
+    {
+      "path": "/api/cron/rdstation-sync",
+      "schedule": "17 6 * * *"
+    }
   ]
 }

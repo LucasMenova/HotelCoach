@@ -38,6 +38,7 @@
 --       sec_is_platform_admin() e source_service = 'platform'.
 --   §8  Índice em property_id onde ele faltava (50 tabelas): toda policy
 --       filtra por property_id. FK para properties nas 3 tabelas sem ela.
+--   §9  MCP: room_type_id ia cru para o link de reserva (booking_link).
 --
 -- Idempotente. Sem seed: não cria tabela nem fluxo novo.
 
@@ -331,6 +332,48 @@ BEGIN
     EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON public.%I (property_id)',
                    left('idx_' || t.relname || '_property_id', 63), t.relname);
   END LOOP;
+END $$;
+
+-- ═══════════════════════════════════════════════════════════════════
+-- §9 MCP: room_type_id entra cru no link de reserva (booking_link)
+--     mcp_call (119) concatena p_args->>'room_type_id' na URL sem
+--     codificar: '"><script>…' voltava no link entregue ao agente de IA.
+--     Wrapper descarta valor fora do formato de id antes da implementação.
+-- ═══════════════════════════════════════════════════════════════════
+DO $$
+DECLARE
+  v_oid oid := to_regprocedure('public.mcp_call(text,text,text,jsonb,text,text)');
+  v_anon boolean; v_auth boolean; v_svc boolean;
+BEGIN
+  IF v_oid IS NULL OR to_regprocedure('public._sec_impl_mcp_call(text,text,text,jsonb,text,text)') IS NOT NULL THEN
+    RETURN;
+  END IF;
+  v_anon := has_function_privilege('anon', v_oid, 'EXECUTE');
+  v_auth := has_function_privilege('authenticated', v_oid, 'EXECUTE');
+  v_svc  := has_function_privilege('service_role', v_oid, 'EXECUTE');
+  ALTER FUNCTION public.mcp_call(text, text, text, jsonb, text, text) RENAME TO _sec_impl_mcp_call;
+  REVOKE ALL ON FUNCTION public._sec_impl_mcp_call(text, text, text, jsonb, text, text) FROM PUBLIC, anon, authenticated, service_role;
+  CREATE FUNCTION public.mcp_call(
+    p_property_id text, p_key text, p_tool text, p_args jsonb DEFAULT '{}'::jsonb,
+    p_client text DEFAULT NULL, p_app_url text DEFAULT NULL
+  ) RETURNS jsonb
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+  AS $f$
+  DECLARE
+    v_args jsonb := CASE WHEN jsonb_typeof(p_args) = 'object' THEN p_args ELSE '{}'::jsonb END;
+  BEGIN
+    IF v_args ? 'room_type_id' AND coalesce(v_args ->> 'room_type_id', '') !~ '^[A-Za-z0-9_-]{1,64}$' THEN
+      v_args := v_args - 'room_type_id';
+    END IF;
+    RETURN public._sec_impl_mcp_call(p_property_id, p_key, p_tool, v_args, p_client, p_app_url);
+  END
+  $f$;
+  REVOKE ALL ON FUNCTION public.mcp_call(text, text, text, jsonb, text, text) FROM PUBLIC;
+  IF v_anon THEN GRANT EXECUTE ON FUNCTION public.mcp_call(text, text, text, jsonb, text, text) TO anon; END IF;
+  IF v_auth THEN GRANT EXECUTE ON FUNCTION public.mcp_call(text, text, text, jsonb, text, text) TO authenticated; END IF;
+  IF v_svc  THEN GRANT EXECUTE ON FUNCTION public.mcp_call(text, text, text, jsonb, text, text) TO service_role; END IF;
+  COMMENT ON FUNCTION public.mcp_call(text, text, text, jsonb, text, text) IS
+    'Saneia room_type_id (migration 122) e delega para _sec_impl_mcp_call (119).';
 END $$;
 
 -- §8b FK para properties nas três tabelas que não tinham (capex_projects,

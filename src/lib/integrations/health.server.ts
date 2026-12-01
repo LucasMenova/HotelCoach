@@ -6,6 +6,7 @@
 import 'server-only'
 import type { PropertyIntegration } from './credentials.server'
 import { checkLocksIntegration } from './locks/server'
+import { checkRdStation } from './marketing/rdstation'
 
 export type HealthResult =
   | { ok: true; detail?: string }
@@ -94,6 +95,7 @@ const CHECKS: Record<string, Check> = {
     return statusResult(r.status, 'Chave Anthropic aceita.')
   },
   ttlock: (i) => checkLocksIntegration(i),
+  rd_station: checkRdStation,
   async channex(i) {
     const pid = String(i.config.property_id ?? '')
     if (!pid) return { ok: false, error: 'Informe o Property ID do Channex.' }

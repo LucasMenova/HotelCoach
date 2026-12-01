@@ -40,7 +40,19 @@ function check(area, name, ok, detail, sev = 'alto') {
 }
 
 let extraHeaders = {}
-async function http(method, path, { body, headers = {}, raw = false, timeout = 120000 } = {}) {
+// next dev devolve 500 com a página de erro HTML quando a rota está no meio de
+// uma recompilação (manifest parcial, "__webpack_modules__[moduleId] is not a
+// function"). Isso não é a rota: repete até 2 vezes antes de registrar.
+async function http(method, path, opts = {}) {
+  let r
+  for (let i = 0; i < 3; i++) {
+    r = await http1(method, path, opts)
+    if (!(r.status >= 500 && /<!DOCTYPE html>|webpack|load-manifest/i.test(r.text))) return r
+    await new Promise((ok) => setTimeout(ok, 2500))
+  }
+  return r
+}
+async function http1(method, path, { body, headers = {}, raw = false, timeout = 120000 } = {}) {
   headers = { ...extraHeaders, ...headers }
   const ctl = new AbortController()
   const t = setTimeout(() => ctl.abort(), timeout)

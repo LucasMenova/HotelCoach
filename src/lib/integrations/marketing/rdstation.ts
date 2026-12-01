@@ -37,7 +37,7 @@ import type { PropertyIntegration } from '../credentials.server'
 import type { IntegrationKind } from '../registry'
 
 export const RD_API = 'https://api.rd.services'
-export const RD_KIND = 'marketing' as IntegrationKind
+export const RD_KIND: IntegrationKind = 'marketing'
 export const RD_PROVIDER = 'rd_station'
 
 const TIMEOUT_MS = 10000
