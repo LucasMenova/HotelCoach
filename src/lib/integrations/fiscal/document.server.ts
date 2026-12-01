@@ -119,7 +119,19 @@ export function renderInvoiceXml(inv: InvoiceForProvider, issuer: IssuerProfile,
     <Aliquota>${Number(inv.issRate || 0).toFixed(2)}</Aliquota>
     <ValorIss>${Number(inv.issAmount || 0).toFixed(2)}</ValorIss>
     <IssRetido>${inv.issRetained ? 1 : 2}</IssRetido>
-  </Servico>
+    ${inv.docType === 'nfse' && inv.nfseStandard === 'nacional' ? `<cTribNac>${esc(issuer.codigoTributacaoNacional ?? '')}</cTribNac><cNBS>${esc(issuer.nbsCode ?? '')}</cNBS>` : ''}
+  </Servico>${
+    inv.ibsCbs
+      ? `
+  <IBSCBS destacado="${inv.ibsCbs.destacar ? 'sim' : 'informativo'}" fase="${esc(inv.ibsCbs.phase)}">
+    <CST>${esc(inv.ibsCbs.cst)}</CST><cClassTrib>${esc(inv.ibsCbs.cclasstrib)}</cClassTrib>${issuer.ibsCbsIndOp ? `<cIndOp>${esc(issuer.ibsCbsIndOp)}</cIndOp>` : ''}
+    <vBC>${inv.ibsCbs.base.toFixed(2)}</vBC>
+    <gIBSUF><pIBSUF>${inv.ibsCbs.ibs_uf.rate}</pIBSUF><pRedAliq>${inv.ibsCbs.reduction_pct}</pRedAliq><vIBSUF>${inv.ibsCbs.ibs_uf.amount.toFixed(2)}</vIBSUF></gIBSUF>
+    <gIBSMun><pIBSMun>${inv.ibsCbs.ibs_mun.rate}</pIBSMun><pRedAliq>${inv.ibsCbs.reduction_pct}</pRedAliq><vIBSMun>${inv.ibsCbs.ibs_mun.amount.toFixed(2)}</vIBSMun></gIBSMun>
+    <gCBS><pCBS>${inv.ibsCbs.cbs.rate}</pCBS><pRedAliq>${inv.ibsCbs.reduction_pct}</pRedAliq><vCBS>${inv.ibsCbs.cbs.amount.toFixed(2)}</vCBS></gCBS>
+  </IBSCBS>`
+      : ''
+  }
   <Itens>
 ${items}
   </Itens>

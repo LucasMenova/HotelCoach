@@ -9,6 +9,16 @@
  *          GET /nfce/{cnpj}/{idIntegracao}/resumo · POST /nfce/{idNota}/cancelamento { justificativa }
  *          GET /nfce/{idNota}/pdf · GET /nfce/{idNota}/xml
  *   Webhook: POST /webhook { url, method, headers }
+ *
+ *   NFS-e Nacional / reforma (migration 125): a PlugNotas usa o mesmo POST /nfse
+ *   e roteia para o padrão nacional conforme o cadastro da cidade. A TecnoSpeed
+ *   anuncia suporte ao leiaute RTC (NT 004) e mudanças no JSON:
+ *   https://blog.tecnospeed.com.br/nfs-e-nacional-com-ibs-e-cbs-2/ ·
+ *   https://blog.tecnospeed.com.br/prazos-ibs-e-cbs-na-nfse/
+ *   A referência pública dos campos não estava acessível em 01/12/2026: os nomes
+ *   `codigoTributacaoNacional`, `nbs` e o bloco `ibsCbs` abaixo são PROVISÓRIOS e
+ *   só são enviados no padrão nacional / com IBS/CBS ativo. Validar no sandbox
+ *   (api.sandbox.plugnotas.com.br) antes de usar em produção.
  */
 import 'server-only'
 import {
@@ -76,10 +86,29 @@ function nfsePayload(inv: InvoiceForProvider, issuer: IssuerProfile) {
             aliquota: inv.issRate,
           },
           valor: { servico: round2(inv.serviceAmount) },
+          ...reformaNfse(inv, issuer),
         },
       ],
     },
   ]
+}
+
+/** Campos do padrão nacional/IBS-CBS — nomes provisórios (ver cabeçalho). */
+function reformaNfse(inv: InvoiceForProvider, issuer: IssuerProfile): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (inv.nfseStandard === 'nacional') {
+    if (issuer.codigoTributacaoNacional) out.codigoTributacaoNacional = issuer.codigoTributacaoNacional
+    if (issuer.nbsCode) out.nbs = digits(issuer.nbsCode)
+  }
+  const r = inv.ibsCbs
+  if (r && r.send) {
+    out.ibsCbs = {
+      cst: r.cst,
+      cClassTrib: r.cclasstrib,
+      ...(issuer.ibsCbsIndOp ? { cIndOp: issuer.ibsCbsIndOp } : {}),
+    }
+  }
+  return out
 }
 
 function nfcePayload(inv: InvoiceForProvider, issuer: IssuerProfile) {
@@ -89,6 +118,7 @@ function nfcePayload(inv: InvoiceForProvider, issuer: IssuerProfile) {
     const unit = round2(Number(item.unit_price) || gross / qty)
     const normal = cst === '00'
     const icmsBase = round2(gross - discount + other)
+    const ibs = inv.ibsCbs && inv.ibsCbs.send ? inv.ibsCbs : null
     return {
       codigo: (item.code ?? String(index)).slice(0, 60),
       descricao: item.description.slice(0, 120),
@@ -113,6 +143,19 @@ function nfcePayload(inv: InvoiceForProvider, issuer: IssuerProfile) {
             cofins: { cst: '07', baseCalculo: { valor: 0 }, aliquota: 0, valor: 0 },
           }
         : { icms: { origem: '0', cst }, pis: { cst: '08' }, cofins: { cst: '08' } },
+      // Grupo IBS/CBS do item — nomes provisórios (ver cabeçalho).
+      ...(ibs
+        ? {
+            ibsCbs: {
+              cst: ibs.cst,
+              cClassTrib: ibs.cclasstrib,
+              baseCalculo: icmsBase,
+              cbs: { aliquota: ibs.cbs.rate, percentualReducao: ibs.reduction_pct, valor: round2((icmsBase * ibs.cbs.effective_rate) / 100) },
+              ibsUf: { aliquota: ibs.ibs_uf.rate, percentualReducao: ibs.reduction_pct, valor: round2((icmsBase * ibs.ibs_uf.effective_rate) / 100) },
+              ibsMun: { aliquota: ibs.ibs_mun.rate, percentualReducao: ibs.reduction_pct, valor: round2((icmsBase * ibs.ibs_mun.effective_rate) / 100) },
+            },
+          }
+        : {}),
     }
   })
   const c = inv.customer

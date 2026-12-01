@@ -19,6 +19,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
+import TapeChart, { type TapeCreatePrefill } from '@/components/reservations/tape-chart/TapeChart'
 import {
   reservationMapper, reservationItemMapper, roomTypeMapper,
   roomMapper, ratePlanMapper, hotelGuestMapper,
@@ -246,7 +247,6 @@ export default function ReservationsPage() {
   })
 
   const today = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d }, [])
-  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(today, i)), [today])
 
   const load = useCallback(async () => {
     if (!propertyId) return
@@ -317,6 +317,18 @@ export default function ReservationsPage() {
     })()
   }, [propertyId, tt])
 
+  // Mapa direto: /manager/reservations?view=map
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get('view')
+    if (v === 'map' || v === 'timeline') setView('timeline')
+  }, [])
+
+  // Mapa de reservas → nova reserva já preenchida (quarto, tipo e datas).
+  const openCreateFromMap = useCallback((p: TapeCreatePrefill) => {
+    setForm({ ...defaultForm(), checkIn: p.checkIn, checkOut: p.checkOut, roomTypeId: p.roomTypeId, roomId: p.roomId })
+    setShowForm(true)
+  }, [])
+
   // Atalhos (desktop): Ctrl+N nova reserva, Esc fecha o formulário aberto.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -350,26 +362,6 @@ export default function ReservationsPage() {
   const filtered = useMemo(() => {
     return reservations.filter(r => statusFilter === 'all' || r.status === statusFilter)
   }, [reservations, statusFilter])
-
-  // Timeline — map room_id to list of reservation_items with dates in window
-  const timelineRows = useMemo(() => {
-    const rowsByRoom = new Map<string, { room: Room; items: { item: ReservationItem; res: Reservation }[] }>()
-    rooms.forEach(r => rowsByRoom.set(r.id, { room: r, items: [] }))
-    const windowStart = days[0]
-    const windowEnd = days[days.length - 1]
-    const resById = new Map(reservations.map(r => [r.id, r]))
-    items.forEach(item => {
-      if (!item.roomId) return
-      if (item.checkOutDate < windowStart) return
-      if (item.checkInDate > windowEnd) return
-      const row = rowsByRoom.get(item.roomId)
-      const res = resById.get(item.reservationId)
-      if (!row || !res) return
-      if (res.status === 'cancelled') return
-      row.items.push({ item, res })
-    })
-    return Array.from(rowsByRoom.values()).sort((a, b) => a.room.number.localeCompare(b.room.number))
-  }, [rooms, items, reservations, days])
 
   // Criação atômica no servidor: hóspede, reserva, quartos, folio, impostos,
   // contrato e lista de espera numa transação (create_reservation).
@@ -563,7 +555,7 @@ export default function ReservationsPage() {
           )}
         </div>
 
-        {loading ? (
+        {loading && view === 'list' ? (
           <div className="card-luxury divide-y divide-bone-200 overflow-hidden" aria-busy="true">
             <span className="sr-only">{t('common.loading')}</span>
             {[0, 1, 2, 3, 4].map(i => (
@@ -721,95 +713,7 @@ export default function ReservationsPage() {
             </div>
           )
         ) : (
-          <div className="card-luxury overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-bone-200">
-                  <th className="text-left px-3 py-2.5 sticky left-0 bg-mh-surface z-10 min-w-[120px]">
-                    <span className="kicker !text-[10px]">{t('res.room')}</span>
-                  </th>
-                  {days.map((d, di) => {
-                    const isToday = di === 0
-                    const isWeekend = d.getDay() === 0 || d.getDay() === 6
-                    return (
-                      <th
-                        key={toYmd(d)}
-                        className={cn(
-                          'px-1 py-2 font-normal whitespace-nowrap min-w-[44px]',
-                          isToday ? 'border-b-2 border-clay-400 text-clay-600' : 'text-ink-500',
-                          isWeekend && !isToday && 'bg-bone-100',
-                        )}
-                      >
-                        <div className={cn('mono-label !text-[9.5px]', isToday && '!text-clay-600')}>
-                          {d.toLocaleDateString(getBcpLocaleNow(), { weekday: 'narrow' })}
-                        </div>
-                        <div className={cn('font-mono tabular-nums text-[12px] mt-0.5', isToday && 'font-semibold')}>{d.getDate()}</div>
-                      </th>
-                    )
-                  })}
-                </tr>
-              </thead>
-              <tbody>
-                {timelineRows.map(row => (
-                  <tr key={row.room.id} className="relative border-b border-bone-200 last:border-0">
-                    <td className="px-3 py-2 sticky left-0 bg-mh-surface z-10">
-                      <div className="font-mono text-[13px] text-ink-700 font-medium tabular-nums">{row.room.number}</div>
-                      <div className="mono-label !text-[9.5px]">
-                        {roomTypes.find(rt => rt.id === row.room.roomTypeId)?.code}
-                      </div>
-                    </td>
-                    {days.map((d, di) => {
-                      const isToday = di === 0
-                      const cellBorder = isToday ? 'border-l-2 border-clay-400/50' : 'border-l border-bone-200'
-                      const occupying = row.items.find(({ item }) =>
-                        d >= item.checkInDate && d < item.checkOutDate,
-                      )
-                      if (!occupying) {
-                        return (
-                          <td
-                            key={toYmd(d)}
-                            className={cn('h-11', cellBorder, isToday && 'bg-clay-400/[0.04]')}
-                          />
-                        )
-                      }
-                      const g = occupying.res.primaryGuestId ? guestById.get(occupying.res.primaryGuestId) : null
-                      const isStart = toYmd(d) === toYmd(occupying.item.checkInDate) || di === 0
-                      const isEnd = toYmd(addDays(d, 1)) === toYmd(occupying.item.checkOutDate) || di === days.length - 1
-                      const bg =
-                        occupying.res.status === 'checked_in'  ? 'bg-sage-500 text-bone-50' :
-                        occupying.res.status === 'tentative'   ? 'bg-clay-100 text-clay-600' :
-                        occupying.res.status === 'checked_out' ? 'bg-bone-200 text-ink-400' :
-                                                                 'bg-sage-200 text-sage-700'
-                      return (
-                        <td key={toYmd(d)} className={cn('h-11 p-0 relative', cellBorder)}>
-                          <Link
-                            href={`/manager/reservations/${occupying.res.id}`}
-                            className={cn(
-                              'absolute inset-y-1.5 text-[10.5px] font-medium px-2 flex items-center overflow-hidden whitespace-nowrap',
-                              'transition-[filter,box-shadow] duration-mh-fast ease-mh hover:brightness-105 hover:shadow-cc-sm',
-                              isStart ? 'left-1 rounded-l-full' : 'left-0',
-                              isEnd ? 'right-1 rounded-r-full' : 'right-0',
-                              bg,
-                            )}
-                            title={`${g?.fullName ?? '?'} · ${occupying.res.confirmationCode}`}
-                          >
-                            {isStart && <span className="truncate">{g?.fullName ?? '?'}</span>}
-                          </Link>
-                        </td>
-                      )
-                    })}
-                  </tr>
-                ))}
-                {timelineRows.length === 0 && (
-                  <tr>
-                    <td colSpan={days.length + 1} className="p-10 text-center">
-                      <span className="font-display text-[18px] text-ink-500">{t('res.noRooms')}</span>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <TapeChart onCreate={openCreateFromMap} onChanged={load} />
         )}
 
         {/* Quick stats */}

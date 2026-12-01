@@ -16,6 +16,7 @@ import 'server-only'
 import { getServiceClient } from '@/lib/supabase'
 import { getPropertyIntegration, isUsable, setIntegrationStatus } from '@/lib/integrations/credentials.server'
 import type { FiscalInvoiceItem } from './types'
+import type { IbsCbsResult } from './reforma'
 import {
   type DocumentResult,
   type FiscalProviderAdapter,
@@ -64,6 +65,8 @@ type InvoiceRow = {
   pdf_url: string | null
   xml_url: string | null
   cancellation_reason: string | null
+  nfse_standard?: 'municipal' | 'nacional' | null
+  ibs_cbs?: Record<string, unknown> | null
 }
 
 type SettingsRow = Record<string, unknown> | null
@@ -121,6 +124,10 @@ function buildIssuer(settings: SettingsRow, config: Record<string, unknown>): Is
     nfceCfop: str(s.nfce_cfop) ?? '5102',
     nfceIcmsCst: str(s.nfce_icms_cst) ?? (regime === 'simples_nacional' || regime === 'mei' ? '102' : '00'),
     nfceIcmsRate: num(s.nfce_icms_rate, 0),
+    nfseStandard: s.nfse_standard === 'nacional' ? 'nacional' : 'municipal',
+    codigoTributacaoNacional: str(s.codigo_tributacao_nacional),
+    nbsCode: str(s.nbs_code),
+    ibsCbsIndOp: str(s.ibscbs_ind_op),
   }
 }
 
@@ -164,6 +171,8 @@ function toProviderInvoice(inv: InvoiceRow): InvoiceForProvider {
     accessKey: inv.access_key,
     pdfUrl: inv.pdf_url,
     xmlUrl: inv.xml_url,
+    nfseStandard: inv.nfse_standard === 'nacional' ? 'nacional' : 'municipal',
+    ibsCbs: inv.ibs_cbs && typeof inv.ibs_cbs === 'object' && 'cbs' in inv.ibs_cbs ? (inv.ibs_cbs as unknown as IbsCbsResult) : null,
   }
 }
 
@@ -337,6 +346,10 @@ function validateIssuer(ctx: FiscalContext): string | null {
   if (ctx.issuer.cnpj.length !== 14) return 'CNPJ do emissor não configurado (Fiscal → Configuração).'
   if (ctx.invoice.doc_type === 'nfse' && !ctx.issuer.municipioIbge) return 'Código IBGE do município não configurado.'
   if (ctx.invoice.doc_type === 'nfce' && !ctx.issuer.inscricaoEstadual) return 'Inscrição estadual não configurada para NFC-e.'
+  if (ctx.invoice.doc_type === 'nfse' && ctx.forProvider.nfseStandard === 'nacional') {
+    if (!ctx.issuer.codigoTributacaoNacional) return 'Código de tributação nacional não configurado (Fiscal → Configuração → Reforma).'
+    if (ctx.forProvider.ibsCbs?.send && !ctx.issuer.ibsCbsIndOp) return 'Indicador de operação (cIndOp) do IBS/CBS não configurado.'
+  }
   return null
 }
 

@@ -7,6 +7,32 @@
  *   NFC-e: POST /nfce?ref=REF (síncrono: autorizado | erro_autorizacao)
  *          GET /nfce/REF · DELETE /nfce/REF { justificativa } (até 30 min)
  *   Webhook: POST /hooks { cnpj, event: 'nfse' | 'nfce_contingencia' …, url }
+ *
+ *   NFS-e Nacional (DPS → Sefin Nacional/ADN), migration 125:
+ *          POST /nfsen?ref=REF (202 processando_autorizacao) · GET /nfsen/REF
+ *          status: processando_autorizacao | autorizado | negado | cancelado | erro_autorizacao
+ *          Docs: https://doc.focusnfe.com.br/reference/emitir_dps_nacional
+ *                https://doc.focusnfe.com.br/reference/consultar_nfse_nacional
+ *          Campos (API → XML da DPS): https://campos.focusnfe.com.br/nfse_nacional/EmissaoDPSXml.html
+ *            codigo_tributacao_nacional_iss → cTribNac · codigo_nbs → cNBS ·
+ *            tipo_retencao_iss → tpRetISSQN · ibs_cbs_situacao_tributaria → CST ·
+ *            ibs_cbs_classificacao_tributaria → cClassTrib · codigo_indicador_operacao → cIndOp ·
+ *            finalidade_emissao → finNFSe · consumidor_final → indFinal
+ *          Na NFS-e Nacional os VALORES de IBS/CBS são apurados pela Sefin a
+ *          partir da classificação; enviamos só CST/cClassTrib/cIndOp.
+ *          NÃO confirmados na doc pública (validar no ambiente de homologação):
+ *            razao_social_tomador / email_tomador (nome do tomador) e o
+ *            cancelamento DELETE /nfsen/REF { justificativa } (assumido igual à NFS-e).
+ *
+ *   NFC-e com IBS/CBS por item (NT 2025.002-RTC), campos do exemplo do guia
+ *   https://focusnfe.com.br/guides/reforma-tributaria/ :
+ *            ibs_cbs_situacao_tributaria, ibs_cbs_classificacao_tributaria,
+ *            ibs_cbs_base_calculo, cbs_aliquota, cbs_valor, ibs_uf_aliquota,
+ *            ibs_uf_valor, ibs_mun_aliquota, ibs_mun_valor, ibs_valor_total;
+ *            totais cbs_valor_total, ibs_uf_valor_total, ibs_mun_valor_total,
+ *            ibs_valor_total, ibs_cbs_base_calculo.
+ *          Redução (pRedAliq): nomes *_percentual_reducao_aliquota inferidos do
+ *          padrão da NFS-e — validar em homologação.
  */
 import 'server-only'
 import {
@@ -25,6 +51,7 @@ import {
   type ProviderCredentials,
   type ProviderResult,
 } from './base'
+import { splitIbsCbsLines } from '../reforma'
 
 function baseUrl(cred: ProviderCredentials): string {
   return cred.mode === 'live' ? 'https://api.focusnfe.com.br' : 'https://homologacao.focusnfe.com.br'
@@ -91,9 +118,61 @@ function nfsePayload(inv: InvoiceForProvider, issuer: IssuerProfile) {
   }
 }
 
+/** opSimpNac da DPS: 1 não optante · 2 MEI · 3 ME/EPP. */
+function opcaoSimples(regime: string): string {
+  if (regime === 'mei') return '2'
+  if (regime === 'simples_nacional') return '3'
+  return '1'
+}
+
+export function nfsenPayload(inv: InvoiceForProvider, issuer: IssuerProfile) {
+  const c = inv.customer
+  const now = isoBrasilia()
+  const body: Record<string, unknown> = {
+    data_emissao: now,
+    data_competencia: now.slice(0, 10),
+    codigo_municipio_emissora: issuer.municipioIbge ? Number(issuer.municipioIbge) : undefined,
+    cnpj_prestador: digits(issuer.cnpj),
+    codigo_opcao_simples_nacional: opcaoSimples(issuer.taxRegime),
+    regime_especial_tributacao: issuer.regimeEspecial ?? '0',
+    // Hospedagem: ISS e IBS/CBS devidos no local do imóvel.
+    codigo_municipio_prestacao: issuer.municipioIbge ?? undefined,
+    codigo_tributacao_nacional_iss: issuer.codigoTributacaoNacional ?? '090101',
+    descricao_servico: inv.description.replace(/ \| /g, '\n').slice(0, 2000),
+    valor_servico: round2(inv.serviceAmount),
+    // tribISSQN 1 = operação tributável · tpRetISSQN 1 = não retido, 2 = retido pelo tomador
+    tributacao_iss: 1,
+    tipo_retencao_iss: inv.issRetained ? 2 : 1,
+  }
+  const im = digits(issuer.inscricaoMunicipal)
+  if (im) body.inscricao_municipal_prestador = im
+  if (issuer.municipalTaxCode) body.codigo_tributacao_municipal_iss = issuer.municipalTaxCode
+  const nbs = digits(issuer.nbsCode)
+  if (nbs) body.codigo_nbs = nbs
+
+  if (c.docType === 'cpf') body.cpf_tomador = digits(c.docNumber)
+  if (c.docType === 'cnpj') body.cnpj_tomador = digits(c.docNumber)
+  if (c.docType === 'foreign' && c.docNumber) body.nif_tomador = c.docNumber.slice(0, 40)
+  if (c.name) body.razao_social_tomador = c.name.slice(0, 150)
+  if (c.email) body.email_tomador = c.email.slice(0, 80)
+
+  const r = inv.ibsCbs
+  if (r && r.send) {
+    body.ibs_cbs_situacao_tributaria = r.cst
+    body.ibs_cbs_classificacao_tributaria = r.cclasstrib
+    if (issuer.ibsCbsIndOp) body.codigo_indicador_operacao = issuer.ibsCbsIndOp
+    body.finalidade_emissao = 0 // finNFSe 0 = NFS-e regular
+    body.consumidor_final = c.docType === 'cnpj' ? 0 : 1
+  }
+  return Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined && v !== ''))
+}
+
 function nfcePayload(inv: InvoiceForProvider, issuer: IssuerProfile) {
   const cst = issuer.nfceIcmsCst || (issuer.simples ? '102' : '00')
-  const items = nfceLines(inv).map(({ item, index, gross, discount, other }) => {
+  const lines = nfceLines(inv)
+  const ibs = inv.ibsCbs && inv.ibsCbs.send ? inv.ibsCbs : null
+  const ibsLines = ibs ? splitIbsCbsLines(lines.map((l) => l.gross - l.discount + l.other), ibs) : []
+  const items = lines.map(({ item, index, gross, discount, other }, idx) => {
     const qty = Number(item.quantity) || 1
     const line: Record<string, unknown> = {
       numero_item: String(index),
@@ -120,8 +199,38 @@ function nfcePayload(inv: InvoiceForProvider, issuer: IssuerProfile) {
       line.icms_aliquota = issuer.nfceIcmsRate
       line.icms_valor = round2((base * issuer.nfceIcmsRate) / 100)
     }
+    if (ibs) {
+      const t = ibsLines[idx]
+      line.ibs_cbs_situacao_tributaria = ibs.cst
+      line.ibs_cbs_classificacao_tributaria = ibs.cclasstrib
+      line.ibs_cbs_base_calculo = t.base
+      line.cbs_aliquota = ibs.cbs.rate
+      line.cbs_valor = t.cbs
+      line.ibs_uf_aliquota = ibs.ibs_uf.rate
+      line.ibs_uf_valor = t.ibsUf
+      line.ibs_mun_aliquota = ibs.ibs_mun.rate
+      line.ibs_mun_valor = t.ibsMun
+      line.ibs_valor_total = t.ibs
+      if (ibs.reduction_pct > 0) {
+        line.cbs_percentual_reducao_aliquota = ibs.reduction_pct
+        line.cbs_aliquota_efetiva = ibs.cbs.effective_rate
+        line.ibs_uf_percentual_reducao_aliquota = ibs.reduction_pct
+        line.ibs_uf_aliquota_efetiva = ibs.ibs_uf.effective_rate
+        line.ibs_mun_percentual_reducao_aliquota = ibs.reduction_pct
+        line.ibs_mun_aliquota_efetiva = ibs.ibs_mun.effective_rate
+      }
+    }
     return line
   })
+  const ibsTotals = ibs
+    ? {
+        ibs_cbs_base_calculo: round2(ibsLines.reduce((a, l) => a + l.base, 0)),
+        cbs_valor_total: round2(ibsLines.reduce((a, l) => a + l.cbs, 0)),
+        ibs_uf_valor_total: round2(ibsLines.reduce((a, l) => a + l.ibsUf, 0)),
+        ibs_mun_valor_total: round2(ibsLines.reduce((a, l) => a + l.ibsMun, 0)),
+        ibs_valor_total: round2(ibsLines.reduce((a, l) => a + l.ibs, 0)),
+      }
+    : {}
 
   const c = inv.customer
   return {
@@ -134,6 +243,7 @@ function nfcePayload(inv: InvoiceForProvider, issuer: IssuerProfile) {
     ...(c.docType === 'cpf' ? { cpf_destinatario: digits(c.docNumber) } : {}),
     ...(c.docType === 'cnpj' ? { cnpj_destinatario: digits(c.docNumber) } : {}),
     items,
+    ...ibsTotals,
     formas_pagamento: nfcePayments(inv).map((p) => ({ forma_pagamento: p.code, valor_pagamento: p.amount })),
   }
 }
@@ -155,7 +265,7 @@ function mapNfse(json: Record<string, unknown>, cred: ProviderCredentials): Prov
     }
   }
   if (status === 'cancelado') return { status: 'cancelled', raw: json }
-  if (status === 'erro_autorizacao') return { status: 'error', errorMessage: errorText(json, 'Nota rejeitada pela prefeitura.'), raw: json }
+  if (status === 'erro_autorizacao' || status === 'negado') return { status: 'error', errorMessage: errorText(json, 'Nota rejeitada pela prefeitura.'), raw: json }
   if (status === 'erro_cancelamento') return { status: 'cancel_failed', errorMessage: errorText(json, 'Cancelamento recusado.'), raw: json }
   return { status: 'processing', rpsNumber: json.numero_rps ? String(json.numero_rps) : null, raw: json }
 }
@@ -184,14 +294,16 @@ function mapNfce(json: Record<string, unknown>, cred: ProviderCredentials): Prov
 }
 
 function path(inv: InvoiceForProvider): string {
-  return inv.docType === 'nfse' ? 'nfse' : 'nfce'
+  if (inv.docType === 'nfce') return 'nfce'
+  return inv.nfseStandard === 'nacional' ? 'nfsen' : 'nfse'
 }
 
 export const focusNfeAdapter: FiscalProviderAdapter = {
   id: 'focus_nfe',
 
   async issue(inv, issuer, cred) {
-    const body = inv.docType === 'nfse' ? nfsePayload(inv, issuer) : nfcePayload(inv, issuer)
+    const body =
+      inv.docType === 'nfce' ? nfcePayload(inv, issuer) : inv.nfseStandard === 'nacional' ? nfsenPayload(inv, issuer) : nfsePayload(inv, issuer)
     const res = await http(`${baseUrl(cred)}/v2/${path(inv)}?ref=${encodeURIComponent(inv.ref)}`, {
       method: 'POST',
       headers: headers(cred),

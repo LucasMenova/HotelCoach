@@ -22,7 +22,7 @@ import {
   FolderOpen, CalendarClock, Globe, Shield, BedDouble, CalendarCheck, Tag, UserCircle, Clock, MessageCircle, ClipboardCheck,
   Receipt, History, ShieldCheck, Layers, Ticket, Building2, FileText, Box, WashingMachine, TrendingUp, Megaphone, Star,
   Target, UtensilsCrossed, PartyPopper, Flower2, Car, Plus, Inbox, ScanFace, CreditCard, Landmark, Gift, PieChart,
-  Sparkles, Lock, Code2, MessageSquare, CalendarRange, ListChecks, FileSpreadsheet, Gauge, Sun, Sparkle, MoreHorizontal,
+  Sparkles, Lock, Code2, MessageSquare, ChefHat, CalendarRange, ListChecks, FileSpreadsheet, Gauge, Sun, Sparkle, MoreHorizontal,
 } from 'lucide-react'
 import { useTheme } from '@/contexts/ThemeContext'
 
@@ -135,6 +135,7 @@ export function useNavItems() {
         { label: tt('nav.laundry', 'Lavanderia'), href: '/manager/laundry', icon: ic(WashingMachine) },
         { label: tt('nav.lostFound', 'Achados e perdidos'), href: '/manager/lost-found', icon: ic(Box), keywords: 'lost found' },
         { label: tt('nav.fb', 'Restaurante & Bar'), href: '/manager/fb', icon: ic(UtensilsCrossed), keywords: 'pdv comandas' },
+        { label: tt('nav.kds', 'Telas de cozinha'), href: '/staff/kds', icon: ic(ChefHat), keywords: 'kds cozinha bar pedidos' },
         { label: tt('nav.events', 'Eventos & MICE'), href: '/manager/events', icon: ic(PartyPopper) },
         { label: tt('nav.spa', 'Spa'), href: '/manager/spa', icon: ic(Flower2) },
         { label: tt('nav.mobius', 'Mobius Drive'), href: '/manager/mobius', icon: ic(Car), keywords: 'transfer motorista' },
@@ -195,6 +196,7 @@ export function useNavItems() {
         { label: tt('staffDash.tickets', 'Chamados'), href: '/staff/tickets', icon: ic(Wrench) },
         { label: tt('nav.chat', 'Chat'), href: '/staff/chat', icon: ic(MessageCircle) },
         { label: tt('nav.timeClock', 'Ponto'), href: '/staff/time-clock', icon: ic(Clock), keywords: 'ponto marcacao' },
+        { label: tt('nav.kds', 'Telas de cozinha'), href: '/staff/kds', icon: ic(ChefHat), keywords: 'kds cozinha bar pedidos' },
       ],
     },
   ]

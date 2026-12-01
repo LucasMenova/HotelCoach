@@ -11,7 +11,7 @@ import Link from 'next/link'
 import {
   ArrowLeft, ChevronRight, Clock, Users, Wallet, Activity,
   ClipboardList, BedDouble, Plus, X, AlertCircle, Star, Wine,
-  UtensilsCrossed, ChefHat, BarChart2,
+  UtensilsCrossed, ChefHat, BarChart2, MonitorPlay, Printer, CheckCircle2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { motion, useReducedMotion } from 'framer-motion'
@@ -26,6 +26,17 @@ import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Tab = 'salao' | 'comandas' | 'cardapio'
+
+/** Ticket pronto no KDS (subset de fb_kds_board). */
+type ReadyTicket = {
+  key: string
+  order_id: string
+  number: string
+  table_number: string | null
+  room_numbers: string[] | null
+  state: string
+  items: Array<{ id: string; item_name: string; quantity: number; state: string }>
+}
 
 type Dashboard = {
   ok: boolean
@@ -131,6 +142,7 @@ export default function OutletDetailPage() {
   const [orders, setOrders] = useState<OpenOrder[]>([])
   const [menu, setMenu] = useState<MenuCategory[]>([])
   const [outletName, setOutletName] = useState<string>('')
+  const [readyTickets, setReadyTickets] = useState<ReadyTicket[]>([])
 
   // Modal de abrir comanda
   const [openTableModal, setOpenTableModal] = useState<Table | null>(null)
@@ -140,31 +152,39 @@ export default function OutletDetailPage() {
   const load = useCallback(async () => {
     if (authLoading || !currentUser || !outletId) return
     setLoading(true)
-    const [dRes, tRes, oRes, mRes, outRes] = await Promise.all([
-      supabase.rpc('fb_outlet_dashboard', { p_outlet_id: outletId }),
-      supabase.rpc('fb_list_tables', { p_outlet_id: outletId }),
-      supabase.rpc('fb_list_open_orders', { p_outlet_id: outletId }),
-      supabase.rpc('fb_get_menu', { p_outlet_id: outletId }),
-      supabase.rpc('fb_list_outlets'),
-    ])
-    if (!dRes.error && dRes.data) setDashboard(dRes.data as Dashboard)
-    if (!tRes.error && tRes.data) {
-      const r = tRes.data as { ok: boolean; tables: Table[] }
-      setTables(r?.tables ?? [])
+    try {
+      const [dRes, tRes, oRes, mRes, outRes, kRes] = await Promise.all([
+        supabase.rpc('fb_outlet_dashboard', { p_outlet_id: outletId }),
+        supabase.rpc('fb_list_tables', { p_outlet_id: outletId }),
+        supabase.rpc('fb_list_open_orders', { p_outlet_id: outletId }),
+        supabase.rpc('fb_get_menu', { p_outlet_id: outletId }),
+        supabase.rpc('fb_list_outlets'),
+        supabase.rpc('fb_kds_board', { p_outlet_id: outletId, p_stations: null, p_recent_minutes: 0 }),
+      ])
+      if (!kRes.error && kRes.data) {
+        const r = kRes.data as { ok: boolean; tickets?: ReadyTicket[] }
+        setReadyTickets((r?.tickets ?? []).filter(t => t.items.some(i => i.state === 'ready')))
+      }
+      if (!dRes.error && dRes.data) setDashboard(dRes.data as Dashboard)
+      if (!tRes.error && tRes.data) {
+        const r = tRes.data as { ok: boolean; tables: Table[] }
+        setTables(r?.tables ?? [])
+      }
+      if (!oRes.error && oRes.data) {
+        const r = oRes.data as { ok: boolean; orders: OpenOrder[] }
+        setOrders(r?.orders ?? [])
+      }
+      if (!mRes.error && mRes.data) {
+        const r = mRes.data as { ok: boolean; menu: MenuCategory[] }
+        setMenu(r?.menu ?? [])
+      }
+      if (!outRes.error && outRes.data) {
+        const r = outRes.data as { ok: boolean; outlets: Array<{ id: string; name: string }> }
+        setOutletName(r?.outlets?.find(o => o.id === outletId)?.name ?? '')
+      }
+    } finally {
+      setLoading(false)
     }
-    if (!oRes.error && oRes.data) {
-      const r = oRes.data as { ok: boolean; orders: OpenOrder[] }
-      setOrders(r?.orders ?? [])
-    }
-    if (!mRes.error && mRes.data) {
-      const r = mRes.data as { ok: boolean; menu: MenuCategory[] }
-      setMenu(r?.menu ?? [])
-    }
-    if (!outRes.error && outRes.data) {
-      const r = outRes.data as { ok: boolean; outlets: Array<{ id: string; name: string }> }
-      setOutletName(r?.outlets?.find(o => o.id === outletId)?.name ?? '')
-    }
-    setLoading(false)
   }, [authLoading, currentUser, outletId])
 
   usePageBootstrap(load, setLoading)
@@ -221,10 +241,37 @@ export default function OutletDetailPage() {
               </p>
             )}
           </div>
-          <Link href={`/manager/fb/${outletId}/reports`} className="cc-btn-secondary">
-            <BarChart2 size={14} strokeWidth={1.5} />Relatórios
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/staff/kds/${outletId}`} className="cc-btn-secondary">
+              <MonitorPlay size={14} strokeWidth={1.5} />KDS
+            </Link>
+            <Link href={`/manager/fb/${outletId}/printing`} className="cc-btn-secondary">
+              <Printer size={14} strokeWidth={1.5} />Impressão
+            </Link>
+            <Link href={`/manager/fb/${outletId}/reports`} className="cc-btn-secondary">
+              <BarChart2 size={14} strokeWidth={1.5} />Relatórios
+            </Link>
+          </div>
         </Reveal>
+
+        {/* Pronto para servir (KDS) */}
+        {readyTickets.length > 0 && (
+          <div className="card-luxury p-4 flex items-center gap-3 flex-wrap" aria-live="polite">
+            <span className="kicker inline-flex items-center gap-1.5 text-sage-700">
+              <CheckCircle2 size={13} strokeWidth={1.5} />Pronto para servir
+            </span>
+            {readyTickets.map(t => {
+              const n = t.items.filter(i => i.state === 'ready').reduce((a, i) => a + i.quantity, 0)
+              return (
+                <Link key={t.key} href={`/manager/fb/${outletId}/order/${t.order_id}`}
+                  className="rounded-full border border-sage-300 bg-sage-100 text-sage-700 px-3 py-1.5 text-[13px] inline-flex items-center gap-2 tap-press">
+                  <span className="font-medium">{t.table_number ? `Mesa ${t.table_number}` : t.room_numbers?.length ? `Qto ${t.room_numbers.join(', ')}` : t.number}</span>
+                  <span className="font-mono text-[11px] tabular-nums">{n} {n === 1 ? 'item' : 'itens'}</span>
+                </Link>
+              )
+            })}
+          </div>
+        )}
 
         {loading ? (
           <div className="space-y-4" aria-busy="true">

@@ -145,12 +145,11 @@ SELECT '· RPC_MATRIX funções=' || count(*) FILTER (WHERE persona = 'mgr02')
   FROM qa_rpc;
 
 -- ── C. staff01 × RPCs de finanças/fiscal/pagamentos/integrações/receita/LGPD
-CREATE TEMP TABLE qa_staff_rpcs (fn text PRIMARY KEY);
+CREATE TEMP TABLE qa_staff_rpcs (fn text PRIMARY KEY, pending text);
 INSERT INTO qa_staff_rpcs VALUES
   ('owner_financial_overview'),('report_dre'),('report_pl_monthly'),('report_revenue_breakdown'),
   ('city_ledger_overview'),('payment_kpis'),('payment_open_folios'),('payment_list'),
-  ('fiscal_dashboard'),('fiscal_pending_documents'),('fiscal_invoice_list'),('fiscal_settings_get'),
-  ('fnrh_export'),('fnrh_list'),('integration_list'),('channel_list'),('channel_dashboard'),
+  ('integration_list'),('channel_list'),('channel_dashboard'),
   ('pre_checkin_dashboard'),('pre_checkin_list'),('expense_receipts_recent'),
   ('privacy_consents_overview'),('privacy_retention_list'),
   ('analytics_top_guests'),('analytics_revenue_by_channel'),('analytics_revpar_adr'),('analytics_revenue_daily'),
@@ -163,20 +162,29 @@ INSERT INTO qa_staff_rpcs VALUES
   -- já protegidas antes (controle: devem continuar recusando)
   ('budget_vs_actual'),('preview_cash_day'),('list_corporate_accounts_with_balance'),('rev_rms_apply'),('rev_rms_undo'),
   ('night_audit_overview'),('api_key_list'),('privacy_guest_export');
+-- Papel decidido pelo domínio fiscal (fiscal_require_role da 110 aceita staff;
+-- 121 §6 revê só a emissão). Registrado, não reprovado: decisão de produto.
+INSERT INTO qa_staff_rpcs VALUES
+  ('fiscal_dashboard', 'fiscal_require_role'), ('fiscal_pending_documents', 'fiscal_require_role'),
+  ('fiscal_invoice_list', 'fiscal_require_role'), ('fiscal_settings_get', 'fiscal_require_role'),
+  ('fnrh_export', 'fiscal_require_role'), ('fnrh_list', 'fiscal_require_role');
 
 DO $$
 DECLARE f record; a record;
 BEGIN
   FOR f IN
-    SELECT p.oid, p.proname, p.oid::regprocedure::text AS sig FROM pg_proc p
-     WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN (SELECT fn FROM qa_staff_rpcs)
+    SELECT p.oid, p.proname, p.oid::regprocedure::text AS sig, s.pending FROM pg_proc p
+      JOIN qa_staff_rpcs s ON s.fn = p.proname
+     WHERE p.pronamespace = 'public'::regnamespace
        AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
      ORDER BY 1
   LOOP
     a := pg_temp.qa_call(f.proname, pg_temp.qa_args(f.oid), 'staff01');
-    PERFORM pg_temp.qa_record('C staff×rpc', f.sig || ' recusa staff',
-      a.o_state = '42501' OR pg_temp.qa_is_refusal(a.o_res),
-      coalesce(a.o_state, 'OK') || ' · ' || left(coalesce(a.o_res, '<null>'), 140), 'alto');
+    PERFORM pg_temp.qa_record('C staff×rpc', f.sig || CASE WHEN f.pending IS NULL THEN ' recusa staff' ELSE ' (decisão pendente)' END,
+      f.pending IS NOT NULL OR a.o_state = '42501' OR pg_temp.qa_is_refusal(a.o_res),
+      CASE WHEN f.pending IS NOT NULL AND NOT (a.o_state = '42501' OR pg_temp.qa_is_refusal(a.o_res))
+           THEN 'PENDENTE: staff lê (' || f.pending || ') · ' ELSE '' END
+        || coalesce(a.o_state, 'OK') || ' · ' || left(coalesce(a.o_res, '<null>'), 120), 'alto');
   END LOOP;
 END $$;
 

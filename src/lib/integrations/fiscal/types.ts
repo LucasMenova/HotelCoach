@@ -65,6 +65,9 @@ export type FiscalInvoiceRow = {
   simulated: boolean
   nf_number: string | null
   nf_series: string | null
+  nfse_standard?: 'municipal' | 'nacional' | null
+  cbs_amount?: number | null
+  ibs_amount?: number | null
   rps_number: string | null
   verification_code: string | null
   access_key: string | null
@@ -155,6 +158,48 @@ export type FiscalSettings = {
   nfce_icms_rate: number
   nfce_ncm_map: Record<string, string>
   nfce_include_service_charge: boolean
+  // Reforma tributária / NFS-e Nacional (migration 125)
+  nfse_standard?: 'municipal' | 'nacional'
+  nfse_nacional_since?: string | null
+  codigo_tributacao_nacional?: string | null
+  ibscbs_enabled?: boolean
+  ibscbs_send?: boolean
+  ibscbs_simples_destacar?: boolean
+  ibscbs_cst?: string
+  ibscbs_cclasstrib?: string
+  ibscbs_reduction_pct?: number
+  ibscbs_ind_op?: string | null
+  ibscbs_cbs_rate?: number
+  ibscbs_ibs_uf_rate?: number
+  ibscbs_ibs_mun_rate?: number
+  ibscbs_deduct_iss?: boolean
+  ibscbs_deduct_pis_cofins?: boolean
+  nfce_ibscbs_cst?: string
+  nfce_ibscbs_cclasstrib?: string
+  nfce_ibscbs_reduction_pct?: number
+}
+
+export type ReformaChecklistItem = { key: string; ok: boolean; label: string; optional?: boolean }
+
+/** Retorno de fiscal_reforma_preview / fiscal_reforma_save. */
+export type ReformaPreview = {
+  ok: boolean
+  error?: string
+  message?: string
+  configured: boolean
+  amount?: number
+  nfse_standard?: 'municipal' | 'nacional'
+  tax_regime?: string
+  nfse?: { iss: { rate: number; amount: number }; ibs_cbs: import('./reforma').IbsCbsResult | null }
+  nfce?: { ibs_cbs: import('./reforma').IbsCbsResult | null }
+  checklist?: ReformaChecklistItem[]
+  ready_nacional?: boolean
+}
+
+export type ReformaSummary = {
+  ok: boolean
+  month: string
+  rows: { doc_type: FiscalDocType; count: number; base: number; cbs: number; ibs: number; highlighted: number; nacional: number }[]
 }
 
 export type FiscalIntegrationSummary = {

@@ -12,7 +12,7 @@ import Link from 'next/link'
 import {
   ArrowLeft, Plus, X, Send, Star, AlertCircle, Search,
   ChefHat, CheckCircle2, Clock, Wallet, ArrowRightLeft,
-  CreditCard, Banknote, BedDouble, Receipt, Lock, Loader2,
+  CreditCard, Banknote, BedDouble, Receipt, Lock, Loader2, Printer, MonitorPlay,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Reveal, CountUp } from '@/components/fx/Motion'
@@ -24,6 +24,7 @@ import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
+import { useFbPrint } from '@/lib/printing/useFbPrint'
 
 type OrderItem = {
   id: string
@@ -33,8 +34,14 @@ type OrderItem = {
   line_total: number
   station: string
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled'
+  /** estado no KDS (migration 126): queued = na fila, cooking = em preparo */
+  kds_state?: 'pending' | 'queued' | 'cooking' | 'ready' | 'served' | 'cancelled'
+  fire_seq?: number | null
   special_request: string | null
   added_at: string
+  sent_at?: string | null
+  started_at?: string | null
+  ready_at?: string | null
   served_at: string | null
 }
 
@@ -133,15 +140,20 @@ export default function OrderDetailPage() {
   const [showTransferModal, setShowTransferModal] = useState(false)
   const [showLinkModal, setShowLinkModal] = useState(false)
   const { confirm, ConfirmHost } = useConfirm()
+  const { print, busy: printBusy } = useFbPrint(tt)
+  const [kitchenAutoPrint, setKitchenAutoPrint] = useState(false)
 
   const load = useCallback(async () => {
     if (authLoading || !currentUser || !orderId) return
     setLoading(true)
     try {
-      const [oRes, mRes] = await Promise.all([
+      const [oRes, mRes, cRes] = await Promise.all([
         supabase.rpc('fb_get_order', { p_order_id: orderId }),
         supabase.rpc('fb_get_menu', { p_outlet_id: outletId }),
+        supabase.rpc('fb_kds_config', { p_outlet_id: outletId }),
       ])
+      const cfg = cRes.data as { ok: boolean; print?: { kitchen_auto_print?: boolean } } | null
+      setKitchenAutoPrint(!!(cfg?.ok && cfg.print?.kitchen_auto_print))
       if (!oRes.error && oRes.data) {
         const r = oRes.data as { ok: boolean; order?: Order; error?: string }
         if (!r.ok) {
@@ -161,6 +173,34 @@ export default function OrderDetailPage() {
   }, [authLoading, currentUser, orderId, outletId, router])
 
   usePageBootstrap(load, setLoading)
+
+  // Atualização silenciosa (sem skeleton): KDS muda status dos itens.
+  const refreshOrder = useCallback(async () => {
+    if (!orderId) return
+    const { data, error } = await supabase.rpc('fb_get_order', { p_order_id: orderId })
+    const r = data as { ok: boolean; order?: Order } | null
+    if (!error && r?.ok && r.order) setOrder(r.order)
+  }, [orderId])
+
+  // Realtime: cozinha marcou pronto/entregue → comanda reflete na hora.
+  useEffect(() => {
+    if (!orderId) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const refresh = () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => { void refreshOrder() }, 300)
+    }
+    const channel = supabase
+      .channel(`fb-order-${orderId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_order_items', filter: `order_id=eq.${orderId}` }, refresh)
+      .subscribe()
+    const poll = setInterval(() => { if (document.visibilityState === 'visible') void refreshOrder() }, 20_000)
+    return () => {
+      if (timer) clearTimeout(timer)
+      clearInterval(poll)
+      supabase.removeChannel(channel)
+    }
+  }, [orderId, refreshOrder])
 
   const filteredMenu = useMemo(() => {
     if (!search.trim()) return menu
@@ -202,10 +242,14 @@ export default function OrderDetailPage() {
   async function handleSendKitchen() {
     if (!order) return
     setBusy(true)
-    const { error } = await supabase.rpc('fb_send_to_kitchen', { p_order_id: order.id })
+    const { data, error } = await supabase.rpc('fb_send_to_kitchen', { p_order_id: order.id })
     setBusy(false)
     if (error) { toast.error(error.message); return }
-    toast.success('Pedido enviado para a cozinha'); load()
+    const r = data as { ok: boolean; error?: string; fire_seq?: number | null } | null
+    if (!r?.ok) { toast.error(r?.error || 'Erro'); return }
+    toast.success('Pedido enviado para a cozinha')
+    await refreshOrder()
+    if (kitchenAutoPrint && r.fire_seq) void print(order.id, 'kitchen', { fireSeq: r.fire_seq, auto: true })
   }
 
   async function handleMarkStatus(itemId: string, status: 'preparing' | 'ready' | 'served') {
@@ -215,7 +259,7 @@ export default function OrderDetailPage() {
     if (error) { toast.error(error.message); return }
     const r = data as { ok: boolean; error?: string }
     if (!r.ok) { toast.error(r.error || 'Erro'); return }
-    load()
+    void refreshOrder()
   }
 
   if (loading || !order) {
@@ -243,6 +287,9 @@ export default function OrderDetailPage() {
   const remaining = Number(order.remaining)
   const isPaid = remaining <= 0.01
   const hasServed = order.items.some(i => i.status === 'served')
+  const hasSent = order.items.some(i => i.fire_seq != null && i.status !== 'pending')
+  const readyCount = order.items.filter(i => i.status === 'ready').length
+  const hasItems = order.items.some(i => i.status !== 'cancelled')
 
   return (
     <div className="page-enter">
@@ -305,6 +352,13 @@ export default function OrderDetailPage() {
                   <button onClick={() => setShowLinkModal(true)}
                     className="cc-btn-secondary">
                     <BedDouble size={14} strokeWidth={1.5} />Vincular reserva
+                  </button>
+                )}
+                {hasItems && (
+                  <button onClick={() => void print(order.id, 'prebill')} disabled={printBusy === 'prebill'}
+                    className="cc-btn-secondary" title={tt('fb.print.prebill', 'Pré-conta')}>
+                    {printBusy === 'prebill' ? <Loader2 size={14} strokeWidth={1.5} className="animate-spin" /> : <Printer size={14} strokeWidth={1.5} />}
+                    {tt('fb.print.prebill', 'Pré-conta')}
                   </button>
                 )}
                 {hasServed && (
@@ -372,9 +426,25 @@ export default function OrderDetailPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Itens da comanda */}
           <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-baseline justify-between">
+            <div className="flex items-baseline justify-between gap-3 flex-wrap">
               <h2 className="font-display text-xl text-ink-700">Itens da comanda</h2>
-              <span className="mono-label">{order.items.length} itens</span>
+              <div className="flex items-center gap-2">
+                {readyCount > 0 && (
+                  <span className="text-[11px] px-2.5 py-1 rounded-full border border-sage-200 bg-sage-100 text-sage-700 inline-flex items-center gap-1" aria-live="polite">
+                    <CheckCircle2 size={11} strokeWidth={1.5} />{readyCount} {tt('fb.kds.readyToServe', 'pronto(s) para servir')}
+                  </span>
+                )}
+                {hasSent && (
+                  <button onClick={() => void print(order.id, 'kitchen')} disabled={printBusy === 'kitchen'}
+                    className="cc-btn-ghost !px-2.5 !py-1 !text-xs" title={tt('fb.print.kitchenReprint', 'Reimprimir última via de cozinha')}>
+                    <Printer size={12} strokeWidth={1.5} />{tt('fb.print.kitchen', 'Via de cozinha')}
+                  </button>
+                )}
+                <Link href={`/staff/kds/${outletId}`} className="cc-btn-ghost !px-2.5 !py-1 !text-xs">
+                  <MonitorPlay size={12} strokeWidth={1.5} />KDS
+                </Link>
+                <span className="mono-label">{order.items.length} itens</span>
+              </div>
             </div>
             <div className="card-luxury overflow-hidden">
               {order.items.length === 0 ? (
@@ -389,7 +459,7 @@ export default function OrderDetailPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-ink-700">{it.quantity}× {it.item_name}</span>
-                          <ItemStatusPill status={it.status} />
+                          <ItemStatusPill status={it.status} kdsState={it.kds_state} />
                         </div>
                         <div className="flex items-center gap-2 font-mono text-[10px] text-ink-400 uppercase tracking-[0.08em] mt-1">
                           <span className="inline-flex items-center gap-1">
@@ -483,7 +553,14 @@ export default function OrderDetailPage() {
                             {p.reservation_code && <>quarto {p.reservation_code}</>}
                           </div>
                         </div>
-                        <div className="font-mono tabular-nums font-medium text-sage-700">{fmtBRL(Number(p.amount))}</div>
+                        <div className="flex items-center gap-1.5">
+                          <div className="font-mono tabular-nums font-medium text-sage-700">{fmtBRL(Number(p.amount))}</div>
+                          <button onClick={() => void print(order.id, 'receipt', { paymentId: p.id })} disabled={printBusy === 'receipt'}
+                            className="p-1 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/10 tap-press"
+                            aria-label={tt('fb.print.receipt', 'Imprimir recibo')} title={tt('fb.print.receipt', 'Imprimir recibo')}>
+                            <Printer size={12} strokeWidth={1.5} />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -499,9 +576,17 @@ export default function OrderDetailPage() {
               )}
 
               {isClosed && (
-                <div className="mt-4 pt-4 border-t border-cc-border font-mono text-[11px] text-sage-700 inline-flex items-center gap-1.5">
-                  <Lock size={11} strokeWidth={1.5} />
-                  Comanda fechada · {order.closed_at ? new Date(order.closed_at).toLocaleString(getBcpLocaleNow()) : ''}
+                <div className="mt-4 pt-4 border-t border-cc-border space-y-3">
+                  <div className="font-mono text-[11px] text-sage-700 inline-flex items-center gap-1.5">
+                    <Lock size={11} strokeWidth={1.5} />
+                    Comanda fechada · {order.closed_at ? new Date(order.closed_at).toLocaleString(getBcpLocaleNow()) : ''}
+                  </div>
+                  {order.payments.length > 0 && (
+                    <button onClick={() => void print(order.id, 'receipt')} disabled={printBusy === 'receipt'} className="w-full cc-btn-secondary">
+                      {printBusy === 'receipt' ? <Loader2 size={14} strokeWidth={1.5} className="animate-spin" /> : <Printer size={14} strokeWidth={1.5} />}
+                      {tt('fb.print.receiptButton', 'Imprimir recibo')}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -526,15 +611,17 @@ export default function OrderDetailPage() {
   )
 }
 
-function ItemStatusPill({ status }: { status: OrderItem['status'] }) {
+function ItemStatusPill({ status, kdsState }: { status: OrderItem['status']; kdsState?: OrderItem['kds_state'] }) {
+  const queued = status === 'preparing' && kdsState === 'queued'
   const cls =
     status === 'pending'    ? 'bg-bone-100 text-ink-500 border-cc-border' :
+    queued                  ? 'bg-bone-100 text-ink-600 border-cc-border' :
     status === 'preparing'  ? 'bg-clay-50 text-clay-600 border-clay-200' :
-    status === 'ready'      ? 'bg-clay-100 text-clay-600 border-clay-200' :
+    status === 'ready'      ? 'bg-sage-100 text-sage-700 border-sage-300 font-medium' :
     status === 'served'     ? 'bg-sage-50 text-sage-700 border-sage-200' :
                               'bg-bone-100 text-ink-400 border-cc-border'
   const label =
-    status === 'pending' ? 'Aguardando' : status === 'preparing' ? 'Preparando' :
+    status === 'pending' ? 'Aguardando envio' : queued ? 'Na fila' : status === 'preparing' ? 'Preparando' :
     status === 'ready' ? 'Pronto' : status === 'served' ? 'Servido' : 'Cancelado'
   return <span className={cn('text-[10.5px] px-2 py-0.5 rounded-full border whitespace-nowrap no-underline', cls)}>{label}</span>
 }

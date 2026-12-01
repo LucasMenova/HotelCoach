@@ -624,7 +624,7 @@ BEGIN
   SELECT coalesce(jsonb_agg(DISTINCT k ORDER BY k), '[]'::jsonb) INTO v_expense_keys FROM (
     SELECT lower(trim(category)) AS k FROM expenses WHERE property_id = p_property_id AND coalesce(trim(category), '') <> ''
     UNION SELECT source_key FROM accounting_mappings WHERE property_id = p_property_id AND source_type = 'expense_category'
-  ) t;
+  ) t WHERE k <> '*';
 
   RETURN jsonb_build_object(
     'ok', true,
@@ -669,6 +669,32 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'error', 'too_many', 'message', 'Limite de 500 linhas por envio.');
   END IF;
 
+  -- Valida tudo antes de gravar (a função retorna erro sem abortar a transação).
+  FOR a IN SELECT * FROM jsonb_array_elements(coalesce(p_accounts, '[]'::jsonb)) LOOP
+    v_code := trim(coalesce(a->>'code', ''));
+    IF v_code = '' OR length(v_code) > 40 OR coalesce(trim(a->>'name'), '') = '' OR length(a->>'name') > 120 THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'invalid_account', 'message', 'Conta precisa de código (até 40) e nome (até 120).', 'code', v_code);
+    END IF;
+    IF coalesce(a->>'kind', '') NOT IN ('asset', 'liability', 'equity', 'revenue', 'deduction', 'expense') THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'invalid_kind', 'message', 'Natureza da conta inválida.', 'code', v_code);
+    END IF;
+    IF length(coalesce(a->>'external_code', '')) > 40 THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'invalid_account', 'message', 'Código reduzido até 40 caracteres.', 'code', v_code);
+    END IF;
+  END LOOP;
+  FOR m IN SELECT * FROM jsonb_array_elements(coalesce(p_mappings, '[]'::jsonb)) LOOP
+    IF coalesce(m->>'source_type', '') NOT IN ('revenue', 'tax', 'payment_method', 'expense_category', 'control', 'fiscal', 'fee')
+       OR coalesce(trim(m->>'source_key'), '') = '' OR length(m->>'source_key') > 80
+       OR length(coalesce(m->>'omie_category_code', '')) > 20 OR length(coalesce(m->>'cost_center', '')) > 20 THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'invalid_mapping', 'message', 'Mapeamento inválido.');
+    END IF;
+    IF nullif(trim(coalesce(m->>'account_code', '')), '') IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM accounting_accounts WHERE property_id = p_property_id AND code = trim(m->>'account_code'))
+       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(p_accounts, '[]'::jsonb)) x WHERE trim(x->>'code') = trim(m->>'account_code')) THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'unknown_account', 'message', 'Conta ' || trim(m->>'account_code') || ' não existe no plano.');
+    END IF;
+  END LOOP;
+
   FOR a IN SELECT * FROM jsonb_array_elements(coalesce(p_accounts, '[]'::jsonb)) LOOP
     v_code := trim(coalesce(a->>'code', ''));
     IF v_code = '' OR length(v_code) > 40 OR coalesce(trim(a->>'name'), '') = '' OR length(a->>'name') > 120 THEN
@@ -695,9 +721,6 @@ BEGIN
       DELETE FROM accounting_mappings
        WHERE property_id = p_property_id AND source_type = m->>'source_type' AND source_key = lower(trim(m->>'source_key'));
       CONTINUE;
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM accounting_accounts WHERE property_id = p_property_id AND code = trim(m->>'account_code')) THEN
-      RETURN jsonb_build_object('ok', false, 'error', 'unknown_account', 'message', 'Conta ' || trim(m->>'account_code') || ' não existe no plano.');
     END IF;
     INSERT INTO accounting_mappings (property_id, source_type, source_key, account_code, omie_category_code, cost_center)
     VALUES (p_property_id, m->>'source_type', lower(trim(m->>'source_key')), trim(m->>'account_code'),

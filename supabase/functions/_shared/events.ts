@@ -54,6 +54,7 @@ export type EventType =
   | 'direct_booking.cancelled' | 'direct_booking.confirmed' | 'direct_booking.created' | 'direct_booking.late_payment_unavailable' | 'direct_booking.reinstated' | 'direct_booking.settle_failed'
   | 'equipment.archived' | 'equipment.saved'
   | 'expense.created'
+  | 'fb.kds_config_saved' | 'fb.kds_item_updated' | 'fb.kds_ticket_updated' | 'fb.kitchen_sent' | 'fb.print_requested'
   | 'fiscal.invoice_cancelled' | 'fiscal.invoice_queued' | 'fiscal.settings_updated'
   | 'guest_message.received' | 'guest_message.sent'
   | 'inbox.assigned' | 'inbox.closed'

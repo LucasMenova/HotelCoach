@@ -5,6 +5,7 @@
  */
 import 'server-only'
 import type { FiscalDocType, FiscalInvoiceItem, FiscalProviderId } from '../types'
+import type { IbsCbsResult } from '../reforma'
 
 export type ProviderCredentials = {
   provider: string
@@ -33,6 +34,14 @@ export type IssuerProfile = {
   nfceCfop: string
   nfceIcmsCst: string
   nfceIcmsRate: number
+  /** Padrão da NFS-e do município: 'nacional' = Sefin/ADN (DPS), 'municipal' = ABRASF/prefeitura. */
+  nfseStandard: 'municipal' | 'nacional'
+  /** cTribNac — 6 dígitos (item LC 116 + subitem + desdobro), ex.: 090101. */
+  codigoTributacaoNacional: string | null
+  /** cNBS — 9 dígitos. */
+  nbsCode: string | null
+  /** Indicador de operação do grupo IBSCBS (cIndOp). */
+  ibsCbsIndOp: string | null
 }
 
 export type CustomerAddress = {
@@ -74,6 +83,10 @@ export type InvoiceForProvider = {
   accessKey: string | null
   pdfUrl: string | null
   xmlUrl: string | null
+  /** Padrão com que a NFS-e foi preparada (define o endpoint no emissor). */
+  nfseStandard: 'municipal' | 'nacional'
+  /** Snapshot IBS/CBS gravado na preparação (fiscal_invoices.ibs_cbs). */
+  ibsCbs: IbsCbsResult | null
 }
 
 export type ProviderStatus = 'processing' | 'issued' | 'error' | 'cancelled' | 'cancel_processing' | 'cancel_failed' | 'unchanged'

@@ -85,6 +85,7 @@ export default function KdsBoardPage() {
     const p = readPrefs(outletId)
     const qs = new URLSearchParams(window.location.search).get('station')
     if (qs) p.stations = qs.split(',').filter(Boolean)
+    prefsRef.current = p // o primeiro fetch já sai filtrado
     setPrefs(p)
     setPrefsReady(true)
   }, [outletId])
