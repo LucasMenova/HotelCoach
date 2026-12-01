@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
 
   // ─── 2. Create auth.users row ───────────────────────────────────
   // Trigger (migration 023) fires and:
-  //   · inserts the profiles row with role from user_metadata.role
+  //   · inserts the profiles row with role from app_metadata.role
   //   · sets profiles.is_admin based on app_config.admin_emails
   //   · emits user.created to event_log
   const tempPassword = generateTempPassword()
@@ -131,6 +131,9 @@ export async function POST(request: NextRequest) {
     password: tempPassword,
     email_confirm: true,
     user_metadata: { name, role, ...(role === 'staff' && staffRole ? { staffRole } : {}) },
+    // Papel autoritativo: o trigger handle_new_auth_user (migration 115) e o
+    // middleware só aceitam owner/manager vindos de app_metadata.
+    app_metadata: { role },
   })
 
   if (createErr || !created?.user) {

@@ -1,16 +1,16 @@
-# Domus — Development Guidelines
+# Mobius Hotel — Development Guidelines
 
-> **Context:** Domus é um Hospitality OS para boutique hotels (5-30 quartos).
-> Rebrand completo efetivado em 23/04/2026 — a origem do código é um fork
-> da plataforma residencial Casa Coach (https://github.com/bernardobbm98-ui/casa-coach-template),
-> mas pro mercado Domus nasceu pronto na v1.0.
+> **Contexto:** Mobius Hotel é o sistema operacional (PMS + Hospitality OS)
+> para hotéis boutique (5-30 quartos). Rebrand Domus → Mobius Hotel em
+> 30/11/2026: identidade herdada do **Mobius Drive** (Brandbook Möbius
+> v2.0 — fita de Möbius, Petróleo/Marfim/Ember/Soot) e Design System v3
+> "Liquid Glass" (vidro + motion em todas as telas, 3D na vitrine).
 >
-> **Herança técnica** — ainda convivem identificadores `casa-coach-*`,
-> `cc-*`, `hc-*` no código e no banco. Todos são tech debt a serem
-> renomeados em migrations futuras. O usuário final **nunca** vê esses
-> prefixos: superfície (UI, metadata, favicon, wordmark, emails) já é
-> 100% Domus. Veja seção "DOMUS Design System" abaixo pro brand book.
-
+> **Herança técnica** — convivem identificadores `domus_*`, `casa-coach-*`,
+> `cc-*`, `hc-*` no código e no banco (ex.: coluna `domus_room_type_id`,
+> property `hc-demo-01`, env `NEXT_PUBLIC_DOMUS_URL`). São tech debt; NÃO
+> renomeie colunas/IDs/env sem migration + plano de deploy. O usuário final
+> nunca vê esses prefixos: UI, metadata, ícones, e-mails e PDFs são Mobius Hotel.
 
 ## Quick Start
 ```bash
@@ -30,147 +30,109 @@ npm run build  # verify before committing
 ### Component Patterns
 - All pages are `'use client'` (client components)
 - Use `useData()` hook for all data access (property-scoped)
-- Use `useTheme().t('key')` for translated strings
+- Use `useTheme().t('key')` / `tt('key', 'fallback PT')` for translated strings
 - Use `useProperty()` for current property info
 - Use `useAuth()` for current user
 - Icons: Lucide React, `strokeWidth={1.5}`, `size={14-20}`
 - No emojis in UI — use Lucide icons consistently
 
-### Styling — DOMUS Design System
-- Tailwind CSS com tokens DOMUS oficiais (Brand Book v1.0 · 04·2026)
-- Paleta canônica: `bone-*` (fundo) `ink-*` (texto) `sage-*` (marca) `clay-*` (ação)
-- Regra 95/5: bone ocupa 95% do plano, clay ≤ 5% (só CTA real)
-- Tokens semânticos em `globals.css` → use `--color-surface`, `--color-brand`, `--color-action`, `--color-alert-critical` em código novo
-- Legacy `cc-*` aliases (200+ call-sites) apontam pros mesmos hex — seguem funcionando
-- Card: `className="card-luxury"` ou `<Card>` (variants default/agora/quiet)
-- Status dots: `status-dot-green`, `status-dot-yellow`, `status-dot-red` (só em dots pequenos — não como fundo)
-- Dark mode: `.dark` selector em `globals.css` (ink-700 base)
-- Veja seção **DOMUS Design System** abaixo pro guia completo
-
-## DOMUS Design System
+## Mobius Hotel Design System v3 — "Liquid Glass"
 
 Fonte de verdade: `tailwind.config.ts`, `src/styles/globals.css`,
-`src/components/brand/Logo.tsx`. Se houver divergência, o código vence.
+`src/components/brand/{Logo,MobiusMark}.tsx`, `src/components/fx/*`.
+Se houver divergência, o código vence.
 
-### Paleta (§3 do brand book)
+### Paleta
 
-| Família | Uso | Tailwind | Token DOMUS |
-|---------|-----|----------|-------------|
-| **bone** | Fundo, repouso, papel | `bg-bone-50` (95% do plano) | `--color-surface` |
-| **ink** | Texto, estrutura | `text-ink-700` primário, `text-ink-400` secundário | `--color-ink-primary` |
-| **sage** | Marca, status "ready" | `bg-sage-500` (selo), `text-sage-700` | `--color-brand` |
-| **clay** | CTA, ação, aprovar | `bg-clay-400` (≤ 5%) | `--color-action` |
-| **alert-soft** | Crítico, com parcimônia | `#C17C74` | `--color-alert-critical` |
+As famílias Tailwind mantêm os nomes legados — os valores agora são Möbius:
 
-**Valores oficiais** (do brand book — nunca redefinir):
-- sage-500 = `#3E5435` — selo institucional
-- clay-400 = `#CC8B62` — CTA primário
-- ink-700 = `#1C1C17` — texto primário (nunca `#000`)
-- bone-50 = `#FBF9F5` — fundo padrão
+| Família legada | Agora é | Uso | Âncora |
+|---|---|---|---|
+| `bone-*` | Marfim | papel, superfícies claras | `bone-100` = `#EDE4D3` |
+| `ink-*` | Petróleo | texto, estrutura, modo escuro | `ink-700` = `#0E2A33` (texto primário) · `ink-600` = Soot `#163741` |
+| `sage-*` | Verdigris | marca, status "pronto", links ativos | `sage-500` = `#1F5C5E` |
+| `clay-*` | Ember | CTA, ação, assinatura | `clay-400` = `#D9621C` (assinatura) · `clay-500` = `#BF5216` (fundo de botão, AA) |
+| `alert-soft` | Brick | crítico/destrutivo | `#B23A48` |
 
-### Tipografia (§4)
+Aliases novos: `marfim-*`, `petroleo-*`, `verdigris-*`, `ember-*` e tokens
+semânticos `mh-*` (`bg-mh-surface`, `text-mh-ink-primary`, `bg-mh-action`…)
+ligados a CSS vars que trocam no dark mode. Prefira-os em código novo.
+Nunca `#000`/`#fff` puros, nunca cinzas/azuis genéricos do Tailwind.
 
-Três famílias. Mais que isso é desperdício.
+### Vidro (liquid glass)
 
-- **Fraunces** (`font-display`) — display, títulos, wordmark. Variable opsz 9→144.
-- **Inter** (`font-sans`) — UI, body, labels. Pesos 400/500/600.
-- **IBM Plex Mono** (`font-mono`) — dados, timestamps, IDs, carimbos.
+- O fundo do app é uma **aurora** fixa (petróleo/verdigris/ember + grão) no `body::before`. Wrappers de página NÃO pintam fundo opaco.
+- Superfícies: `glass` · `glass-strong` (modais, popovers, formulários) · `glass-subtle` (chips, pílulas). `card-luxury`, `cc-card`, `card-glass` e `<Card>` já são vidro. `bg-white`/`bg-bone-50` com `rounded-*` viram vidro automaticamente.
+- Reflexo especular segue o cursor (`FxProvider` seta `--mx/--my`). Para aplicar em um elemento qualquer, use `glass-interactive`.
+- `liquid-edge` = borda em gradiente (marfim → ember → verdigris) para destaques.
+- Shell: `mh-rail` (sidebar flutuante), `mh-topbar` (header), `mh-dock` (nav mobile/drawers), `mh-nav-pill` (item ativo, desliza via `layoutId`).
+- **Modo leve**: `html[data-fx="lite"]` remove blur/animação de fundo (auto em máquinas ≤ 4 núcleos/≤ 4 GB, `prefers-reduced-transparency`, ou toggle ✦ na sidebar). Tudo precisa continuar legível em lite.
 
-**Classes utilitárias globais** (em `globals.css`):
-```
-.display   → Fraunces 400, tracking -0.015em, lh 1.02
-.wordmark  → Fraunces 500, tracking -0.025em, lh 1 (logo, marca)
-.monogram  → Fraunces italic 400 (selo D)
-.kicker    → Inter uppercase, tracking .14em, 11px (overlines)
-.num       → Fraunces 300, tabular-nums (01, 02, 03…)
-.mono-label → IBM Plex Mono 11px uppercase .06em (metadata fria)
-```
+**Armadilhas técnicas (não negociáveis):**
+1. `backdrop-filter`, `transform` e `filter` tornam o elemento containing block de `position: fixed`. O app tem ~55 modais inline. O CSS desliga o blur quando a superfície contém `.fixed` (`:has(.fixed)`); animações usam `fill-mode: backwards` e Framer usa `transitionEnd: { transform: 'none', filter: 'none' }`. Não aplique `transform` permanente (hover-lift, TiltCard) em containers que renderizam modais.
+2. Vidro cria stacking context: a superfície sobe `z-index` em `:focus-within` / `[aria-expanded=true]`. Dropdowns precisam de `aria-expanded` no gatilho.
+3. Não aninhe blur: vidro dentro de vidro vira só tinta (já tratado no CSS).
+4. Contraste: texto sobre vidro usa `ink-700`/`ink-400`; texto claro sobre `clay-500`. Valide AA.
 
-**Escala** (§4.1) — seis tamanhos, nenhum extra:
-```
-text-domus-display-xl  56px
-text-domus-display-l   40px
-text-domus-display-m   28px
-text-domus-body-l      18px
-text-domus-body        15px
-text-domus-mono-s      12px
-```
+### Tipografia
 
-### Motion (§6)
+- **Fraunces** (`font-display`) — títulos, números grandes, wordmark "Möbius".
+- **Inter** (`font-sans`) — UI, body.
+- **JetBrains Mono** (`font-mono`) — dados, IDs, `kicker`, `mono-label`, `cc-label`.
+- Utilitários: `.display` `.wordmark` `.kicker` `.num` `.mono-label` `.text-gradient-ember`.
+- Escala: `text-mh-display-xl` 64 · `text-mh-display-l` 44 · `text-mh-display-m` 28 · `text-mh-body-l` 18 · `text-mh-body` 15 · `text-mh-mono-s` 12 (aliases `domus-*` mantidos).
 
-200-300ms. Sem bounce. Sem confete.
+### Motion — "motion em tudo", com propósito
 
-- `duration: var(--duration-fast)` = 200ms — entrada, cross-fade
-- `duration: var(--duration-base)` = 260ms — navegação, estado
-- `duration: var(--duration-slow)` = 280ms — toast in
-- `timing-function: var(--easing-domus)` = `cubic-bezier(.2,.7,.2,1)`
+- Entrada automática de cards (`mhRise`: sobe + desfoca → nítido, stagger por `nth-child`). Transição de página em `src/app/(app)/template.tsx`.
+- Primitivas em `src/components/fx/Motion.tsx`: `<Reveal>`, `<CountUp>` (KPIs), `<TiltCard>` (só vitrine).
+- Botão primário: ember líquido + brilho que varre no hover + press `scale(.97)` com spring.
+- Durações: 180 (fast) / 280 (base) / 520 (slow) ms · easing `ease-mh` = `cubic-bezier(.2,.8,.2,1)` · spring `ease-mh-spring`.
+- Sempre respeitar `prefers-reduced-motion` e `data-fx="lite"` (o CSS global já faz; em Framer, cheque `useFx().mode`).
 
-Tailwind: `duration-domus-fast` · `ease-domus`.
+### 3D (Three.js)
 
-### Forma / Radius
+- `<MobiusHero dark? />` (`src/components/fx/MobiusHero.tsx`): fita de Möbius em vidro (R3F + drei, sem assets externos). Lazy, pausa fora da viewport, fallback SVG em lite/reduced motion/sem WebGL.
+- Uso: vitrine (login, demo, motor de reservas, check-in, painel do dono, estados vazios hero). Nunca dentro de tabelas/listas operacionais.
 
-- Controles (botão, pill): `rounded-full` (999px) — `--radius-control`
-- Cards, modais, panels: `rounded-[14px]` — `--radius-card`
-- Nada entre esses dois.
+### Marca
+
+- `<Logo variant="primary|vertical|monogram|wordmark" theme="bone|ink|sage|mono" size animated descriptor="Hotel" />` — `src/components/brand/Logo.tsx`
+- `<MobiusMark size color animated />` — monograma do Mobius Drive (duas hastes + fita, bloco ember na torção). O bloco ember é a única assinatura: não duplique ember decorativo perto da marca.
+- Shell usa `src/components/layout/Logo.tsx` (mesmo desenho, cores por token).
+- Nome do produto em texto: **Mobius Hotel**. Wordmark gráfico: **Möbius** + descritor `HOTEL` em mono.
 
 ### Componentes canônicos
 
-- `<Logo variant="primary|vertical|monogram|wordmark" theme="bone|ink|sage|mono" size={32} />` — `src/components/brand/Logo.tsx`
-- `<Button variant="primary|secondary|ghost|attention">` — clay / bone+rule / transparent / alert-critical
-- `<Card variant="default|agora|quiet">` — surface / sage-wash / ink-700
-- `<EmptyState title meta action />` — vazio editorial ("Nada requer você")
-- `dToast.notice({ kicker, body })` — toast DOMUS com selo + kicker + Fraunces body
-- `toast.success/error` (via react-hot-toast) — aceitos pra strings curtas, styling DOMUS já aplicado via `<Toaster>` em `layout.tsx`
+- `<Button variant="primary|secondary|ghost|attention">` — ember líquido / pílula de vidro / transparente / brick
+- `<Card variant="default|agora|quiet">` — vidro / vidro verdigris com régua / petróleo profundo
+- `<Badge>`, `<EmptyState>`, `dToast`, `toast.*` (react-hot-toast já estilizado em vidro petróleo)
+- Inputs: `input` / `cc-input` (vidro, foco com anel ember)
 
-### Ícones (§5)
+### Ícones
 
-- **Família única**: Lucide React
-- **Stroke**: `strokeWidth={1.5}` sempre (nunca 2, nunca preenchido)
-- **Tamanho**: 14px denso / 16-18px UI / 20-24px isolado
-- **Pareamento**: sempre com rótulo. Ícone isolado só em botões muito compactos.
-- **Cor**: `currentColor` (herda do texto) — nunca hard-code
+- Lucide React, `strokeWidth={1.5}`, 14 denso / 16-18 UI / 20-24 isolado, sempre com rótulo, cor `currentColor`.
 
-### Voz e copy (§1, §8)
+### Voz e copy
 
-Quatro adjetivos — toda string passa por eles:
-
-1. **Calmo** — sem exclamação, sem "Oops!", sem emojis
-2. **Preciso** — horário exato, "3 de 10", nunca "aproximadamente"
+Confiante, precisa, calorosa. Menos palavras.
+1. **Calma** — sem "!", sem "Oops", sem emojis
+2. **Precisa** — "3 de 10", horário exato
 3. **Pessoal** — primeiro nome, nunca "usuário"
-4. **Disciplinado** — menos palavras, menos cor, menos opções
-
-**Regra da poda**: antes de gravar qualquer string, corte as duas palavras menos necessárias. Repita.
-- ❌ "Você tem 3 novas notificações importantes aguardando aprovação imediata."
-- ✅ "3 aprovações aguardam você."
-- ✅✅ "3 aprovações."
-
-**Don'ts**:
-- ❌ "Status: OK", "Parabéns!", "Dashboard", "Tudo em ordem meu senhor"
-- ❌ Emojis em UI (Lucide substitui em 100% dos casos)
-- ❌ Green bandeirinha, red de web genérico — só paleta DOMUS
-- ❌ Nomes completos ou "usuário/cliente" — primeiro nome
-
-### Empty states & erros (§8.2, §8.3)
-
-- **Vazio**: `<EmptyState title="Nada requer você." meta="próxima janela · 14:30" />`
-- **Erro**: `"Não foi possível salvar. Tente de novo em um momento."` + mono `código · E-402 · 08:12`. Sem rosto triste.
+4. **Enxuta** — corte duas palavras, repita
+- Erro: "Não foi possível salvar. Tente de novo em um momento." + `mono-label` com código.
 
 ### Checklist pra nova tela
 
-Ao criar uma página nova, confira:
-
-1. ✅ `bg-bone-50` como fundo (não branco puro, não cinza)
-2. ✅ Títulos em `font-display` (Fraunces) com `text-ink-700`
-3. ✅ Metadata em `.mono-label` (IBM Plex Mono, uppercase, 11px)
-4. ✅ Kickers em `.kicker` (Inter uppercase 11px)
-5. ✅ CTA primário usa `cc-btn-primary` (clay-400) — **uma ação por tela**
-6. ✅ Ícones Lucide com `strokeWidth={1.5}`, sempre com rótulo
-7. ✅ Cards: `card-luxury` ou `<Card>` — radius 14px, rule bone-300, visual plano
-8. ✅ Motion: `duration-domus-fast` + `ease-domus` — sem bounce
-9. ✅ Copy passou pela poda. Não tem emoji. Não tem "!".
-10. ✅ Empty state usa `<EmptyState>` com frase editorial
-11. ✅ Toast importa de `@/lib/dToast` ou react-hot-toast (styling auto)
-12. ✅ Clay não ultrapassa 5% do viewport (conta as barras de botão)
+1. Sem fundo opaco no wrapper — a aurora aparece
+2. Título `font-display` `text-ink-700`, kicker `.kicker`, metadata `.mono-label`
+3. Superfícies em `glass`/`card-luxury`/`<Card>`; modais com scrim `fixed inset-0 bg-ink-900/55` + painel `glass-strong`
+4. Uma ação primária (`cc-btn-primary`) por tela
+5. KPIs com `<CountUp>`; seções com `<Reveal>` quando fizer sentido
+6. Estados vazio/erro/loading (`skeleton-shimmer`) desenhados
+7. Funciona em claro, escuro e `data-fx="lite"`
+8. Ícones Lucide 1.5, copy podada, sem emoji
+9. `usePageBootstrap(load, setLoading)` para dados (ver abaixo)
 
 ### Data Architecture
 - `DataContext` stores data per property in `Record<propertyId, PropertyBucket>`
@@ -180,10 +142,11 @@ Ao criar uma página nova, confira:
 
 ### Adding a New Page
 1. Create `src/app/(app)/manager/[feature]/page.tsx`
-2. Add nav item to `Sidebar.tsx` (in `useNavItems()` hook)
-3. Add nav item to `Header.tsx` (in `managerNav` array)
-4. Add translation key to `translations.ts` if needed
-5. **Use `usePageBootstrap(load, setLoading)`** para bootstrap de dados —
+2. Add nav item to `src/components/layout/useNavItems.tsx` — fonte única da
+   navegação (grupo certo; Sidebar, drawer do Header, dock mobile e
+   CommandPalette leem dali). Nenhum outro arquivo declara listas de rotas.
+3. Add translation key `nav.*` to `translations.ts` (PT, EN e ES)
+4. **Use `usePageBootstrap(load, setLoading)`** para bootstrap de dados —
    ver "Pattern de carregamento de dados" abaixo. NUNCA usar `useEffect(() => { load() }, [load])`
    simples — causa tela travada em "Carregando…" em soft-nav.
 
@@ -258,7 +221,7 @@ const load = useCallback(async () => {
 
 ## Backend (live)
 
-- **Database**: Supabase Postgres (São Paulo region in the original project — region is free to change on fork). Schema tracked in `supabase/migrations/` — 28 migrations applied (000-027). Project ref lives in `NEXT_PUBLIC_SUPABASE_URL`.
+- **Database**: Supabase Postgres (sa-east-1). Schema tracked in `supabase/migrations/` (000-120+). Migrations já aplicadas são histórico: nunca edite, crie uma nova. Project ref lives in `NEXT_PUBLIC_SUPABASE_URL`.
 - **Auth**: real Supabase Auth. `AuthContext` wraps `auth.signInWithPassword`, `onAuthStateChange`, `getSession`, `signOut`. Route protection via `src/middleware.ts` (role-gated).
 - **RLS**: real policies scoped by `property_id` via `user_property_ids()` helper (migration 007). No more `USING (true)`.
 - **5 Edge functions** (Deno, deployed to Supabase):
@@ -267,12 +230,14 @@ const load = useCallback(async () => {
   - `operations` — tickets, checklists, preventive maintenance, inventory, guests
   - `wellness`   — sessions, Technogym webhook, equipment usage, automations
   - `platform`   — event_log ingest, audit read/export, OCR, notifications, storage upload, cron fan-out
-- **Event log**: append-only `event_log` table + `emitEvent()` helper. Every mutation emits a domain event (37 types declared in `supabase/functions/_shared/events.ts`).
+- **Event log**: append-only `event_log` table + `emitEvent()` helper. Every mutation emits a domain event (types declared in `supabase/functions/_shared/events.ts`; RPCs SQL gravam direto em `event_log`).
 - **Client-side bridge**: `src/lib/client-events.ts` → `POST /platform/events/client` (allowlisted, JWT-stamped actor). Used by `DataContext` for optimistic writes that bypass edge functions.
 - **Cron** (pg_cron + pg_net, migration 010):
-  - `domus-monthly-digest` — 1st of month 03:00 UTC (renomeado em migration 037)
-  - `domus-deviation-detect` — daily 07:00 UTC
-  - `domus-preventive-due` — daily 09:00 UTC
+  - `mobius-monthly-digest` — 1st of month 03:00 UTC (renomeado em migration 105; antes domus-*)
+  - `mobius-deviation-detect` — daily 07:00 UTC
+  - `mobius-preventive-due` — daily 09:00 UTC
+  - `mobius-loyalty-expire`, `mobius-privacy-retention`, `mobius-checkin-documents-purge` (migration 120)
+  - Rotas Next agendadas na Vercel: ver `docs/operations/crons.md`
 
 ## Deployments
 

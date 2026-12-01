@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { AlertTriangle, TrendingUp, TrendingDown, CalendarCheck, Zap, Home, Sparkles } from 'lucide-react'
+import { AlertTriangle, TrendingUp, TrendingDown, CalendarCheck, Zap, Home, Sparkles, ArrowLeft, ChevronRight } from 'lucide-react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as ReTooltip } from 'recharts'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
@@ -13,6 +13,7 @@ import { allDeviationAlerts } from '@/lib/intelligence/deviationRules'
 import { costPerDay, expensesInMonth, projectMonthClose, sumExpenses } from '@/lib/intelligence/projections'
 import { generateMonthlyDigest } from '@/lib/intelligence/monthlyDigest'
 import type { Expense, MonthlyBudget, OccupancyLog, DeviationAlert } from '@/lib/types'
+import { CountUp } from '@/components/fx/Motion'
 
 interface Props {
   expenses: Expense[]
@@ -58,13 +59,15 @@ export function IntelligenceTab({ expenses, occupancy, budget, ownerView }: Prop
       />
       {!ownerView && <MonthAnatomySection monthExpenses={monthExpenses} t={t} />}
       {!ownerView && (
-        <div className="card-luxury p-5 flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <Sparkles size={14} strokeWidth={1.5} className="text-sage-500" />
-              <p className="text-sm font-medium text-ink-600">{t('digest.title')}</p>
+        <div className="cc-card-agora p-5 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sage-500 text-bone-50">
+              <Sparkles size={15} strokeWidth={1.5} />
+            </span>
+            <div>
+              <p className="font-display text-[18px] leading-tight text-ink-700">{t('digest.title')}</p>
+              <p className="text-xs text-ink-400 mt-0.5">{t('digest.prototype')}</p>
             </div>
-            <p className="text-xs text-ink-400">{t('digest.prototype')}</p>
           </div>
           <button
             onClick={() => {
@@ -79,6 +82,7 @@ export function IntelligenceTab({ expenses, occupancy, budget, ownerView }: Prop
               addDigest(digest)
               toast.success(t('digest.generated'))
             }}
+            type="button"
             className="cc-btn-primary !px-4 !py-2 !text-xs"
           >
             <Sparkles size={14} strokeWidth={1.5} />
@@ -94,28 +98,29 @@ export function IntelligenceTab({ expenses, occupancy, budget, ownerView }: Prop
 
 function CostPerDaySection({ cpd, t }: { cpd: ReturnType<typeof costPerDay>; t: (k: string) => string }) {
   return (
-    <div className="card-luxury p-5">
-      <div className="flex items-center gap-2 mb-3">
-        <Home size={14} strokeWidth={1.5} className="text-ink-400" />
-        <h3 className="font-medium text-sm text-ink-600">{t('intel.costPerDay')}</h3>
-      </div>
+    <div className="card-luxury p-6">
+      <SectionHead icon={<Home size={14} strokeWidth={1.5} />} title={t('intel.costPerDay')} />
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-bone-50 rounded-xl p-3">
-          <p className="text-[10px] uppercase tracking-wide text-ink-400">{t('intel.costOccupied')}</p>
-          <p className="font-display text-xl text-ink-700 mt-1">{formatCurrency(cpd.costPerOccupiedDay)}</p>
-          <p className="text-[10px] text-ink-400 mt-0.5">{cpd.occupiedDays} {t('intel.occupiedDays')}</p>
-        </div>
-        <div className="bg-bone-50 rounded-xl p-3">
-          <p className="text-[10px] uppercase tracking-wide text-ink-400">{t('intel.costEmpty')}</p>
-          <p className="font-display text-xl text-ink-700 mt-1">{formatCurrency(cpd.costPerEmptyDay)}</p>
-          <p className="text-[10px] text-ink-400 mt-0.5">{cpd.emptyDays} {t('intel.emptyDays')}</p>
-        </div>
-        <div className={cn('rounded-xl p-3', cpd.costPerGuestDay !== null ? 'bg-bone-50' : 'bg-bone-50/40')}>
-          <p className="text-[10px] uppercase tracking-wide text-ink-400">{t('intel.costPerGuestDay')}</p>
-          <p className="font-display text-xl text-ink-700 mt-1">
-            {cpd.costPerGuestDay !== null ? formatCurrency(cpd.costPerGuestDay) : '—'}
+        <div className="bg-bone-100 rounded-[16px] p-4">
+          <p className="mono-label">{t('intel.costOccupied')}</p>
+          <p className="font-display text-[24px] leading-none tracking-[-0.02em] text-ink-700 mt-2 tabular-nums">
+            <CountUp value={cpd.costPerOccupiedDay} format={formatCurrency} />
           </p>
-          <p className="text-[10px] text-ink-400 mt-0.5">{t('intel.costPerGuestDayNote')}</p>
+          <p className="text-[11px] text-ink-400 mt-2">{cpd.occupiedDays} {t('intel.occupiedDays')}</p>
+        </div>
+        <div className="bg-bone-100 rounded-[16px] p-4">
+          <p className="mono-label">{t('intel.costEmpty')}</p>
+          <p className="font-display text-[24px] leading-none tracking-[-0.02em] text-ink-700 mt-2 tabular-nums">
+            <CountUp value={cpd.costPerEmptyDay} format={formatCurrency} />
+          </p>
+          <p className="text-[11px] text-ink-400 mt-2">{cpd.emptyDays} {t('intel.emptyDays')}</p>
+        </div>
+        <div className={cn('rounded-[16px] p-4', cpd.costPerGuestDay !== null ? 'bg-bone-100' : 'border border-dashed border-bone-300')}>
+          <p className="mono-label">{t('intel.costPerGuestDay')}</p>
+          <p className="font-display text-[24px] leading-none tracking-[-0.02em] text-ink-700 mt-2 tabular-nums">
+            {cpd.costPerGuestDay !== null ? <CountUp value={cpd.costPerGuestDay} format={formatCurrency} /> : '—'}
+          </p>
+          <p className="text-[11px] text-ink-400 mt-2">{t('intel.costPerGuestDayNote')}</p>
         </div>
       </div>
     </div>
@@ -136,30 +141,37 @@ function DeviationAlertsSection({ alerts, t }: { alerts: DeviationAlert[]; t: (k
     critical: <Zap size={16} strokeWidth={1.5} />,
   }
   return (
-    <div className="card-luxury p-5">
-      <div className="flex items-center gap-2 mb-3">
-        <AlertTriangle size={14} strokeWidth={1.5} className="text-clay-300" />
-        <h3 className="font-medium text-sm text-ink-600">{t('intel.deviationAlerts')}</h3>
-      </div>
+    <div className="card-luxury p-6">
+      <SectionHead
+        icon={<AlertTriangle size={14} strokeWidth={1.5} />}
+        title={t('intel.deviationAlerts')}
+        meta={alerts.length > 0 ? String(alerts.length) : undefined}
+      />
       {alerts.length === 0 ? (
-        <p className="text-xs text-ink-400 italic">{t('intel.noAlerts')}</p>
+        <div className="flex items-center gap-2.5 rounded-[16px] bg-bone-100 px-4 py-3">
+          <span aria-hidden className="status-dot-green h-2 w-2 rounded-full" />
+          <p className="text-sm text-ink-500">{t('intel.noAlerts')}</p>
+        </div>
       ) : (
         <div className="space-y-2">
           {alerts.map(alert => {
             const body = (
-              <div className={cn('rounded-xl border p-3 flex items-start gap-3', severityStyle[alert.severity])}>
+              <div className={cn('rounded-[16px] border p-4 flex items-start gap-3 transition-colors duration-mh-fast ease-mh', severityStyle[alert.severity])}>
                 <span className="flex-shrink-0 mt-0.5">{iconBySeverity[alert.severity]}</span>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium">{alert.title}</p>
-                  <p className="text-xs opacity-80 mt-0.5">{alert.detail}</p>
+                  <p className="text-xs opacity-80 mt-0.5 leading-relaxed">{alert.detail}</p>
                 </div>
                 {alert.amount !== undefined && (
-                  <p className="text-xs font-medium flex-shrink-0">+{formatCurrency(alert.amount)}</p>
+                  <p className="font-mono text-[11.5px] font-medium flex-shrink-0 tabular-nums">+{formatCurrency(alert.amount)}</p>
                 )}
+                {alert.actionHref ? (
+                  <ChevronRight size={14} strokeWidth={1.5} className="mt-0.5 flex-shrink-0 opacity-60 transition-transform duration-mh-fast ease-mh group-hover:translate-x-0.5" />
+                ) : null}
               </div>
             )
             return alert.actionHref ? (
-              <Link key={alert.id} href={alert.actionHref} className="block">
+              <Link key={alert.id} href={alert.actionHref} className="group block">
                 {body}
               </Link>
             ) : (
@@ -188,32 +200,38 @@ function MonthProjectionSection({
     : null
   const over = budgetPct !== null && budgetPct > 100
   return (
-    <div className="card-luxury p-5">
-      <div className="flex items-center gap-2 mb-3">
-        <CalendarCheck size={14} strokeWidth={1.5} className="text-ink-400" />
-        <h3 className="font-medium text-sm text-ink-600">{t('intel.projectedClose')}</h3>
-      </div>
+    <div className="card-luxury p-6">
+      <SectionHead icon={<CalendarCheck size={14} strokeWidth={1.5} />} title={t('intel.projectedClose')} />
       {projection === null ? (
-        <p className="text-xs text-ink-400 italic">{t('intel.projectedNotYet')}</p>
+        <p className="mono-label !normal-case !tracking-[0.02em]">{t('intel.projectedNotYet')}</p>
       ) : (
         <div>
-          <div className="flex items-baseline gap-3 mb-1">
-            <p className="font-display text-3xl text-ink-700">{formatCurrency(projection)}</p>
+          <div className="flex items-baseline gap-3 mb-2 flex-wrap">
+            <p className="font-display text-[36px] leading-none tracking-[-0.025em] text-ink-700 tabular-nums">
+              <CountUp value={projection} format={formatCurrency} />
+            </p>
             {budgetPct !== null && (
-              <span className={cn('text-sm font-medium flex items-center gap-1', over ? 'text-status-alert' : 'text-sage-600')}>
-                {over ? <TrendingUp size={14} strokeWidth={1.5} /> : <TrendingDown size={14} strokeWidth={1.5} />}
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[12px] font-medium',
+                  over
+                    ? 'bg-status-alert-soft text-status-alert-text border-status-alert-border'
+                    : 'bg-status-ready-soft text-status-ready-text border-status-ready-border',
+                )}
+              >
+                {over ? <TrendingUp size={13} strokeWidth={1.5} /> : <TrendingDown size={13} strokeWidth={1.5} />}
                 {Math.round(budgetPct)}% {t('intel.vsBudget')}
               </span>
             )}
           </div>
           <p className="text-xs text-ink-400">{t('intel.projectedCloseDetail')}</p>
-          <div className="mt-3 h-1.5 bg-bone-100 rounded-full overflow-hidden">
+          <div className="mt-4 h-1.5 bg-bone-100 rounded-full overflow-hidden">
             <div
-              className={cn('h-full rounded-full', over ? 'bg-status-red' : budgetPct && budgetPct > 80 ? 'bg-status-yellow' : 'bg-sage-400')}
+              className={cn('h-full rounded-full transition-[width] duration-mh-slow ease-mh', over ? 'bg-mh-alert-critical' : budgetPct && budgetPct > 80 ? 'bg-clay-400' : 'bg-sage-500')}
               style={{ width: `${Math.min(budgetPct ?? 0, 100)}%` }}
             />
           </div>
-          <p className="text-[10px] text-ink-400 mt-2">
+          <p className="mono-label mt-2.5">
             {formatCurrency(monthSpent)} registrados · dia {today.getDate()}
           </p>
         </div>
@@ -234,17 +252,22 @@ function MonthAnatomySection({ monthExpenses, t }: { monthExpenses: Expense[]; t
       .sort((a, b) => b.value - a.value)
   }, [monthExpenses])
 
-  const PALETTE = ['#3D7C6F', '#6B8F73', '#93B09A', '#C9956B', '#B07D55', '#9C8A72', '#6B7280', '#4A4A54', '#2D5C52']
+  const PALETTE = chartColors.series
 
   const drillExpenses = drill ? monthExpenses.filter(e => e.category === drill) : []
 
   return (
-    <div className="card-luxury p-5">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="font-medium text-sm text-ink-600">{t('intel.monthAnatomy')}</h3>
+    <div className="card-luxury p-6">
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <h3 className="font-display text-[20px] leading-tight tracking-[-0.015em] text-ink-700">{t('intel.monthAnatomy')}</h3>
         {drill && (
-          <button onClick={() => setDrill(null)} className="text-xs text-sage-600 hover:text-sage-700">
-            ← {t('intel.categorySpend')}
+          <button
+            type="button"
+            onClick={() => setDrill(null)}
+            className="group cc-btn-ghost !px-3 !py-1.5 !text-xs"
+          >
+            <ArrowLeft size={13} strokeWidth={1.5} className="transition-transform duration-mh-fast ease-mh group-hover:-translate-x-0.5" />
+            {t('intel.categorySpend')}
           </button>
         )}
       </div>
@@ -263,6 +286,8 @@ function MonthAnatomySection({ monthExpenses, t }: { monthExpenses: Expense[]; t
                   innerRadius={40}
                   outerRadius={80}
                   paddingAngle={1}
+                  stroke={chartColors.surface}
+                  strokeWidth={2}
                   onClick={(entry: { category?: string }) => entry.category && setDrill(entry.category)}
                 >
                   {byCategory.map((_, i) => <Cell key={i} fill={PALETTE[i % PALETTE.length]} cursor="pointer" />)}
@@ -270,7 +295,8 @@ function MonthAnatomySection({ monthExpenses, t }: { monthExpenses: Expense[]; t
                 <ReTooltip
                   formatter={(v: number) => formatCurrency(v)}
                   labelFormatter={(l) => t(expenseCategoryKey(String(l)))}
-                  contentStyle={{ borderRadius: 8, border: '1px solid ' + chartColors.tooltipBorder, backgroundColor: chartColors.tooltipBg, color: chartColors.tooltipText, fontSize: 12 }}
+                  itemStyle={{ color: chartColors.tooltipText }}
+                  contentStyle={{ borderRadius: 14, border: '1px solid ' + chartColors.tooltipBorder, backgroundColor: chartColors.tooltipBg, color: chartColors.tooltipText, boxShadow: chartColors.tooltipShadow, fontSize: 12, backdropFilter: 'blur(12px)' }}
                 />
               </PieChart>
             </ResponsiveContainer>
@@ -278,31 +304,45 @@ function MonthAnatomySection({ monthExpenses, t }: { monthExpenses: Expense[]; t
           <div className="space-y-1.5">
             {byCategory.map((c, i) => (
               <button
+                type="button"
                 key={c.category}
                 onClick={() => setDrill(c.category)}
-                className="w-full flex items-center gap-2 p-2 rounded-lg hover:bg-bone-50 transition-colors text-left"
+                className="group w-full flex items-center gap-2.5 px-3 py-2 rounded-full transition-colors duration-mh-fast ease-mh hover:bg-[var(--glass-tint)] text-left"
               >
                 <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: PALETTE[i % PALETTE.length] }} />
                 <span className="flex-1 text-xs text-ink-500 truncate">{t(expenseCategoryKey(c.category))}</span>
-                <span className="text-xs font-medium text-ink-600">{formatCurrency(c.value)}</span>
+                <span className="text-xs font-medium text-ink-700 tabular-nums">{formatCurrency(c.value)}</span>
+                <ChevronRight size={12} strokeWidth={1.5} className="text-ink-300 transition-transform duration-mh-fast ease-mh group-hover:translate-x-0.5" />
               </button>
             ))}
           </div>
         </div>
       ) : (
-        <div className="divide-y divide-bone-100">
-          <p className="text-xs text-ink-500 pb-2">{t(expenseCategoryKey(drill))}</p>
+        <div className="divide-y divide-bone-200 animate-fade-in">
+          <p className="kicker pb-3">{t(expenseCategoryKey(drill))}</p>
           {drillExpenses.map(e => (
-            <div key={e.id} className="py-2 flex items-start justify-between gap-3">
+            <div key={e.id} className="py-2.5 flex items-start justify-between gap-3">
               <div className="flex-1 min-w-0">
-                <p className="text-sm text-ink-600 truncate">{e.description}</p>
-                {e.supplierName && <p className="text-[10px] text-ink-400">{e.supplierName}</p>}
+                <p className="text-sm text-ink-700 truncate">{e.description}</p>
+                {e.supplierName && <p className="text-[11px] text-ink-400 mt-0.5">{e.supplierName}</p>}
               </div>
-              <p className="text-sm text-ink-700 font-medium flex-shrink-0">{formatCurrency(e.amount)}</p>
+              <p className="text-sm text-ink-700 font-medium flex-shrink-0 tabular-nums">{formatCurrency(e.amount)}</p>
             </div>
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+/* ─── Cabeçalho de seção ───────────────────────────────────────────── */
+
+function SectionHead({ icon, title, meta }: { icon: React.ReactNode; title: string; meta?: string }) {
+  return (
+    <div className="flex items-center gap-2.5 mb-4">
+      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-bone-100 text-ink-400">{icon}</span>
+      <h3 className="font-display text-[20px] leading-tight tracking-[-0.015em] text-ink-700">{title}</h3>
+      {meta ? <span className="mono-label ml-auto">{meta}</span> : null}
     </div>
   )
 }

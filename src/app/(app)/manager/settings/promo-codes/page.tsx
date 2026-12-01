@@ -14,12 +14,14 @@
  * Lista usa RPC list_promo_codes_with_stats que devolve current_uses
  * e total_revenue_impact.
  *
- * Sprint 12 · liquid glass · DOMUS pattern
+ * Sprint 12 · Mobius Hotel liquid glass
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, Trash2, Edit2, Save, X, Tag, Calendar, Hash, TrendingDown } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { Reveal } from '@/components/fx/Motion'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -219,20 +221,21 @@ export default function PromoCodesPage() {
     c.discountType === 'percent' ? `${c.discountValue}%` : `R$ ${c.discountValue.toFixed(2)}`
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title="Códigos promocionais" />
-      <div className="mx-auto max-w-5xl px-6 md:px-10 py-6 space-y-5">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="font-display text-3xl text-ink-700">Códigos promocionais</h1>
-            <p className="text-sm text-ink-500 mt-1">
-              {codes.length} {codes.length === 1 ? 'código' : 'códigos'} ·{' '}
-              {codes.filter(c => c.active).length} ativos
+      <div className="mx-auto max-w-5xl px-5 md:px-10 py-8 space-y-7">
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <Reveal className="min-w-0 max-w-2xl">
+            <p className="kicker mb-3">Configurações · comercial</p>
+            <h1 className="font-display text-ink-700 text-mh-display-m lg:text-mh-display-l">Códigos promocionais</h1>
+            <p className="mt-2 text-sm text-ink-400">Descontos para campanhas, parceiros e canais específicos.</p>
+            <p className="mono-label mt-3">
+              {codes.length} {codes.length === 1 ? 'código' : 'códigos'} · {codes.filter(c => c.active).length} ativos
             </p>
-          </div>
+          </Reveal>
           <button
             onClick={startCreate}
-            className="bg-clay-400 hover:bg-clay-500 text-white px-4 py-2 rounded-full text-sm font-medium inline-flex items-center gap-2 transition-colors"
+            className="cc-btn-primary !py-2"
           >
             <Plus size={16} strokeWidth={1.5} />
             Novo código
@@ -240,12 +243,12 @@ export default function PromoCodesPage() {
         </div>
 
         {showForm && (
-          <div className="card-glass p-6 space-y-4 ring-1 ring-clay-300/50">
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 md:p-7 space-y-5 animate-slide-up">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-xl text-ink-700">
+              <h3 className="font-display text-[26px] leading-tight text-ink-700">
                 {editingId ? 'Editar código' : 'Novo código'}
               </h3>
-              <button onClick={cancel} className="text-ink-500 hover:text-ink-700">
+              <button onClick={cancel} aria-label="Fechar" className="inline-flex items-center justify-center w-9 h-9 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-ink-700/[0.06] dark:hover:bg-bone-100/10 transition-colors duration-mh-fast">
                 <X size={18} strokeWidth={1.5} />
               </button>
             </div>
@@ -347,10 +350,10 @@ export default function PromoCodesPage() {
               </FormField>
             </div>
 
-            <div className="space-y-2 pt-3 border-t border-bone-300/40">
-              <label className="block text-xs font-medium text-ink-700 mb-1">
+            <div className="space-y-2 pt-3 border-t border-bone-200">
+              <label className="cc-label">
                 Canais permitidos
-                <span className="ml-2 font-normal text-ink-400">(vazio = todos)</span>
+                <span className="ml-2 normal-case tracking-normal font-sans text-ink-300">(vazio = todos)</span>
               </label>
               <div className="flex flex-wrap gap-2">
                 {CHANNEL_OPTS.map(ch => {
@@ -361,10 +364,10 @@ export default function PromoCodesPage() {
                       type="button"
                       onClick={() => toggleChannel(ch.value)}
                       className={cn(
-                        'px-3 py-1 rounded-full text-xs border transition-colors',
+                        'px-3 py-1 rounded-full text-xs border transition-colors duration-mh-fast ease-mh',
                         checked
-                          ? 'bg-sage-100 border-sage-500 text-sage-800'
-                          : 'border-bone-400 text-ink-500 hover:border-bone-500',
+                          ? 'bg-sage-500 border-sage-500 text-bone-50'
+                          : 'border-bone-300 text-ink-500 hover:border-sage-300 hover:text-ink-700',
                       )}
                     >
                       {ch.label}
@@ -375,10 +378,10 @@ export default function PromoCodesPage() {
             </div>
 
             {ratePlans.length > 0 && (
-              <div className="space-y-2 pt-3 border-t border-bone-300/40">
-                <label className="block text-xs font-medium text-ink-700 mb-1">
+              <div className="space-y-2 pt-3 border-t border-bone-200">
+                <label className="cc-label">
                   Tarifas elegíveis
-                  <span className="ml-2 font-normal text-ink-400">(vazio = todas)</span>
+                  <span className="ml-2 normal-case tracking-normal font-sans text-ink-300">(vazio = todas)</span>
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {ratePlans.map(rp => {
@@ -389,10 +392,10 @@ export default function PromoCodesPage() {
                         type="button"
                         onClick={() => togglePlan(rp.id)}
                         className={cn(
-                          'px-3 py-1 rounded-full text-xs border transition-colors',
+                          'px-3 py-1 rounded-full text-xs border transition-colors duration-mh-fast ease-mh',
                           checked
-                            ? 'bg-sage-100 border-sage-500 text-sage-800'
-                            : 'border-bone-400 text-ink-500 hover:border-bone-500',
+                            ? 'bg-sage-500 border-sage-500 text-bone-50'
+                            : 'border-bone-300 text-ink-500 hover:border-sage-300 hover:text-ink-700',
                         )}
                       >
                         {rp.name}
@@ -403,14 +406,14 @@ export default function PromoCodesPage() {
               </div>
             )}
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-bone-300/40">
-              <button onClick={cancel} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+            <div className="flex justify-end gap-2 pt-3 border-t border-bone-200">
+              <button onClick={cancel} className="cc-btn-ghost">
                 Cancelar
               </button>
               <button
                 onClick={save}
                 disabled={busy}
-                className="bg-clay-400 hover:bg-clay-500 text-white px-4 py-2 rounded-full text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50"
+                className="cc-btn-primary"
               >
                 <Save size={14} strokeWidth={1.5} />
                 {busy ? 'Salvando…' : 'Salvar'}
@@ -420,11 +423,25 @@ export default function PromoCodesPage() {
         )}
 
         {loading ? (
-          <div className="card-glass p-12 text-center text-sm text-ink-500">Carregando…</div>
+          <div className="space-y-3" aria-busy="true" aria-live="polite">
+            {[0, 1, 2].map(i => (
+              <div key={i} className="h-28 rounded-[20px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+            ))}
+            <span className="sr-only">Carregando</span>
+          </div>
         ) : codes.length === 0 ? (
-          <div className="card-glass p-12 text-center">
-            <p className="font-display text-lg text-ink-600 mb-1">Nenhum código configurado.</p>
-            <p className="text-sm text-ink-500">Crie códigos pra campanhas, parceiros e canais específicos.</p>
+          <div className="card-luxury">
+            <EmptyState
+              icon={<Tag size={24} strokeWidth={1.5} />}
+              title="Nenhum código configurado."
+              description="Crie códigos para campanhas, parceiros e canais específicos."
+              meta="códigos · 0"
+              action={
+                <button onClick={startCreate} className="cc-btn-secondary">
+                  <Plus size={14} strokeWidth={1.5} /> Novo código
+                </button>
+              }
+            />
           </div>
         ) : (
           <div className="space-y-3">
@@ -433,31 +450,31 @@ export default function PromoCodesPage() {
               const expired = c.validTo ? c.validTo < new Date() : false
               return (
                 <div key={c.id} className={cn(
-                  'card-glass p-4 hover:ring-1 hover:ring-sage-300/50 transition-all',
+                  'card-luxury p-5',
                   !c.active && 'opacity-60',
                 )}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <span className="font-mono text-sm font-bold tracking-wider bg-sage-100/80 text-sage-800 px-2 py-0.5 rounded">
+                        <span className="font-mono text-sm font-medium tracking-[0.12em] bg-sage-50 border border-sage-200 text-sage-700 px-2.5 py-0.5 rounded-full">
                           {c.code}
                         </span>
-                        <h3 className="font-display text-lg text-ink-700">{c.name}</h3>
-                        <span className="text-xs bg-clay-100/60 text-clay-700 px-2 py-0.5 rounded-full font-medium">
+                        <h3 className="font-display text-xl leading-tight text-ink-700">{c.name}</h3>
+                        <span className="text-xs font-mono tabular-nums bg-clay-50 border border-clay-200 text-clay-600 px-2 py-0.5 rounded-full">
                           -{formatDiscount(c)}
                         </span>
                         {!c.active && (
-                          <span className="text-[10px] uppercase tracking-wide text-ink-400 bg-bone-200 px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] font-mono uppercase tracking-[0.08em] text-ink-400 bg-bone-100 border border-bone-200 px-2 py-0.5 rounded-full">
                             Pausado
                           </span>
                         )}
                         {exhausted && c.active && (
-                          <span className="text-[10px] uppercase tracking-wide text-status-alert bg-status-alert/10 px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] font-mono uppercase tracking-[0.08em] text-status-alert-text bg-status-alert-soft border border-status-alert-border px-2 py-0.5 rounded-full">
                             Esgotado
                           </span>
                         )}
                         {expired && c.active && (
-                          <span className="text-[10px] uppercase tracking-wide text-status-alert bg-status-alert/10 px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] font-mono uppercase tracking-[0.08em] text-status-alert-text bg-status-alert-soft border border-status-alert-border px-2 py-0.5 rounded-full">
                             Expirado
                           </span>
                         )}
@@ -465,7 +482,7 @@ export default function PromoCodesPage() {
                       {c.description && (
                         <p className="text-sm text-ink-500 mb-2">{c.description}</p>
                       )}
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mt-3">
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mt-4 pt-4 border-t border-bone-200">
                         <Stat icon={Hash} label="Usos" value={c.maxUses ? `${c.currentUses}/${c.maxUses}` : `${c.currentUses}`} />
                         <Stat icon={TrendingDown} label="Desconto total" value={`R$ ${c.totalRevenueImpact.toFixed(2)}`} />
                         {c.validTo && (
@@ -476,24 +493,26 @@ export default function PromoCodesPage() {
                         )}
                       </div>
                     </div>
-                    <div className="flex flex-col gap-1">
+                    <div className="flex flex-col items-end gap-1">
                       <button
                         onClick={() => toggleActive(c)}
                         className={cn(
-                          'p-1.5 rounded text-xs font-medium px-2',
-                          c.active ? 'text-clay-600 hover:bg-clay-100/40' : 'text-sage-700 hover:bg-sage-100/40',
+                          'rounded-full text-xs font-medium px-3 py-1.5 border transition-colors duration-mh-fast',
+                          c.active
+                            ? 'border-bone-300 text-ink-500 hover:border-clay-300 hover:text-clay-600'
+                            : 'border-sage-200 bg-sage-50 text-sage-700 hover:border-sage-400',
                         )}
                         title={c.active ? 'Pausar' : 'Ativar'}
                       >
                         {c.active ? 'Pausar' : 'Ativar'}
                       </button>
                       <button onClick={() => startEdit(c)}
-                        className="p-1.5 rounded text-ink-500 hover:bg-bone-200/60 hover:text-ink-700">
-                        <Edit2 size={14} strokeWidth={1.5} />
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-full text-ink-400 hover:text-ink-700 hover:bg-ink-700/[0.06] dark:hover:bg-bone-100/10 transition-colors duration-mh-fast">
+                        <Edit2 size={14} strokeWidth={1.5} /><span className="sr-only">Editar</span>
                       </button>
                       <button onClick={() => remove(c.id)}
-                        className="p-1.5 rounded text-status-alert hover:bg-status-alert/10">
-                        <Trash2 size={14} strokeWidth={1.5} />
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-full text-ink-400 hover:text-status-alert hover:bg-status-alert/10 transition-colors duration-mh-fast">
+                        <Trash2 size={14} strokeWidth={1.5} /><span className="sr-only">Remover</span>
                       </button>
                     </div>
                   </div>
@@ -510,9 +529,9 @@ export default function PromoCodesPage() {
 function FormField({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-ink-700 mb-1">{label}</label>
+      <label className="cc-label">{label}</label>
       {children}
-      {hint && <p className="text-[10px] text-ink-500 mt-1">{hint}</p>}
+      {hint && <p className="text-[11px] text-ink-400 mt-1.5">{hint}</p>}
     </div>
   )
 }
@@ -520,11 +539,11 @@ function FormField({ label, hint, children }: { label: string; hint?: string; ch
 function Stat({ icon: Icon, label, value }: { icon: typeof Hash; label: string; value: string }) {
   return (
     <div>
-      <div className="text-[10px] uppercase tracking-wide text-ink-500 inline-flex items-center gap-1">
+      <div className="mono-label inline-flex items-center gap-1">
         <Icon size={10} strokeWidth={1.5} />
         {label}
       </div>
-      <div className="font-mono text-sm tabular-nums mt-0.5 text-ink-700">{value}</div>
+      <div className="font-display text-lg leading-tight tabular-nums mt-0.5 text-ink-700">{value}</div>
     </div>
   )
 }

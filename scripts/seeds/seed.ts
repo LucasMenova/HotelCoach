@@ -1,5 +1,5 @@
 /**
- * Seed script — populates Supabase with initial Domus data.
+ * Seed script — populates Supabase with initial Mobius Hotel data.
  *
  * Expects NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SECRET_KEY in .env.local
  * (copy from .env.local.example and fill in).
@@ -41,7 +41,7 @@ async function insert(table: string, rows: Record<string, unknown>[]) {
 }
 
 async function seed() {
-  console.log('🌱 Seeding Domus database...\n')
+  console.log('🌱 Seeding Mobius Hotel database...\n')
 
   // ─── Properties ───
   await insert('properties', [

@@ -19,6 +19,7 @@ import {
   User, CheckCircle2, XCircle, Circle, AlertCircle, Trash2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { Reveal } from '@/components/fx/Motion'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
@@ -53,11 +54,12 @@ const STATUS_LABEL: Record<Shift['status'], string> = {
 }
 
 const STATUS_TONE: Record<Shift['status'], string> = {
-  scheduled: 'bg-bone-100 text-ink-600 border-bone-200',
-  confirmed: 'bg-sage-50 text-sage-700 border-sage-200',
-  completed: 'bg-sage-100 text-sage-800 border-sage-300',
-  no_show:   'bg-clay-50 text-clay-700 border-clay-200',
-  cancelled: 'bg-bone-50 text-ink-400 border-bone-200',
+  // Células translúcidas: tinta da paleta com alpha (claro, escuro e lite)
+  scheduled: 'bg-ink-300/10 text-ink-600 border-ink-300/25',
+  confirmed: 'bg-sage-500/10 text-sage-700 border-sage-300/50',
+  completed: 'bg-sage-500/20 text-sage-700 border-sage-300/60',
+  no_show:   'bg-alert-soft/10 text-status-alert-text border-status-alert-border',
+  cancelled: 'bg-transparent text-ink-400 border-dashed border-ink-300/30 line-through',
 }
 
 const WEEKDAYS = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM']
@@ -198,88 +200,96 @@ export default function StaffSchedulePage() {
   const todayIso = ymd(new Date())
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter">
       <Header title={tt('schedule.title', 'Escala da equipe')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-5 animate-fade-in">
-        <div className="flex items-end justify-between flex-wrap gap-3">
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
+        <Link
+          href="/manager/staff"
+          className="cc-btn-ghost !px-3 !py-1.5 !text-xs -ml-3"
+        >
+          <ArrowLeft size={13} strokeWidth={1.5} />
+          {tt('schedule.backToTeam', 'Equipe')}
+        </Link>
+
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
           <div>
-            <Link
-              href="/manager/staff"
-              className="inline-flex items-center gap-2 text-sm text-ink-500 hover:text-ink-700 transition-colors mb-2"
-            >
-              <ArrowLeft size={14} strokeWidth={1.5} />
-              {tt('schedule.backToTeam', 'Equipe')}
-            </Link>
-            <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[28px] md:text-[36px]">
+            <p className="kicker">Pessoas · escala semanal</p>
+            <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[34px] md:text-[44px] mt-2">
               {tt('schedule.title', 'Escala da equipe')}
             </h1>
-            <p className="text-sm text-ink-500 mt-1 tabular-nums">
-              {totals.total} turnos · {totals.confirmed} confirmados
-              {totals.noShow > 0 && ` · ${totals.noShow} faltas`}
+            <p className="text-sm text-ink-400 mt-2">
+              <span className="font-mono tabular-nums">{totals.total}</span> turnos
+              {' · '}<span className="font-mono tabular-nums">{totals.confirmed}</span> confirmados
+              {totals.noShow > 0 && (
+                <> · <span className="font-mono tabular-nums text-status-alert-text">{totals.noShow}</span> <span className="text-status-alert-text">faltas</span></>
+              )}
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="glass-subtle !rounded-full flex items-center gap-1 p-1">
             <button
               onClick={() => shiftWeek(-1)}
-              className="p-2 rounded-full hover:bg-bone-100 text-ink-500 transition-colors tap-press"
+              aria-label="Semana anterior"
+              className="p-2 rounded-full hover:bg-sage-500/10 text-ink-500 transition-colors duration-mh-fast ease-mh tap-press"
             >
               <ChevronLeft size={16} strokeWidth={1.5} />
             </button>
-            <div className="font-display text-base text-ink-700 tabular-nums min-w-[180px] text-center">
+            <div key={weekRangeLabel} className="font-mono text-[12px] text-ink-700 tabular-nums min-w-[170px] text-center animate-fade-in">
               {weekRangeLabel}
             </div>
             <button
               onClick={() => shiftWeek(1)}
-              className="p-2 rounded-full hover:bg-bone-100 text-ink-500 transition-colors tap-press"
+              aria-label="Próxima semana"
+              className="p-2 rounded-full hover:bg-sage-500/10 text-ink-500 transition-colors duration-mh-fast ease-mh tap-press"
             >
               <ChevronRight size={16} strokeWidth={1.5} />
             </button>
             <button
               onClick={() => setWeekStart(startOfWeek(new Date()))}
-              className="ml-2 text-xs px-3 py-1.5 rounded-full border border-bone-200 hover:border-sage-300 text-ink-600 transition-colors tap-press"
+              className="text-xs px-3 py-1.5 rounded-full hover:bg-sage-500/10 text-ink-600 transition-colors duration-mh-fast ease-mh tap-press"
             >
               {tt('common.thisWeek', 'Esta semana')}
             </button>
           </div>
-        </div>
+        </Reveal>
 
         {/* 7 day grid */}
         {loading ? (
-          <div className="card-luxury p-12 text-center text-sm text-ink-400">
-            {tt('common.loading', 'Carregando…')}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-2" aria-busy="true">
+            {Array.from({ length: 7 }).map((_, i) => <div key={i} className="h-[220px] rounded-[20px] skeleton-shimmer" />)}
+            <p className="mono-label text-center md:col-span-2 lg:col-span-7">{tt('common.loading', 'Carregando…')}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-2 stagger-in">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-2">
             {days.map((d, i) => {
               const dayShifts = shiftsOfDay(d)
               const isToday = ymd(d) === todayIso
+              const weekend = i >= 5
               return (
                 <div
                   key={i}
                   className={cn(
-                    'card-luxury p-3 min-h-[200px] flex flex-col',
-                    isToday && 'ring-1 ring-clay-400 border-clay-200',
+                    'card-luxury p-3 min-h-[220px] flex flex-col',
+                    weekend && '!bg-[color:var(--glass-bg-subtle)]',
+                    isToday && 'liquid-edge !border-sage-300',
                   )}
                 >
-                  <div className="flex items-baseline justify-between mb-3">
+                  <div className="flex items-start justify-between mb-3">
                     <div>
-                      <div className={cn(
-                        'text-[10px] uppercase tracking-[0.14em] font-medium',
-                        isToday ? 'text-clay-700' : 'text-ink-500',
-                      )}>
+                      <div className={cn('mono-label', isToday && '!text-sage-700')}>
                         {WEEKDAYS[i]}
                       </div>
                       <div className={cn(
-                        'font-display text-2xl tabular-nums leading-none mt-1',
-                        isToday ? 'text-clay-700' : 'text-ink-700',
+                        'mt-1.5 inline-flex h-9 min-w-[36px] items-center justify-center rounded-full px-1.5 font-display text-[22px] tabular-nums leading-none',
+                        isToday ? 'bg-sage-500 text-bone-50' : 'text-ink-700',
                       )}>
                         {d.getDate()}
                       </div>
                     </div>
                     <button
                       onClick={() => setShowAdd({ date: ymd(d) })}
-                      className="p-1.5 rounded-full hover:bg-bone-100 text-ink-400 hover:text-ink-700 transition-colors tap-press"
+                      aria-label={tt('schedule.addShift', 'Adicionar turno')}
+                      className="p-1.5 rounded-full hover:bg-sage-500/10 text-ink-400 hover:text-ink-700 transition-colors duration-mh-fast ease-mh tap-press"
                       title={tt('schedule.addShift', 'Adicionar turno')}
                     >
                       <Plus size={14} strokeWidth={1.5} />
@@ -287,9 +297,13 @@ export default function StaffSchedulePage() {
                   </div>
 
                   {dayShifts.length === 0 ? (
-                    <div className="text-[11px] text-ink-400 italic flex-1 flex items-center">
-                      {tt('schedule.noShifts', 'Sem turnos.')}
-                    </div>
+                    <button
+                      onClick={() => setShowAdd({ date: ymd(d) })}
+                      className="flex-1 flex flex-col items-center justify-center gap-1 rounded-[14px] border border-dashed border-ink-300/30 text-ink-400 hover:text-ink-600 hover:border-sage-300 hover:bg-sage-500/5 transition-colors duration-mh-fast ease-mh"
+                    >
+                      <Plus size={14} strokeWidth={1.5} />
+                      <span className="font-mono text-[10px] uppercase tracking-[0.08em]">{tt('schedule.noShifts', 'Sem turnos.')}</span>
+                    </button>
                   ) : (
                     <div className="space-y-1.5 flex-1">
                       {dayShifts.map(s => (
@@ -346,7 +360,7 @@ function ShiftPill({
       onClick={onClick}
       disabled={dim}
       className={cn(
-        'w-full text-left p-2 rounded-lg border transition-all hover-lift tap-press',
+        'w-full text-left px-2.5 py-2 rounded-[12px] border hover-lift tap-press transition-[background-color,border-color,opacity] duration-mh-fast ease-mh hover:brightness-[1.03]',
         STATUS_TONE[shift.status],
         dim && 'opacity-50',
       )}
@@ -355,7 +369,7 @@ function ShiftPill({
         <Clock size={10} strokeWidth={1.5} />
         {start}–{end}
       </div>
-      <div className="text-[12px] font-medium mt-0.5 truncate">
+      <div className="text-[12px] font-medium mt-1 truncate text-ink-700">
         {shift.staff_name ?? '—'}
       </div>
       {shift.role && (
@@ -417,13 +431,13 @@ function AddShiftModal({
       size="sm"
       footer={
         <div className="flex justify-end gap-2">
-          <button onClick={onClose} disabled={busy} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700 disabled:opacity-50">
+          <button onClick={onClose} disabled={busy} className="cc-btn-ghost">
             {tt('common.cancel', 'Cancelar')}
           </button>
           <button
             onClick={submit}
             disabled={busy || !staffId}
-            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50 transition-all tap-press"
+            className="cc-btn-primary"
           >
             {busy ? tt('common.saving', 'Salvando…') : tt('common.add', 'Adicionar')}
           </button>
@@ -431,18 +445,18 @@ function AddShiftModal({
       }
     >
       <div className="space-y-3">
-        <div className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+        <div className="kicker first-letter:uppercase">
           {dateLabel}
         </div>
 
         <label className="block">
-          <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">
+          <span className="cc-label">
             {tt('schedule.staff', 'Membro')}
           </span>
           <select
             value={staffId}
             onChange={e => setStaffId(e.target.value)}
-            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 outline-none"
+            className="input !py-2.5 !text-sm"
           >
             {staff.length === 0 && <option value="">— sem membros —</option>}
             {staff.map(s => (
@@ -453,23 +467,23 @@ function AddShiftModal({
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">
+            <span className="cc-label">
               {tt('schedule.start', 'Início')}
             </span>
             <input type="time" value={start} onChange={e => setStart(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
+              className="input !py-2.5 !text-sm font-mono tabular-nums" />
           </label>
           <label className="block">
-            <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">
+            <span className="cc-label">
               {tt('schedule.end', 'Fim')}
             </span>
             <input type="time" value={end} onChange={e => setEnd(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 font-mono" />
+              className="input !py-2.5 !text-sm font-mono tabular-nums" />
           </label>
         </div>
 
         <label className="block">
-          <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">
+          <span className="cc-label">
             {tt('schedule.roleOverride', 'Função (opcional)')}
           </span>
           <input
@@ -477,12 +491,12 @@ function AddShiftModal({
             value={role}
             onChange={e => setRole(e.target.value)}
             placeholder={tt('schedule.rolePlaceholder', 'Ex: Recepção noturna')}
-            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200"
+            className="input !py-2.5 !text-sm"
           />
         </label>
 
         <label className="block">
-          <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 block">
+          <span className="cc-label">
             {tt('schedule.notes', 'Notas (opcional)')}
           </span>
           <textarea
@@ -490,7 +504,7 @@ function AddShiftModal({
             onChange={e => setNotes(e.target.value)}
             rows={2}
             placeholder={tt('schedule.notesPlaceholder', 'Ex: cobertura do João que tirou folga')}
-            className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 resize-none"
+            className="input !py-2.5 !text-sm resize-none"
           />
         </label>
       </div>
@@ -524,7 +538,7 @@ function EditShiftModal({
           <button
             onClick={onDelete}
             disabled={busy || shift.status === 'cancelled'}
-            className="text-xs text-ink-400 hover:text-clay-700 disabled:opacity-30 transition-colors inline-flex items-center gap-1"
+            className="text-xs px-3 py-1.5 -ml-3 rounded-full text-ink-400 hover:text-alert-soft hover:bg-alert-soft/10 disabled:opacity-30 transition-colors duration-mh-fast ease-mh inline-flex items-center gap-1"
           >
             <Trash2 size={12} strokeWidth={1.5} />
             {tt('schedule.cancelShift', 'Cancelar turno')}
@@ -532,7 +546,7 @@ function EditShiftModal({
           <button
             onClick={onClose}
             disabled={busy}
-            className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700 disabled:opacity-50"
+            className="cc-btn-ghost"
           >
             {tt('common.close', 'Fechar')}
           </button>
@@ -541,16 +555,16 @@ function EditShiftModal({
     >
       <div className="space-y-3">
         <div>
-          <div className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+          <div className="kicker first-letter:uppercase">
             {dateLabel}
           </div>
-          <div className="font-mono text-base text-ink-700 tabular-nums mt-1">{timeLabel}</div>
+          <div className="font-display text-[26px] leading-tight text-ink-700 tabular-nums mt-1.5">{timeLabel}</div>
           {shift.role && <div className="text-[12px] text-ink-500 mt-1">{shift.role}</div>}
           {shift.notes && <div className="text-[12px] text-ink-400 mt-1 italic">{shift.notes}</div>}
         </div>
 
         <div>
-          <p className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-2">
+          <p className="cc-label !mb-2">
             {tt('schedule.status', 'Status')}
           </p>
           <div className="grid grid-cols-2 gap-2">
@@ -565,10 +579,12 @@ function EditShiftModal({
                 onClick={() => onStatus(opt.id)}
                 disabled={busy || shift.status === opt.id}
                 className={cn(
-                  'inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs rounded-full border transition-all tap-press',
+                  'inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs rounded-full border tap-press transition-colors duration-mh-fast ease-mh',
                   shift.status === opt.id
-                    ? 'bg-ink-700 text-bone-50 border-ink-700'
-                    : 'bg-bone-50 text-ink-600 border-bone-200 hover:border-sage-300',
+                    ? (opt.id === 'no_show'
+                      ? 'bg-alert-soft text-bone-50 border-alert-soft'
+                      : 'bg-sage-500 text-bone-50 border-sage-500')
+                    : 'text-ink-600 border-cc-border hover:border-sage-300 hover:bg-sage-500/5',
                   busy && 'opacity-50',
                 )}
               >

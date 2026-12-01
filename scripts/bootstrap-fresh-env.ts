@@ -1,5 +1,5 @@
 /**
- * bootstrap-fresh-env.ts — provisiona ambiente Domus Hotel do ZERO.
+ * bootstrap-fresh-env.ts — provisiona ambiente Mobius Hotel do ZERO.
  *
  * Pré-requisitos (Diego precisa ter feito MANUAL antes de rodar isso):
  *   1. Criou projeto Supabase próprio em sa-east-1
@@ -10,6 +10,9 @@
  *      - DATABASE_URL=postgres://...pooler.supabase.com:6543/postgres
  *      - ANTHROPIC_API_KEY=sk-ant-... (opcional, sem isso OCR não roda)
  *      - VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY (opcional, sem isso push falha)
+ *      - MH_ADMIN_PASSWORD   senha do owner/admin (obrigatória, gere uma forte)
+ *      - MH_PARTNER_PASSWORD senha do sócio (obrigatória, gere uma forte)
+ *      - DEMO_PASSWORD       senha das contas demo (obrigatória)
  *   3. Instalou supabase CLI: `brew install supabase/tap/supabase` (Mac) ou
  *      `scoop install supabase` (Windows)
  *   4. Linkou o CLI ao projeto: `supabase link --project-ref <ref>`
@@ -79,7 +82,10 @@ async function main() {
 
   // ═════ ETAPA 1 · Validar env ═════
   header(1, 'Validar env vars')
-  const REQ = ['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SECRET_KEY', 'DATABASE_URL']
+  // MH_ADMIN_PASSWORD / MH_PARTNER_PASSWORD / DEMO_PASSWORD: obrigatórias, sem
+  // valor padrão no código (as antigas estão no histórico do git e foram rotacionadas).
+  const REQ = ['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SECRET_KEY', 'DATABASE_URL',
+               'MH_ADMIN_PASSWORD', 'MH_PARTNER_PASSWORD', 'DEMO_PASSWORD']
   for (const k of REQ) {
     if (!process.env[k]) { fail(`${k} ausente em .env.local`); process.exit(1) }
     ok(`${k} presente`)
@@ -88,6 +94,8 @@ async function main() {
 
   const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
   const SERVICE_KEY = process.env.SUPABASE_SECRET_KEY!
+  const ADMIN_PASSWORD = process.env.MH_ADMIN_PASSWORD!
+  const PARTNER_PASSWORD = process.env.MH_PARTNER_PASSWORD!
 
   // ═════ ETAPA 2 · Supabase reachable ═════
   header(2, 'Validar Supabase reachable')
@@ -179,16 +187,20 @@ async function main() {
 
   // ═════ ETAPA 9 · Provisionar Lucas (admin) + Diego (owner) ═════
   header(9, 'Provisionar admin + sócio')
+  // Senhas vêm do ambiente (obrigatórias, sem valor padrão no código) e
+  // passam ao filho por variável — nunca pela linha de comando.
   try {
-    execSync(`npx tsx scripts/onboard-partner.ts lucas@hotelcoach.dev "Lucas Lacerda" --role=owner --password=HotelCoach2026!`, {
+    execSync(`npx tsx scripts/onboard-partner.ts lucas@hotelcoach.dev "Lucas Lacerda" --role=owner`, {
       stdio: 'inherit', cwd: ROOT, timeout: 30000,
+      env: { ...process.env, ONBOARD_PASSWORD: ADMIN_PASSWORD },
     })
     ok('Lucas (admin) provisionado')
   } catch { warn('Lucas onboarding pode já estar feito') }
 
   try {
-    execSync(`npx tsx scripts/onboard-partner.ts diego@menova.tech "Diego Menova" --role=owner --password=azpYnGHTGzu2zXLX!2`, {
+    execSync(`npx tsx scripts/onboard-partner.ts diego@menova.tech "Diego Menova" --role=owner`, {
       stdio: 'inherit', cwd: ROOT, timeout: 30000,
+      env: { ...process.env, ONBOARD_PASSWORD: PARTNER_PASSWORD },
     })
     ok('Diego (sócio) provisionado')
   } catch { warn('Diego onboarding pode já estar feito') }
@@ -239,8 +251,8 @@ async function main() {
   console.log(`  ${C.bold}Acessos:${C.reset}`)
   console.log(`    URL local:  http://localhost:3000`)
   console.log(`    URL prod:   (configurar Vercel)`)
-  console.log(`    Login owner: lucas@hotelcoach.dev / HotelCoach2026!`)
-  console.log(`    Login sócio: diego@menova.tech / azpYnGHTGzu2zXLX!2\n`)
+  console.log(`    Login owner: lucas@hotelcoach.dev / (senha de MH_ADMIN_PASSWORD)`)
+  console.log(`    Login sócio: diego@menova.tech / (senha de MH_PARTNER_PASSWORD)\n`)
   console.log(`  ${C.bold}Próximos passos:${C.reset}`)
   console.log(`    1. npm run dev                    # subir local`)
   console.log(`    2. npm run test:smoke:complete    # validar 14 camadas`)

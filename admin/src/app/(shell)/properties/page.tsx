@@ -67,7 +67,7 @@ export default async function PropertiesPage() {
     <>
       <PageHeader
         kicker="Dados · propriedades"
-        title="Cada casa, um {accent}."
+        title="Cada hotel, um {accent}."
         accent="painel"
         lede="Drill-down por propriedade com todas as métricas cross-domínio. Dados via admin_property_list — single round-trip."
       />
@@ -107,7 +107,7 @@ export default async function PropertiesPage() {
           tooltip={
             <>
               Soma de <code>maintenance_tickets</code> com status <code>open</code> ou{' '}
-              <code>in_progress</code> em todas as propriedades. Se &gt; 5, flagado em clay.
+              <code>in_progress</code> em todas as propriedades. Acima de 5, destacado em ember.
             </>
           }
         />
@@ -128,8 +128,8 @@ export default async function PropertiesPage() {
       {/* Grid */}
       {properties.length === 0 ? (
         <div className="cc-card p-12 text-center">
-          <p className="font-display text-[22px] italic text-ink-500 mb-2">Nenhuma propriedade.</p>
-          <p className="text-[13px] text-cc-text-muted">
+          <p className="font-display text-[22px] text-ink-700 tracking-[-0.015em] mb-2">Nenhuma propriedade.</p>
+          <p className="text-[13px] text-ink-400">
             Cadastra pelo menos uma em <span className="font-mono">public.properties</span>.
           </p>
         </div>
@@ -159,9 +159,9 @@ function Stat({
 }) {
   const toneClass =
     tone === 'alert'
-      ? 'text-clay-400'
+      ? 'text-alert-soft'
       : tone === 'attention'
-      ? 'text-clay-300'
+      ? 'text-clay-500'
       : tone === 'passive'
       ? 'text-sage-500'
       : 'text-ink-700'
@@ -174,7 +174,7 @@ function Stat({
           {tooltip ? <InfoTip text={tooltip} /> : null}
         </span>
       </div>
-      <p className={`font-display text-[34px] leading-none ${toneClass}`}>{value}</p>
+      <p className={`num text-[36px] leading-none tracking-[-0.02em] ${toneClass}`}>{value}</p>
     </div>
   )
 }
@@ -183,30 +183,24 @@ function PropertyCard({ property: p }: { property: PropertyRow }) {
   return (
     <Link
       href={`/properties/${encodeURIComponent(p.id)}`}
-      className="cc-card p-5 group hover:shadow-cc-sm hover:border-bone-300 transition duration-cc-base ease-cc-out flex flex-col"
+      className="cc-card p-5 group flex flex-col"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <Building2 size={14} strokeWidth={1.5} className="text-ink-400" />
+          <div className="flex items-center gap-2 mb-1.5">
+            <Building2 size={14} strokeWidth={1.5} className="text-sage-500" />
             <span className="cc-kicker">{p.type}</span>
-            <span
-              className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                p.status === 'active'
-                  ? 'bg-sage-50 text-sage-600'
-                  : 'bg-bone-50 text-bone-500'
-              }`}
-            >
+            <span className={`mh-chip ${p.status === 'active' ? 'mh-chip-ok' : 'mh-chip-muted'}`}>
               {p.status}
             </span>
           </div>
-          <h3 className="font-display text-[18px] text-ink-700 leading-tight">{p.name}</h3>
-          <p className="text-[12px] text-cc-text-muted mt-0.5">{p.location}</p>
+          <h3 className="font-display text-[19px] text-ink-700 leading-tight tracking-[-0.01em]">{p.name}</h3>
+          <p className="text-[12px] text-ink-400 mt-0.5">{p.location}</p>
         </div>
         <ArrowUpRight
           size={14}
           strokeWidth={1.5}
-          className="text-bone-400 group-hover:text-ink-400 transition duration-cc-fast shrink-0"
+          className="text-ink-300 group-hover:text-ink-700 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 transition duration-mh-fast ease-mh shrink-0"
         />
       </div>
 
@@ -217,7 +211,7 @@ function PropertyCard({ property: p }: { property: PropertyRow }) {
         <Row icon={BadgeCheck} label="pendentes" value={p.approvals_pending} tone={p.approvals_pending > 0 ? 'attention' : 'default'} />
       </div>
 
-      <div className="mt-4 pt-3 border-t border-cc-border flex items-baseline justify-between text-[11px] font-mono text-bone-500">
+      <div className="mt-4 pt-3 border-t border-cc-border flex items-baseline justify-between text-[11px] font-mono text-ink-400">
         <span className="inline-flex items-center gap-1">
           <Activity size={11} strokeWidth={1.5} />
           {p.events_30d} eventos 30d
@@ -248,11 +242,11 @@ function Row({
 }) {
   return (
     <div className="flex items-center gap-1.5">
-      <Icon size={11} strokeWidth={1.5} className="text-bone-400" />
-      <span className="text-bone-500">{label}</span>
+      <Icon size={12} strokeWidth={1.5} className="text-ink-300" />
+      <span className="text-ink-400">{label}</span>
       <span
-        className={`font-mono ml-auto ${
-          tone === 'attention' ? 'text-clay-400' : 'text-ink-500'
+        className={`font-mono tabular-nums ml-auto ${
+          tone === 'attention' ? 'text-clay-600' : 'text-ink-700'
         }`}
       >
         {value}

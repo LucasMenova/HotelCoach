@@ -23,6 +23,8 @@ import {
   CalendarDays, Activity, ShieldAlert,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
@@ -130,11 +132,11 @@ const CATEGORY_LABELS: Record<EventCategory, { label: string; icon: typeof BedDo
 }
 
 const TONE_CLASSES: Record<EventTone, { pill: string; dot: string; ring: string; iconBg: string }> = {
-  sage:      { pill: 'bg-sage-100 text-sage-800',                          dot: 'bg-sage-500',           ring: 'ring-sage-300/50',  iconBg: 'bg-sage-100 text-sage-700' },
-  clay:      { pill: 'bg-clay-100 text-clay-700',                          dot: 'bg-clay-400',           ring: 'ring-clay-300/50',  iconBg: 'bg-clay-100 text-clay-700' },
+  sage:      { pill: 'bg-sage-100 text-sage-700',                          dot: 'bg-sage-500',           ring: 'ring-sage-300/50',  iconBg: 'bg-sage-100 text-sage-700' },
+  clay:      { pill: 'bg-clay-100 text-clay-600',                          dot: 'bg-clay-400',           ring: 'ring-clay-300/50',  iconBg: 'bg-clay-100 text-clay-600' },
   alert:     { pill: 'bg-status-alert/10 text-status-alert',               dot: 'bg-status-alert',       ring: 'ring-status-alert/30', iconBg: 'bg-status-alert/10 text-status-alert' },
   attention: { pill: 'bg-status-attention/10 text-status-attention',       dot: 'bg-status-attention',   ring: 'ring-status-attention/30', iconBg: 'bg-status-attention/10 text-status-attention' },
-  neutral:   { pill: 'bg-bone-200/60 text-ink-600',                        dot: 'bg-ink-400',            ring: 'ring-bone-300/60',   iconBg: 'bg-bone-200/60 text-ink-500' },
+  neutral:   { pill: 'bg-bone-200 text-ink-600',                           dot: 'bg-ink-300',            ring: 'ring-ink-300/30',    iconBg: 'bg-bone-200 text-ink-500' },
 }
 
 function eventConfig(t: string): EventConfig {
@@ -363,34 +365,32 @@ export default function AuditPage() {
   const hasFilters = Object.values(filters).some(v => v !== '') || search !== '' || categoryFilter !== 'all'
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter">
       <Header title={tt('nav.audit', 'Auditoria')} />
-      <div className="mx-auto max-w-[1200px] px-6 md:px-10 py-6 space-y-5">
+      <div className="mx-auto max-w-[1200px] px-6 md:px-10 py-8 space-y-6">
 
         {/* Header */}
-        <div className="flex items-end justify-between flex-wrap gap-3">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
           <div>
-            <h1 className="font-display text-3xl text-ink-700">Auditoria</h1>
-            <p className="text-sm text-ink-500 mt-1">
-              Histórico imutável · {events.length} {events.length === 1 ? 'evento' : 'eventos'}
+            <p className="kicker">Registro imutável · trilha de auditoria</p>
+            <h1 className="font-display text-[34px] md:text-[44px] leading-[1.02] tracking-[-0.025em] text-ink-700 mt-2">Auditoria</h1>
+            <p className="text-sm text-ink-400 mt-2">
+              <span className="font-mono tabular-nums">{events.length}</span> {events.length === 1 ? 'evento' : 'eventos'}
               {hasFilters && filtered.length !== events.length && (
-                <span className="text-ink-400 ml-1">· {filtered.length} no filtro</span>
+                <span className="text-ink-300 ml-1">· <span className="font-mono tabular-nums">{filtered.length}</span> no filtro</span>
               )}
             </p>
           </div>
           <button
             onClick={() => setShowFilters(s => !s)}
-            className={cn(
-              'inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm transition',
-              showFilters
-                ? 'bg-ink-700 text-bone-50'
-                : 'bg-bone-100/60 text-ink-700 border border-bone-300/60 hover:bg-bone-100',
-            )}
+            aria-expanded={showFilters}
+            className={cn(showFilters ? 'cc-btn-secondary !border-sage-300 text-sage-700' : 'cc-btn-secondary')}
           >
             <Filter size={14} strokeWidth={1.5} />
             Filtros avançados
+            {showFilters ? <ChevronUp size={13} strokeWidth={1.5} /> : <ChevronDown size={13} strokeWidth={1.5} />}
           </button>
-        </div>
+        </Reveal>
 
         {/* KPIs */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -408,7 +408,7 @@ export default function AuditPage() {
           />
           <KpiCard
             icon={<UserIcon size={14} strokeWidth={1.5} />}
-            label="Por humanos"
+            label="Por pessoas"
             value={kpis.human}
             tone="sage"
           />
@@ -421,18 +421,18 @@ export default function AuditPage() {
         </div>
 
         {/* Search + chips */}
-        <div className="card-glass p-3 space-y-3">
+        <div className="glass rounded-[20px] p-3 md:p-4 space-y-3">
           {/* Search */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5 rounded-full bg-bone-100 px-4 py-2">
             <Search size={14} strokeWidth={1.5} className="text-ink-400 shrink-0" />
             <input
               placeholder="Buscar por código, tipo, ator ou conteúdo do evento…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="input !border-0 !bg-transparent !p-0 focus:!ring-0 focus:!shadow-none"
+              className="w-full bg-transparent border-0 p-0 text-sm text-ink-700 placeholder:text-ink-300 focus:outline-none focus:ring-0"
             />
             {search && (
-              <button onClick={() => setSearch('')} className="text-ink-400 hover:text-ink-700">
+              <button onClick={() => setSearch('')} className="text-ink-400 hover:text-ink-700 transition-colors" aria-label="Limpar busca">
                 <X size={14} strokeWidth={1.5} />
               </button>
             )}
@@ -465,20 +465,20 @@ export default function AuditPage() {
           {hasFilters && (
             <button
               onClick={clearFilters}
-              className="text-xs text-ink-500 hover:text-ink-700 inline-flex items-center gap-1"
+              className="cc-btn-ghost !px-3 !py-1 !text-xs"
             >
               <X size={11} strokeWidth={1.5} />
-              Limpar todos os filtros
+              Limpar filtros
             </button>
           )}
         </div>
 
         {/* Filtros avançados */}
         {showFilters && (
-          <div className="card-glass p-5 space-y-3">
+          <div className="glass-strong rounded-[20px] p-5 space-y-3 animate-slide-up">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
-                <label className="text-[11px] text-ink-600 mb-1 block">Tipo de evento específico</label>
+                <label className="cc-label">Tipo de evento específico</label>
                 <select
                   value={filters.event_type}
                   onChange={(e) => setFilters(p => ({ ...p, event_type: e.target.value }))}
@@ -494,7 +494,7 @@ export default function AuditPage() {
                 </select>
               </div>
               <div>
-                <label className="text-[11px] text-ink-600 mb-1 block">Entidade</label>
+                <label className="cc-label">Entidade</label>
                 <select
                   value={filters.entity_type}
                   onChange={(e) => setFilters(p => ({ ...p, entity_type: e.target.value }))}
@@ -505,7 +505,7 @@ export default function AuditPage() {
                 </select>
               </div>
               <div>
-                <label className="text-[11px] text-ink-600 mb-1 block">Usuário</label>
+                <label className="cc-label">Usuário</label>
                 <select
                   value={filters.actor_id}
                   onChange={(e) => setFilters(p => ({ ...p, actor_id: e.target.value }))}
@@ -518,7 +518,7 @@ export default function AuditPage() {
                 </select>
               </div>
               <div>
-                <label className="text-[11px] text-ink-600 mb-1 block">ID da entidade</label>
+                <label className="cc-label">ID da entidade</label>
                 <input
                   value={filters.entity_id}
                   onChange={(e) => setFilters(p => ({ ...p, entity_id: e.target.value }))}
@@ -527,7 +527,7 @@ export default function AuditPage() {
                 />
               </div>
               <div>
-                <label className="text-[11px] text-ink-600 mb-1 block">De</label>
+                <label className="cc-label">De</label>
                 <input
                   type="date"
                   value={filters.from_date}
@@ -536,7 +536,7 @@ export default function AuditPage() {
                 />
               </div>
               <div>
-                <label className="text-[11px] text-ink-600 mb-1 block">Até</label>
+                <label className="cc-label">Até</label>
                 <input
                   type="date"
                   value={filters.to_date}
@@ -550,16 +550,18 @@ export default function AuditPage() {
 
         {/* Lista timeline */}
         {loading ? (
-          <div className="card-glass p-12 text-center text-sm text-ink-500">Carregando…</div>
+          <div className="space-y-2" aria-busy="true">
+            <div className="h-8 w-48 rounded-full skeleton-shimmer" />
+            {[0, 1, 2, 3, 4].map(i => <div key={i} className="h-16 rounded-[20px] skeleton-shimmer ml-6" />)}
+            <p className="mono-label text-center pt-2">{t('common.loading')}</p>
+          </div>
         ) : filtered.length === 0 ? (
-          <div className="card-glass p-12 text-center">
-            <History size={32} strokeWidth={1.5} className="text-ink-300 mx-auto mb-3" />
-            <p className="font-display text-lg text-ink-700 mb-1.5">
-              {hasFilters ? 'Nenhum evento bate com os filtros.' : 'Nada por aqui ainda.'}
-            </p>
-            <p className="text-sm text-ink-500">
-              {hasFilters ? 'Ajuste a busca ou limpe os filtros.' : 'Eventos aparecem conforme o sistema é usado.'}
-            </p>
+          <div className="card-luxury">
+            <EmptyState
+              icon={<History size={28} strokeWidth={1.5} />}
+              title={hasFilters ? 'Nenhum evento nos filtros.' : 'Nada por aqui ainda.'}
+              description={hasFilters ? 'Ajuste a busca ou limpe os filtros.' : 'Eventos aparecem conforme o sistema é usado.'}
+            />
           </div>
         ) : (
           <div className="space-y-6">
@@ -569,17 +571,17 @@ export default function AuditPage() {
               return (
                 <div key={day}>
                   {/* Cabeçalho do dia */}
-                  <div className="flex items-center gap-3 mb-3 sticky top-0 z-10 bg-bone-50/85 backdrop-blur-xl py-2 -mx-2 px-2 rounded">
-                    <div className="inline-flex items-center gap-2 bg-ink-700 text-bone-50 px-3 py-1 rounded-full text-xs font-medium">
+                  <div className="glass-subtle !rounded-full flex items-center gap-3 mb-3 sticky top-2 z-10 py-1.5 pl-1.5 pr-4">
+                    <div className="inline-flex items-center gap-2 bg-ink-700 text-bone-50 dark:bg-bone-100/10 px-3 py-1 rounded-full text-xs font-medium">
                       <CalendarDays size={11} strokeWidth={1.5} />
                       {dayDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })}
                       {isToday && <span className="text-bone-50/70">· hoje</span>}
                     </div>
-                    <span className="text-[10px] uppercase tracking-wide text-ink-500 font-medium">
+                    <span className="mono-label">
                       {dayDate.toLocaleDateString(getBcpLocaleNow(), { weekday: 'long' })}
                     </span>
-                    <div className="flex-1 h-px bg-bone-300/40" />
-                    <span className="text-[11px] text-ink-500 tabular-nums">
+                    <div className="flex-1 cc-rule" />
+                    <span className="font-mono text-[11px] text-ink-400 tabular-nums">
                       {dayEvents.length} {dayEvents.length === 1 ? 'evento' : 'eventos'}
                     </span>
                   </div>
@@ -587,7 +589,7 @@ export default function AuditPage() {
                   {/* Timeline */}
                   <div className="relative pl-6">
                     {/* Linha vertical da timeline */}
-                    <div className="absolute left-[11px] top-2 bottom-2 w-px bg-bone-300/60" />
+                    <div className="absolute left-[11px] top-2 bottom-2 w-px bg-gradient-to-b from-sage-300/70 via-ink-300/25 to-transparent" />
 
                     <div className="space-y-2">
                       {dayEvents.map((e) => {
@@ -602,27 +604,31 @@ export default function AuditPage() {
                           <div key={e.id} className="relative">
                             {/* Dot na timeline */}
                             <div className={cn(
-                              'absolute -left-[18px] top-3 w-2.5 h-2.5 rounded-full ring-2 ring-bone-50',
+                              'absolute -left-[18px] top-4 w-2.5 h-2.5 rounded-full ring-[3px] ring-[color:var(--color-canvas)]',
                               tone.dot,
                             )} />
 
                             <div
                               className={cn(
-                                'card-glass cursor-pointer transition-all',
+                                'card-glass cursor-pointer',
                                 expanded && 'ring-1',
                                 expanded && tone.ring,
                               )}
                               onClick={() => setExpandedId(expanded ? null : e.id)}
+                              role="button"
+                              tabIndex={0}
+                              aria-expanded={expanded}
+                              onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setExpandedId(expanded ? null : e.id) } }}
                             >
                               <div className="p-3 flex items-center gap-3 flex-wrap">
                                 {/* Time */}
-                                <span className="text-[10px] font-mono text-ink-500 w-12 shrink-0">
+                                <span className="text-[11px] font-mono tabular-nums text-ink-400 w-12 shrink-0">
                                   {new Date(e.created_at).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}
                                 </span>
 
                                 {/* Icon */}
                                 <div className={cn(
-                                  'w-8 h-8 rounded-lg flex items-center justify-center shrink-0',
+                                  'w-8 h-8 rounded-full flex items-center justify-center shrink-0',
                                   tone.iconBg,
                                 )}>
                                   <Icon size={14} strokeWidth={1.5} />
@@ -634,11 +640,11 @@ export default function AuditPage() {
                                     <span className={cn('text-[11px] px-2 py-0.5 rounded-full font-medium', tone.pill)}>
                                       {cfg.label}
                                     </span>
-                                    <span className="text-[11px] text-ink-500 inline-flex items-center gap-1">
+                                    <span className="text-[11px] text-ink-400 inline-flex items-center gap-1">
                                       {isHuman ? (
                                         <>
                                           <UserIcon size={10} strokeWidth={1.5} />
-                                          {e.actor_name ?? 'usuário'}
+                                          {e.actor_name ?? 'equipe'}
                                         </>
                                       ) : (
                                         <>
@@ -649,31 +655,31 @@ export default function AuditPage() {
                                     </span>
                                   </div>
                                   {/* Mostra label humanizado, não ID crú */}
-                                  <div className="text-xs text-ink-700 truncate">
+                                  <div className="text-[13px] text-ink-700 truncate">
                                     {e.entity_label ?? `${e.entity_type} · ${e.entity_id.slice(0, 8)}`}
                                   </div>
                                 </div>
 
                                 {/* Expand icon */}
                                 {payloadEntries.length > 0 && (
-                                  <span className="shrink-0">
-                                    {expanded
-                                      ? <ChevronUp size={13} strokeWidth={1.5} className="text-ink-400" />
-                                      : <ChevronDown size={13} strokeWidth={1.5} className="text-ink-400" />}
-                                  </span>
+                                  <ChevronDown
+                                    size={14}
+                                    strokeWidth={1.5}
+                                    className={cn('shrink-0 text-ink-400 transition-transform duration-mh-base ease-mh', expanded && 'rotate-180')}
+                                  />
                                 )}
                               </div>
 
                               {/* Payload formatado */}
                               {expanded && payloadEntries.length > 0 && (
-                                <div className="border-t border-bone-300/40 px-3 py-2.5 bg-bone-100/30">
+                                <div className="border-t border-cc-border px-4 py-3 bg-bone-100 rounded-b-[20px] animate-fade-in">
                                   <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1.5">
                                     {payloadEntries.map(({ key, value }) => (
                                       <div key={key} className="flex items-baseline gap-2 text-xs">
-                                        <span className="text-[10px] uppercase tracking-wide text-ink-500 min-w-[80px] shrink-0">
+                                        <span className="mono-label min-w-[96px] shrink-0">
                                           {key}
                                         </span>
-                                        <span className="text-ink-700 font-mono break-all">{value}</span>
+                                        <span className="text-ink-700 font-mono tabular-nums break-all">{value}</span>
                                       </div>
                                     ))}
                                   </div>
@@ -709,12 +715,12 @@ function KpiCard({
     : tone === 'neutral' ? 'text-ink-500'
     : 'text-ink-700'
   return (
-    <div className="card-glass p-3">
-      <div className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-ink-500 mb-1">
-        {icon}
+    <div className={cn('card-luxury p-4', tone === 'alert' && '!border-status-alert-border')}>
+      <div className="flex items-center gap-1.5 kicker !text-[10px]">
+        <span className="text-ink-400">{icon}</span>
         <span>{label}</span>
       </div>
-      <div className={cn('font-display text-2xl tabular-nums', colorClass)}>{value}</div>
+      <CountUp value={value} className={cn('block font-display text-[30px] leading-none tabular-nums mt-2.5', colorClass)} />
     </div>
   )
 }
@@ -731,18 +737,19 @@ function CategoryChip({
   return (
     <button
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
-        'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs whitespace-nowrap transition',
+        'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs whitespace-nowrap border tap-press transition-colors duration-mh-fast ease-mh',
         active
-          ? 'bg-ink-700 text-bone-50'
-          : 'bg-bone-100/60 text-ink-600 hover:bg-bone-100 border border-bone-300/40',
+          ? 'mh-nav-pill text-ink-700'
+          : 'border-transparent text-ink-500 hover:text-ink-700 hover:bg-sage-500/10',
       )}
     >
       {icon}
       <span>{label}</span>
       <span className={cn(
-        'text-[10px] font-mono tabular-nums px-1.5 rounded',
-        active ? 'bg-bone-50/20' : 'bg-bone-200/60',
+        'text-[10px] font-mono tabular-nums px-1.5 rounded-full',
+        active ? 'bg-sage-100 text-sage-700' : 'bg-bone-200 text-ink-500',
       )}>
         {count}
       </span>

@@ -88,16 +88,14 @@ async function checkServices(): Promise<boolean> {
 }
 
 function Dot({ ok, label, href }: { ok: boolean; label: string; href?: string }) {
-  // Sage for ok, clay-500 for down. Subtle pulse on the good state so the
-  // row feels alive without being noisy.
-  const dotClass = ok
-    ? 'bg-sage-500 shadow-[0_0_0_3px_rgba(62,84,53,0.12)] animate-pulse'
-    : 'bg-clay-500 shadow-[0_0_0_3px_rgba(176,107,67,0.18)]'
+  // Verde de status quando ok, vermelho pulsante quando fora. O rótulo
+  // acompanha sempre — cor nunca é a única pista.
   const content = (
     <span className="inline-flex items-center gap-1.5">
-      <span className={`w-2 h-2 rounded-full ${dotClass}`} />
-      <span className={`font-mono text-[11px] ${ok ? 'text-ink-400' : 'text-clay-500'}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${ok ? 'status-dot-green' : 'status-dot-red'}`} />
+      <span className={`font-mono text-[11px] ${ok ? 'text-ink-400' : 'text-alert-soft'}`}>
         {label}
+        {ok ? '' : ' · fora'}
       </span>
     </span>
   )
@@ -119,16 +117,16 @@ export async function HealthBadge() {
     downCount === 0 ? 'Online' : downCount === 1 ? 'Degradado' : 'Offline'
   const summaryTone =
     downCount === 0
-      ? 'bg-sage-500 shadow-[0_0_0_3px_rgba(62,84,53,0.12)] animate-pulse'
+      ? 'status-dot-green animate-pulse-gentle'
       : downCount === 1
-      ? 'bg-clay-300 shadow-[0_0_0_3px_rgba(204,139,98,0.18)]'
-      : 'bg-clay-500 shadow-[0_0_0_3px_rgba(176,107,67,0.24)]'
+      ? 'status-dot-yellow'
+      : 'status-dot-red'
 
   return (
-    <div className="flex items-center gap-4 flex-wrap">
+    <div className="inline-flex items-center gap-3.5 flex-wrap glass-subtle !rounded-full pl-3 pr-4 py-1.5">
       <span className="inline-flex items-center gap-2">
-        <span className={`w-2.5 h-2.5 rounded-full ${summaryTone}`} />
-        <span className="cc-kicker">{summaryLabel}</span>
+        <span className={`w-2 h-2 rounded-full ${summaryTone}`} />
+        <span className="cc-kicker text-ink-700">{summaryLabel}</span>
       </span>
       <span className="h-3 w-px bg-bone-300" aria-hidden />
       <Dot ok={appOk} label="app" />

@@ -6,17 +6,20 @@
 //   3. Pre-arrival D-1 — idem pra check-in amanhã
 //   4. Post-stay survey D+1 — gera + envia survey link pra checkouts de ontem
 //
-// Não envia mensagens via provider externo (sem credenciais ainda).
-// Cria rows em reservation_communications status='queued' que ficam
-// visíveis no detalhe da reserva e podem ser disparadas manualmente
-// pelo recepcionista no WhatsApp (já temos o botão).
-//
-// Quando creds Twilio/SendGrid chegarem, adiciona o envio real aqui.
+// Cria rows em reservation_communications status='queued' e, no fim,
+// despacha a fila pelos canais conectados do hotel (WhatsApp Cloud API,
+// Resend, Zenvia) via sendGuestMessage — ver
+// src/lib/integrations/messaging/queue.server.ts. Sem credenciais, os
+// itens continuam 'queued' (visíveis no detalhe da reserva, disparados
+// manualmente pela recepção no botão do WhatsApp), como antes.
 //
 // Auth: Vercel Cron envia header Authorization: Bearer <CRON_SECRET>.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { noStoreFetch } from '@/lib/supabase'
+import { appUrl } from '@/lib/appUrl'
+import { dispatchQueuedCommunications, type DispatchSummary } from '@/lib/integrations/messaging/queue.server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -52,8 +55,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 
+  // no-store: rota GET-only — sem isto o Next 14 guarda as RPCs no Data Cache (QA 2026-12)
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
     auth: { persistSession: false },
+    global: { fetch: noStoreFetch },
   })
 
   const today = new Date()
@@ -234,7 +239,7 @@ export async function GET(req: NextRequest) {
       if (!guest || !guest.phone) continue
       const firstName = guest.full_name?.split(' ')[0] ?? 'visitante'
       const hotelName = prop?.name ?? 'hotel'
-      const url = `${process.env.NEXT_PUBLIC_DOMUS_URL ?? 'https://domus-nu-three.vercel.app'}/book/survey/${token}`
+      const url = `${appUrl()}/book/survey/${token}`
       const content = `Olá ${firstName}, esperamos que sua estadia no ${hotelName} tenha sido ótima. Sua opinião nos ajuda muito — leva 30 segundos: ${url}`
 
       await supabase.from('reservation_communications').insert({
@@ -252,6 +257,14 @@ export async function GET(req: NextRequest) {
     }
   } catch (e) {
     summary.errors.push(`survey: ${e instanceof Error ? e.message : String(e)}`)
+  }
+
+  // ─── 3b. Despacho da fila de mensagens ──────────────────────────────
+  let dispatch: DispatchSummary | null = null
+  try {
+    dispatch = await dispatchQueuedCommunications()
+  } catch (e) {
+    summary.errors.push(`dispatch: ${e instanceof Error ? e.message : String(e)}`)
   }
 
   // ─── 4. MyAllocator sync stub (placeholder) ─────────────────────────
@@ -273,5 +286,6 @@ export async function GET(req: NextRequest) {
     ok: true,
     ran_at: new Date().toISOString(),
     summary,
+    dispatch,
   })
 }

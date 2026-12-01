@@ -10,9 +10,8 @@
  * Auth: cookie Supabase. property_id deve estar nas memberships do user.
  */
 import { NextRequest, NextResponse } from 'next/server'
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import { getServiceClient } from '@/lib/supabase'
+import { requirePropertyRole } from '@/lib/integrations/channels/session.server'
 import { vendorAuthenticate, isMockMode } from '@/lib/integrations/myallocator'
 
 type Body = {
@@ -33,25 +32,10 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  // Auth check via cookie
-  const cookieStore = cookies()
-  const auth = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } },
-  )
-  const { data: { user } } = await auth.auth.getUser()
-  if (!user) return NextResponse.json({ ok: false, error: 'unauthenticated' }, { status: 401 })
 
-  // Confirma que user é membro da property
+  const gate = await requirePropertyRole(body.property_id, ['owner', 'manager'])
+  if ('response' in gate) return gate.response
   const svc = getServiceClient()
-  const { data: mem } = await svc
-    .from('property_memberships')
-    .select('property_id')
-    .eq('auth_user_id', user.id)
-    .eq('property_id', body.property_id)
-    .maybeSingle()
-  if (!mem) return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
 
   // Valida creds com MyAllocator (skip se mock mode mas registra)
   const start = Date.now()
@@ -78,7 +62,7 @@ export async function POST(request: NextRequest) {
         credentials: { pin: body.pin, ota_property_id: body.ota_property_id },
         status: isMockMode() ? 'pending' : 'connected',
         last_sync_at: null,
-        last_error: isMockMode() ? 'Vendor credentials not configured on Domus side (mock mode)' : null,
+        last_error: isMockMode() ? 'Vendor credentials not configured on Mobius Hotel side (mock mode)' : null,
         last_error_at: isMockMode() ? new Date().toISOString() : null,
         updated_at: new Date().toISOString(),
       },

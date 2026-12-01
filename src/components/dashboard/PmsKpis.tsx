@@ -2,12 +2,13 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { BedDouble, LogIn, LogOut, Wallet, TrendingUp } from 'lucide-react'
+import { BedDouble, LogIn, LogOut, Wallet, TrendingUp, ChevronRight } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { cn } from '@/lib/utils'
+import { CountUp } from '@/components/fx/Motion'
 
 type Kpis = {
   rooms: number
@@ -111,72 +112,76 @@ export function PmsKpis() {
   if (error) {
     return (
       <section>
-        <h2 className="font-display text-lg text-ink-600 mb-3">{t('manager.pmsToday')}</h2>
-        <div className="card-luxury p-4 text-sm text-status-alert">{error}</div>
+        <KpiHeader title={t('manager.pmsToday')} linkLabel={t('manager.pmsSeeReservations')} />
+        <div role="alert" className="card-luxury p-5 flex items-start gap-3">
+          <span aria-hidden className="mt-1 h-2 w-2 shrink-0 rounded-full bg-mh-alert-critical" />
+          <div className="min-w-0">
+            <p className="text-sm text-ink-700">Não foi possível carregar os indicadores. Tente de novo em um momento.</p>
+            <p className="mono-label mt-1.5 truncate">código · {error}</p>
+          </div>
+        </div>
       </section>
     )
   }
 
-  const occLabel = loading || !kpis ? '—' : `${kpis.occupancyPct.toFixed(0)}%`
-  const occSub = loading || !kpis ? '' : `${kpis.inHouse}/${kpis.rooms} ${t('manager.kpiRooms')}`
-  const adrLabel = loading || !kpis ? '—' : formatBRL(kpis.adr7d)
-  const revparLabel = loading || !kpis ? '—' : formatBRL(kpis.revpar7d)
-  const arrivalsLabel = loading || !kpis ? '—' : String(kpis.arrivals)
-  const departuresLabel = loading || !kpis ? '—' : String(kpis.departures)
-  const outstandingLabel = loading || !kpis ? '—' : formatBRL(kpis.outstanding)
+  const ready = !loading && !!kpis
+  const pct = (n: number) => `${Math.round(n)}%`
+  const brl = (n: number) => formatBRL(n)
+  const int = (n: number) => String(Math.round(n))
 
   return (
     <section>
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="font-display text-lg text-ink-600">{t('manager.pmsToday')}</h2>
-        <Link href="/manager/reservations" className="text-xs text-sage-500 hover:text-sage-600">
-          {t('manager.pmsSeeReservations')}
-        </Link>
-      </div>
+      <KpiHeader title={t('manager.pmsToday')} linkLabel={t('manager.pmsSeeReservations')} />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiCard
-          icon={<BedDouble size={20} strokeWidth={1.5} />}
+          icon={<BedDouble size={18} strokeWidth={1.5} />}
           label={t('manager.kpiOccupancy')}
-          value={occLabel}
-          sublabel={occSub}
+          value={ready ? kpis.occupancyPct : null}
+          format={pct}
+          sublabel={ready ? `${kpis.inHouse}/${kpis.rooms} ${t('manager.kpiRooms')}` : ''}
           color={occColor}
           href="/manager/rooms"
         />
         <KpiCard
-          icon={<LogIn size={20} strokeWidth={1.5} />}
+          icon={<LogIn size={18} strokeWidth={1.5} />}
           label={t('manager.kpiArrivals')}
-          value={arrivalsLabel}
+          value={ready ? kpis.arrivals : null}
+          format={int}
           sublabel={t('manager.kpiToday')}
           color={kpis && kpis.arrivals > 0 ? 'yellow' : 'default'}
           href="/manager/reservations"
         />
         <KpiCard
-          icon={<LogOut size={20} strokeWidth={1.5} />}
+          icon={<LogOut size={18} strokeWidth={1.5} />}
           label={t('manager.kpiDepartures')}
-          value={departuresLabel}
+          value={ready ? kpis.departures : null}
+          format={int}
           sublabel={t('manager.kpiToday')}
           color={kpis && kpis.departures > 0 ? 'yellow' : 'default'}
           href="/manager/reservations"
         />
         <KpiCard
-          icon={<Wallet size={20} strokeWidth={1.5} />}
+          icon={<Wallet size={18} strokeWidth={1.5} />}
           label={t('manager.kpiOutstanding')}
-          value={outstandingLabel}
+          value={ready ? kpis.outstanding : null}
+          format={brl}
           sublabel={t('manager.kpiOpenFolios')}
           color={kpis && kpis.outstanding > 0 ? 'yellow' : 'green'}
           href="/manager/reservations"
         />
         <KpiCard
-          icon={<TrendingUp size={20} strokeWidth={1.5} />}
+          icon={<TrendingUp size={18} strokeWidth={1.5} />}
           label={t('manager.kpiAdr')}
-          value={adrLabel}
+          value={ready ? kpis.adr7d : null}
+          format={brl}
           sublabel={t('manager.kpiLast7Days')}
           color="default"
         />
         <KpiCard
-          icon={<TrendingUp size={20} strokeWidth={1.5} />}
+          icon={<TrendingUp size={18} strokeWidth={1.5} />}
           label={t('manager.kpiRevpar')}
-          value={revparLabel}
+          value={ready ? kpis.revpar7d : null}
+          format={brl}
           sublabel={t('manager.kpiLast7Days')}
           color="default"
         />
@@ -185,12 +190,32 @@ export function PmsKpis() {
   )
 }
 
+function KpiHeader({ title, linkLabel }: { title: string; linkLabel: string }) {
+  return (
+    <div className="flex items-end justify-between gap-3 mb-3">
+      <div>
+        <p className="kicker mb-1">PMS</p>
+        <h2 className="font-display text-[22px] leading-tight tracking-[-0.02em] text-ink-700">{title}</h2>
+      </div>
+      <Link
+        href="/manager/reservations"
+        className="group inline-flex items-center gap-1 text-xs text-sage-600 hover:text-sage-500 transition-colors duration-mh-fast ease-mh"
+      >
+        {linkLabel}
+        <ChevronRight size={12} strokeWidth={1.5} className="transition-transform duration-mh-fast ease-mh group-hover:translate-x-0.5" />
+      </Link>
+    </div>
+  )
+}
+
 function KpiCard({
-  icon, label, value, sublabel, color = 'default', href,
+  icon, label, value, format, sublabel, color = 'default', href,
 }: {
   icon: React.ReactNode
   label: string
-  value: string
+  /** null = carregando (skeleton) */
+  value: number | null
+  format: (n: number) => string
   sublabel?: string
   color?: 'default' | 'green' | 'yellow' | 'red'
   href?: string
@@ -203,16 +228,24 @@ function KpiCard({
 
   const content = (
     <>
-      <span className="text-ink-400 mb-2 block">{icon}</span>
-      <p className={cn('font-display text-2xl font-medium', valueColor)}>{value}</p>
-      <p className="text-xs text-ink-500 mt-0.5 font-medium">{label}</p>
-      {sublabel && <p className="text-xs text-ink-400 mt-0.5">{sublabel}</p>}
+      <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bone-100 text-ink-400">
+        {icon}
+      </span>
+      {value === null ? (
+        <span aria-hidden className="skeleton-shimmer block h-7 w-20 rounded-full bg-bone-100" />
+      ) : (
+        <p className={cn('font-display text-[28px] leading-none tracking-[-0.02em] tabular-nums', valueColor)}>
+          <CountUp value={value} format={format} />
+        </p>
+      )}
+      <p className="text-xs text-ink-500 mt-2 font-medium">{label}</p>
+      {sublabel ? <p className="mono-label mt-1 !text-[10.5px]">{sublabel}</p> : null}
     </>
   )
 
   if (href) {
     return (
-      <Link href={href} className="card-luxury p-4 hover:shadow-luxury-md transition-shadow">
+      <Link href={href} className="card-luxury p-4 block hover:border-sage-300/60">
         {content}
       </Link>
     )

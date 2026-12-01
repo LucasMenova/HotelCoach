@@ -1,12 +1,16 @@
 'use client'
 
 /**
- * Möbius logo — SVG inline.
+ * Möbius logo — lockup do Mobius Drive (módulo de mobilidade do Mobius Hotel).
  *
  * Brandbook v2.0 · 01.2026 §03 (Identidade · Marca Primária):
  *   "Duas hastes verticais formam o M. A diagonal central é uma fita
  *    Möbius torcida que cruza entre elas. O ponto exato da torção é
  *    marcado por um pequeno bloco — a única assinatura."
+ *
+ * O monograma é o mesmo `<MobiusMark>` do Mobius Hotel (fonte única do
+ * desenho); este componente só resolve as cores por tema de fundo e
+ * monta o lockup com o wordmark.
  *
  * Princípios respeitados:
  *   - Lockup é lei: monograma + wordmark sempre juntos (variant default)
@@ -14,23 +18,35 @@
  *   - Sem ®, sem TM, sem ∞
  *   - Geometria, não decoração
  */
+import { MobiusMark } from './MobiusMark'
 
 type MobiusLogoProps = {
   variant?: 'lockup' | 'monogram' | 'wordmark'
+  /** Cor do fundo onde o logo está aplicado. */
   theme?: 'petroleo' | 'marfim' | 'ember'
   size?: number
   className?: string
+  /** Descritor opcional em mono ao lado do wordmark (ex.: "Drive"). */
+  descriptor?: string
+  /** Desenha o monograma na entrada (respeita reduced motion). */
+  animated?: boolean
 }
 
-const COLOR_BG = {
-  petroleo: '#0E2A33',
-  marfim:   '#EDE4D3',
-  ember:    '#D9621C',
-}
 const COLOR_FG = {
   petroleo: '#EDE4D3', // marfim sobre petróleo
   marfim:   '#0E2A33', // petróleo sobre marfim
   ember:    '#0E2A33', // petróleo sobre ember (bem mínimo)
+}
+const COLOR_MUTED = {
+  petroleo: 'rgba(237, 228, 211, 0.6)',
+  marfim:   'rgba(14, 42, 51, 0.62)',
+  ember:    'rgba(14, 42, 51, 0.7)',
+}
+// Ember é sempre o acento da torção; sobre fundo ember o bloco vira petróleo.
+const ACCENT = {
+  petroleo: '#D9621C',
+  marfim:   '#D9621C',
+  ember:    '#0E2A33',
 }
 
 export function MobiusLogo({
@@ -38,87 +54,44 @@ export function MobiusLogo({
   theme = 'petroleo',
   size = 32,
   className = '',
+  descriptor,
+  animated = false,
 }: MobiusLogoProps) {
   const fg = COLOR_FG[theme]
-  const accent = '#D9621C' // ember sempre acento
+  const label = descriptor ? `Möbius ${descriptor}` : 'Möbius'
 
   const monogram = (
-    <svg
-      viewBox="0 0 48 48"
-      width={size}
-      height={size}
-      xmlns="http://www.w3.org/2000/svg"
-      className="shrink-0"
-      aria-label="Möbius monogram"
-    >
-      {/* Haste esquerda */}
-      <line
-        x1="9" y1="6" x2="9" y2="42"
-        stroke={fg}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-      {/* Haste direita */}
-      <line
-        x1="39" y1="6" x2="39" y2="42"
-        stroke={fg}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-      {/* Fita Möbius — diagonal esquerda descendo */}
-      <path
-        d="M 9 6 Q 16 18 24 24"
-        stroke={fg}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        fill="none"
-      />
-      {/* Fita Möbius — torção (mais leve, atrás) */}
-      <path
-        d="M 24 24 Q 32 30 39 42"
-        stroke={fg}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        fill="none"
-        opacity="0.42"
-      />
-      {/* Diagonal frontal — depois da torção */}
-      <path
-        d="M 9 42 Q 16 30 24 24"
-        stroke={fg}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        fill="none"
-        opacity="0.42"
-      />
-      <path
-        d="M 24 24 Q 32 18 39 6"
-        stroke={fg}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        fill="none"
-      />
-      {/* Bloco da torção — única assinatura, em ember */}
-      <rect
-        x="22" y="22" width="4" height="4"
-        fill={accent}
-        rx="0.5"
-      />
-    </svg>
+    <MobiusMark size={size} color={fg} accent={ACCENT[theme]} animated={animated} title={label} />
   )
 
   const wordmark = (
-    <span
-      style={{
-        fontFamily: "'Fraunces', ui-serif, Georgia, serif",
-        fontWeight: 400,
-        fontSize: size * 0.78,
-        letterSpacing: '-0.01em',
-        color: fg,
-        lineHeight: 1,
-      }}
-    >
-      Möbius
+    <span className="inline-flex items-baseline" style={{ gap: size * 0.22, lineHeight: 1 }}>
+      <span
+        className="wordmark"
+        style={{
+          fontFamily: "'Fraunces', ui-serif, Georgia, serif",
+          fontWeight: 400,
+          fontSize: size * 0.78,
+          letterSpacing: '-0.01em',
+          color: fg,
+          lineHeight: 1,
+        }}
+      >
+        Möbius
+      </span>
+      {descriptor ? (
+        <span
+          style={{
+            fontFamily: "'JetBrains Mono', 'IBM Plex Mono', ui-monospace, monospace",
+            fontSize: Math.max(9, size * 0.26),
+            letterSpacing: '0.18em',
+            textTransform: 'uppercase',
+            color: COLOR_MUTED[theme],
+          }}
+        >
+          {descriptor}
+        </span>
+      ) : null}
     </span>
   )
 
@@ -126,7 +99,7 @@ export function MobiusLogo({
     return <span className={className}>{monogram}</span>
   }
   if (variant === 'wordmark') {
-    return <span className={className}>{wordmark}</span>
+    return <span className={className} aria-label={label}>{wordmark}</span>
   }
   // lockup default — 4u clear-space (= ~size * 0.33)
   return (

@@ -20,23 +20,26 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import {
   TrendingUp, BedDouble, Percent, Download, FileText,
-  Calendar, Users, AlertCircle,
+  Users, AlertCircle, ArrowLeft,
 } from 'lucide-react'
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  LineChart, Line, PieChart, Pie, Cell, Legend,
+  AreaChart, Area, PieChart, Pie, Cell, Legend,
 } from 'recharts'
 import Header from '@/components/layout/Header'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { CountUp, Reveal } from '@/components/fx/Motion'
+import { GlassTooltip, useGlassChart } from '../_components/chart-kit'
 import { useAuth } from '@/contexts/AuthContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { exportCsv, exportPdf } from '@/lib/export'
 
-import { getBcpLocaleNow } from '@/lib/utils'
-const CHART_COLORS = ['#3E5435', '#CC8B62', '#A66B47', '#6B6B5F', '#C9D0BD', '#1C1C17']
+import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 const fmtBRL = (n: number) =>
   n.toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
@@ -79,6 +82,11 @@ const RANGES = [
   { id: 'ytd',  label: 'Ano' },
 ]
 
+const MEAL_PLAN_LABEL: Record<string, string> = {
+  ep: 'Só hospedagem (EP)', cp: 'Café da manhã (CP)', map: 'Meia pensão (MAP)',
+  ap: 'Pensão completa (AP)', ai: 'All inclusive', unknown: 'Sem tarifa',
+}
+
 function getDateRange(rangeId: string): { start: string; end: string } {
   const today = new Date(); today.setHours(0,0,0,0)
   const end = new Date(today)
@@ -105,19 +113,22 @@ export default function AnalyticsPage() {
   const [guests, setGuests] = useState<GuestRow[]>([])
   const [channels, setChannels] = useState<ChannelRow[]>([])
   const [cancels, setCancels] = useState<CancelStats | null>(null)
+  const [mealPlans, setMealPlans] = useState<Array<{ meal_plan: string; count: number; revenue: number }>>([])
 
   const load = useCallback(async () => {
     if (!propertyId) return
     setLoading(true)
+    try {
     const { start, end } = getDateRange(range)
     const year = new Date().getFullYear()
 
-    const [a, b, c, d, e] = await Promise.all([
+    const [a, b, c, d, e, f] = await Promise.all([
       supabase.rpc('analytics_revpar_adr', { p_property_id: propertyId, p_start_date: start, p_end_date: end }),
       supabase.rpc('analytics_occupancy_history', { p_property_id: propertyId, p_year: year }),
       supabase.rpc('analytics_top_guests', { p_property_id: propertyId, p_limit: 10, p_order_by: 'spend' }),
       supabase.rpc('analytics_revenue_by_channel', { p_property_id: propertyId, p_start_date: start, p_end_date: end }),
       supabase.rpc('analytics_cancellations', { p_property_id: propertyId, p_start_date: start, p_end_date: end }),
+      supabase.rpc('analytics_meal_plan_breakdown', { p_property_id: propertyId, p_date_from: start, p_date_to: end }),
     ])
 
     if (a.data?.ok) setRevpar(a.data)
@@ -125,8 +136,10 @@ export default function AnalyticsPage() {
     if (c.data?.ok) setGuests(c.data.guests ?? [])
     if (d.data?.ok) setChannels(d.data.channels ?? [])
     if (e.data?.ok) setCancels(e.data)
-
-    setLoading(false)
+    setMealPlans(f.data?.ok ? (f.data.by_meal_plan ?? []) : [])
+    } finally {
+      setLoading(false)
+    }
   }, [propertyId, range])
 
   usePageBootstrap(load, setLoading)
@@ -169,28 +182,40 @@ export default function AnalyticsPage() {
     })
   }
 
+  const chart = useGlassChart()
+  const { c } = chart
+  /** Cor fixa por status (a cor acompanha a entidade, não a posição). */
+  const statusColor = (name: string) =>
+    name === 'Confirmadas' ? c.verdigris :
+    name === 'Check-in'    ? c.series[2] :
+    name === 'Check-out'   ? c.petroleo :
+    name === 'Canceladas'  ? c.ember :
+    name === 'No-show'     ? c.negative :
+    c.marfim
+
   return (
     <div className="page-enter">
       <Header title="Relatórios analíticos" />
-      <div className="mx-auto max-w-7xl px-6 md:px-10 py-6 space-y-6">
-        <div className="flex items-end justify-between gap-4 flex-wrap">
-          <div>
-            <h1 className="font-display text-3xl text-ink-700 dark:text-bone-50">Relatórios</h1>
-            <p className="kicker text-ink-400 dark:text-bone-300 mt-1">
-              RevPAR · ADR · Ocupação · Receita por canal
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
+      <div className="mx-auto max-w-7xl px-5 md:px-10 py-8 space-y-7">
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <Reveal className="min-w-0 max-w-2xl">
+            <Link href="/manager/reports"
+              className="inline-flex items-center gap-1.5 text-sm text-ink-400 hover:text-ink-700 transition-colors duration-mh-fast mb-4">
+              <ArrowLeft size={14} strokeWidth={1.5} /> Relatórios
+            </Link>
+            <p className="kicker mb-3">Receita · analíticos</p>
+            <h1 className="font-display text-ink-700 text-mh-display-m lg:text-mh-display-l">Analíticos</h1>
+            <p className="mono-label mt-3">RevPAR · ADR · ocupação · receita por canal</p>
+          </Reveal>
+          <div role="tablist" aria-label="Período" className="glass-subtle inline-flex flex-wrap gap-1 rounded-[22px] p-1 self-start md:self-auto">
             {RANGES.map(r => (
               <button
                 key={r.id}
                 type="button"
+                role="tab"
+                aria-selected={range === r.id}
                 onClick={() => setRange(r.id)}
-                className={`px-3 py-1.5 text-xs rounded-full border ${
-                  range === r.id
-                    ? 'bg-sage-500 text-bone-50 border-sage-500'
-                    : 'bg-white dark:bg-ink-600 border-bone-300 dark:border-ink-500 text-ink-700 dark:text-bone-50'
-                }`}
+                className={cn(SEG_BTN, range === r.id ? SEG_ON : SEG_OFF)}
               >
                 {r.label}
               </button>
@@ -199,193 +224,346 @@ export default function AnalyticsPage() {
         </div>
 
         {/* KPIs */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <KpiCard
-            icon={<TrendingUp size={18} strokeWidth={1.5} />}
+            icon={<TrendingUp size={16} strokeWidth={1.5} />}
             label="RevPAR"
-            value={revpar ? fmtBRL(revpar.revpar) : '—'}
+            value={revpar ? revpar.revpar : null}
+            format={fmtBRL}
             sub={revpar ? `${revpar.period_days} dias · ${fmtBRL(revpar.total_revenue)} total` : ''}
             loading={loading}
+            emphasis
           />
           <KpiCard
-            icon={<BedDouble size={18} strokeWidth={1.5} />}
+            icon={<BedDouble size={16} strokeWidth={1.5} />}
             label="ADR"
-            value={revpar ? fmtBRL(revpar.adr) : '—'}
-            sub={revpar ? `${revpar.room_nights_sold} room nights vendidos` : ''}
+            value={revpar ? revpar.adr : null}
+            format={fmtBRL}
+            sub={revpar ? `${revpar.room_nights_sold} room nights vendidas` : ''}
             loading={loading}
           />
           <KpiCard
-            icon={<Percent size={18} strokeWidth={1.5} />}
+            icon={<Percent size={16} strokeWidth={1.5} />}
             label="Ocupação"
-            value={revpar ? fmtPct(revpar.occupancy_pct) : '—'}
-            sub={revpar ? `${revpar.room_nights_sold}/${revpar.room_nights_available} noites` : ''}
+            value={revpar ? revpar.occupancy_pct : null}
+            format={fmtPct}
+            sub={revpar ? `${revpar.room_nights_sold} de ${revpar.room_nights_available} noites` : ''}
             loading={loading}
           />
         </div>
 
-        {/* Histórico mensal */}
-        <div className="card-luxury p-6">
-          <h2 className="font-display text-lg text-ink-700 dark:text-bone-50 mb-4">
-            Ocupação mensal (ano corrente)
-          </h2>
-          <div style={{ height: 320 }}>
-            <ResponsiveContainer>
-              <LineChart data={history} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E6E3DA" />
-                <XAxis dataKey="month_label" stroke="#9C9C8E" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="left" stroke="#9C9C8E" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="right" orientation="right" stroke="#9C9C8E" tick={{ fontSize: 11 }} />
-                <Tooltip
-                  contentStyle={{ background: '#FBF9F5', border: '1px solid #E6E3DA', borderRadius: 10 }}
-                  formatter={(v: number, name: string) =>
-                    name === 'occupancy_pct' ? [`${v}%`, 'Ocupação'] :
-                    name === 'revenue' ? [fmtBRL(v), 'Receita'] :
-                    [v, name]
-                  }
-                />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Line yAxisId="left" type="monotone" dataKey="occupancy_pct" stroke={CHART_COLORS[0]} name="Ocupação %" />
-                <Line yAxisId="right" type="monotone" dataKey="revenue" stroke={CHART_COLORS[1]} name="Receita" />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Receita por canal + Status reservas */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="card-luxury p-6">
-            <h2 className="font-display text-lg text-ink-700 dark:text-bone-50 mb-4">Receita por canal</h2>
-            {channels.length === 0 ? (
-              <div className="text-sm text-ink-400">Sem reservas no período.</div>
+        {/* Histórico mensal — dois gráficos, um eixo cada */}
+        <Reveal delay={0.1} className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <Panel kicker={`Ocupação · ${new Date().getFullYear()}`} title="Ocupação mensal" meta="% dos quartos">
+            {history.length === 0 ? (
+              <ChartEmpty loading={loading} />
             ) : (
-              <div style={{ height: 280 }}>
-                <ResponsiveContainer>
-                  <BarChart data={channels} layout="vertical" margin={{ top: 8, right: 16, left: 16, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E6E3DA" />
-                    <XAxis type="number" stroke="#9C9C8E" tick={{ fontSize: 11 }} tickFormatter={(v) => `R$${(v/1000).toFixed(0)}k`} />
-                    <YAxis type="category" dataKey="channel" stroke="#9C9C8E" tick={{ fontSize: 11 }} width={100} />
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={history} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="mh-an-occ" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={c.verdigris} stopOpacity={0.3} />
+                        <stop offset="100%" stopColor={c.verdigris} stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid {...chart.grid} />
+                    <XAxis dataKey="month_label" {...chart.axis} />
+                    <YAxis {...chart.axis} tickFormatter={v => `${v}%`} domain={[0, 100]} />
                     <Tooltip
-                      contentStyle={{ background: '#FBF9F5', border: '1px solid #E6E3DA', borderRadius: 10 }}
+                      content={<GlassTooltip />}
+                      cursor={chart.lineCursor}
+                      formatter={(v: number) => [`${v}%`, 'Ocupação']}
+                    />
+                    <Area type="monotone" dataKey="occupancy_pct" stroke={c.verdigris} strokeWidth={2} fill="url(#mh-an-occ)"
+                      dot={{ r: 3, fill: c.verdigris, strokeWidth: 0 }}
+                      activeDot={{ r: 5, fill: c.ember, strokeWidth: 2, stroke: c.surface }} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </Panel>
+
+          <Panel kicker={`Receita · ${new Date().getFullYear()}`} title="Receita mensal" meta="R$">
+            {history.length === 0 ? (
+              <ChartEmpty loading={loading} />
+            ) : (
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={history} margin={{ top: 8, right: 8, left: -4, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="mh-an-rev" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={c.ember} stopOpacity={0.95} />
+                        <stop offset="100%" stopColor={c.ember} stopOpacity={0.55} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid {...chart.grid} />
+                    <XAxis dataKey="month_label" {...chart.axis} />
+                    <YAxis {...chart.axis} tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`} />
+                    <Tooltip
+                      content={<GlassTooltip />}
+                      cursor={chart.barCursor}
                       formatter={(v: number) => [fmtBRL(v), 'Receita']}
                     />
-                    <Bar dataKey="revenue" fill={CHART_COLORS[0]} radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="revenue" fill="url(#mh-an-rev)" radius={[4, 4, 0, 0]} maxBarSize={28} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             )}
-          </div>
+          </Panel>
+        </Reveal>
 
-          <div className="card-luxury p-6">
-            <h2 className="font-display text-lg text-ink-700 dark:text-bone-50 mb-4">Status das reservas</h2>
-            {cancelData.length === 0 ? (
-              <div className="text-sm text-ink-400">Sem reservas no período.</div>
+        {/* Receita por canal + Status reservas */}
+        <Reveal delay={0.15} className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <Panel kicker="Distribuição" title="Receita por canal">
+            {channels.length === 0 ? (
+              <ChartEmpty loading={loading} label="Sem reservas no período." />
             ) : (
               <div style={{ height: 280 }}>
+                <ResponsiveContainer>
+                  <BarChart data={channels} layout="vertical" margin={{ top: 4, right: 12, left: 8, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="mh-an-ch" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor={c.verdigris} stopOpacity={0.7} />
+                        <stop offset="100%" stopColor={c.verdigris} stopOpacity={1} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid {...chart.gridVertical} />
+                    <XAxis type="number" {...chart.axis} tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`} />
+                    <YAxis type="category" dataKey="channel" {...chart.axis} width={100} />
+                    <Tooltip
+                      content={<GlassTooltip />}
+                      cursor={chart.barCursor}
+                      formatter={(v: number) => [fmtBRL(v), 'Receita']}
+                    />
+                    <Bar dataKey="revenue" fill="url(#mh-an-ch)" radius={[0, 4, 4, 0]} maxBarSize={22} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </Panel>
+
+          <Panel kicker="Reservas" title="Status das reservas">
+            {cancelData.length === 0 ? (
+              <ChartEmpty loading={loading} label="Sem reservas no período." />
+            ) : (
+              <div style={{ height: 240 }}>
                 <ResponsiveContainer>
                   <PieChart>
                     <Pie
                       data={cancelData}
                       dataKey="value"
                       nameKey="name"
-                      innerRadius={50}
-                      outerRadius={90}
+                      innerRadius={56}
+                      outerRadius={88}
                       paddingAngle={2}
+                      stroke={c.surface}
+                      strokeWidth={2}
                     >
-                      {cancelData.map((_, i) => (
-                        <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                      {cancelData.map(entry => (
+                        <Cell key={entry.name} fill={statusColor(entry.name)} />
                       ))}
                     </Pie>
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Tooltip />
+                    <Legend {...chart.legend} formatter={(v: string) => chart.legendLabel(v)} />
+                    <Tooltip content={<GlassTooltip />} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
             )}
             {cancels && (
-              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              <div className="mt-4 pt-4 border-t border-bone-200 grid grid-cols-2 gap-3">
                 <div>
-                  <div className="kicker text-ink-400">Cancelamento</div>
-                  <div className="text-ink-700 dark:text-bone-50">{fmtPct(cancels.cancellation_rate_pct)}</div>
+                  <div className="mono-label">Cancelamento</div>
+                  <div className="font-display text-2xl leading-tight text-ink-700 tabular-nums">
+                    <CountUp value={cancels.cancellation_rate_pct} format={fmtPct} />
+                  </div>
                 </div>
                 <div>
-                  <div className="kicker text-ink-400">No-show</div>
-                  <div className="text-ink-700 dark:text-bone-50">{fmtPct(cancels.no_show_rate_pct)}</div>
+                  <div className="mono-label">No-show</div>
+                  <div className="font-display text-2xl leading-tight text-ink-700 tabular-nums">
+                    <CountUp value={cancels.no_show_rate_pct} format={fmtPct} />
+                  </div>
                 </div>
               </div>
             )}
-          </div>
-        </div>
+          </Panel>
+        </Reveal>
+
+        {/* Regime de alimentação */}
+        <Reveal delay={0.18}>
+          <Panel kicker="Tarifas" title="Regime de alimentação" meta={`${mealPlans.reduce((n, m) => n + Number(m.count), 0)} reservas`}>
+            {mealPlans.length === 0 ? (
+              <ChartEmpty loading={loading} />
+            ) : (
+              <ul className="divide-y divide-bone-200">
+                {(() => {
+                  const total = mealPlans.reduce((n, m) => n + Number(m.revenue), 0) || 1
+                  return mealPlans.map(m => (
+                    <li key={m.meal_plan} className="py-2.5 grid grid-cols-[1fr_auto] gap-3 items-center">
+                      <div className="min-w-0">
+                        <div className="text-sm text-ink-700">{MEAL_PLAN_LABEL[m.meal_plan] ?? m.meal_plan}</div>
+                        <div className="mt-1 h-1.5 rounded-full bg-bone-100 overflow-hidden">
+                          <div className="h-full rounded-full bg-sage-500" style={{ width: `${(Number(m.revenue) / total) * 100}%` }} />
+                        </div>
+                      </div>
+                      <div className="text-right font-mono text-[12px] tabular-nums text-ink-700">
+                        {Number(m.revenue).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })}
+                        <div className="mono-label">{m.count} reservas</div>
+                      </div>
+                    </li>
+                  ))
+                })()}
+              </ul>
+            )}
+          </Panel>
+        </Reveal>
 
         {/* Top hóspedes */}
-        <div className="card-luxury p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display text-lg text-ink-700 dark:text-bone-50">Top hóspedes</h2>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={downloadGuestsCsv}
-                className="cc-btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs"
-              >
-                <Download size={12} strokeWidth={1.5} />
-                CSV
-              </button>
-              <button
-                type="button"
-                onClick={downloadGuestsPdf}
-                className="cc-btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs"
-              >
-                <FileText size={12} strokeWidth={1.5} />
-                PDF
-              </button>
+        <Reveal delay={0.2}>
+          <div className="card-luxury overflow-hidden">
+            <div className="px-5 md:px-6 py-4 border-b border-bone-200 flex items-end justify-between gap-3 flex-wrap">
+              <div>
+                <p className="kicker mb-1.5">Ranking</p>
+                <h2 className="font-display text-xl text-ink-700">Top hóspedes</h2>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={downloadGuestsCsv}
+                  disabled={guests.length === 0}
+                  className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs"
+                >
+                  <Download size={12} strokeWidth={1.5} />
+                  CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadGuestsPdf}
+                  disabled={guests.length === 0}
+                  className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs"
+                >
+                  <FileText size={12} strokeWidth={1.5} />
+                  PDF
+                </button>
+              </div>
             </div>
-          </div>
-          {guests.length === 0 ? (
-            <div className="text-sm text-ink-400">Sem hóspedes no período.</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="text-ink-400">
-                  <tr className="border-b border-bone-200 dark:border-ink-500">
-                    <th className="text-left py-2 pr-3">Hóspede</th>
-                    <th className="text-left py-2 pr-3">Email</th>
-                    <th className="text-right py-2 pr-3">Estadias</th>
-                    <th className="text-right py-2 pr-3">Noites</th>
-                    <th className="text-right py-2">Gasto total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {guests.map(g => (
-                    <tr key={g.guest_id} className="border-b border-bone-100 dark:border-ink-600">
-                      <td className="py-2 pr-3 text-ink-700 dark:text-bone-50">{g.full_name}</td>
-                      <td className="py-2 pr-3 text-ink-400">{g.email ?? '—'}</td>
-                      <td className="py-2 pr-3 text-right">{g.stays}</td>
-                      <td className="py-2 pr-3 text-right">{g.nights}</td>
-                      <td className="py-2 text-right font-medium">{fmtBRL(Number(g.total_spent))}</td>
-                    </tr>
+            {guests.length === 0 ? (
+              loading ? (
+                <div className="p-5 space-y-2" aria-busy="true">
+                  {[0, 1, 2].map(i => (
+                    <div key={i} className="h-9 rounded-[12px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                </div>
+              ) : (
+                <EmptyState
+                  icon={<Users size={24} strokeWidth={1.5} />}
+                  title="Nenhum hóspede no período."
+                  meta="ranking · vazio"
+                  className="py-12"
+                />
+              )
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-bone-200 text-left">
+                      <th className={cn(TH, 'w-12')}>#</th>
+                      <th className={TH}>Hóspede</th>
+                      <th className={TH}>Email</th>
+                      <th className={cn(TH, 'text-right')}>Estadias</th>
+                      <th className={cn(TH, 'text-right')}>Noites</th>
+                      <th className={cn(TH, 'text-right')}>Gasto total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-bone-200">
+                    {guests.map((g, i) => (
+                      <tr key={g.guest_id}>
+                        <td className={cn('px-3 py-2.5 font-display text-base leading-none tabular-nums', i < 3 ? 'text-clay-500' : 'text-ink-300')}>
+                          {String(i + 1).padStart(2, '0')}
+                        </td>
+                        <td className="px-3 py-2.5 text-sm text-ink-700">{g.full_name}</td>
+                        <td className="px-3 py-2.5 font-mono text-[11px] text-ink-400">{g.email ?? '—'}</td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-700">{g.stays}</td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-700">{g.nights}</td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums font-medium text-ink-700">{fmtBRL(Number(g.total_spent))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </Reveal>
       </div>
     </div>
   )
 }
 
-function KpiCard({
-  icon, label, value, sub, loading,
-}: { icon: React.ReactNode; label: string; value: string; sub: string; loading: boolean }) {
+const SEG_BTN = 'rounded-full px-3.5 py-1.5 text-xs whitespace-nowrap inline-flex items-center gap-1.5 transition-colors duration-mh-fast ease-mh'
+const SEG_ON = 'mh-nav-pill text-ink-700 font-medium'
+const SEG_OFF = 'text-ink-400 hover:text-ink-700'
+const TH = 'px-3 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-ink-400'
+
+function Panel({
+  kicker, title, meta, children,
+}: {
+  kicker?: string
+  title: string
+  meta?: React.ReactNode
+  children: React.ReactNode
+}) {
   return (
-    <div className="card-luxury p-5">
-      <div className="flex items-center gap-2 text-ink-400 mb-2">
-        {icon}
+    <div className="card-luxury p-5 md:p-6">
+      <div className="flex items-start justify-between gap-4 mb-5">
+        <div className="min-w-0">
+          {kicker && <p className="kicker mb-1.5">{kicker}</p>}
+          <h2 className="font-display text-xl text-ink-700">{title}</h2>
+        </div>
+        {meta && <span className="mono-label shrink-0">{meta}</span>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function ChartEmpty({ loading, label = 'Sem dados no período.' }: { loading: boolean; label?: string }) {
+  if (loading) {
+    return <div className="h-56 rounded-[14px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" aria-busy="true" />
+  }
+  return (
+    <div className="h-56 flex flex-col items-center justify-center text-center">
+      <AlertCircle size={18} strokeWidth={1.5} className="text-ink-300 mb-2" />
+      <p className="font-display text-lg text-ink-500">{label}</p>
+      <p className="mono-label mt-2">ajuste o período</p>
+    </div>
+  )
+}
+
+function KpiCard({
+  icon, label, value, format, sub, loading, emphasis,
+}: {
+  icon: React.ReactNode
+  label: string
+  value: number | null
+  format: (n: number) => string
+  sub: string
+  loading: boolean
+  emphasis?: boolean
+}) {
+  return (
+    <div className={cn('card-luxury p-5', emphasis && 'liquid-edge')}>
+      <div className="flex items-center justify-between gap-2">
         <span className="kicker">{label}</span>
+        <span className="text-ink-300 shrink-0">{icon}</span>
       </div>
-      <div className="font-display text-3xl text-ink-700 dark:text-bone-50">
-        {loading ? '…' : value}
+      <div className="mt-3 font-display text-[36px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums">
+        {loading ? (
+          <span className="inline-block h-9 w-32 rounded-full skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10 align-middle" aria-busy="true" />
+        ) : value === null ? '—' : (
+          <CountUp value={value} format={format} />
+        )}
       </div>
-      {sub && <div className="kicker text-ink-400 mt-2">{sub}</div>}
+      {sub && <div className="mono-label mt-3 truncate">{sub}</div>}
     </div>
   )
 }

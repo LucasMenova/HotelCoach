@@ -1,11 +1,13 @@
 // POST /api/sql/run — executes a SELECT query via admin_run_query RPC.
 //
-// Safety is enforced at the DB layer (SECURITY DEFINER function with
-// keyword blacklist + SELECT-only wrapping + 5s timeout + row cap).
-// This route just adds the admin auth gate + audit logging.
+// A segurança fica no banco (migration 115): a consulta roda como o papel
+// mh_sql_console (sem segredos, sem auth/vault), em transação somente-leitura,
+// até 1000 linhas, e cada execução é auditada em sec_admin_sql_audit pelo
+// próprio banco. A RPC exige profiles.is_admin + app_metadata.admin_access.
+// Esta rota só repete o gate do admin e repassa IP/user-agent para a auditoria.
 
 import { NextResponse, type NextRequest } from 'next/server'
-import { createServerClient, createServiceClient } from '@/lib/supabase-server'
+import { createServerClient } from '@/lib/supabase-server'
 
 type Body = {
   sql?: string
@@ -35,41 +37,25 @@ export async function POST(request: NextRequest) {
 
   const started = Date.now()
 
-  // Call the RPC with the admin's session so auth.uid() resolves
+  // Call the RPC with the admin's session so auth.uid() and the JWT claims resolve
   const { data, error } = await supabase.rpc('admin_run_query', {
     p_sql: sql,
     p_limit_rows: limit,
+    p_client_ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
+    p_user_agent: request.headers.get('user-agent'),
   })
 
   const elapsed = Date.now() - started
 
-  // Audit: log every SQL execution to event_log (service role bypasses RLS)
-  try {
-    const svc = createServiceClient()
-    await svc.from('event_log').insert({
-      event_type: error ? 'sql.failed' : 'sql.executed',
-      source_service: 'admin',
-      actor_id: auth.user.id,
-      actor_role: 'admin',
-      entity_type: 'sql_query',
-      payload: {
-        sql: sql.slice(0, 2000),
-        limit,
-        elapsed_ms: elapsed,
-        rows: Array.isArray(data) ? data.length : 0,
-        error_message: error?.message ?? null,
-      },
-      ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
-      user_agent: request.headers.get('user-agent'),
-    })
-  } catch {
-    // Log failure shouldn't break the response
-  }
-
   if (error) {
+    return NextResponse.json({ error: error.message, code: error.code }, { status: 400 })
+  }
+  // Erro da consulta volta como objeto (para a auditoria no banco persistir).
+  if (data && !Array.isArray(data) && typeof data === 'object' && 'error' in data) {
+    const e = data as { error: string; code?: string; hint?: string | null }
     return NextResponse.json(
-      { error: error.message, code: error.code },
-      { status: 400 },
+      { error: e.error, code: e.code, hint: e.hint ?? undefined },
+      { status: e.code === '42501' && e.error === 'admin role required' ? 403 : 400 },
     )
   }
 

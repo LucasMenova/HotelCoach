@@ -1,18 +1,69 @@
 import type { Config } from 'tailwindcss'
 
 // ═══════════════════════════════════════════════════════════════════════
-// DOMUS — Tailwind config
+// MOBIUS HOTEL — Tailwind config · Design System v3 "Liquid Glass"
 //
-// Brand Book v1.0 · Abril 2026. Paleta bone/ink/sage/clay, Fraunces +
-// Inter + IBM Plex Mono. Valores HEX seguem o brand book ao pé da letra
-// (§9.1). Semantic aliases `cc-*` preservados por compatibilidade com
-// ~200 call-sites antigos; os novos usos preferem os tokens `domus-*`
-// (surface / brand / action / alert-critical).
+// Identidade herdada do Brandbook Möbius v2.0 (Mobius Drive): Petróleo
+// #0E2A33, Marfim #EDE4D3, Ember #D9621C, Soot #163741. Fita de Möbius
+// como monograma — "uma superfície contínua".
 //
-// Regra 95/5: bone domina 95% do plano; clay reservado pra ação real.
-//
-// Source of truth: DOMUS Brand Book v1.0 §3 / §4 / §9.
+// As famílias de cor mantêm os NOMES legados (bone/ink/sage/clay) pra
+// que os ~6.600 call-sites do app troquem de identidade sem codemod:
+//   bone → escala Marfim   (papel, superfícies claras)
+//   ink  → escala Petróleo (texto, estrutura, modo escuro)
+//   sage → escala Verdigris (marca, status "pronto")
+//   clay → escala Ember    (ação, CTA)
+// Em código novo prefira os tokens semânticos `mh-*` / CSS vars.
 // ═══════════════════════════════════════════════════════════════════════
+
+const marfim = {
+  50:  '#F7F2E8',
+  100: '#EDE4D3', // Marfim oficial
+  200: '#E3D8C3',
+  300: '#D2C4A8',
+  400: '#AC9E83',
+  500: '#7E735F',
+  600: '#5E5545',
+  700: '#3F392E',
+}
+
+const petroleo = {
+  50:  '#EEF3F4',
+  100: '#DAE3E5',
+  200: '#A8BABF',
+  300: '#5D7479',
+  400: '#3E575E',
+  500: '#2A444C',
+  600: '#163741', // Soot oficial
+  700: '#0E2A33', // Petróleo oficial — texto primário
+  800: '#071B21',
+  900: '#041216',
+}
+
+const verdigris = {
+  50:  '#E9F1EF',
+  100: '#DDEAE7',
+  200: '#B7D0CB',
+  300: '#86AFA8',
+  400: '#4E8580',
+  500: '#1F5C5E', // marca / selo
+  600: '#17474B',
+  700: '#0F3338',
+  800: '#0A2428',
+  900: '#061719',
+}
+
+const ember = {
+  50:  '#FDF1E8',
+  100: '#FADFCB',
+  200: '#F4C4A2',
+  300: '#EA9864',
+  400: '#D9621C', // Ember oficial — assinatura
+  500: '#BF5216', // CTA (AA com texto claro)
+  600: '#963F10',
+  700: '#6E2F0C',
+  800: '#4A1F08',
+}
 
 const config: Config = {
   content: [
@@ -24,27 +75,31 @@ const config: Config = {
   theme: {
     extend: {
       // ─── Typography ──────────────────────────────────────────────────
-      // Fraunces (display, variable opsz 9→144) · Inter (UI, body) ·
-      // IBM Plex Mono (dados, carimbos). Mais famílias = desperdício.
+      // Fraunces (display + wordmark Möbius) · Inter (UI) · JetBrains Mono
+      // (dados, kickers técnicos — herança Möbius).
       fontFamily: {
         display: ['Fraunces', 'ui-serif', 'Georgia', 'serif'],
         sans: ['Inter', 'ui-sans-serif', '-apple-system', 'system-ui', 'sans-serif'],
-        mono: ['"IBM Plex Mono"', '"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
-
-        // Legacy alias: font-serif → Fraunces.
+        mono: ['"JetBrains Mono"', '"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
         serif: ['Fraunces', 'ui-serif', 'Georgia', 'serif'],
       },
 
       fontSize: {
-        // DOMUS scale (§4.1) — seis tamanhos, nenhum extra.
-        'domus-kicker':     ['11px', { lineHeight: '14px', letterSpacing: '0.14em', fontWeight: '500' }],
+        'mh-kicker':     ['11px', { lineHeight: '14px', letterSpacing: '0.16em', fontWeight: '500' }],
+        'mh-mono-s':     ['12px', { lineHeight: '18px', letterSpacing: '0.04em' }],
+        'mh-body':       ['15px', { lineHeight: '1.55' }],
+        'mh-body-l':     ['18px', { lineHeight: '1.5' }],
+        'mh-display-m':  ['28px', { lineHeight: '1.05', letterSpacing: '-0.02em' }],
+        'mh-display-l':  ['44px', { lineHeight: '1.0', letterSpacing: '-0.025em' }],
+        'mh-display-xl': ['64px', { lineHeight: '0.98', letterSpacing: '-0.03em' }],
+        // Aliases legados (mesmos tamanhos)
+        'domus-kicker':     ['11px', { lineHeight: '14px', letterSpacing: '0.16em', fontWeight: '500' }],
         'domus-mono-s':     ['12px', { lineHeight: '18px', letterSpacing: '0.04em' }],
         'domus-body':       ['15px', { lineHeight: '1.55' }],
         'domus-body-l':     ['18px', { lineHeight: '1.5' }],
-        'domus-display-m':  ['28px', { lineHeight: '1.05', letterSpacing: '-0.015em' }],
-        'domus-display-l':  ['40px', { lineHeight: '1.02', letterSpacing: '-0.015em' }],
-        'domus-display-xl': ['56px', { lineHeight: '1', letterSpacing: '-0.02em' }],
-        // Legacy cc-* (mantidos para callers existentes; mapeiam 1:1)
+        'domus-display-m':  ['28px', { lineHeight: '1.05', letterSpacing: '-0.02em' }],
+        'domus-display-l':  ['40px', { lineHeight: '1.02', letterSpacing: '-0.02em' }],
+        'domus-display-xl': ['56px', { lineHeight: '1', letterSpacing: '-0.025em' }],
         'cc-kicker': ['10px', { lineHeight: '14px', letterSpacing: '0.22em', fontWeight: '500' }],
         'cc-caption': ['12px', { lineHeight: '18px' }],
         'cc-body': ['14px', { lineHeight: '22px' }],
@@ -56,226 +111,198 @@ const config: Config = {
       },
 
       letterSpacing: {
-        'display': '-0.015em',
-        'wordmark': '-0.025em',
-        'kicker': '0.14em',
+        display: '-0.02em',
+        wordmark: '-0.025em',
+        kicker: '0.16em',
       },
 
       lineHeight: {
-        'display': '1.02',
+        display: '1.02',
       },
 
       // ─── Color ───────────────────────────────────────────────────────
-      // DOMUS §3 — valores EXATOS do brand book. Bone 50-500, Ink 300-800,
-      // Sage 100-700, Clay 200-600. Alert-critical usado com parcimônia.
       colors: {
-        // Bone — papel, repouso, fundo (neutro quente)
-        bone: {
-          50:  '#FBF9F5',
-          100: '#F5F1E9',
-          200: '#ECE5D7',
-          300: '#D9CEB8',
-          400: '#B9AA8C',
-          500: '#8F8268',
-        },
-        // Ink — texto, estrutura, modo escuro (preto quente, nunca #000)
-        ink: {
-          // 50/100/200 retidos só para callers antigos (map para sage-100/bone-300/bone-400)
-          50:  '#F6F6F4',
-          100: '#E6E5E0',
-          200: '#BFBEB6',
-          300: '#6E6A5E',   // DOMUS exato
-          400: '#4E4A3F',   // DOMUS exato
-          500: '#33302A',   // DOMUS exato (era #2A2A25)
-          600: '#25231F',   // DOMUS exato (era #1A1A16)
-          700: '#1C1C17',   // DOMUS exato (era #0F0F0C) — ink-primary
-          800: '#121210',   // DOMUS exato (dark mode)
-        },
-        // Sage — marca institucional, accent primário (§3.3)
-        sage: {
-          50:  '#EEF1EC',   // soft (não-oficial, mantido p/ status-ready-soft)
-          100: '#E8EBE2',   // DOMUS exato
-          200: '#C9D0BD',   // DOMUS exato
-          300: '#A3AE90',   // DOMUS exato
-          400: '#6D7B5A',   // DOMUS exato
-          500: '#3E5435',   // DOMUS oficial — selo
-          600: '#2F4128',   // DOMUS exato
-          700: '#24321E',   // DOMUS exato
-        },
-        // Clay — ação (aprovar, confirmar, alerta elegante). ≤ 5% da tela.
-        clay: {
-          50:  '#FAF0E9',   // soft (usado em status-soft; não-oficial DOMUS)
-          100: '#F7E4D3',   // soft extra
-          200: '#F0D8C6',   // DOMUS exato
-          300: '#E0B494',   // DOMUS exato
-          400: '#CC8B62',   // DOMUS oficial — CTA primário
-          500: '#A96E49',   // DOMUS exato (hover)
-          600: '#855637',   // DOMUS exato
-        },
-        // Alert — crítico soft (§3.6)
+        bone: marfim,
+        ink: petroleo,
+        sage: verdigris,
+        clay: ember,
+        marfim,
+        petroleo,
+        verdigris,
+        ember,
         alert: {
-          soft: '#C17C74',
+          soft: '#B23A48',
         },
 
-        // ─── Möbius brand (módulo Mobius dentro do Domus) ───────────────
-        // Fita de Möbius · superfície contínua · "uma só fita". Brandbook
-        // v2.0 · 01.2026. Petróleo profundo (70% das superfícies), Marfim
-        // antigo (texto/inverso), Ember (acento, parcimônia · NUNCA bg ou
-        // gradiente), Soot (variação técnica, bordas).
+        // Möbius brand tokens (módulo Mobius Drive + superfícies escuras)
         mob: {
           petroleo: '#0E2A33',
           marfim:   '#EDE4D3',
           ember:    '#D9621C',
           soot:     '#163741',
-          // Variações operacionais derivadas (sempre coerentes com a paleta)
-          'petroleo-soft': '#1A3641', // levemente mais clara, hover de superfície
-          'marfim-muted':  '#C7BEA8', // marfim 70% — texto secundário em petróleo
-          'marfim-soft':   '#9A917D', // marfim 50% — text muted em petróleo
+          'petroleo-soft': '#1A3641',
+          'marfim-muted':  '#C7BEA8',
+          'marfim-soft':   '#9A917D',
         },
 
-        // ─── Semantic tokens (DOMUS) ──────────────────────────────────
-        // Preferidos em código novo. Sem cc-* prefix.
+        // ─── Semantic tokens (preferidos em código novo) ──────────────
+        mh: {
+          canvas:          'var(--color-canvas)',
+          surface:         'var(--color-surface)',
+          'surface-raised':'var(--color-surface-raised)',
+          rule:            'var(--color-rule)',
+          'ink-primary':   'var(--color-ink-primary)',
+          'ink-secondary': 'var(--color-ink-secondary)',
+          'ink-muted':     'var(--color-ink-muted)',
+          brand:           'var(--color-brand)',
+          action:          'var(--color-action)',
+          'action-hover':  'var(--color-action-hover)',
+          accent:          'var(--color-accent)',
+          'alert-critical':'var(--color-alert-critical)',
+        },
+        // Alias legado do namespace semântico anterior
         domus: {
-          surface:         '#FBF9F5', // bone-50
-          'surface-raised':'#F5F1E9', // bone-100
-          rule:            '#D9CEB8', // bone-300
-          'ink-primary':   '#1C1C17', // ink-700
-          'ink-secondary': '#4E4A3F', // ink-400
-          'ink-muted':     '#6E6A5E', // ink-300
-          brand:           '#3E5435', // sage-500
-          action:          '#CC8B62', // clay-400
-          'action-hover':  '#A96E49', // clay-500
-          'alert-critical':'#C17C74', // alert-soft
+          surface:         'var(--color-surface)',
+          'surface-raised':'var(--color-surface-raised)',
+          rule:            'var(--color-rule)',
+          'ink-primary':   'var(--color-ink-primary)',
+          'ink-secondary': 'var(--color-ink-secondary)',
+          'ink-muted':     'var(--color-ink-muted)',
+          brand:           'var(--color-brand)',
+          action:          'var(--color-action)',
+          'action-hover':  'var(--color-action-hover)',
+          'alert-critical':'var(--color-alert-critical)',
         },
 
-        // Semantic aliases `cc-*` (legacy — 200+ files). Apontam pros
-        // valores DOMUS pra não haver drift visual; remover em sprint
-        // futuro quando todos os call-sites migrarem.
-        'cc-surface':    '#FBF9F5',
-        'cc-surface-2':  '#F5F1E9',
-        'cc-border':     '#D9CEB8',
-        'cc-text':       '#1C1C17',
-        'cc-text-muted': '#6E6A5E',
-        'cc-action':     '#3E5435',
-        'cc-attention':  '#CC8B62',
-        'cc-alert':      '#C17C74',
-        'cc-passive':    '#A3AE90',
+        'cc-surface':    marfim[50],
+        'cc-surface-2':  marfim[100],
+        'cc-border':     marfim[300],
+        'cc-text':       petroleo[700],
+        'cc-text-muted': petroleo[300],
+        'cc-action':     verdigris[500],
+        'cc-attention':  ember[500],
+        'cc-alert':      '#B23A48',
+        'cc-passive':    verdigris[300],
 
-        // Status tokens — texto/border/soft puxam da paleta DOMUS.
-        // Dots mantêm cores universais (traffic-light) pra afordância
-        // imediata, mas são usados SÓ como dots pequenos, não como fundo.
         status: {
-          // Ready / success — sage
-          'ready':        '#3E5435', // sage-500
-          'ready-soft':   '#E8EBE2', // sage-100 (DOMUS exato)
-          'ready-text':   '#24321E', // sage-700
-          'ready-border': '#C9D0BD', // sage-200
-          'ready-dot':    '#22C55E',
+          ready:          verdigris[500],
+          'ready-soft':   verdigris[100],
+          'ready-text':   verdigris[700],
+          'ready-border': verdigris[200],
+          'ready-dot':    '#2BB39A',
 
-          // Attention — clay (pending approval, "in progress")
-          'attention':        '#CC8B62', // clay-400
-          'attention-soft':   '#F0D8C6', // clay-200 (DOMUS exato)
-          'attention-text':   '#855637', // clay-600
-          'attention-border': '#E0B494', // clay-300
-          'attention-dot':    '#EAB308',
+          attention:          '#B7791F',
+          'attention-soft':   '#F6E7C8',
+          'attention-text':   '#7A4F12',
+          'attention-border': '#E3C27F',
+          'attention-dot':    '#E0A526',
 
-          // Alert — alert-soft do brand book (§3.6)
-          'alert':        '#C17C74', // alert-soft
-          'alert-soft':   '#F0D8C6', // clay-200 (soft neutro)
-          'alert-text':   '#855637', // clay-600
-          'alert-border': '#C17C74',
-          'alert-dot':    '#EF4444',
+          alert:          '#B23A48',
+          'alert-soft':   '#F5DADC',
+          'alert-text':   '#7F2531',
+          'alert-border': '#D98B95',
+          'alert-dot':    '#E5484D',
 
-          // Progress — sage-lighter
-          'progress':        '#6D7B5A', // sage-400
-          'progress-soft':   '#E8EBE2', // sage-100
-          'progress-text':   '#3E5435', // sage-500
-          'progress-border': '#C9D0BD', // sage-200
-          'progress-dot':    '#A3AE90',
+          progress:          verdigris[400],
+          'progress-soft':   verdigris[100],
+          'progress-text':   verdigris[500],
+          'progress-border': verdigris[200],
+          'progress-dot':    verdigris[300],
 
-          // Legacy flat (usados em dots isolados)
-          green: '#22C55E',
-          yellow: '#EAB308',
-          red: '#EF4444',
+          green:  '#2BB39A',
+          yellow: '#E0A526',
+          red:    '#E5484D',
         },
 
         surface: {
-          // Legacy — points at bone-50 now so cross-references line up.
-          DEFAULT: '#FBF9F5',
+          DEFAULT: 'var(--color-surface)',
         },
 
-        // ─── LEGACY (being phased out in sprint 2 codemod) ────────────
-        // Keep these to avoid breaking ~69 files until the codemod runs.
-        // Remove in sprint 3 end.
+        // ─── LEGACY (remapeados pra paleta Möbius) ────────────────────
         sand: {
-          50: '#FAF8F5',
-          100: '#F3EFE8',
-          200: '#E8E0D4',
-          300: '#D4C8B8',
-          400: '#B8A68E',
-          500: '#9C8A72',
+          50:  marfim[50],
+          100: marfim[100],
+          200: marfim[200],
+          300: marfim[300],
+          400: marfim[400],
+          500: marfim[500],
         },
         charcoal: {
-          50: '#F7F7F8',
-          100: '#EDEDEF',
-          200: '#D5D5D9',
-          300: '#A9A9B0',
-          400: '#6B7280',
-          500: '#4A4A54',
-          600: '#2D2D34',
-          700: '#1B2A3D',
-          800: '#111A28',
+          50:  petroleo[50],
+          100: petroleo[100],
+          200: petroleo[200],
+          300: petroleo[300],
+          400: petroleo[400],
+          500: petroleo[500],
+          600: petroleo[600],
+          700: petroleo[700],
+          800: petroleo[800],
         },
         warm: {
-          400: '#C9956B',
-          500: '#B07D55',
+          400: ember[400],
+          500: ember[500],
         },
       },
 
-      // ─── Shadow ──────────────────────────────────────────────────────
+      // ─── Shadow — profundidade de vidro ──────────────────────────────
       boxShadow: {
-        'cc-xs': '0 1px 2px rgba(42,42,37,0.04)',
-        'cc-sm': '0 1px 3px rgba(42,42,37,0.06), 0 1px 2px rgba(42,42,37,0.04)',
-        'cc-md': '0 4px 6px rgba(42,42,37,0.06), 0 2px 4px rgba(42,42,37,0.04)',
-        'cc-lg': '0 10px 15px rgba(42,42,37,0.08), 0 4px 6px rgba(42,42,37,0.04)',
-
-        // Legacy aliases — map luxury-* to cc-* so existing callers look right
-        'luxury': '0 1px 3px rgba(42,42,37,0.06), 0 1px 2px rgba(42,42,37,0.04)',
-        'luxury-md': '0 4px 6px rgba(42,42,37,0.06), 0 2px 4px rgba(42,42,37,0.04)',
-        'luxury-lg': '0 10px 15px rgba(42,42,37,0.08), 0 4px 6px rgba(42,42,37,0.04)',
+        'cc-xs': '0 1px 2px rgba(14,42,51,0.05)',
+        'cc-sm': '0 1px 3px rgba(14,42,51,0.07), 0 1px 2px rgba(14,42,51,0.04)',
+        'cc-md': '0 8px 24px -8px rgba(14,42,51,0.14), 0 2px 6px rgba(14,42,51,0.05)',
+        'cc-lg': '0 24px 48px -16px rgba(14,42,51,0.22), 0 6px 14px rgba(14,42,51,0.06)',
+        luxury: '0 1px 3px rgba(14,42,51,0.07), 0 1px 2px rgba(14,42,51,0.04)',
+        'luxury-md': '0 8px 24px -8px rgba(14,42,51,0.14), 0 2px 6px rgba(14,42,51,0.05)',
+        'luxury-lg': '0 24px 48px -16px rgba(14,42,51,0.22), 0 6px 14px rgba(14,42,51,0.06)',
+        glass: 'inset 0 1px 0 rgba(255,255,255,0.65), 0 10px 30px -12px rgba(14,42,51,0.22)',
+        'glass-lg': 'inset 0 1px 0 rgba(255,255,255,0.7), 0 30px 60px -24px rgba(14,42,51,0.35)',
+        ember: '0 10px 30px -10px rgba(217,98,28,0.55)',
       },
 
-      // ─── Motion (DOMUS §6) ───────────────────────────────────────────
-      // 200-300ms, sem bounce. cubic-bezier(.2,.7,.2,1) é a easing oficial.
+      // ─── Motion ──────────────────────────────────────────────────────
       transitionTimingFunction: {
-        'domus': 'cubic-bezier(.2,.7,.2,1)',
+        mh: 'cubic-bezier(.2,.8,.2,1)',
+        'mh-spring': 'cubic-bezier(.34,1.56,.64,1)',
+        domus: 'cubic-bezier(.2,.8,.2,1)',
         'cc-out': 'cubic-bezier(0.22, 1, 0.36, 1)',
         'cc-in-out': 'cubic-bezier(0.65, 0, 0.35, 1)',
       },
       transitionDuration: {
-        'domus-fast': '200ms',   // entrada, cross-fade
-        'domus-base': '260ms',   // navegação, estado
-        'domus-slow': '280ms',   // toast
-        'cc-fast': '120ms',
-        'cc-base': '200ms',
-        'cc-slow': '320ms',
+        'mh-fast': '180ms',
+        'mh-base': '280ms',
+        'mh-slow': '520ms',
+        'domus-fast': '180ms',
+        'domus-base': '280ms',
+        'domus-slow': '320ms',
+        'cc-fast': '140ms',
+        'cc-base': '220ms',
+        'cc-slow': '360ms',
       },
 
-      // ─── Radius ──────────────────────────────────────────────────────
-      // §9.2: controles (botões, pills) = 999px; cards = 14px.
       borderRadius: {
+        'mh-control': '999px',
+        'mh-card': '20px',
+        'mh-panel': '28px',
         'domus-control': '999px',
-        'domus-card': '14px',
-        'cc-sm': '8px',
-        'cc-md': '12px',
-        'cc-lg': '14px',
-        'cc-xl': '16px',
+        'domus-card': '20px',
+        'cc-sm': '10px',
+        'cc-md': '14px',
+        'cc-lg': '20px',
+        'cc-xl': '24px',
+      },
+
+      backdropBlur: {
+        glass: '22px',
+        'glass-lg': '36px',
       },
 
       animation: {
-        'fade-in': 'fadeIn 0.3s ease-out',
-        'slide-up': 'slideUp 0.3s ease-out',
-        'pulse-gentle': 'pulseGentle 2s ease-in-out infinite',
+        'fade-in': 'fadeIn 0.36s cubic-bezier(.2,.8,.2,1)',
+        'slide-up': 'mhRise 0.42s cubic-bezier(.2,.8,.2,1)',
+        'pulse-gentle': 'pulseGentle 2.4s ease-in-out infinite',
+        'mh-rise': 'mhRise 0.52s cubic-bezier(.2,.8,.2,1) both',
+        'mh-float': 'mhFloat 9s ease-in-out infinite',
+        'mh-shine': 'mhShine 2.6s cubic-bezier(.2,.8,.2,1) infinite',
+        'mh-spin-slow': 'spin 24s linear infinite',
       },
       keyframes: {
         fadeIn: {
@@ -283,8 +310,20 @@ const config: Config = {
           '100%': { opacity: '1' },
         },
         slideUp: {
-          '0%': { opacity: '0', transform: 'translateY(8px)' },
+          '0%': { opacity: '0', transform: 'translateY(10px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        mhRise: {
+          '0%': { opacity: '0', transform: 'translateY(14px) scale(.985)', filter: 'blur(6px)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)', filter: 'blur(0)' },
+        },
+        mhFloat: {
+          '0%, 100%': { transform: 'translate3d(0,0,0)' },
+          '50%': { transform: 'translate3d(0,-10px,0)' },
+        },
+        mhShine: {
+          '0%': { transform: 'translateX(-120%) skewX(-18deg)' },
+          '60%, 100%': { transform: 'translateX(220%) skewX(-18deg)' },
         },
         pulseGentle: {
           '0%, 100%': { opacity: '1' },

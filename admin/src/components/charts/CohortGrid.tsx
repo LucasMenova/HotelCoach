@@ -18,9 +18,10 @@ export function CohortGrid({
 }) {
   if (data.length === 0) {
     return (
-      <p className="text-[12px] text-cc-text-muted italic text-center py-8">
-        sem dados de retenção ainda — requer perfis com ≥ 1 semana de histórico
-      </p>
+      <div className="text-center py-8">
+        <p className="font-display text-[18px] text-ink-700">Sem retenção ainda.</p>
+        <p className="mono-label mt-1">requer perfis com 1 semana de histórico</p>
+      </div>
     )
   }
 
@@ -28,11 +29,11 @@ export function CohortGrid({
 
   return (
     <div className="overflow-x-auto">
-      <table className="text-[11.5px] font-mono min-w-full">
+      <table className="text-[11.5px] font-mono min-w-full border-separate border-spacing-[2px]">
         <thead>
-          <tr className="border-b border-cc-border">
+          <tr>
             <th className="text-left pr-4 py-2 cc-kicker">cohort</th>
-            <th className="text-right px-3 py-2 cc-kicker">size</th>
+            <th className="text-right px-3 py-2 cc-kicker">tamanho</th>
             {headers.map((w) => (
               <th key={w} className="text-center px-2 py-2 cc-kicker">
                 W{w}
@@ -40,10 +41,10 @@ export function CohortGrid({
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-cc-border">
+        <tbody>
           {data.map((row) => (
             <tr key={row.cohort_week}>
-              <td className="pr-4 py-2 text-bone-500">{row.cohort_week}</td>
+              <td className="pr-4 py-2 text-ink-400 whitespace-nowrap">{row.cohort_week}</td>
               <td className="text-right px-3 py-2 text-ink-500 tabular-nums">
                 {row.cohort_size}
               </td>
@@ -61,28 +62,16 @@ export function CohortGrid({
 }
 
 function CohortCell({ count, pct }: { count: number; pct: number }) {
-  // 0 = empty; otherwise intensity bands from sage-50 to sage-600
-  let bg: string
-  let text: string
-  if (count === 0) {
-    bg = 'bg-transparent'
-    text = 'text-bone-300'
-  } else if (pct < 0.25) {
-    bg = 'bg-sage-50'
-    text = 'text-sage-600'
-  } else if (pct < 0.5) {
-    bg = 'bg-sage-100'
-    text = 'text-sage-600'
-  } else if (pct < 0.75) {
-    bg = 'bg-sage-200'
-    text = 'text-ink-700'
-  } else {
-    bg = 'bg-sage-300'
-    text = 'text-ink-700'
-  }
+  // Sequencial de um tom só (verdigris), claro → escuro por faixa de
+  // retenção. Classes mh-heat-* (globals.css) trazem par claro/escuro.
+  const band =
+    count === 0 ? 0 : pct < 0.25 ? 1 : pct < 0.5 ? 2 : pct < 0.75 ? 3 : 4
   return (
     <td
-      className={clsx('text-center px-2 py-2 tabular-nums', bg, text)}
+      className={clsx(
+        'text-center px-2 py-1.5 tabular-nums rounded-[6px]',
+        `mh-heat-${band}`,
+      )}
       title={`${count} (${Math.round(pct * 100)}%)`}
     >
       {count === 0 ? '·' : `${Math.round(pct * 100)}%`}

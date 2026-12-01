@@ -27,12 +27,16 @@ import {
   Zap,
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
+import { Reveal, CountUp } from '@/components/fx/Motion'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { InboxSummaryCard } from '@/components/inbox/InboxSummaryCard'
+import { UpsellPulseCard } from '@/components/stay/UpsellPulseCard'
+import { CrmPulseCard } from '@/components/crm/CrmPulseCard'
 
 type Dashboard = {
   ok: boolean
@@ -70,10 +74,17 @@ type Dashboard = {
 }
 
 const ALERT_TONE: Record<Dashboard['alerts'][number]['severity'], { cls: string; icon: React.ReactNode }> = {
-  high:   { cls: 'bg-clay-50 border-clay-300 text-clay-800',  icon: <AlertTriangle size={14} strokeWidth={1.5} /> },
-  medium: { cls: 'bg-clay-50 border-clay-200 text-clay-700',  icon: <AlertCircle size={14} strokeWidth={1.5} /> },
-  low:    { cls: 'bg-bone-100 border-bone-200 text-ink-500',  icon: <Info size={14} strokeWidth={1.5} /> },
-  info:   { cls: 'bg-sage-50 border-sage-200 text-sage-700',  icon: <Sparkles size={14} strokeWidth={1.5} /> },
+  high:   { cls: 'bg-status-alert-soft border border-status-alert-border text-status-alert-text',             icon: <AlertTriangle size={14} strokeWidth={1.5} /> },
+  medium: { cls: 'bg-status-attention-soft border border-status-attention-border text-status-attention-text', icon: <AlertCircle size={14} strokeWidth={1.5} /> },
+  low:    { cls: 'bg-bone-100 border border-bone-200 text-ink-500',                                                                  icon: <Info size={14} strokeWidth={1.5} /> },
+  info:   { cls: 'bg-status-ready-soft border border-status-ready-border text-status-ready-text',             icon: <Sparkles size={14} strokeWidth={1.5} /> },
+}
+
+const ALERT_RULE: Record<Dashboard['alerts'][number]['severity'], string> = {
+  high:   'bg-status-alert',
+  medium: 'bg-status-attention',
+  low:    'bg-ink-200',
+  info:   'bg-sage-500',
 }
 
 function formatBRL(v: number): string {
@@ -209,29 +220,37 @@ export default function ManagerDashboard() {
   const localeForDate = language === 'pt-BR' ? 'pt-BR' : language === 'es' ? 'es-ES' : 'en-US'
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="min-h-screen">
       <Header />
       <div className="px-6 md:px-10 lg:px-16 py-8 md:py-10 max-w-[1280px] mx-auto space-y-10">
 
-        {/* Greeting compacto — uma linha de meta + display + resumo */}
-        <header className="animate-fade-in">
-          <p className="text-[11px] uppercase tracking-wider text-ink-400 font-mono">
+        {/* Greeting compacto — kicker de data + display + resumo */}
+        <Reveal>
+          <header>
+          <p className="kicker">
             {new Date().toLocaleDateString(localeForDate, { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
-          <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.02em] text-[36px] md:text-[44px] mt-1">
+          <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[36px] md:text-mh-display-l mt-2">
             {greeting}{firstName ? `, ${firstName}` : ''}.
           </h1>
           {data && (
-            <p className="text-sm text-ink-500 mt-3">
+            <p className="mono-label mt-3 !normal-case !tracking-[0.04em] text-[12px]">
               {summarize(data, tt)}
             </p>
           )}
-        </header>
+          </header>
+        </Reveal>
 
         {loading ? (
-          <div className="py-16 text-center text-sm text-ink-400">{tt('dashboard.loading', 'Carregando dados…')}</div>
+          <DashboardSkeleton label={tt('dashboard.loading', 'Carregando dados…')} />
         ) : !data ? (
-          <div className="py-16 text-center text-sm text-ink-400">{tt('dashboard.loadError', 'Não foi possível carregar o dashboard.')}</div>
+          <div className="card-luxury py-14 px-6 text-center">
+            <p className="font-display text-[24px] text-ink-700">
+              {tt('dashboard.loadError', 'Não foi possível carregar o dashboard.')}
+            </p>
+            <p className="text-sm text-ink-400 mt-2">{tt('common.tryAgainSoon', 'Tente de novo em um momento.')}</p>
+            <p className="mono-label mt-4">manager_dashboard_v2 · sem resposta</p>
+          </div>
         ) : (
           <>
             {/* Alertas — gerados no frontend a partir das contagens, pra
@@ -270,7 +289,8 @@ export default function ManagerDashboard() {
                 />
                 <Stat
                   label={tt('dashboard.occupancy', 'Ocupação')}
-                  value={`${data.occupancy.today_pct.toFixed(1)}%`}
+                  value={data.occupancy.today_pct}
+                  format={(n) => `${n.toFixed(1)}%`}
                   hint={`${tt('common.tomorrow', 'amanhã')} ${data.occupancy.tomorrow_pct.toFixed(0)}% · 7d ${data.occupancy.week_avg_pct.toFixed(0)}%`}
                 />
               </div>
@@ -278,6 +298,15 @@ export default function ManagerDashboard() {
 
             {/* SAÚDE FINANCEIRA — bloco editorial unificado */}
             <FinancialHealth data={data} tt={tt} localeForDate={localeForDate} />
+
+            {/* HÓSPEDE — inbox, upsell/portal e CRM */}
+            <Block title={tt('dashboard.guestRelations', 'Relacionamento')} subtitle={tt('dashboard.guestRelationsSubtitle', 'conversas, ofertas e fidelidade')}>
+              <div className="grid gap-3 md:grid-cols-3">
+                <InboxSummaryCard />
+                <UpsellPulseCard propertyId={currentProperty?.id} />
+                <CrmPulseCard />
+              </div>
+            </Block>
 
             {/* OPERAÇÕES — 4 stats compactos */}
             <Block title={tt('dashboard.operations', 'Operações')} subtitle={tt('dashboard.opsSubtitle', 'o que precisa de atenção agora')}>
@@ -364,52 +393,95 @@ function summarize(d: Dashboard, tt: (k: string, f: string) => string): string {
 // Sub-componentes — design system unificado
 // ─────────────────────────────────────────────────────────────────
 
-/** Container de seção com kicker + subtitle opcional. */
+/** Container de seção com kicker + subtitle opcional. Entra com Reveal. */
 function Block({
   title, subtitle, children,
 }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <section>
-      <div className="mb-3">
-        <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+    <Reveal>
+      <section>
+      <div className="mb-3 flex items-baseline gap-3 flex-wrap">
+        <h2 className="kicker !text-ink-500">
           {title}
         </h2>
         {subtitle && (
-          <p className="text-[11px] text-ink-400 mt-0.5 italic">{subtitle}</p>
+          <p className="text-[12px] text-ink-400">{subtitle}</p>
         )}
       </div>
       {children}
-    </section>
+      </section>
+    </Reveal>
   )
 }
 
-/** Stat tile compacto e padronizado — sem ícone redundante em circle. */
+/** Esqueleto de carregamento — mesma grade dos blocos reais. */
+function DashboardSkeleton({ label }: { label: string }) {
+  return (
+    <div className="space-y-10" aria-busy="true" aria-live="polite">
+      <span className="sr-only">{label}</span>
+      {[4, 1, 4].map((cols, b) => (
+        <div key={b} className="space-y-3">
+          <div className="h-3 w-32 rounded-full skeleton-shimmer bg-bone-200" />
+          <div className={cn('grid gap-3', cols === 4 ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1')}>
+            {Array.from({ length: cols }).map((_, i) => (
+              <div key={i} className={cn('rounded-[20px] skeleton-shimmer bg-bone-200', cols === 4 ? 'h-[104px]' : 'h-[180px]')} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Stat tile compacto e padronizado — número com CountUp. */
 function Stat({
-  label, value, hint, hintTone, href,
+  label, value, hint, hintTone, href, format,
 }: {
   label: string
   value: number | string
   hint?: string
   hintTone?: 'alert' | 'attention' | 'ok' | 'mute'
   href?: string
+  format?: (n: number) => string
 }) {
   const hintCls =
-    hintTone === 'alert'     ? 'text-clay-700' :
-    hintTone === 'attention' ? 'text-clay-500' :
-    hintTone === 'ok'        ? 'text-sage-700' :
+    hintTone === 'alert'     ? 'text-status-alert-text' :
+    hintTone === 'attention' ? 'text-clay-600' :
+    hintTone === 'ok'        ? 'text-sage-600' :
     hintTone === 'mute'      ? 'text-ink-300'  :
                                 'text-ink-400'
+  const dotCls =
+    hintTone === 'alert'     ? 'bg-status-alert' :
+    hintTone === 'attention' ? 'bg-clay-400' :
+    hintTone === 'ok'        ? 'bg-status-ready-dot' :
+                                null
   const inner = (
     <div className={cn(
-      'card-luxury p-4 h-full transition-colors',
-      href && 'hover:border-sage-300 group hover-lift tap-press cursor-pointer',
+      'card-luxury p-4 h-full flex flex-col',
+      href && 'group hover-lift tap-press cursor-pointer hover:border-sage-300/70',
     )}>
-      <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">{label}</div>
-      <div className="font-display text-3xl text-ink-700 leading-none">{value}</div>
-      {hint && <div className={cn('text-[11px] mt-1.5', hintCls)}>{hint}</div>}
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className="kicker !text-[10.5px] truncate">{label}</span>
+        {href && (
+          <ChevronRight
+            size={14}
+            strokeWidth={1.5}
+            className="text-ink-200 flex-shrink-0 transition-transform duration-mh-fast ease-mh group-hover:translate-x-0.5 group-hover:text-ink-500"
+          />
+        )}
+      </div>
+      <div className="font-display text-[32px] text-ink-700 leading-none tabular-nums tracking-[-0.02em]">
+        {typeof value === 'number' ? <CountUp value={value} format={format} /> : value}
+      </div>
+      {hint && (
+        <div className={cn('text-[11.5px] mt-2 flex items-center gap-1.5', hintCls)}>
+          {dotCls && <span className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0', dotCls)} aria-hidden />}
+          <span className="truncate">{hint}</span>
+        </div>
+      )}
     </div>
   )
-  return href ? <Link href={href} className="block">{inner}</Link> : inner
+  return href ? <Link href={href} className="block h-full">{inner}</Link> : inner
 }
 
 /** Alertas — banner compacto de pendências. */
@@ -427,19 +499,17 @@ function Alerts({
           const tone = ALERT_TONE[a.severity]
           return (
             <Link key={i} href={a.link}
-              className={cn(
-                'card-luxury p-3 flex items-center gap-3 hover:border-ink-400 transition-colors',
-                'border-l-4',
-                a.severity === 'high'   ? 'border-l-clay-500' :
-                a.severity === 'medium' ? 'border-l-clay-400' :
-                a.severity === 'info'   ? 'border-l-sage-500' :
-                                          'border-l-ink-300'
-              )}>
+              className="card-luxury group tap-press overflow-hidden pl-5 pr-4 py-3 flex items-center gap-3">
+              <span className={cn('absolute left-0 top-3 bottom-3 w-[3px] rounded-full', ALERT_RULE[a.severity])} aria-hidden />
               <span className={cn('w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0', tone.cls)}>
                 {tone.icon}
               </span>
-              <span className="flex-1 text-sm text-ink-700">{a.message}</span>
-              <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 flex-shrink-0" />
+              <span className="flex-1 text-sm text-ink-700 leading-snug">{a.message}</span>
+              <ChevronRight
+                size={14}
+                strokeWidth={1.5}
+                className="text-ink-300 flex-shrink-0 transition-transform duration-mh-fast ease-mh group-hover:translate-x-0.5 group-hover:text-ink-600"
+              />
             </Link>
           )
         })}
@@ -468,27 +538,28 @@ function FinancialHealth({
   const hasComparison = lastMtd > 0 // só mostra comparativo se mês anterior tinha dado real
 
   return (
-    <section>
-      <div className="mb-3">
-        <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+    <Reveal>
+      <section>
+      <div className="mb-3 flex items-baseline gap-3 flex-wrap">
+        <h2 className="kicker !text-ink-500">
           {tt('dashboard.financialHealth', 'Saúde financeira')} · {month}
         </h2>
-        <p className="text-[11px] text-ink-400 mt-0.5 italic">
+        <p className="text-[12px] text-ink-400">
           {tt('dashboard.financialSubtitle', 'receita, fluxo e pendências')}
         </p>
       </div>
 
-      <div className="card-luxury divide-y divide-bone-200">
+      <div className="card-luxury liquid-edge overflow-hidden divide-y divide-bone-200">
         {/* Hero: Receita MTD em destaque + Yield à direita (lado a lado) */}
         <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
           <div className="md:col-span-2">
-            <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">
+            <div className="kicker mb-2">
               {tt('dashboard.revenueMtd', 'Receita do mês até hoje')}
             </div>
             {mtd > 0 ? (
               <>
-                <div className="font-display text-[40px] md:text-[48px] text-ink-700 leading-none">
-                  {formatBRL(mtd)}
+                <div className="font-display text-[40px] md:text-[52px] text-ink-700 leading-none tabular-nums tracking-[-0.03em]">
+                  <CountUp value={mtd} format={formatBRL} />
                 </div>
                 {hasComparison && (
                   <div className={cn(
@@ -502,17 +573,17 @@ function FinancialHealth({
                   </div>
                 )}
                 {!hasComparison && (
-                  <div className="text-xs text-ink-400 mt-2 italic">
+                  <div className="mono-label mt-3">
                     {tt('dashboard.noComparison', 'Sem dado comparável no mês anterior.')}
                   </div>
                 )}
               </>
             ) : (
               <>
-                <div className="font-display text-[40px] md:text-[48px] text-ink-300 leading-none">
+                <div className="font-display text-[40px] md:text-[52px] text-ink-300 leading-none tracking-[-0.03em]">
                   R$ 0
                 </div>
-                <div className="text-xs text-ink-500 mt-2 italic">
+                <div className="text-xs text-ink-500 mt-2">
                   {tt('dashboard.awaitingPayments', 'Aguardando primeiros pagamentos do mês.')}
                 </div>
               </>
@@ -520,14 +591,14 @@ function FinancialHealth({
           </div>
           {/* Yield aplicado — secundário, ao lado da receita */}
           <Link href="/manager/yield"
-            className="block md:border-l md:border-bone-200 md:pl-6 hover:opacity-80 transition-opacity">
-            <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1 flex items-center gap-1.5">
-              <Zap size={11} strokeWidth={1.5} />{tt('dashboard.yieldApplied', 'Yield aplicado · 7 dias')}
+            className="group block md:border-l md:border-bone-200 md:pl-6 rounded-[14px] transition-colors duration-mh-fast ease-mh">
+            <div className="kicker mb-2 flex items-center gap-1.5">
+              <Zap size={12} strokeWidth={1.5} className="text-clay-400" />{tt('dashboard.yieldApplied', 'Yield aplicado · 7 dias')}
             </div>
-            <div className="font-display text-3xl text-ink-700 leading-none">
-              {data.yield.recent_applied_7d}
+            <div className="font-display text-[32px] text-ink-700 leading-none tabular-nums group-hover:text-sage-600 transition-colors duration-mh-fast">
+              <CountUp value={data.yield.recent_applied_7d} />
             </div>
-            <div className="text-[11px] text-ink-400 mt-1.5 italic">
+            <div className="text-[11.5px] text-ink-400 mt-2">
               {data.yield.recent_applied_7d > 0
                 ? tt('dashboard.yieldAccepted', 'sugestões aceitas pela gerência')
                 : tt('dashboard.yieldNone', 'nenhuma sugestão aceita ainda')}
@@ -585,7 +656,8 @@ function FinancialHealth({
           />
         </div>
       </div>
-    </section>
+      </section>
+    </Reveal>
   )
 }
 
@@ -601,43 +673,42 @@ function FinancialRow({
   tt: (k: string, fallback: string) => string
 }) {
   const valueCls =
-    tone === 'alert'     ? 'text-clay-700' :
+    tone === 'alert'     ? 'text-status-alert-text' :
     tone === 'attention' ? 'text-clay-600' :
     tone === 'positive'  ? 'text-sage-700' :
                            'text-ink-400'
 
   // Bullet color sinalizando criticidade — substituiu o ícone em circle
   const bulletCls =
-    tone === 'alert'     ? 'bg-clay-500'  :
-    tone === 'attention' ? 'bg-clay-300'  :
-    tone === 'positive'  ? 'bg-sage-500'  :
+    tone === 'alert'     ? 'status-dot-red'  :
+    tone === 'attention' ? 'status-dot-yellow' :
+    tone === 'positive'  ? 'status-dot-green'  :
                            'bg-bone-300'
 
   const isHot = tone === 'alert' || tone === 'attention'
 
   return (
-    <Link href={href} className="flex items-center gap-4 px-6 py-4 hover:bg-bone-50/50 transition-colors group">
-      <span className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0', bulletCls,
-        tone === 'alert' && 'animate-pulse')} />
+    <Link href={href} className="flex items-center gap-4 px-6 py-4 hover:bg-sage-500/[0.05] transition-colors duration-mh-fast ease-mh group">
+      <span className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0', bulletCls)} />
       <div className="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-[1fr_auto] md:items-baseline md:gap-4">
         <div>
-          <div className="text-[11px] uppercase tracking-wider text-ink-500">{label}</div>
+          <div className="kicker !text-ink-500 !text-[10.5px]">{label}</div>
           {secondary && (
-            <div className="text-[11px] text-ink-400 mt-0.5 italic">{secondary}</div>
+            <div className="text-[12px] text-ink-400 mt-1">{secondary}</div>
           )}
         </div>
         <div className="flex items-baseline gap-2 mt-1 md:mt-0">
-          <span className={cn('font-display whitespace-nowrap', isHot ? 'text-2xl' : 'text-base', valueCls)}>
+          <span className={cn('font-display whitespace-nowrap tabular-nums', isHot ? 'text-2xl' : 'text-base', valueCls)}>
             {primary}
           </span>
           {typeof count === 'number' && count > 0 && (
-            <span className="text-[10px] text-ink-400 font-mono uppercase tracking-wider">
+            <span className="mono-label !text-[10px]">
               {count} {count === 1 ? tt('common.caseOne', 'caso') : tt('common.caseMany', 'casos')}
             </span>
           )}
         </div>
       </div>
-      <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-600 flex-shrink-0" />
+      <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-600 group-hover:translate-x-0.5 transition-transform duration-mh-fast ease-mh flex-shrink-0" />
     </Link>
   )
 }

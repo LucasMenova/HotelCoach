@@ -1,15 +1,14 @@
-// PageTitle — unified H1 treatment for every page.
-// Brand book §4 typography. Responsive sizes scale through breakpoints
-// using the brand book's discrete display scale:
+// PageTitle — H1 único de cada página · Mobius Hotel Design System v3.
+// Kicker mono (.kicker) + título display Fraunces em petróleo, escala
+// responsiva:
 //
-//   mobile           → 22px heading (cc-display-sm-ish)
-//   tablet (md:)     → cc-display-sm (26px)
-//   desktop (lg:)    → cc-display-md (40px)
+//   mobile        → 28px
+//   tablet (md:)  → 34px
+//   desktop (lg:) → 44px (mh-display-l)
 //
-// HeroGreeting stays reserved for owner/staff home greetings where the
-// hero goes bigger (cc-display-md → cc-display-lg at md+).
+// HeroGreeting fica reservado pras saudações (owner/staff), que vão maior.
 //
-// Composition:
+// Composição:
 //   <PageTitle
 //     kicker="Operações · estoque"
 //     title="Tudo em {accent}."
@@ -18,8 +17,7 @@
 //     actions={<Button>Novo item</Button>}
 //   />
 //
-// Accent substitution mirrors the admin's PageHeader — the {accent}
-// token in `title` becomes an italic clay-400 phrase inline.
+// O token {accent} em `title` vira um trecho em ember inline.
 
 import clsx from 'clsx'
 
@@ -51,12 +49,12 @@ export function PageTitle({
       )}
     >
       <div className="min-w-0 max-w-3xl">
-        {kicker ? <p className="cc-kicker mb-3">{kicker}</p> : null}
-        <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">
+        {kicker ? <p className="kicker mb-3">{kicker}</p> : null}
+        <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[28px] md:text-[34px] lg:text-mh-display-l">
           {parts ? (
             <>
               {parts[0]}
-              <em className="text-clay-400 not-italic font-medium">{accent}</em>
+              <em className="text-clay-400 not-italic">{accent}</em>
               {parts[1]}
             </>
           ) : (
@@ -64,7 +62,7 @@ export function PageTitle({
           )}
         </h1>
         {subtitle ? (
-          <p className="text-[13px] md:text-[14px] text-cc-text-muted mt-2 md:mt-3 leading-relaxed">
+          <p className="text-[13px] md:text-mh-body text-ink-400 mt-2 md:mt-3 leading-relaxed">
             {subtitle}
           </p>
         ) : null}

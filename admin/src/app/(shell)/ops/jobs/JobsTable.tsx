@@ -26,7 +26,11 @@ export type JobRow = {
 // Mantemos os nomes legados como fallback caso o ambiente não tenha
 // recebido a 037 ainda.
 const JOB_ENDPOINT_MAP: Record<string, string> = {
-  // Domus (atual)
+  // Mobius Hotel (atual — renomeados na migration 105)
+  'mobius-monthly-digest': 'monthly-digest',
+  'mobius-deviation-detect': 'deviation-detect',
+  'mobius-preventive-due': 'preventive-due',
+  // Domus (legado, migration 037)
   'domus-monthly-digest': 'monthly-digest',
   'domus-deviation-detect': 'deviation-detect',
   'domus-preventive-due': 'preventive-due',
@@ -80,24 +84,26 @@ export function JobsTable({ initialJobs }: { initialJobs: JobRow[] }) {
   if (jobs.length === 0) {
     return (
       <div className="cc-card p-12 text-center">
-        <p className="font-display text-[22px] text-ink-500 italic mb-2">Nada agendado.</p>
-        <p className="text-[13px] text-cc-text-muted">
-          Rode as migrations 010 + 012 pra popular os schedules.
+        <p className="font-display text-[22px] text-ink-700 mb-2">Nada agendado.</p>
+        <p className="text-[13px] text-ink-400">
+          Rode as migrations 010 e 012 pra popular os schedules.
         </p>
+        <p className="mono-label mt-3">view · admin_cron_jobs_view</p>
       </div>
     )
   }
 
   return (
     <div className="cc-card overflow-hidden">
+      <div className="overflow-x-auto">
       <table className="w-full">
         <thead>
-          <tr className="bg-bone-50 border-b border-cc-border">
-            <th className="cc-kicker text-left px-5 py-3">Nome</th>
-            <th className="cc-kicker text-left px-5 py-3">Schedule</th>
-            <th className="cc-kicker text-left px-5 py-3">Último run</th>
-            <th className="cc-kicker text-left px-5 py-3">Status</th>
-            <th className="cc-kicker text-right px-5 py-3">Ação</th>
+          <tr className="mh-thead">
+            <th className="cc-kicker text-left px-5 py-2.5">Nome</th>
+            <th className="cc-kicker text-left px-5 py-2.5">Schedule</th>
+            <th className="cc-kicker text-left px-5 py-2.5">Última execução</th>
+            <th className="cc-kicker text-left px-5 py-2.5">Status</th>
+            <th className="cc-kicker text-right px-5 py-2.5">Ação</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-cc-border">
@@ -105,45 +111,45 @@ export function JobsTable({ initialJobs }: { initialJobs: JobRow[] }) {
             const running = runningId === job.jobid
             const status = job.last_status
             return (
-              <tr key={job.jobid} className="hover:bg-bone-50 transition duration-cc-fast">
-                <td className="px-5 py-4">
+              <tr key={job.jobid} className="mh-row">
+                <td className="px-5 py-3">
                   <div className="flex items-center gap-3">
                     <span
                       className={clsx(
-                        'w-1.5 h-1.5 rounded-full',
-                        job.active ? 'bg-sage-500' : 'bg-bone-300',
+                        'w-2 h-2 rounded-full shrink-0',
+                        job.active ? 'status-dot-green' : 'bg-bone-300',
                       )}
                       title={job.active ? 'ativo' : 'inativo'}
                     />
                     <div>
-                      <div className="text-[13px] text-ink-500 font-medium">{job.jobname}</div>
-                      <div className="font-mono text-[10.5px] text-bone-500 mt-0.5 truncate max-w-md">
+                      <div className="font-mono text-[12.5px] text-ink-700 font-medium">{job.jobname}</div>
+                      <div className="font-mono text-[10.5px] text-ink-300 mt-0.5 truncate max-w-md">
                         {job.command}
                       </div>
                     </div>
                   </div>
                 </td>
-                <td className="px-5 py-4 font-mono text-[12px] text-ink-400">
-                  {job.schedule}
+                <td className="px-5 py-3">
+                  <code className="mh-chip mh-chip-muted">{job.schedule}</code>
                 </td>
-                <td className="px-5 py-4 text-[12.5px]">
+                <td className="px-5 py-3 text-[12.5px]">
                   {job.last_run_at ? (
                     <div>
-                      <div className="text-ink-500">
+                      <div className="text-ink-700">
                         {formatDistanceToNow(new Date(job.last_run_at), {
                           addSuffix: true,
                           locale: ptBR,
                         })}
                       </div>
-                      <div className="font-mono text-[10.5px] text-bone-500">
+                      <div className="font-mono text-[10.5px] text-ink-300">
                         {format(new Date(job.last_run_at), "dd/MM 'às' HH:mm", { locale: ptBR })}
                       </div>
                     </div>
                   ) : (
-                    <span className="text-bone-500 italic">nunca</span>
+                    <span className="mono-label">nunca</span>
                   )}
                 </td>
-                <td className="px-5 py-4">
+                <td className="px-5 py-3">
                   {status === 'succeeded' ? (
                     <span className="cc-badge-passive">ok</span>
                   ) : status === 'failed' ? (
@@ -151,14 +157,14 @@ export function JobsTable({ initialJobs }: { initialJobs: JobRow[] }) {
                   ) : status ? (
                     <span className="cc-badge-meta">{status}</span>
                   ) : (
-                    <span className="text-[11px] text-bone-400 italic">sem runs</span>
+                    <span className="mono-label">sem execuções</span>
                   )}
                 </td>
-                <td className="px-5 py-4 text-right">
+                <td className="px-5 py-3 text-right">
                   <button
                     onClick={() => onRunNow(job)}
                     disabled={running || !JOB_ENDPOINT_MAP[job.jobname]}
-                    className="cc-btn-ghost disabled:opacity-40"
+                    className="cc-btn-secondary !py-1.5 !px-3.5 disabled:opacity-40"
                     title={
                       JOB_ENDPOINT_MAP[job.jobname]
                         ? 'Executar agora'
@@ -173,7 +179,7 @@ export function JobsTable({ initialJobs }: { initialJobs: JobRow[] }) {
                     ) : (
                       <>
                         <Play size={12} strokeWidth={1.5} />
-                        Run now
+                        Executar
                       </>
                     )}
                   </button>
@@ -183,6 +189,7 @@ export function JobsTable({ initialJobs }: { initialJobs: JobRow[] }) {
           })}
         </tbody>
       </table>
+      </div>
     </div>
   )
 }

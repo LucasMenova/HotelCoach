@@ -14,6 +14,10 @@ import {
   Briefcase, Cake, Mic2, Building2, Clock,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { motion, useReducedMotion } from 'framer-motion'
+import { useFx } from '@/components/fx/FxProvider'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -122,23 +126,26 @@ export default function EventDetailPage() {
   const load = useCallback(async () => {
     if (authLoading || !currentUser || !eventId) return
     setLoading(true)
-    const { data, error } = await supabase.rpc('mice_get_event', { p_event_id: eventId })
-    if (!error && data) {
-      const r = data as { ok: boolean; event?: EventDetail; error?: string }
-      if (!r.ok) { toast.error(r.error || 'Evento não encontrado'); setLoading(false); return }
-      setEvt(r.event ?? null)
+    try {
+      const { data, error } = await supabase.rpc('mice_get_event', { p_event_id: eventId })
+      if (!error && data) {
+        const r = data as { ok: boolean; event?: EventDetail; error?: string }
+        if (!r.ok) { toast.error(r.error || 'Evento não encontrado'); return }
+        setEvt(r.event ?? null)
+      }
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }, [authLoading, currentUser, eventId])
 
   usePageBootstrap(load, setLoading)
 
   if (loading || !evt) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="page-enter">
         <Header title={tt('nav.events', 'Evento')} />
         <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10">
-          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+          <div className="space-y-3" aria-busy="true"><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[0, 1, 2, 3].map(i => <div key={i} className="h-24 rounded-[20px] skeleton-shimmer" />)}</div><div className="h-64 rounded-[20px] skeleton-shimmer" /><p className="mono-label text-center">Carregando…</p></div>
         </div>
       </div>
     )
@@ -147,67 +154,78 @@ export default function EventDetailPage() {
   const currentProposal = evt.proposals.find(p => p.status === 'sent' || p.status === 'draft' || p.status === 'accepted')
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter">
       <Header title={evt.name} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
         <Link href="/manager/events"
-          className="inline-flex items-center gap-1.5 text-xs text-ink-400 hover:text-ink-700">
-          <ArrowLeft size={12} strokeWidth={1.5} /> Eventos
+          className="cc-btn-ghost !px-3 !py-1.5 !text-xs -ml-3">
+          <ArrowLeft size={13} strokeWidth={1.5} /> Eventos
         </Link>
 
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div className="flex items-start gap-3">
-            <div className="w-12 h-12 rounded-full bg-clay-50 text-clay-700 flex items-center justify-center shrink-0">
+        <Reveal className="flex items-end justify-between gap-4 flex-wrap">
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 glass-subtle !rounded-full text-sage-700 flex items-center justify-center shrink-0 mt-1">
               {KIND_ICONS[evt.kind] || <Building2 size={20} strokeWidth={1.5} />}
             </div>
             <div>
-              <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md">
+              <p className="kicker">{KIND_LABELS[evt.kind] || evt.kind} · {statusLabel(evt.status)}</p>
+              <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[34px] md:text-[44px] mt-2">
                 {evt.name}
               </h1>
-              <p className="text-sm text-ink-400 mt-1">
-                {KIND_LABELS[evt.kind] || evt.kind} · {fmtDate(evt.start_date)}
+              <p className="font-mono text-[12px] text-ink-400 mt-2 tabular-nums">
+                {fmtDate(evt.start_date)}
                 {evt.end_date !== evt.start_date && <> – {fmtDate(evt.end_date)}</>}
-                {' '}· {evt.expected_pax} pax · {statusLabel(evt.status)}
+                {' · '}{evt.expected_pax} pax
+                {evt.venue && <> · {evt.venue.name}</>}
               </p>
             </div>
           </div>
           <div className="text-right">
-            <div className="font-display text-2xl text-ink-700">
-              {fmtBRL(Number(evt.contracted_total || evt.estimated_total))}
-            </div>
-            <div className="text-[10px] text-ink-400">
+            <div className="mono-label">
               {Number(evt.contracted_total) > 0 ? 'contratado' : 'estimado'}
             </div>
+            <CountUp
+              value={Number(evt.contracted_total || evt.estimated_total) || 0}
+              format={fmtBRL}
+              className="block font-display text-[30px] md:text-[36px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums mt-1.5"
+            />
           </div>
-        </div>
+        </Reveal>
 
         {/* Tabs */}
-        <div className="flex gap-2 border-b border-bone-200 overflow-x-auto">
+        <div className="glass-subtle !rounded-full p-1 inline-flex gap-1 max-w-full overflow-x-auto" role="tablist">
           {[
-            { id: 'overview' as Tab, label: 'Visão geral' },
-            { id: 'proposal' as Tab, label: `Propostas (${evt.proposals.length})` },
-            { id: 'contract' as Tab, label: 'Contrato' },
-            { id: 'rooms' as Tab, label: `Quartos (${evt.room_blocks.length})` },
-            { id: 'billing' as Tab, label: `Faturamento (${evt.invoice_items.length})` },
-          ].map(b => (
-            <button key={b.id} onClick={() => setTab(b.id)}
-              className={cn(
-                'px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap',
-                tab === b.id
-                  ? 'border-clay-400 text-ink-700'
-                  : 'border-transparent text-ink-400 hover:text-ink-700'
-              )}>
-              {b.label}
-            </button>
-          ))}
+            { id: 'overview' as Tab, label: 'Visão geral', count: undefined as number | undefined },
+            { id: 'proposal' as Tab, label: 'Propostas', count: evt.proposals.length },
+            { id: 'contract' as Tab, label: 'Contrato', count: undefined },
+            { id: 'rooms' as Tab, label: 'Quartos', count: evt.room_blocks.length },
+            { id: 'billing' as Tab, label: 'Faturamento', count: evt.invoice_items.length },
+          ].map(b => {
+            const active = tab === b.id
+            return (
+              <button key={b.id} onClick={() => setTab(b.id)} role="tab" aria-selected={active}
+                className={cn(
+                  'relative px-4 py-2 text-sm rounded-full whitespace-nowrap transition-colors duration-mh-fast ease-mh',
+                  active ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700'
+                )}>
+                {active && (
+                  <ActivePill layoutId="event-detail-tab" className="mh-nav-pill" />
+                )}
+                <span className="relative inline-flex items-center gap-1.5">
+                  {b.label}
+                  {b.count !== undefined && <span className="font-mono text-[10px] tabular-nums text-ink-400">{b.count}</span>}
+                </span>
+              </button>
+            )
+          })}
         </div>
 
         {/* Overview */}
         {tab === 'overview' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 animate-fade-in">
             <div className="md:col-span-2 space-y-4">
-              <div className="card-luxury p-5 space-y-4">
-                <h3 className="font-display text-base text-ink-700">Detalhes</h3>
+              <div className="card-luxury p-5 md:p-6 space-y-4">
+                <h3 className="font-display text-xl text-ink-700">Detalhes</h3>
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <Field label="Datas" value={
                     <>
@@ -235,11 +253,12 @@ export default function EventDetailPage() {
 
               {(evt.notes || evt.special_requests) && (
                 <div className="card-luxury p-5">
-                  <h3 className="font-display text-base text-ink-700 mb-3">Observações</h3>
+                  <h3 className="font-display text-xl text-ink-700 mb-3">Observações</h3>
                   {evt.notes && <p className="text-sm text-ink-700 whitespace-pre-wrap">{evt.notes}</p>}
                   {evt.special_requests && (
-                    <p className="text-sm text-clay-700 whitespace-pre-wrap mt-2">
-                      <strong>Especiais:</strong> {evt.special_requests}
+                    <p className="text-sm text-ink-700 whitespace-pre-wrap mt-3 rounded-[12px] border border-clay-200 bg-clay-50 px-3 py-2">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-clay-600 block mb-1">Pedidos especiais</span>
+                      {evt.special_requests}
                     </p>
                   )}
                 </div>
@@ -248,23 +267,32 @@ export default function EventDetailPage() {
 
             <div className="space-y-4">
               <div className="card-luxury p-5">
-                <h3 className="font-display text-base text-ink-700 mb-3">Organizador</h3>
+                <h3 className="font-display text-xl text-ink-700 mb-3">Organizador</h3>
                 <div className="space-y-1.5 text-sm">
                   <div className="font-medium text-ink-700">{evt.organizer_name}</div>
                   {evt.organizer_company && <div className="text-ink-500">{evt.organizer_company}</div>}
-                  {evt.organizer_email && <div className="text-ink-500 text-xs">{evt.organizer_email}</div>}
-                  {evt.organizer_phone && <div className="text-ink-500 text-xs">{evt.organizer_phone}</div>}
+                  {evt.organizer_email && <div className="text-ink-500 text-[13px]">{evt.organizer_email}</div>}
+                  {evt.organizer_phone && <div className="text-ink-500 text-[13px] font-mono tabular-nums">{evt.organizer_phone}</div>}
                   {evt.organizer_doc && <div className="text-ink-400 text-[10px] font-mono">{evt.organizer_doc}</div>}
                 </div>
               </div>
 
               <div className="card-luxury p-5">
-                <h3 className="font-display text-base text-ink-700 mb-3">Financeiro</h3>
+                <h3 className="font-display text-xl text-ink-700 mb-3">Financeiro</h3>
                 <div className="space-y-2 text-sm">
-                  <div className="flex justify-between"><span className="text-ink-500">Estimado</span><span className="text-ink-700">{fmtBRL(Number(evt.estimated_total))}</span></div>
-                  <div className="flex justify-between"><span className="text-ink-500">Contratado</span><span className="text-ink-700 font-medium">{fmtBRL(Number(evt.contracted_total))}</span></div>
-                  <div className="flex justify-between"><span className="text-ink-500">Faturado</span><span className="text-ink-700">{fmtBRL(Number(evt.invoiced_total))}</span></div>
-                  <div className="flex justify-between pt-2 border-t border-bone-200"><span className="text-sage-700 font-medium">Pago</span><span className="text-sage-700 font-medium">{fmtBRL(Number(evt.paid_total))}</span></div>
+                  <div className="flex justify-between"><span className="text-ink-500">Estimado</span><span className="font-mono tabular-nums text-ink-700">{fmtBRL(Number(evt.estimated_total))}</span></div>
+                  <div className="flex justify-between"><span className="text-ink-500">Contratado</span><span className="font-mono tabular-nums text-ink-700 font-medium">{fmtBRL(Number(evt.contracted_total))}</span></div>
+                  <div className="flex justify-between"><span className="text-ink-500">Faturado</span><span className="font-mono tabular-nums text-ink-700">{fmtBRL(Number(evt.invoiced_total))}</span></div>
+                  <div className="flex justify-between pt-2 border-t border-cc-border"><span className="text-sage-700 font-medium">Pago</span><span className="font-mono tabular-nums text-sage-700 font-medium">{fmtBRL(Number(evt.paid_total))}</span></div>
+                  {Number(evt.contracted_total) > 0 && (
+                    <div className="pt-1">
+                      <div className="h-1.5 rounded-full bg-bone-200 overflow-hidden">
+                        <div className="h-full rounded-full bg-sage-400 transition-[width] duration-mh-slow ease-mh"
+                          style={{ width: `${Math.min(100, (Number(evt.paid_total) / Number(evt.contracted_total)) * 100)}%` }} />
+                      </div>
+                      <div className="mono-label mt-1.5">{Math.round(Math.min(100, (Number(evt.paid_total) / Number(evt.contracted_total)) * 100))}% recebido</div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -273,18 +301,20 @@ export default function EventDetailPage() {
 
         {/* Proposta */}
         {tab === 'proposal' && (
-          <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <h2 className="font-display text-base text-ink-700">Histórico de propostas</h2>
+          <div className="space-y-4 animate-fade-in">
+            <div className="flex justify-between items-center gap-3 flex-wrap">
+              <h2 className="font-display text-xl text-ink-700">Histórico de propostas</h2>
               {evt.status !== 'cancelled' && evt.status !== 'executed' && (
                 <button onClick={() => setShowNewProposal(true)}
-                  className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full inline-flex items-center gap-1.5">
+                  className="cc-btn-primary">
                   <Plus size={14} strokeWidth={1.5} />Nova proposta v{(evt.proposals[0]?.version ?? 0) + 1}
                 </button>
               )}
             </div>
             {evt.proposals.length === 0 ? (
-              <div className="card-luxury p-10 text-center text-sm text-ink-400">Nenhuma proposta ainda.</div>
+              <div className="card-luxury">
+                <EmptyState icon={<FileText size={28} strokeWidth={1.5} />} title="Nenhuma proposta ainda." description="Monte a primeira com salão, A&B e serviços." />
+              </div>
             ) : evt.proposals.map(p => (
               <ProposalCard key={p.id} proposal={p} eventId={evt.id} eventStatus={evt.status} onChange={load} />
             ))}
@@ -336,7 +366,7 @@ export default function EventDetailPage() {
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <div className="text-[11px] uppercase tracking-wider text-ink-400">{label}</div>
+      <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">{label}</div>
       <div className="text-ink-700 mt-0.5">{value}</div>
     </div>
   )
@@ -373,20 +403,20 @@ function ProposalCard({
   }
 
   const statusCls =
-    proposal.status === 'draft' ? 'bg-bone-100 text-ink-500' :
-    proposal.status === 'sent' ? 'bg-clay-50 text-clay-700' :
-    proposal.status === 'accepted' ? 'bg-sage-100 text-sage-700' :
-    proposal.status === 'rejected' ? 'bg-bone-200 text-ink-400' :
-    proposal.status === 'superseded' ? 'bg-bone-200 text-ink-400 line-through' :
-    'bg-bone-100 text-ink-400'
+    proposal.status === 'draft' ? 'bg-bone-100 text-ink-500 border-cc-border' :
+    proposal.status === 'sent' ? 'bg-clay-50 text-clay-600 border-clay-200' :
+    proposal.status === 'accepted' ? 'bg-sage-100 text-sage-700 border-sage-200' :
+    proposal.status === 'rejected' ? 'bg-status-alert-soft text-status-alert-text border-status-alert-border' :
+    proposal.status === 'superseded' ? 'bg-bone-200 text-ink-400 border-cc-border line-through' :
+    'bg-bone-100 text-ink-400 border-cc-border'
 
   return (
-    <div className={cn('card-luxury p-5', proposal.status === 'superseded' && 'opacity-50')}>
-      <div className="flex items-center justify-between mb-3">
+    <div className={cn('card-luxury p-5 md:p-6', proposal.status === 'superseded' && 'opacity-50', proposal.status === 'accepted' && 'liquid-edge')}>
+      <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
         <div>
           <div className="flex items-center gap-2">
-            <h4 className="font-display text-base text-ink-700">Proposta v{proposal.version}</h4>
-            <span className={cn('text-[10px] px-2 py-0.5 rounded-full', statusCls)}>
+            <h4 className="font-display text-xl text-ink-700">Proposta <span className="font-mono text-[0.8em]">v{proposal.version}</span></h4>
+            <span className={cn('text-[10.5px] px-2 py-0.5 rounded-full border', statusCls)}>
               {proposal.status === 'draft' ? 'Rascunho' :
                proposal.status === 'sent' ? 'Enviada' :
                proposal.status === 'accepted' ? 'Aceita' :
@@ -395,7 +425,7 @@ function ProposalCard({
                proposal.status === 'expired' ? 'Expirada' : proposal.status}
             </span>
           </div>
-          <div className="text-[11px] text-ink-400 mt-0.5">
+          <div className="font-mono text-[11px] text-ink-400 mt-1 tabular-nums">
             criada {new Date(proposal.created_at).toLocaleDateString(getBcpLocaleNow())}
             {proposal.sent_at && <> · enviada {new Date(proposal.sent_at).toLocaleDateString(getBcpLocaleNow())}</>}
             {proposal.accepted_at && <> · aceita {new Date(proposal.accepted_at).toLocaleDateString(getBcpLocaleNow())}</>}
@@ -405,13 +435,13 @@ function ProposalCard({
         <div className="flex gap-2">
           {proposal.status === 'draft' && (
             <button onClick={send} disabled={busy}
-              className="px-3 py-1.5 text-xs bg-sage-500 hover:bg-sage-600 text-white rounded-full inline-flex items-center gap-1 disabled:opacity-50">
+              className="cc-btn-secondary !px-3 !py-1.5 !text-xs">
               <Send size={12} strokeWidth={1.5} />Enviar
             </button>
           )}
           {(proposal.status === 'sent' || proposal.status === 'draft') && eventStatus !== 'cancelled' && (
             <button onClick={accept} disabled={busy}
-              className="px-3 py-1.5 text-xs bg-clay-400 hover:bg-clay-500 text-white rounded-full inline-flex items-center gap-1 disabled:opacity-50">
+              className="cc-btn-primary !px-3 !py-1.5 !text-xs">
               <CheckCircle2 size={12} strokeWidth={1.5} />Aceitar
             </button>
           )}
@@ -421,46 +451,46 @@ function ProposalCard({
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-bone-200">
-              <th className="text-left px-2 py-2 text-[10px] uppercase tracking-wider text-ink-400">Item</th>
-              <th className="text-left px-2 py-2 text-[10px] uppercase tracking-wider text-ink-400">Tipo</th>
-              <th className="text-center px-2 py-2 text-[10px] uppercase tracking-wider text-ink-400">Qtd</th>
-              <th className="text-right px-2 py-2 text-[10px] uppercase tracking-wider text-ink-400">Unit</th>
-              <th className="text-right px-2 py-2 text-[10px] uppercase tracking-wider text-ink-400">Total</th>
+            <tr className="border-b border-cc-border">
+              <th className="text-left px-2 py-2 mono-label">Item</th>
+              <th className="text-left px-2 py-2 mono-label">Tipo</th>
+              <th className="text-center px-2 py-2 mono-label">Qtd</th>
+              <th className="text-right px-2 py-2 mono-label">Unit</th>
+              <th className="text-right px-2 py-2 mono-label">Total</th>
             </tr>
           </thead>
           <tbody>
             {proposal.items.map((it, i) => (
-              <tr key={i} className="border-b border-bone-100 last:border-0">
+              <tr key={i} className="border-b border-cc-border last:border-0">
                 <td className="px-2 py-2 text-ink-700">{it.description}</td>
                 <td className="px-2 py-2 text-ink-500 text-xs">{itemKindLabel(it.kind)}</td>
-                <td className="px-2 py-2 text-center text-ink-500">{it.qty}</td>
-                <td className="px-2 py-2 text-right text-ink-500">{fmtBRL(Number(it.unit_price))}</td>
-                <td className="px-2 py-2 text-right text-ink-700 font-medium">{fmtBRL(Number(it.total))}</td>
+                <td className="px-2 py-2 text-center text-ink-500 font-mono tabular-nums">{it.qty}</td>
+                <td className="px-2 py-2 text-right text-ink-500 font-mono tabular-nums whitespace-nowrap">{fmtBRL(Number(it.unit_price))}</td>
+                <td className="px-2 py-2 text-right text-ink-700 font-medium font-mono tabular-nums whitespace-nowrap">{fmtBRL(Number(it.total))}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
-            <tr className="border-t-2 border-bone-300">
+            <tr className="border-t border-cc-border">
               <td colSpan={4} className="px-2 py-2 text-right text-ink-500">Subtotal</td>
-              <td className="px-2 py-2 text-right text-ink-700">{fmtBRL(Number(proposal.subtotal))}</td>
+              <td className="px-2 py-2 text-right text-ink-700 font-mono tabular-nums whitespace-nowrap">{fmtBRL(Number(proposal.subtotal))}</td>
             </tr>
             {Number(proposal.discount) > 0 && (
               <tr>
                 <td colSpan={4} className="px-2 py-1 text-right text-clay-600">Desconto</td>
-                <td className="px-2 py-1 text-right text-clay-600">−{fmtBRL(Number(proposal.discount))}</td>
+                <td className="px-2 py-1 text-right text-clay-600 font-mono tabular-nums whitespace-nowrap">−{fmtBRL(Number(proposal.discount))}</td>
               </tr>
             )}
             <tr>
-              <td colSpan={4} className="px-2 py-2 text-right font-display text-base text-ink-700">Total</td>
-              <td className="px-2 py-2 text-right font-display text-xl text-ink-700">{fmtBRL(Number(proposal.total))}</td>
+              <td colSpan={4} className="px-2 pt-3 pb-1 text-right font-display text-lg text-ink-700">Total</td>
+              <td className="px-2 pt-3 pb-1 text-right font-display text-[24px] leading-none text-ink-700 tabular-nums whitespace-nowrap">{fmtBRL(Number(proposal.total))}</td>
             </tr>
           </tfoot>
         </table>
       </div>
 
       {proposal.notes && (
-        <div className="mt-3 pt-3 border-t border-bone-200 text-xs text-ink-500 italic">
+        <div className="mt-3 pt-3 border-t border-cc-border text-xs text-ink-500 italic">
           {proposal.notes}
         </div>
       )}
@@ -524,73 +554,73 @@ function NewProposalModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink-700/30 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="card-luxury p-6 max-w-3xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-display text-lg text-ink-700">Nova proposta</h3>
-          <button onClick={onClose} className="text-ink-400 hover:text-ink-700"><X size={18} strokeWidth={1.5} /></button>
+    <div className="fixed inset-0 z-50 bg-ink-900/55 flex items-end md:items-center justify-center p-0 md:p-4" onClick={onClose}>
+      <div className="glass-strong rounded-t-[28px] md:rounded-[28px] p-6 max-w-3xl w-full max-h-[92vh] overflow-y-auto animate-scale-in" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="flex items-center justify-between gap-3 mb-5">
+          <h3 className="font-display text-[24px] leading-tight text-ink-700">Nova proposta</h3>
+          <button onClick={onClose} className="cc-btn-ghost !p-2" aria-label="Fechar"><X size={18} strokeWidth={1.5} /></button>
         </div>
 
         <div className="space-y-2">
           {items.map((it, i) => (
             <div key={i} className="grid grid-cols-12 gap-2 items-center">
               <select value={it.kind} onChange={e => updateItem(i, { kind: e.target.value })}
-                className="col-span-2 px-2 py-1.5 rounded-lg bg-bone-50 border border-bone-200 text-xs">
+                className="col-span-2 input !px-2.5 !py-1.5 !text-xs">
                 {ITEM_KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
               </select>
               <input type="text" value={it.description} onChange={e => updateItem(i, { description: e.target.value })}
                 placeholder="Descrição"
-                className="col-span-5 px-2 py-1.5 rounded-lg bg-bone-50 border border-bone-200 text-xs" />
+                className="col-span-5 input !px-2.5 !py-1.5 !text-xs" />
               <input type="number" min="0.01" step="0.01" value={it.qty}
                 onChange={e => updateItem(i, { qty: parseFloat(e.target.value) || 0 })}
                 placeholder="Qtd"
-                className="col-span-1 px-2 py-1.5 rounded-lg bg-bone-50 border border-bone-200 text-xs text-right" />
+                className="col-span-1 input !px-2.5 !py-1.5 !text-xs text-right font-mono tabular-nums" />
               <input type="number" min="0" step="0.01" value={it.unit_price}
                 onChange={e => updateItem(i, { unit_price: parseFloat(e.target.value) || 0 })}
                 placeholder="Unit"
-                className="col-span-2 px-2 py-1.5 rounded-lg bg-bone-50 border border-bone-200 text-xs text-right" />
-              <div className="col-span-1 text-right text-xs font-medium text-ink-700">
+                className="col-span-2 input !px-2.5 !py-1.5 !text-xs text-right font-mono tabular-nums" />
+              <div className="col-span-1 text-right font-mono text-[11px] font-medium tabular-nums text-ink-700">
                 {fmtBRL(Number(it.total))}
               </div>
-              <button onClick={() => removeItem(i)} className="col-span-1 text-ink-400 hover:text-clay-700">
+              <button onClick={() => removeItem(i)} aria-label="Remover item" className="col-span-1 justify-self-center p-1.5 rounded-full text-ink-400 hover:text-alert-soft hover:bg-alert-soft/10 transition-colors duration-mh-fast ease-mh">
                 <Trash2 size={14} strokeWidth={1.5} />
               </button>
             </div>
           ))}
           <button onClick={addItem}
-            className="text-xs text-ink-500 hover:text-ink-700 inline-flex items-center gap-1 mt-2">
+            className="cc-btn-ghost !px-3 !py-1.5 !text-xs mt-2">
             <Plus size={12} strokeWidth={1.5} />Adicionar item
           </button>
         </div>
 
-        <div className="mt-4 pt-4 border-t border-bone-200 grid grid-cols-2 gap-3">
+        <div className="mt-4 pt-4 border-t border-cc-border grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Desconto</label>
+            <label className="cc-label">Desconto</label>
             <input type="number" min="0" step="0.01" value={discount}
               onChange={e => setDiscount(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              className="input !py-2.5 !text-sm" />
           </div>
           <div>
-            <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Válida até</label>
+            <label className="cc-label">Válida até</label>
             <input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              className="input !py-2.5 !text-sm" />
           </div>
           <div className="col-span-2">
-            <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Observações</label>
+            <label className="cc-label">Observações</label>
             <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2}
-              className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              className="input !py-2.5 !text-sm" />
           </div>
         </div>
 
-        <div className="mt-4 pt-4 border-t border-bone-200 flex items-center justify-between">
+        <div className="mt-4 pt-4 border-t border-cc-border flex items-center justify-between">
           <div>
-            <div className="text-xs text-ink-500">Subtotal {fmtBRL(subtotal)}{Number(discount) > 0 && <> · desconto {fmtBRL(Number(discount))}</>}</div>
-            <div className="font-display text-2xl text-ink-700">Total {fmtBRL(total)}</div>
+            <div className="font-mono text-[11px] text-ink-400 tabular-nums">Subtotal {fmtBRL(subtotal)}{Number(discount) > 0 && <> · desconto {fmtBRL(Number(discount))}</>}</div>
+            <div className="font-display text-[28px] leading-tight text-ink-700 tabular-nums">{fmtBRL(total)}</div>
           </div>
           <div className="flex gap-2">
-            <button onClick={onClose} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">Cancelar</button>
+            <button onClick={onClose} className="cc-btn-ghost">Cancelar</button>
             <button onClick={submit} disabled={busy}
-              className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50">
+              className="cc-btn-primary">
               {busy ? 'Criando…' : 'Criar rascunho'}
             </button>
           </div>
@@ -609,34 +639,33 @@ function ContractTab({
 }: { event: EventDetail; onChange: () => void; onNew: () => void }) {
   if (!event.contract) {
     return (
-      <div className="card-luxury p-10 text-center">
-        <FileText size={32} strokeWidth={1.5} className="mx-auto mb-3 text-ink-300" />
-        <p className="text-sm text-ink-400 mb-3">Nenhum contrato gerado.</p>
-        {event.proposals.some(p => p.status === 'accepted') && (
-          <button onClick={onNew}
-            className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full inline-flex items-center gap-1.5">
-            <Plus size={14} strokeWidth={1.5} />Gerar contrato
-          </button>
-        )}
-        {!event.proposals.some(p => p.status === 'accepted') && (
-          <p className="text-xs text-ink-400">É preciso ter uma proposta aceita antes.</p>
-        )}
+      <div className="card-luxury animate-fade-in">
+        <EmptyState
+          icon={<FileText size={28} strokeWidth={1.5} />}
+          title="Nenhum contrato gerado."
+          meta={event.proposals.some(p => p.status === 'accepted') ? undefined : 'requer uma proposta aceita'}
+          action={event.proposals.some(p => p.status === 'accepted') ? (
+            <button onClick={onNew} className="cc-btn-primary">
+              <Plus size={14} strokeWidth={1.5} />Gerar contrato
+            </button>
+          ) : undefined}
+        />
       </div>
     )
   }
 
   const c = event.contract
   return (
-    <div className="card-luxury p-5">
-      <div className="flex items-start justify-between mb-4">
+    <div className={cn('card-luxury p-5 md:p-6 animate-fade-in', c.status === 'signed' && 'liquid-edge')}>
+      <div className="flex items-start justify-between gap-3 mb-5 flex-wrap">
         <div>
-          <h3 className="font-display text-base text-ink-700 inline-flex items-center gap-2">
+          <h3 className="font-display text-xl text-ink-700 inline-flex items-center gap-2 flex-wrap">
             <FileText size={18} strokeWidth={1.5} />
             Contrato
-            <span className={cn('text-[10px] px-2 py-0.5 rounded-full',
-              c.status === 'signed' ? 'bg-sage-100 text-sage-700' :
-              c.status === 'pending_signature' ? 'bg-clay-50 text-clay-700' :
-              'bg-bone-100 text-ink-400')}>
+            <span className={cn('text-[10.5px] px-2 py-0.5 rounded-full border font-sans',
+              c.status === 'signed' ? 'bg-sage-100 text-sage-700 border-sage-200' :
+              c.status === 'pending_signature' ? 'bg-clay-50 text-clay-600 border-clay-200' :
+              'bg-bone-100 text-ink-400 border-cc-border')}>
               {c.status === 'signed' ? 'Assinado' :
                c.status === 'pending_signature' ? 'Pendente assinatura' :
                c.status === 'cancelled' ? 'Cancelado' : c.status}
@@ -644,36 +673,78 @@ function ContractTab({
           </h3>
         </div>
         <div className="text-right">
-          <div className="font-display text-2xl text-ink-700">{fmtBRL(Number(c.total))}</div>
+          <div className="font-display text-[28px] leading-none text-ink-700 tabular-nums">{fmtBRL(Number(c.total))}</div>
         </div>
       </div>
-      <div className="prose prose-sm max-w-none text-ink-700">
-        <div className="text-sm whitespace-pre-wrap mb-4">{c.terms}</div>
+      <div className="max-w-none text-ink-700">
+        <div className="text-sm leading-relaxed whitespace-pre-wrap mb-4 rounded-[14px] bg-bone-100 px-4 py-3">{c.terms}</div>
         {c.payment_terms && (
           <div className="mt-4">
-            <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">Condições de pagamento</div>
+            <div className="kicker !text-[10px] mb-1">Condições de pagamento</div>
             <p className="text-sm">{c.payment_terms}</p>
           </div>
         )}
         {c.cancellation_terms && (
           <div className="mt-4">
-            <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">Política de cancelamento</div>
+            <div className="kicker !text-[10px] mb-1">Política de cancelamento</div>
             <p className="text-sm">{c.cancellation_terms}</p>
           </div>
         )}
       </div>
+      {c.status !== 'signed' && c.status !== 'cancelled' && (
+        <SignContractForm contractId={c.id} defaultName={event.organizer_name} defaultDoc={event.organizer_doc || ''} onSigned={onChange} />
+      )}
       {c.status === 'signed' && c.signed_by_name && (
-        <div className="mt-5 pt-5 border-t border-bone-200">
-          <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-1">Assinado por</div>
+        <div className="mt-5 pt-5 border-t border-cc-border">
+          <div className="kicker !text-[10px] mb-1">Assinado por</div>
           <div className="text-sm text-ink-700">{c.signed_by_name}</div>
           {c.signed_by_doc && <div className="text-[11px] text-ink-400 font-mono">{c.signed_by_doc}</div>}
           {c.signed_at && (
-            <div className="text-[11px] text-ink-400 mt-1">
+            <div className="font-mono text-[11px] text-ink-400 mt-1 tabular-nums">
               {new Date(c.signed_at).toLocaleString(getBcpLocaleNow())}
             </div>
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+// Registra a assinatura de um contrato pendente (mice_sign_contract):
+// contrato → assinado, evento → contrato assinado.
+function SignContractForm({ contractId, defaultName, defaultDoc, onSigned }: {
+  contractId: string; defaultName: string; defaultDoc: string; onSigned: () => void
+}) {
+  const [name, setName] = useState(defaultName)
+  const [doc, setDoc] = useState(defaultDoc)
+  const [busy, setBusy] = useState(false)
+
+  async function sign() {
+    if (!name.trim() || !doc.trim()) { toast.error('Informe nome e documento de quem assina'); return }
+    setBusy(true)
+    try {
+      const { data, error } = await supabase.rpc('mice_sign_contract', {
+        p_contract_id: contractId, p_signed_by_name: name.trim(), p_signed_by_doc: doc.trim(),
+      })
+      const r = data as { ok: boolean; error?: string } | null
+      if (error || !r?.ok) { toast.error('Não foi possível registrar a assinatura. Tente de novo em um momento.'); return }
+      toast.success('Contrato assinado')
+      onSigned()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-5 pt-5 border-t border-cc-border space-y-3">
+      <div className="kicker !text-[10px]">Registrar assinatura</div>
+      <div className="grid gap-2 sm:grid-cols-[1fr_200px_auto]">
+        <input value={name} onChange={e => setName(e.target.value)} placeholder="Nome de quem assina" aria-label="Nome de quem assina" className="input !py-2 !text-sm" />
+        <input value={doc} onChange={e => setDoc(e.target.value)} placeholder="CPF ou CNPJ" aria-label="Documento" className="input !py-2 !text-sm font-mono" />
+        <button type="button" onClick={sign} disabled={busy} className="cc-btn-secondary">
+          <FileText size={14} strokeWidth={1.5} />{busy ? 'Registrando…' : 'Assinado'}
+        </button>
+      </div>
     </div>
   )
 }
@@ -713,27 +784,27 @@ function NewContractModal({ event, onClose, onSuccess }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink-700/30 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="card-luxury p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-display text-lg text-ink-700">Gerar contrato · {fmtBRL(Number(accepted?.total || 0))}</h3>
-          <button onClick={onClose} className="text-ink-400 hover:text-ink-700"><X size={18} strokeWidth={1.5} /></button>
+    <div className="fixed inset-0 z-50 bg-ink-900/55 flex items-end md:items-center justify-center p-0 md:p-4" onClick={onClose}>
+      <div className="glass-strong rounded-t-[28px] md:rounded-[28px] p-6 max-w-2xl w-full max-h-[92vh] overflow-y-auto animate-scale-in" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="flex items-center justify-between gap-3 mb-5">
+          <h3 className="font-display text-[24px] leading-tight text-ink-700">Gerar contrato · {fmtBRL(Number(accepted?.total || 0))}</h3>
+          <button onClick={onClose} className="cc-btn-ghost !p-2" aria-label="Fechar"><X size={18} strokeWidth={1.5} /></button>
         </div>
         <div className="space-y-3">
           <div>
-            <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Termos</label>
+            <label className="cc-label">Termos</label>
             <textarea value={terms} onChange={e => setTerms(e.target.value)} rows={4}
-              className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              className="input !py-2.5 !text-sm" />
           </div>
           <div>
-            <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Pagamento</label>
+            <label className="cc-label">Pagamento</label>
             <input type="text" value={paymentTerms} onChange={e => setPaymentTerms(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              className="input !py-2.5 !text-sm" />
           </div>
           <div>
-            <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Cancelamento</label>
+            <label className="cc-label">Cancelamento</label>
             <input type="text" value={cancellationTerms} onChange={e => setCancellationTerms(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              className="input !py-2.5 !text-sm" />
           </div>
           <label className="flex items-center gap-2 text-sm text-ink-700 cursor-pointer">
             <input type="checkbox" checked={signNow} onChange={e => setSignNow(e.target.checked)} />
@@ -742,21 +813,21 @@ function NewContractModal({ event, onClose, onSuccess }: {
           {signNow && (
             <div className="grid grid-cols-2 gap-3 pl-6">
               <div>
-                <label className="block text-[10px] text-ink-400 mb-1">Nome</label>
+                <label className="cc-label">Nome</label>
                 <input type="text" value={signedByName} onChange={e => setSignedByName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                  className="input !py-2.5 !text-sm" />
               </div>
               <div>
-                <label className="block text-[10px] text-ink-400 mb-1">CPF/CNPJ</label>
+                <label className="cc-label">CPF/CNPJ</label>
                 <input type="text" value={signedByDoc} onChange={e => setSignedByDoc(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                  className="input !py-2.5 !text-sm" />
               </div>
             </div>
           )}
-          <div className="flex justify-end gap-2 pt-3 border-t border-bone-200">
-            <button onClick={onClose} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">Cancelar</button>
+          <div className="flex justify-end gap-2 pt-4 border-t border-cc-border">
+            <button onClick={onClose} className="cc-btn-ghost">Cancelar</button>
             <button onClick={submit} disabled={busy}
-              className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50">
+              className="cc-btn-primary">
               {busy ? 'Salvando…' : signNow ? 'Gerar e marcar assinado' : 'Gerar (não assinado)'}
             </button>
           </div>
@@ -772,48 +843,48 @@ function NewContractModal({ event, onClose, onSuccess }: {
 
 function RoomsTab({ event, onChange, onNew }: { event: EventDetail; onChange: () => void; onNew: () => void }) {
   return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h2 className="font-display text-base text-ink-700">Bloco de quartos</h2>
+    <div className="space-y-4 animate-fade-in">
+      <div className="flex justify-between items-center gap-3 flex-wrap">
+        <h2 className="font-display text-xl text-ink-700">Bloco de quartos</h2>
         <button onClick={onNew}
-          className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full inline-flex items-center gap-1.5">
+          className="cc-btn-primary">
           <Plus size={14} strokeWidth={1.5} />Bloquear quartos
         </button>
       </div>
       {event.room_blocks.length === 0 ? (
-        <div className="card-luxury p-10 text-center text-sm text-ink-400">
-          Nenhum bloco de quartos para este evento.
+        <div className="card-luxury">
+          <EmptyState icon={<BedDouble size={28} strokeWidth={1.5} />} title="Nenhum bloco de quartos." meta="bloqueie inventário para os convidados" />
         </div>
       ) : (
         <div className="card-luxury overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-bone-50 border-b border-bone-200">
+            <thead className="border-b border-cc-border">
               <tr>
-                <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Tipo</th>
-                <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Qtd</th>
-                <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Pickup</th>
-                <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Check-in</th>
-                <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Check-out</th>
-                <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Diária</th>
-                <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Total</th>
-                <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Status</th>
+                <th className="text-left px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Tipo</th>
+                <th className="text-center px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Qtd</th>
+                <th className="text-center px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Pickup</th>
+                <th className="text-left px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Check-in</th>
+                <th className="text-left px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Check-out</th>
+                <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Diária</th>
+                <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Total</th>
+                <th className="text-center px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Status</th>
               </tr>
             </thead>
             <tbody>
               {event.room_blocks.map(b => (
-                <tr key={b.id} className="border-b border-bone-100 last:border-0">
+                <tr key={b.id} className="border-b border-cc-border last:border-0">
                   <td className="px-3 py-2 text-ink-700">{b.room_type_name}</td>
-                  <td className="px-3 py-2 text-center text-ink-700">{b.qty}</td>
-                  <td className="px-3 py-2 text-center text-sage-700 font-medium">{b.qty_picked_up}/{b.qty}</td>
-                  <td className="px-3 py-2 text-ink-500">{fmtDate(b.check_in)}</td>
-                  <td className="px-3 py-2 text-ink-500">{fmtDate(b.check_out)}</td>
-                  <td className="px-3 py-2 text-right text-ink-500">{fmtBRL(Number(b.rate_amount))}</td>
-                  <td className="px-3 py-2 text-right font-medium text-ink-700">{fmtBRL(Number(b.total_amount))}</td>
+                  <td className="px-3 py-2 text-center text-ink-700 font-mono tabular-nums">{b.qty}</td>
+                  <td className="px-3 py-2 text-center font-mono tabular-nums text-sage-700 font-medium">{b.qty_picked_up}/{b.qty}</td>
+                  <td className="px-3 py-2 text-ink-500 font-mono text-[12px] tabular-nums whitespace-nowrap">{fmtDate(b.check_in)}</td>
+                  <td className="px-3 py-2 text-ink-500 font-mono text-[12px] tabular-nums whitespace-nowrap">{fmtDate(b.check_out)}</td>
+                  <td className="px-3 py-2 text-right text-ink-500 font-mono tabular-nums whitespace-nowrap">{fmtBRL(Number(b.rate_amount))}</td>
+                  <td className="px-3 py-2 text-right font-medium text-ink-700 font-mono tabular-nums whitespace-nowrap">{fmtBRL(Number(b.total_amount))}</td>
                   <td className="px-3 py-2 text-center">
-                    <span className={cn('text-[10px] px-2 py-0.5 rounded-full',
-                      b.status === 'blocked' ? 'bg-clay-50 text-clay-700' :
-                      b.status === 'converted' ? 'bg-sage-50 text-sage-700' :
-                      'bg-bone-100 text-ink-400')}>
+                    <span className={cn('text-[10.5px] px-2 py-0.5 rounded-full border whitespace-nowrap',
+                      b.status === 'blocked' ? 'bg-clay-50 text-clay-600 border-clay-200' :
+                      b.status === 'converted' ? 'bg-sage-50 text-sage-700 border-sage-200' :
+                      'bg-bone-100 text-ink-400 border-cc-border')}>
                       {b.status === 'blocked' ? 'Bloqueado' :
                        b.status === 'converted' ? 'Convertido' :
                        b.status === 'released' ? 'Liberado' : 'Expirado'}
@@ -867,20 +938,20 @@ function NewRoomBlockModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink-700/30 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="card-luxury p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-display text-lg text-ink-700">Bloquear quartos</h3>
-          <button onClick={onClose} className="text-ink-400 hover:text-ink-700"><X size={18} strokeWidth={1.5} /></button>
+    <div className="fixed inset-0 z-50 bg-ink-900/55 flex items-end md:items-center justify-center p-0 md:p-4" onClick={onClose}>
+      <div className="glass-strong rounded-t-[28px] md:rounded-[28px] p-6 max-w-md w-full max-h-[92vh] overflow-y-auto animate-scale-in" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="flex items-center justify-between gap-3 mb-5">
+          <h3 className="font-display text-[24px] leading-tight text-ink-700">Bloquear quartos</h3>
+          <button onClick={onClose} className="cc-btn-ghost !p-2" aria-label="Fechar"><X size={18} strokeWidth={1.5} /></button>
         </div>
         <div className="space-y-3">
           <div>
-            <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Tipo de quarto</label>
+            <label className="cc-label">Tipo de quarto</label>
             <select value={form.room_type_id} onChange={e => {
               const rt = roomTypes.find(r => r.id === e.target.value)
               setForm({ ...form, room_type_id: e.target.value, rate_amount: String(rt?.default_price ?? form.rate_amount) })
             }}
-              className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm">
+              className="input !py-2.5 !text-sm">
               {roomTypes.map(rt => (
                 <option key={rt.id} value={rt.id}>{rt.name}</option>
               ))}
@@ -888,34 +959,34 @@ function NewRoomBlockModal({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Qtd</label>
+              <label className="cc-label">Qtd</label>
               <input type="number" min="1" value={form.qty}
                 onChange={e => setForm({ ...form, qty: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                className="input !py-2.5 !text-sm" />
             </div>
             <div>
-              <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Diária</label>
+              <label className="cc-label">Diária</label>
               <input type="number" min="0" step="0.01" value={form.rate_amount}
                 onChange={e => setForm({ ...form, rate_amount: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                className="input !py-2.5 !text-sm" />
             </div>
             <div>
-              <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Check-in</label>
+              <label className="cc-label">Check-in</label>
               <input type="date" value={form.check_in}
                 onChange={e => setForm({ ...form, check_in: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                className="input !py-2.5 !text-sm" />
             </div>
             <div>
-              <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Check-out</label>
+              <label className="cc-label">Check-out</label>
               <input type="date" value={form.check_out}
                 onChange={e => setForm({ ...form, check_out: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                className="input !py-2.5 !text-sm" />
             </div>
           </div>
-          <div className="flex justify-end gap-2 pt-3 border-t border-bone-200">
-            <button onClick={onClose} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">Cancelar</button>
+          <div className="flex justify-end gap-2 pt-4 border-t border-cc-border">
+            <button onClick={onClose} className="cc-btn-ghost">Cancelar</button>
             <button onClick={submit} disabled={busy}
-              className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50">
+              className="cc-btn-primary">
               {busy ? 'Salvando…' : 'Bloquear'}
             </button>
           </div>
@@ -935,61 +1006,61 @@ function BillingTab({ event, onChange, onNew }: { event: EventDetail; onChange: 
   const pending = event.invoice_items.filter(i => i.status === 'pending').reduce((s, i) => s + Number(i.total || 0), 0)
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h2 className="font-display text-base text-ink-700">Faturamento</h2>
+    <div className="space-y-4 animate-fade-in">
+      <div className="flex justify-between items-center gap-3 flex-wrap">
+        <h2 className="font-display text-xl text-ink-700">Faturamento</h2>
         <button onClick={onNew}
-          className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full inline-flex items-center gap-1.5">
+          className="cc-btn-primary">
           <Plus size={14} strokeWidth={1.5} />Adicionar item
         </button>
       </div>
 
       <div className="grid grid-cols-3 gap-3">
-        <div className="card-luxury p-4">
-          <div className="text-[11px] uppercase tracking-wider text-ink-400">Total</div>
-          <div className="font-display text-2xl text-ink-700">{fmtBRL(total)}</div>
+        <div className="card-luxury p-4 md:p-5">
+          <div className="kicker !text-[10px]">Total</div>
+          <CountUp value={total} format={fmtBRL} className="block font-display text-[22px] md:text-[28px] leading-none mt-2.5 tabular-nums text-ink-700" />
         </div>
-        <div className="card-luxury p-4">
-          <div className="text-[11px] uppercase tracking-wider text-ink-400">Pago</div>
-          <div className="font-display text-2xl text-sage-700">{fmtBRL(paid)}</div>
+        <div className="card-luxury p-4 md:p-5">
+          <div className="kicker !text-[10px]">Pago</div>
+          <CountUp value={paid} format={fmtBRL} className="block font-display text-[22px] md:text-[28px] leading-none mt-2.5 tabular-nums text-sage-700" />
         </div>
-        <div className="card-luxury p-4">
-          <div className="text-[11px] uppercase tracking-wider text-ink-400">A receber</div>
-          <div className="font-display text-2xl text-clay-600">{fmtBRL(pending)}</div>
+        <div className={cn('card-luxury p-4 md:p-5', pending > 0 && '!border-status-attention-border')}>
+          <div className="kicker !text-[10px]">A receber</div>
+          <CountUp value={pending} format={fmtBRL} className={cn('block font-display text-[22px] md:text-[28px] leading-none mt-2.5 tabular-nums', pending > 0 ? 'text-status-attention-text' : 'text-ink-700')} />
         </div>
       </div>
 
       {event.invoice_items.length === 0 ? (
-        <div className="card-luxury p-10 text-center text-sm text-ink-400">
-          Nenhum item de faturamento.
+        <div className="card-luxury">
+          <EmptyState icon={<Receipt size={28} strokeWidth={1.5} />} title="Nenhum item de faturamento." />
         </div>
       ) : (
         <div className="card-luxury overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-bone-50 border-b border-bone-200">
+            <thead className="border-b border-cc-border">
               <tr>
-                <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Descrição</th>
-                <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Tipo</th>
-                <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Qtd</th>
-                <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Unit</th>
-                <th className="text-right px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Total</th>
-                <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wider text-ink-400">Status</th>
+                <th className="text-left px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Descrição</th>
+                <th className="text-left px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Tipo</th>
+                <th className="text-center px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Qtd</th>
+                <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Unit</th>
+                <th className="text-right px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Total</th>
+                <th className="text-center px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-400 whitespace-nowrap">Status</th>
               </tr>
             </thead>
             <tbody>
               {event.invoice_items.map(it => (
-                <tr key={it.id} className="border-b border-bone-100 last:border-0">
+                <tr key={it.id} className="border-b border-cc-border last:border-0">
                   <td className="px-3 py-2 text-ink-700">{it.description}</td>
                   <td className="px-3 py-2 text-ink-500 text-xs">{itemKindLabel(it.kind)}</td>
-                  <td className="px-3 py-2 text-center text-ink-500">{it.qty}</td>
-                  <td className="px-3 py-2 text-right text-ink-500">{fmtBRL(Number(it.unit_price))}</td>
-                  <td className="px-3 py-2 text-right font-medium text-ink-700">{fmtBRL(Number(it.total))}</td>
+                  <td className="px-3 py-2 text-center text-ink-500 font-mono tabular-nums">{it.qty}</td>
+                  <td className="px-3 py-2 text-right text-ink-500 font-mono tabular-nums whitespace-nowrap">{fmtBRL(Number(it.unit_price))}</td>
+                  <td className="px-3 py-2 text-right font-medium text-ink-700 font-mono tabular-nums whitespace-nowrap">{fmtBRL(Number(it.total))}</td>
                   <td className="px-3 py-2 text-center">
-                    <span className={cn('text-[10px] px-2 py-0.5 rounded-full',
-                      it.status === 'paid' ? 'bg-sage-100 text-sage-700' :
-                      it.status === 'invoiced' ? 'bg-clay-50 text-clay-700' :
-                      it.status === 'pending' ? 'bg-bone-100 text-ink-500' :
-                      'bg-bone-200 text-ink-400')}>
+                    <span className={cn('text-[10.5px] px-2 py-0.5 rounded-full border whitespace-nowrap',
+                      it.status === 'paid' ? 'bg-sage-100 text-sage-700 border-sage-200' :
+                      it.status === 'invoiced' ? 'bg-clay-50 text-clay-600 border-clay-200' :
+                      it.status === 'pending' ? 'bg-bone-100 text-ink-500 border-cc-border' :
+                      'bg-bone-200 text-ink-400 border-cc-border')}>
                       {it.status === 'pending' ? 'Pendente' :
                        it.status === 'invoiced' ? 'Faturado' :
                        it.status === 'paid' ? 'Pago' : 'Cancelado'}
@@ -1029,49 +1100,62 @@ function NewInvoiceItemModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink-700/30 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="card-luxury p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-display text-lg text-ink-700">Adicionar item de faturamento</h3>
-          <button onClick={onClose} className="text-ink-400 hover:text-ink-700"><X size={18} strokeWidth={1.5} /></button>
+    <div className="fixed inset-0 z-50 bg-ink-900/55 flex items-end md:items-center justify-center p-0 md:p-4" onClick={onClose}>
+      <div className="glass-strong rounded-t-[28px] md:rounded-[28px] p-6 max-w-md w-full max-h-[92vh] overflow-y-auto animate-scale-in" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="flex items-center justify-between gap-3 mb-5">
+          <h3 className="font-display text-[24px] leading-tight text-ink-700">Adicionar item de faturamento</h3>
+          <button onClick={onClose} className="cc-btn-ghost !p-2" aria-label="Fechar"><X size={18} strokeWidth={1.5} /></button>
         </div>
         <div className="space-y-3">
           <div>
-            <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Tipo</label>
+            <label className="cc-label">Tipo</label>
             <select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm">
+              className="input !py-2.5 !text-sm">
               {ITEM_KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Descrição</label>
+            <label className="cc-label">Descrição</label>
             <input type="text" value={form.description}
               onChange={e => setForm({ ...form, description: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+              className="input !py-2.5 !text-sm" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Qtd</label>
+              <label className="cc-label">Qtd</label>
               <input type="number" min="0.01" step="0.01" value={form.qty}
                 onChange={e => setForm({ ...form, qty: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                className="input !py-2.5 !text-sm" />
             </div>
             <div>
-              <label className="block text-[11px] uppercase tracking-wider text-ink-400 mb-1">Preço unit</label>
+              <label className="cc-label">Preço unit</label>
               <input type="number" min="0" step="0.01" value={form.unit_price}
                 onChange={e => setForm({ ...form, unit_price: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-bone-50 border border-bone-200 text-sm" />
+                className="input !py-2.5 !text-sm" />
             </div>
           </div>
-          <div className="flex justify-end gap-2 pt-3 border-t border-bone-200">
-            <button onClick={onClose} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">Cancelar</button>
+          <div className="flex justify-end gap-2 pt-4 border-t border-cc-border">
+            <button onClick={onClose} className="cc-btn-ghost">Cancelar</button>
             <button onClick={submit} disabled={busy}
-              className="px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50">
+              className="cc-btn-primary">
               {busy ? 'Salvando…' : 'Adicionar'}
             </button>
           </div>
         </div>
       </div>
     </div>
+  )
+}
+
+/** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
+function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      layoutId={layoutId}
+      className={`absolute inset-0 rounded-full ${className}`}
+      transition={mode === 'lite' || reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 32 }}
+    />
   )
 }

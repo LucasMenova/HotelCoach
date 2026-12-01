@@ -1,12 +1,12 @@
 'use client'
 
-// QuietCard — the ink-700 empty state from brand book §7 "quiet".
-// Appears when a section has nothing to show; delivered as a calm
-// editorial statement rather than "no data". Inspired by the card
-// `"A casa está em silêncio."` in the brand book.
+// QuietCard — o cartão "quiet" do Mobius Hotel: petróleo profundo com
+// luz verdigris/ember (classe `cc-card-quiet`). Aparece quando a seção não
+// tem nada a mostrar — uma frase calma em vez de "sem dados".
+// Ex.: "A casa está em silêncio."
 //
-// Composition: ink-700 background, bone-100 copy, Fraunces italic
-// headline, optional clay-300 accent word.
+// Composição: kicker mono em marfim translúcido, manchete Fraunces em
+// marfim, acento opcional em ember claro, linha de apoio discreta.
 
 import clsx from 'clsx'
 
@@ -23,20 +23,19 @@ export function QuietCard({ kicker, headline, accent, subline, className }: Quie
   return (
     <div
       className={clsx(
-        'rounded-cc-lg p-7 bg-ink-700 text-bone-100',
-        'transition duration-cc-base ease-cc-out',
+        'cc-card-quiet p-7 text-bone-100',
         className,
       )}
     >
       {kicker ? (
-        <p className="cc-kicker mb-3 text-bone-400 tracking-[0.22em]">{kicker}</p>
+        <p className="mob-kicker mb-3">{kicker}</p>
       ) : null}
-      <p className="font-display text-[26px] leading-[1.2] text-bone-50">
+      <p className="font-display text-[26px] leading-[1.15] tracking-[-0.02em] text-bone-50">
         {headline}
         {accent ? <em className="text-clay-300 ml-1.5">{accent}</em> : null}
       </p>
       {subline ? (
-        <p className="text-[13px] text-ink-200 mt-4 leading-relaxed">{subline}</p>
+        <p className="text-[13px] text-mob-marfim-muted mt-4 leading-relaxed">{subline}</p>
       ) : null}
     </div>
   )

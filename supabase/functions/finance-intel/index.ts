@@ -20,7 +20,7 @@
 // idempotent and safe to retry — they upsert the same row on the
 // (property_id, month) unique pair.
 
-import { handleCors, json, error } from '../_shared/cors.ts'
+import { handleCors, json, error, withCors, dbError } from '../_shared/cors.ts'
 import { requireAuth, requireRole, AuthError } from '../_shared/auth.ts'
 import { serviceClient } from '../_shared/db.ts'
 import { emitEvent } from '../_shared/events.ts'
@@ -28,7 +28,7 @@ import { emitEvent } from '../_shared/events.ts'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const Deno: any
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withCors(async (req: Request): Promise<Response> => {
   const cors = handleCors(req)
   if (cors) return cors
 
@@ -63,7 +63,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     console.error('[finance-intel] unhandled:', e)
     return error('Internal error', 500)
   }
-})
+}))
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
@@ -115,7 +115,7 @@ async function handleCreateExpense(req: Request): Promise<Response> {
     guest_occupancy_id: body.guestOccupancyId ?? null,
   }
   const { data, error: dbErr } = await admin.from('expenses').insert(row).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'finance-intel')
 
   await emitEvent({
     type: 'expense.registered', sourceService: 'finance-intel',
@@ -146,7 +146,7 @@ async function handleUpdateExpense(req: Request, id: string): Promise<Response> 
   if (Object.keys(dbUpdate).length === 0) return error('No updatable fields in body')
 
   const { data, error: dbErr } = await admin.from('expenses').update(dbUpdate).eq('id', id).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'finance-intel')
 
   if (body.status === 'approved') {
     await emitEvent({
@@ -198,7 +198,7 @@ async function handleCreateApproval(req: Request): Promise<Response> {
     capex_project_id: body.capexProjectId ?? null,
   }
   const { data, error: dbErr } = await admin.from('purchase_approvals').insert(row).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'finance-intel')
 
   await emitEvent({
     type: 'approval.requested', sourceService: 'finance-intel',
@@ -233,7 +233,7 @@ async function handleDecideApproval(req: Request, id: string): Promise<Response>
   else patch.approver_comment = body.comment ?? null
 
   const { data, error: dbErr } = await admin.from('purchase_approvals').update(patch).eq('id', id).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'finance-intel')
 
   await emitEvent({
     type: 'approval.decided', sourceService: 'finance-intel',
@@ -323,7 +323,7 @@ async function handleGenerateDigest(req: Request, month: string): Promise<Respon
     .upsert(row, { onConflict: 'property_id,month' })
     .select()
     .single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'finance-intel')
 
   await emitEvent({
     type: 'digest.generated', sourceService: 'finance-intel',

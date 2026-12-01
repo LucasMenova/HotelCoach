@@ -7,6 +7,7 @@ import { Suspense } from 'react'
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   Database,
   Gauge,
   Hourglass,
@@ -91,9 +92,9 @@ function StatCard({
   const display = value === null || value === undefined ? '—' : value
   const toneClass =
     tone === 'alert'
-      ? 'text-clay-400'
+      ? 'text-alert-soft'
       : tone === 'attention'
-      ? 'text-clay-300'
+      ? 'text-clay-500'
       : tone === 'passive'
       ? 'text-sage-500'
       : 'text-ink-700'
@@ -108,10 +109,25 @@ function StatCard({
             {tooltip ? <InfoTip text={tooltip} /> : null}
           </span>
         </div>
+        {href ? (
+          <ArrowRight
+            size={14}
+            strokeWidth={1.5}
+            className="text-ink-300 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition duration-mh-fast ease-mh"
+          />
+        ) : null}
       </div>
-      <div className={`font-display text-[40px] leading-none ${toneClass} mb-1`}>{display}</div>
+      <div
+        className={`num tracking-[-0.02em] ${toneClass} mb-1.5 ${
+          typeof display === 'string' && display.length > 8
+            ? 'text-[26px] leading-[1.1]'
+            : 'text-[40px] leading-none'
+        }`}
+      >
+        {display}
+      </div>
       {caption ? (
-        <div className="text-[12px] text-cc-text-muted leading-relaxed">{caption}</div>
+        <div className="mono-label !normal-case !tracking-[0.02em]">{caption}</div>
       ) : null}
     </>
   )
@@ -120,7 +136,7 @@ function StatCard({
     return (
       <Link
         href={href}
-        className="cc-card p-6 flex flex-col group hover:shadow-cc-sm transition duration-cc-base ease-cc-out hover:border-bone-300"
+        className="cc-card p-6 flex flex-col group"
       >
         {body}
       </Link>
@@ -151,9 +167,9 @@ export default async function Home() {
         <Suspense
           fallback={
             <div className="flex items-center gap-4 flex-wrap opacity-60">
-              <span className="inline-flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-bone-300" />
-                <span className="cc-kicker text-bone-500">Verificando…</span>
+              <span className="inline-flex items-center gap-2 glass-subtle !rounded-full pl-3 pr-4 py-1.5">
+                <span className="w-2 h-2 rounded-full bg-bone-300 animate-pulse-gentle" />
+                <span className="cc-kicker">Verificando…</span>
               </span>
             </div>
           }
@@ -164,7 +180,7 @@ export default async function Home() {
 
       <PageHeader
         kicker="Tech + product"
-        title="Domus está {accent}."
+        title="Mobius Hotel está {accent}."
         accent={insights.critical > 0 ? 'pedindo atenção' : 'operando'}
         lede="Painel pra equipe de tech e produto. Insights críticos primeiro, saúde da plataforma e métricas-chave de produto. Não é dashboard de governanta — esses insights moram no app do cliente."
       />
@@ -173,34 +189,38 @@ export default async function Home() {
       {totalInsights > 0 ? (
         <Link
           href="/insights"
-          className={`cc-card p-5 mb-8 block group hover:shadow-cc-sm hover:border-bone-300 transition duration-cc-base ease-cc-out border-l-4 ${
+          className={`cc-card p-5 mb-8 block group ${
             insights.critical > 0
-              ? 'border-l-clay-500'
+              ? 'mh-edge-alert'
               : insights.attention > 0
-              ? 'border-l-clay-400'
-              : 'border-l-sage-500'
+              ? 'mh-edge-warn'
+              : 'mh-edge-ok'
           }`}
         >
           <div className="flex items-center gap-4 flex-wrap">
-            <Lightbulb size={18} strokeWidth={1.5} className="text-ink-500 shrink-0" />
+            <Lightbulb size={18} strokeWidth={1.5} className="text-ink-400 shrink-0" />
             <div className="flex-1 min-w-0">
               <p className="cc-kicker mb-1">Detector automático</p>
               <h2 className="font-display text-[18px] text-ink-700 leading-tight">
                 {totalInsights} {totalInsights === 1 ? 'sinal' : 'sinais'} agora
-                <em className="text-clay-300 not-italic">.</em>
+                <em className="text-clay-400 not-italic">.</em>
               </h2>
             </div>
             <div className="flex items-center gap-3 text-[12px] font-mono">
               {insights.critical > 0 ? (
-                <span className="text-clay-500">{insights.critical} crítico</span>
+                <span className="mh-chip mh-chip-alert">{insights.critical} crítico</span>
               ) : null}
               {insights.attention > 0 ? (
-                <span className="text-clay-400">{insights.attention} atenção</span>
+                <span className="mh-chip mh-chip-warn">{insights.attention} atenção</span>
               ) : null}
               {insights.observation > 0 ? (
-                <span className="text-sage-500">{insights.observation} obs</span>
+                <span className="mh-chip mh-chip-ok">{insights.observation} obs</span>
               ) : null}
-              <span className="text-bone-500">→</span>
+              <ArrowRight
+                size={14}
+                strokeWidth={1.5}
+                className="text-ink-300 group-hover:text-ink-700 group-hover:translate-x-0.5 transition duration-mh-fast ease-mh"
+              />
             </div>
           </div>
         </Link>
@@ -245,7 +265,7 @@ export default async function Home() {
           icon={Database}
           kicker="Propriedades"
           value={s.property_count}
-          tooltip={<>Total em <code>properties</code>. No produto cada propriedade (casa, apartamento, fazenda) é um <strong>tenant</strong> — unidade de escopo pra tudo.</>}
+          tooltip={<>Total em <code>properties</code>. No produto cada propriedade (um hotel) é um <strong>tenant</strong> — unidade de escopo pra tudo.</>}
         />
       </div>
 
@@ -310,13 +330,13 @@ export default async function Home() {
       {/* Shortcuts */}
       <section className="cc-card p-8">
         <div className="flex items-baseline gap-3 mb-4">
-          <span className="cc-num text-[22px]">05</span>
+          <span className="num text-[24px] text-sage-500">05</span>
           <p className="cc-kicker">Fase 5 · produto + engenharia + insights</p>
         </div>
-        <h2 className="font-display text-cc-display-sm text-ink-700 mb-3 leading-tight">
-          Três dashboards, três <em className="text-clay-300">leituras</em>.
+        <h2 className="font-display text-cc-display-sm text-ink-700 mb-3 leading-tight tracking-[-0.02em]">
+          Três painéis, três <em className="text-clay-400 not-italic">leituras</em>.
         </h2>
-        <p className="text-[13.5px] text-cc-text-muted leading-relaxed max-w-2xl mb-6">
+        <p className="text-[13.5px] text-ink-400 leading-relaxed max-w-2xl mb-6">
           Cada lente carrega com uma chamada RPC (single round-trip). Product cobre engajamento,
           ativação e retenção. Engineering traz saúde de cron, erros, DB size e trilha de
           impersonação. Insights é um detector automático que roda uma bateria de checagens
@@ -337,8 +357,8 @@ export default async function Home() {
           <Link className="cc-btn-ghost" href="/entities">
             Entidades
           </Link>
-          <span className="cc-badge-meta ml-auto inline-flex items-center gap-1">
-            <UserCog size={11} strokeWidth={1.5} /> Tech / product only
+          <span className="cc-badge-meta ml-auto">
+            <UserCog size={12} strokeWidth={1.5} /> só tech e produto
           </span>
         </div>
       </section>

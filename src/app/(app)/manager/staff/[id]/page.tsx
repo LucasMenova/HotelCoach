@@ -23,6 +23,10 @@ import {
   Minus, Save,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { motion, useReducedMotion } from 'framer-motion'
+import { useFx } from '@/components/fx/FxProvider'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { EmptyState } from '@/components/shared/EmptyState'
 import Header from '@/components/layout/Header'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
@@ -184,10 +188,13 @@ export default function StaffDetailPage() {
 
   if (loading) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
-        <Header />
-        <div className="px-6 py-12 max-w-4xl mx-auto text-center text-sm text-ink-400">
-          {tt('common.loading', 'Carregando…')}
+      <div className="page-enter">
+        <Header title={tt('staff.title', 'Equipe')} />
+        <div className="mx-auto max-w-4xl px-4 md:px-8 py-8 space-y-5" aria-busy="true">
+          <div className="h-44 rounded-[20px] skeleton-shimmer" />
+          <div className="h-11 w-96 max-w-full rounded-full skeleton-shimmer" />
+          <div className="h-64 rounded-[20px] skeleton-shimmer" />
+          <p className="mono-label text-center">{tt('common.loading', 'Carregando…')}</p>
         </div>
       </div>
     )
@@ -195,17 +202,21 @@ export default function StaffDetailPage() {
 
   if (!profile) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
-        <Header />
-        <div className="px-6 py-12 max-w-4xl mx-auto text-center">
-          <User size={32} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
-          <p className="font-display text-lg text-ink-700 mb-4">
-            {tt('staff.notFound', 'Membro não encontrado.')}
-          </p>
-          <Link href="/manager/staff" className="inline-flex items-center gap-1.5 text-sm text-ink-500 hover:text-ink-700">
-            <ArrowLeft size={14} strokeWidth={1.5} />
-            {tt('staff.backToList', 'Voltar pra equipe')}
-          </Link>
+      <div className="page-enter">
+        <Header title={tt('staff.title', 'Equipe')} />
+        <div className="mx-auto max-w-4xl px-4 md:px-8 py-10">
+          <div className="card-luxury">
+            <EmptyState
+              icon={<User size={28} strokeWidth={1.5} />}
+              title={tt('staff.notFound', 'Membro não encontrado.')}
+              action={
+                <Link href="/manager/staff" className="cc-btn-secondary">
+                  <ArrowLeft size={14} strokeWidth={1.5} />
+                  {tt('staff.backToList', 'Voltar pra equipe')}
+                </Link>
+              }
+            />
+          </div>
         </div>
       </div>
     )
@@ -215,49 +226,55 @@ export default function StaffDetailPage() {
   const pastShifts = shifts.filter(s => new Date(s.starts_at) < new Date())
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
-      <Header />
-      <div className="mx-auto max-w-4xl px-4 md:px-8 py-6 space-y-5 animate-fade-in">
+    <div className="page-enter">
+      <Header title={profile.name} />
+      <div className="mx-auto max-w-4xl px-4 md:px-8 py-8 space-y-5">
         <Link
           href="/manager/staff"
-          className="inline-flex items-center gap-2 text-sm text-ink-500 hover:text-ink-700 transition-colors"
+          className="cc-btn-ghost !px-3 !py-1.5 !text-xs -ml-3"
         >
-          <ArrowLeft size={14} strokeWidth={1.5} />
-          {tt('common.back', 'Voltar')}
+          <ArrowLeft size={13} strokeWidth={1.5} />
+          {tt('staff.title', 'Equipe')}
         </Link>
 
         {/* Hero */}
-        <div className="card-luxury p-5">
-          <div className="flex items-start gap-4 flex-wrap">
-            {profile.avatar ? (
-              <img
-                src={profile.avatar}
-                alt={profile.name}
-                className="w-16 h-16 rounded-full object-cover ring-1 ring-bone-200 flex-shrink-0"
-                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-              />
-            ) : (
-              <div className="w-16 h-16 rounded-full bg-bone-100 flex items-center justify-center text-sage-700 font-display text-2xl flex-shrink-0">
-                {profile.name.charAt(0).toUpperCase()}
-              </div>
-            )}
+        <Reveal>
+        <div className="glass-strong liquid-edge rounded-[28px] p-5 md:p-7">
+          <div className="flex items-start gap-5 flex-wrap">
+            <div className="relative flex-shrink-0">
+              {profile.avatar ? (
+                <img
+                  src={profile.avatar}
+                  alt={profile.name}
+                  className={cn('w-20 h-20 rounded-full object-cover ring-2 ring-offset-[3px] ring-offset-transparent',
+                    member?.on_duty ? 'ring-sage-300' : 'ring-bone-300/60')}
+                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
+                />
+              ) : (
+                <div className={cn('w-20 h-20 rounded-full bg-sage-100 flex items-center justify-center text-sage-700 font-display text-[28px] ring-2 ring-offset-[3px] ring-offset-transparent',
+                  member?.on_duty ? 'ring-sage-300' : 'ring-bone-300/60')}>
+                  {profile.name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()}
+                </div>
+              )}
+              {member?.on_duty && (
+                <span className="absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-2 border-[color:var(--color-canvas)] status-dot-green" aria-hidden />
+              )}
+            </div>
             <div className="flex-1 min-w-0">
-              <h1 className="font-display text-ink-700 text-[26px] tracking-[-0.015em]">
+              <p className="kicker">{STAFF_ROLE_LABEL[profile.staff_role ?? 'general']}</p>
+              <h1 className="font-display text-ink-700 text-[32px] md:text-[40px] leading-[1.02] tracking-[-0.025em] mt-1.5">
                 {profile.name}
               </h1>
-              <p className="text-sm text-ink-500 mt-0.5">
-                {STAFF_ROLE_LABEL[profile.staff_role ?? 'general']}
-              </p>
-              <div className="flex items-center gap-2 mt-2 flex-wrap">
+              <div className="flex items-center gap-2 mt-3 flex-wrap">
                 <span className={cn(
-                  'inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full',
-                  member?.on_duty ? 'bg-sage-50 text-sage-700' : 'bg-bone-100 text-ink-400',
+                  'inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full border',
+                  member?.on_duty ? 'bg-sage-50 text-sage-700 border-sage-200' : 'bg-bone-100 text-ink-400 border-cc-border',
                 )}>
-                  <span className={cn('w-1.5 h-1.5 rounded-full', member?.on_duty ? 'bg-sage-500 animate-pulse' : 'bg-ink-300')} />
+                  <span className={cn('w-1.5 h-1.5 rounded-full', member?.on_duty ? 'bg-sage-500 animate-pulse-gentle' : 'bg-ink-300')} />
                   {member?.on_duty ? tt('staff.onDuty', 'Em serviço') : tt('staff.offDuty', 'Fora')}
                 </span>
                 {(member?.tasks_today ?? 0) > 0 && (
-                  <span className="text-[11px] text-ink-500 tabular-nums">
+                  <span className="font-mono text-[11px] text-ink-500 tabular-nums">
                     {member?.tasks_completed}/{member?.tasks_today} {tt('staff.tasksToday', 'tarefas hoje')}
                   </span>
                 )}
@@ -266,7 +283,7 @@ export default function StaffDetailPage() {
             <button
               onClick={toggleDuty}
               disabled={busy}
-              className="text-xs px-3 py-1.5 rounded-full border border-bone-200 hover:border-sage-300 text-ink-600 disabled:opacity-50 transition-colors tap-press"
+              className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs"
             >
               {member?.on_duty ? tt('staff.markOff', 'Marcar fora') : tt('staff.markOn', 'Marcar em serviço')}
             </button>
@@ -274,20 +291,21 @@ export default function StaffDetailPage() {
 
           {/* Performance summary inline */}
           {perf && (
-            <div className="mt-4 pt-4 border-t border-bone-100 flex items-center gap-4 flex-wrap">
+            <div className="mt-5 pt-5 border-t border-cc-border flex items-center gap-5 flex-wrap">
               <div>
-                <p className="text-[10px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+                <p className="kicker !text-[10px]">
                   {tt('staff.score', 'Score')}
                 </p>
-                <p className="font-display text-2xl text-ink-700 tabular-nums">{perf.current_score}</p>
+                <CountUp value={Number(perf.current_score) || 0} className="block font-display text-[34px] leading-none text-ink-700 tabular-nums mt-1.5" />
               </div>
-              <div className="h-10 w-px bg-bone-200" />
+              <div className="h-10 w-px bg-cc-border opacity-60" />
               <div>
-                <p className="text-[10px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+                <p className="kicker !text-[10px]">
                   {tt('staff.level', 'Nível')}
                 </p>
-                <p className={cn('text-sm font-medium mt-0.5 inline-flex items-center gap-1.5',
-                  perf.level === 'excellent' || perf.level === 'good' ? 'text-sage-700' : 'text-clay-700',
+                <p className={cn('text-sm font-medium mt-1.5 inline-flex items-center gap-1.5',
+                  perf.level === 'excellent' || perf.level === 'good' ? 'text-sage-700'
+                    : perf.level === 'critical' ? 'text-status-alert-text' : 'text-status-attention-text',
                 )}>
                   {perf.level === 'excellent' ? <Award size={13} strokeWidth={1.5} /> :
                    perf.level === 'good' ? <CheckCircle2 size={13} strokeWidth={1.5} /> :
@@ -298,13 +316,13 @@ export default function StaffDetailPage() {
                    perf.level === 'watch' ? 'Atenção' : 'Crítico'}
                 </p>
               </div>
-              <div className="h-10 w-px bg-bone-200" />
+              <div className="h-10 w-px bg-cc-border opacity-60" />
               <div>
-                <p className="text-[10px] uppercase tracking-[0.14em] text-ink-500 font-medium">
+                <p className="kicker !text-[10px]">
                   {tt('staff.trend', 'Tendência')}
                 </p>
-                <p className={cn('text-sm font-medium mt-0.5 inline-flex items-center gap-1 tabular-nums',
-                  perf.trend > 0 ? 'text-sage-700' : perf.trend < 0 ? 'text-clay-700' : 'text-ink-400',
+                <p className={cn('text-sm font-medium mt-1.5 inline-flex items-center gap-1 font-mono tabular-nums',
+                  perf.trend > 0 ? 'text-sage-700' : perf.trend < 0 ? 'text-status-alert-text' : 'text-ink-400',
                 )}>
                   {perf.trend > 0 ? <TrendingUp size={13} strokeWidth={1.5} />
                     : perf.trend < 0 ? <TrendingDown size={13} strokeWidth={1.5} />
@@ -315,9 +333,10 @@ export default function StaffDetailPage() {
             </div>
           )}
         </div>
+        </Reveal>
 
         {/* Tabs */}
-        <div className="flex items-center gap-1 p-1 bg-bone-100 rounded-full w-max max-w-full overflow-x-auto">
+        <div className="flex items-center gap-1 p-1 glass-subtle !rounded-full w-max max-w-full overflow-x-auto" role="tablist">
           {([
             { id: 'profile' as Tab, label: tt('staff.tab.profile', 'Perfil'), icon: <User size={12} strokeWidth={1.5} /> },
             { id: 'shifts' as Tab, label: tt('staff.tab.shifts', 'Turnos'), icon: <CalendarDays size={12} strokeWidth={1.5} />, badge: futureShifts.length },
@@ -327,26 +346,33 @@ export default function StaffDetailPage() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
+              role="tab"
+              aria-selected={tab === t.id}
               className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-full transition-all whitespace-nowrap',
-                tab === t.id ? 'bg-white shadow-sm text-ink-700 font-medium' : 'text-ink-500 hover:text-ink-700',
+                'relative px-3.5 py-2 text-xs rounded-full whitespace-nowrap transition-colors duration-mh-fast ease-mh',
+                tab === t.id ? 'text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
               )}
             >
-              {t.icon}
-              {t.label}
-              {t.badge !== undefined && t.badge > 0 && (
-                <span className={cn('px-1.5 py-0.5 rounded-full text-[10px] tabular-nums',
-                  tab === t.id ? 'bg-sage-100 text-sage-700' : 'bg-bone-100 text-ink-500',
-                )}>{t.badge}</span>
+              {tab === t.id && (
+                <ActivePill layoutId="staff-detail-tab" className="mh-nav-pill" />
               )}
+              <span className="relative inline-flex items-center gap-1.5">
+                {t.icon}
+                {t.label}
+                {t.badge !== undefined && t.badge > 0 && (
+                  <span className={cn('px-1.5 py-px rounded-full font-mono text-[10px] tabular-nums',
+                    tab === t.id ? 'bg-sage-100 text-sage-700' : 'bg-bone-200 text-ink-500',
+                  )}>{t.badge}</span>
+                )}
+              </span>
             </button>
           ))}
         </div>
 
         {/* Profile tab */}
         {tab === 'profile' && (
-          <div className="card-luxury p-5 space-y-4 animate-slide-up">
-            <h2 className="font-display text-base text-ink-700">
+          <div className="card-luxury p-5 md:p-6 space-y-4 animate-fade-in">
+            <h2 className="font-display text-xl text-ink-700">
               {tt('staff.profileTitle', 'Dados do perfil')}
             </h2>
             <Field label={tt('staff.fieldName', 'Nome')} icon={<User size={13} strokeWidth={1.5} />}>
@@ -354,7 +380,7 @@ export default function StaffDetailPage() {
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+                className="input !py-2.5 !text-sm"
               />
             </Field>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -363,7 +389,7 @@ export default function StaffDetailPage() {
                   type="email"
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+                  className="input !py-2.5 !text-sm"
                 />
               </Field>
               <Field label={tt('staff.fieldPhone', 'Telefone')} icon={<Phone size={13} strokeWidth={1.5} />}>
@@ -371,7 +397,7 @@ export default function StaffDetailPage() {
                   type="tel"
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 focus:bg-white outline-none transition-colors"
+                  className="input !py-2.5 !text-sm"
                 />
               </Field>
             </div>
@@ -379,7 +405,7 @@ export default function StaffDetailPage() {
               <button
                 onClick={saveProfile}
                 disabled={busy}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm bg-clay-400 hover:bg-clay-500 text-white rounded-full disabled:opacity-50 transition-all tap-press"
+                className="cc-btn-primary"
               >
                 <Save size={14} strokeWidth={1.5} />
                 {busy ? tt('common.saving', 'Salvando…') : tt('common.save', 'Salvar')}
@@ -390,14 +416,14 @@ export default function StaffDetailPage() {
 
         {/* Shifts tab */}
         {tab === 'shifts' && (
-          <div className="space-y-3 animate-slide-up">
+          <div className="space-y-3 animate-fade-in">
             <SectionTitle>
               {tt('staff.upcomingShifts', 'Próximos turnos')} ({futureShifts.length})
             </SectionTitle>
             {futureShifts.length === 0 ? (
               <EmptyHint>{tt('staff.noShifts', 'Nenhum turno agendado.')}</EmptyHint>
             ) : (
-              <div className="card-luxury divide-y divide-bone-100">
+              <div className="card-luxury divide-y divide-cc-border overflow-hidden">
                 {futureShifts.map(s => <ShiftRow key={s.id} shift={s} />)}
               </div>
             )}
@@ -406,7 +432,7 @@ export default function StaffDetailPage() {
                 <SectionTitle className="mt-5">
                   {tt('staff.pastShifts', 'Histórico')} ({pastShifts.length})
                 </SectionTitle>
-                <div className="card-luxury divide-y divide-bone-100">
+                <div className="card-luxury divide-y divide-cc-border overflow-hidden">
                   {pastShifts.slice(0, 10).map(s => <ShiftRow key={s.id} shift={s} past />)}
                 </div>
               </>
@@ -416,11 +442,11 @@ export default function StaffDetailPage() {
 
         {/* Certifications tab */}
         {tab === 'certifications' && (
-          <div className="space-y-2 animate-slide-up">
+          <div className="space-y-2 animate-fade-in">
             {certs.length === 0 ? (
               <EmptyHint>{tt('staff.noCerts', 'Nenhuma certificação cadastrada.')}</EmptyHint>
             ) : (
-              <div className="card-luxury divide-y divide-bone-100">
+              <div className="card-luxury divide-y divide-cc-border overflow-hidden">
                 {certs.map(c => <CertRow key={c.id} cert={c} />)}
               </div>
             )}
@@ -429,11 +455,11 @@ export default function StaffDetailPage() {
 
         {/* Emergency tab */}
         {tab === 'emergency' && (
-          <div className="space-y-2 animate-slide-up">
+          <div className="space-y-2 animate-fade-in">
             {contacts.length === 0 ? (
               <EmptyHint>{tt('staff.noEmergency', 'Nenhum contato de emergência cadastrado.')}</EmptyHint>
             ) : (
-              <div className="card-luxury divide-y divide-bone-100">
+              <div className="card-luxury divide-y divide-cc-border overflow-hidden">
                 {contacts.map(c => <EmergencyRow key={c.id} contact={c} />)}
               </div>
             )}
@@ -447,7 +473,7 @@ export default function StaffDetailPage() {
 function Field({ label, icon, children }: { label: string; icon?: React.ReactNode; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1.5 inline-flex items-center gap-1.5">
+      <span className="cc-label inline-flex items-center gap-1.5">
         {icon}
         {label}
       </span>
@@ -458,7 +484,7 @@ function Field({ label, icon, children }: { label: string; icon?: React.ReactNod
 
 function SectionTitle({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <h2 className={cn('text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium', className)}>
+    <h2 className={cn('kicker', className)}>
       {children}
     </h2>
   )
@@ -466,8 +492,8 @@ function SectionTitle({ children, className }: { children: React.ReactNode; clas
 
 function EmptyHint({ children }: { children: React.ReactNode }) {
   return (
-    <div className="card-luxury p-8 text-center text-sm text-ink-400 italic">
-      {children}
+    <div className="card-luxury px-6 py-10 text-center">
+      <p className="font-display text-xl text-ink-700">{children}</p>
     </div>
   )
 }
@@ -479,18 +505,21 @@ function ShiftRow({ shift, past }: { shift: Shift; past?: boolean }) {
   const timeStr = `${start.toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })} → ${end.toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}`
 
   return (
-    <div className={cn('p-4 flex items-center gap-3', past && 'opacity-70')}>
-      <Clock size={14} strokeWidth={1.5} className="text-ink-400 flex-shrink-0" />
+    <div className={cn('px-4 py-3.5 flex items-center gap-3 transition-colors duration-mh-fast ease-mh hover:bg-sage-500/5', past && 'opacity-70')}>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bone-100 text-ink-400">
+        <Clock size={14} strokeWidth={1.5} />
+      </span>
       <div className="flex-1 min-w-0">
-        <div className="text-sm text-ink-700 font-medium">{dateStr}</div>
+        <div className="text-sm text-ink-700 font-medium first-letter:uppercase">{dateStr}</div>
         <div className="text-[11px] text-ink-500 font-mono tabular-nums">{timeStr}</div>
-        {shift.role && <div className="text-[11px] text-ink-400">{shift.role}</div>}
+        {shift.role && <div className="mono-label mt-0.5">{shift.role}</div>}
       </div>
       <span className={cn(
-        'text-[10px] px-2 py-0.5 rounded-full',
-        shift.status === 'confirmed' || shift.status === 'completed' ? 'bg-sage-50 text-sage-700' :
-        shift.status === 'no_show' || shift.status === 'cancelled' ? 'bg-clay-50 text-clay-700' :
-        'bg-bone-100 text-ink-500',
+        'text-[10.5px] px-2 py-0.5 rounded-full border whitespace-nowrap',
+        shift.status === 'confirmed' || shift.status === 'completed' ? 'bg-sage-50 text-sage-700 border-sage-200' :
+        shift.status === 'no_show' ? 'bg-status-alert-soft text-status-alert-text border-status-alert-border' :
+        shift.status === 'cancelled' ? 'bg-bone-100 text-ink-400 border-cc-border line-through' :
+        'bg-bone-100 text-ink-500 border-cc-border',
       )}>
         {SHIFT_STATUS_LABEL[shift.status] ?? shift.status}
       </span>
@@ -505,18 +534,18 @@ function CertRow({ cert }: { cert: Certification }) {
   const isExpiring = expiresIn !== null && expiresIn >= 0 && expiresIn <= 30
 
   return (
-    <div className="p-4 flex items-start gap-3">
+    <div className={cn('px-4 py-3.5 flex items-start gap-3', isExpired && 'bg-status-alert-soft')}>
       <Shield size={14} strokeWidth={1.5} className={cn(
         'flex-shrink-0 mt-0.5',
-        isExpired ? 'text-clay-700' : isExpiring ? 'text-clay-500' : 'text-sage-600',
+        isExpired ? 'text-status-alert-text' : isExpiring ? 'text-status-attention-text' : 'text-sage-600',
       )} />
       <div className="flex-1 min-w-0">
         <div className="text-sm text-ink-700 font-medium">{cert.name}</div>
         {cert.issuer && <div className="text-[11px] text-ink-500">{cert.issuer}</div>}
         {expires && (
           <div className={cn(
-            'text-[11px] mt-0.5 inline-flex items-center gap-1',
-            isExpired ? 'text-clay-700 font-medium' : isExpiring ? 'text-clay-600' : 'text-ink-400',
+            'font-mono text-[11px] mt-1 inline-flex items-center gap-1 tabular-nums',
+            isExpired ? 'text-status-alert-text font-medium' : isExpiring ? 'text-status-attention-text' : 'text-ink-400',
           )}>
             {isExpired && <AlertCircle size={11} strokeWidth={1.5} />}
             {isExpired
@@ -533,13 +562,13 @@ function CertRow({ cert }: { cert: Certification }) {
 
 function EmergencyRow({ contact }: { contact: EmergencyContact }) {
   return (
-    <div className="p-4 flex items-start gap-3">
+    <div className="px-4 py-3.5 flex items-start gap-3">
       <Phone size={14} strokeWidth={1.5} className="text-ink-400 flex-shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <span className="text-sm text-ink-700 font-medium">{contact.name}</span>
           {contact.is_primary && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700">
+            <span className="text-[10.5px] px-2 py-0.5 rounded-full border border-sage-200 bg-sage-50 text-sage-700">
               Principal
             </span>
           )}
@@ -548,7 +577,7 @@ function EmergencyRow({ contact }: { contact: EmergencyContact }) {
           <div className="text-[11px] text-ink-500">{contact.relationship}</div>
         )}
         <div className="flex items-center gap-3 mt-1">
-          <a href={`tel:${contact.phone}`} className="text-[11px] text-sage-700 hover:underline font-mono">
+          <a href={`tel:${contact.phone}`} className="text-[12px] text-sage-700 hover:underline font-mono tabular-nums">
             {contact.phone}
           </a>
           {contact.email && (
@@ -559,5 +588,18 @@ function EmergencyRow({ contact }: { contact: EmergencyContact }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** Pílula ativa que desliza entre abas (sem animação em FX lite / reduced motion). */
+function ActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      layoutId={layoutId}
+      className={`absolute inset-0 rounded-full ${className}`}
+      transition={mode === 'lite' || reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 32 }}
+    />
   )
 }

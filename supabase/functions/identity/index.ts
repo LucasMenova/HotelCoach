@@ -14,7 +14,7 @@
 //   POST   /events/logout              → client signals logout (emits user.logout)
 //   POST   /events/login-failed        → client signals failed login attempt (public, emits user.login_failed)
 
-import { corsHeaders, handleCors, json, error } from '../_shared/cors.ts'
+import { corsHeaders, handleCors, json, error, withCors, dbError } from '../_shared/cors.ts'
 import { requireAuth, requireRole, AuthError } from '../_shared/auth.ts'
 import { serviceClient } from '../_shared/db.ts'
 import { emitEvent } from '../_shared/events.ts'
@@ -22,7 +22,7 @@ import { emitEvent } from '../_shared/events.ts'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const Deno: any
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withCors(async (req: Request): Promise<Response> => {
   const cors = handleCors(req)
   if (cors) return cors
 
@@ -53,7 +53,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     console.error('[identity] unhandled:', e)
     return error('Internal error', 500)
   }
-})
+}))
 
 async function handleMe(req: Request): Promise<Response> {
   const ctx = await requireAuth(req)
@@ -111,7 +111,7 @@ async function handleGrantMembership(req: Request): Promise<Response> {
     .select()
     .single()
 
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'identity')
 
   await emitEvent({
     type: 'membership.granted',
@@ -147,7 +147,7 @@ async function handleRevokeMembership(req: Request, membershipId: string): Promi
     .delete()
     .eq('id', membershipId)
 
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'identity')
 
   await emitEvent({
     type: 'membership.revoked',
@@ -191,7 +191,7 @@ async function handleChangeRole(req: Request): Promise<Response> {
     .select()
     .single()
 
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'identity')
 
   await emitEvent({
     type: 'role.changed',

@@ -1,396 +1,279 @@
 'use client'
 
-import { useState } from 'react'
+/**
+ * /owner/readiness — prontidão do hotel hoje, com dados reais.
+ *
+ * Antes: tarefas fixas com nomes fictícios e áreas residenciais (piscina
+ * da casa, Range Rover, "suíte master"). Agora a RPC owner_readiness
+ * monta as áreas a partir de quartos/governança, chegadas do dia,
+ * chamados e preventivas, estoque e checklists — com responsável real.
+ */
+import { useCallback, useState } from 'react'
+import Link from 'next/link'
 import Header from '@/components/layout/Header'
 import {
-  Home, ChefHat, Waves, Car, Bed, Sparkles, ChevronDown, ChevronUp,
-  CircleCheck, Clock, AlertCircle, X, ArrowLeft, CheckCircle2, Circle
+  Home, Bed, Wrench, Package, ClipboardList, Clock, AlertCircle, ArrowLeft, CheckCircle2, Circle, ChevronRight,
 } from 'lucide-react'
-import { cn, getBcpLocaleNow } from '@/lib/utils'
-import { useData } from '@/contexts/DataContext'
+import { cn } from '@/lib/utils'
+import { SemaphoreDot } from '@/components/shared/StatusBadge'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { Reveal, CountUp } from '@/components/fx/Motion'
 import { useTheme } from '@/contexts/ThemeContext'
-import type { SemaphoreArea, InventoryItem, ChecklistExecution } from '@/lib/types'
+import { useProperty } from '@/contexts/PropertyContext'
+import { supabase } from '@/lib/supabase'
+import { usePageBootstrap } from '@/lib/usePageBootstrap'
 
-const iconMap: Record<string, React.ReactNode> = {
-  home: <Home size={22} strokeWidth={1.5} />,
-  chefHat: <ChefHat size={22} strokeWidth={1.5} />,
-  waves: <Waves size={22} strokeWidth={1.5} />,
-  car: <Car size={22} strokeWidth={1.5} />,
-  bed: <Bed size={22} strokeWidth={1.5} />,
-  sparkles: <Sparkles size={22} strokeWidth={1.5} />,
-}
-
-const statusColorMap: Record<string, { bg: string; border: string; text: string; dot: string }> = {
-  green: { bg: 'bg-status-ready-soft', border: 'border-status-ready-border', text: 'text-status-ready-text', dot: 'bg-sage-400' },
-  yellow: { bg: 'bg-status-attention-soft', border: 'border-status-attention-border', text: 'text-status-attention-text', dot: 'bg-status-attention-soft0' },
-  red: { bg: 'bg-status-alert-soft', border: 'border-status-alert-border', text: 'text-status-alert-text', dot: 'bg-status-alert-soft0' },
-}
-
-interface AreaTask {
+type TaskStatus = 'completed' | 'in_progress' | 'pending' | 'overdue'
+type AreaTask = {
   id: string
   name: string
-  status: 'completed' | 'in_progress' | 'pending' | 'overdue'
-  assignee: string
-  dueTime?: string
-  completion?: number
-  notes?: string
+  status: TaskStatus
+  assignee: string | null
+  due_time?: string | null
+  completion?: number | null
+  href?: string | null
+}
+type Area = {
+  id: string
+  name: string
+  icon: 'bed' | 'home' | 'wrench' | 'package' | 'clipboard'
+  status: 'green' | 'yellow' | 'red'
+  summary: string
+  href: string
+  tasks: AreaTask[]
 }
 
-// Map semaphore areas to their related tasks from checklists, tickets, inventory
-function getAreaTasks(areaId: string, inventoryItems: InventoryItem[], checklistExecutions: ChecklistExecution[]): AreaTask[] {
-  switch (areaId) {
-    case 'house':
-      return [
-        ...checklistExecutions
-          .filter(c => c.area === 'Todo o Hotel')
-          .map(c => ({
-            id: c.id,
-            name: c.templateName,
-            status: c.status,
-            assignee: c.assignedToName,
-            dueTime: c.dueDate.toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' }),
-            completion: c.completionPercentage,
-          })),
-        {
-          id: 'house-security',
-          name: 'Verificação de câmeras e alarmes',
-          status: 'completed' as const,
-          assignee: 'Pedro Alves',
-          dueTime: '22:00',
-          completion: 100,
-        },
-      ]
-    case 'kitchen':
-      return [
-        {
-          id: 'kitchen-prep',
-          name: 'Preparação do almoço',
-          status: checklistExecutions.find(c => c.templateName.includes('Preparação'))?.status || 'pending' as const,
-          assignee: 'João Ferreira',
-          dueTime: '11:00',
-          completion: 0,
-        },
-        ...inventoryItems
-          .filter(i => (i.category === 'food' || i.category === 'beverage') && i.status !== 'ok')
-          .map(i => ({
-            id: i.id,
-            name: `Repor estoque: ${i.name}`,
-            status: i.status === 'critical' ? 'overdue' as const : 'pending' as const,
-            assignee: 'Fernanda Oliveira',
-            notes: `${i.currentQuantity}/${i.minimumThreshold} ${i.unit}`,
-          })),
-      ]
-    case 'pool':
-      return [
-        {
-          id: 'pool-setup',
-          name: 'Setup de Piscina',
-          status: checklistExecutions.find(c => c.templateName.includes('Piscina'))?.status || 'completed' as const,
-          assignee: 'Roberto Lima',
-          dueTime: '09:00',
-          completion: 100,
-        },
-        {
-          id: 'pool-ph',
-          name: 'Verificação de pH e cloro',
-          status: 'completed' as const,
-          assignee: 'Roberto Lima',
-          notes: 'pH 7.4 — Cloro 2.1 ppm — Ideal',
-          completion: 100,
-        },
-        {
-          id: 'pool-towels',
-          name: 'Toalhas e espreguiçadeiras',
-          status: 'completed' as const,
-          assignee: 'Roberto Lima',
-          completion: 100,
-        },
-      ]
-    case 'vehicles':
-      return [
-        {
-          id: 'car-range',
-          name: 'Range Rover — revisão e abastecimento',
-          status: 'completed' as const,
-          assignee: 'Pedro Alves',
-          notes: 'Tanque cheio, lavado e revisado',
-          completion: 100,
-        },
-        {
-          id: 'car-mercedes',
-          name: 'Mercedes S-Class — revisão e abastecimento',
-          status: 'completed' as const,
-          assignee: 'Pedro Alves',
-          notes: 'Tanque cheio, interior limpo',
-          completion: 100,
-        },
-      ]
-    case 'suites':
-      return [
-        {
-          id: 'suite-master',
-          name: 'Arrumação Suíte Master',
-          status: checklistExecutions.find(c => c.templateName.includes('Suíte Master'))?.status || 'in_progress' as const,
-          assignee: 'Maria Santos',
-          dueTime: '10:00',
-          completion: checklistExecutions.find(c => c.templateName.includes('Suíte Master'))?.completionPercentage || 63,
-        },
-        {
-          id: 'suite-turndown',
-          name: 'Turn-Down Service',
-          status: 'pending' as const,
-          assignee: 'Maria Santos',
-          dueTime: '20:00',
-          completion: 0,
-        },
-        {
-          id: 'suite-amenities',
-          name: 'Verificar amenities das suítes',
-          status: inventoryItems.find(i => i.name.includes('Sabonete'))?.status === 'low' ? 'pending' as const : 'completed' as const,
-          assignee: 'Ana Costa',
-          notes: inventoryItems.find(i => i.name.includes('Sabonete'))?.status === 'low' ? 'Estoque baixo de sabonete Acqua Di Parma' : undefined,
-        },
-      ]
-    case 'spa':
-      return [
-        {
-          id: 'spa-pilates',
-          name: 'Preparar sala de pilates',
-          status: 'completed' as const,
-          assignee: 'Ana Costa',
-          completion: 100,
-        },
-        {
-          id: 'spa-aroma',
-          name: 'Aromatizador e ambiente',
-          status: 'completed' as const,
-          assignee: 'Ana Costa',
-          notes: 'Diptyque Baies ativo',
-          completion: 100,
-        },
-      ]
-    default:
-      return []
-  }
+const ICONS: Record<Area['icon'], React.ReactNode> = {
+  bed: <Bed size={18} strokeWidth={1.5} />,
+  home: <Home size={18} strokeWidth={1.5} />,
+  wrench: <Wrench size={18} strokeWidth={1.5} />,
+  package: <Package size={18} strokeWidth={1.5} />,
+  clipboard: <ClipboardList size={18} strokeWidth={1.5} />,
 }
 
-function getTaskStatusIcon(status: string) {
-  switch (status) {
-    case 'completed': return <CheckCircle2 size={16} strokeWidth={1.5} className="text-green-500" />
-    case 'in_progress': return <Clock size={16} strokeWidth={1.5} className="text-status-progress-dot" />
-    case 'pending': return <Circle size={16} strokeWidth={1.5} className="text-ink-300" />
-    case 'overdue': return <AlertCircle size={16} strokeWidth={1.5} className="text-status-alert-dot" />
-    default: return <Circle size={16} strokeWidth={1.5} className="text-ink-300" />
-  }
+const STATUS_COLORS: Record<Area['status'], { surface: string; text: string }> = {
+  green: { surface: 'semaphore-green', text: 'text-status-ready-text' },
+  yellow: { surface: 'semaphore-yellow', text: 'text-status-attention-text' },
+  red: { surface: 'semaphore-red', text: 'text-status-alert-text' },
+}
+
+function TaskIcon({ status }: { status: TaskStatus }) {
+  if (status === 'completed') return <CheckCircle2 size={16} strokeWidth={1.5} className="text-sage-500" />
+  if (status === 'in_progress') return <Clock size={16} strokeWidth={1.5} className="text-status-progress-dot" />
+  if (status === 'overdue') return <AlertCircle size={16} strokeWidth={1.5} className="text-status-alert-dot" />
+  return <Circle size={16} strokeWidth={1.5} className="text-ink-300" />
 }
 
 export default function ReadinessPage() {
-  const { semaphore: semaphoreAreas, tickets: maintenanceTickets, inventory: inventoryItems, checklists: checklistExecutions } = useData()
   const { t } = useTheme()
-  const [selectedArea, setSelectedArea] = useState<SemaphoreArea | null>(null)
+  const { currentProperty } = useProperty()
+  const propertyId = currentProperty?.id
+  const [loading, setLoading] = useState(true)
+  const [areas, setAreas] = useState<Area[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
-  const getAreaStatusLabel = (status: string): string =>
-    status === 'green' ? t('readiness.ready') : status === 'yellow' ? t('readiness.attention') : t('readiness.actionNeeded')
-
-  const getTaskStatusLabel = (status: string): string => {
-    const map: Record<string, string> = {
-      completed: t('checklists.completed'),
-      in_progress: t('checklists.inProgress'),
-      pending: t('checklists.pending'),
-      overdue: t('checklists.overdue'),
+  const load = useCallback(async () => {
+    if (!propertyId) return
+    setLoading(true)
+    try {
+      const { data, error } = await supabase.rpc('owner_readiness', { p_property_id: propertyId })
+      const r = data as { ok: boolean; areas?: Area[] } | null
+      if (!error && r?.ok) setAreas(r.areas ?? [])
+    } finally {
+      setLoading(false)
     }
-    return map[status] || status
-  }
+  }, [propertyId])
 
-  const overallGreen = semaphoreAreas.filter(a => a.status === 'green').length
-  const overallTotal = semaphoreAreas.length
+  usePageBootstrap(load, setLoading)
+
+  const statusLabel = (s: Area['status']) =>
+    s === 'green' ? t('readiness.ready') : s === 'yellow' ? t('readiness.attention') : t('readiness.actionNeeded')
+  const taskLabel = (s: TaskStatus) => ({
+    completed: t('checklists.completed'),
+    in_progress: t('checklists.inProgress'),
+    pending: t('checklists.pending'),
+    overdue: t('checklists.overdue'),
+  }[s] ?? s)
+
+  const selected = areas.find(a => a.id === selectedId) ?? null
+  const green = areas.filter(a => a.status === 'green').length
+  const total = areas.length
+  const pct = total > 0 ? (green / total) * 100 : 0
+  const allReady = total > 0 && green === total
 
   return (
-    <div className="page-enter">
+    <div>
       <Header title={t('readiness.title')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-8">
-
-        {/* Header */}
-        {!selectedArea && (
-          <>
-            <div className="mb-6">
-              <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">{t('readiness.title')}</h1>
-              <p className="text-sm text-ink-400">
-                {overallGreen}/{overallTotal} {t('readiness.areasReady')}
-                {overallGreen < overallTotal && ` — ${overallTotal - overallGreen} ${t('readiness.withAttention')}`}
+        {!selected && (
+          <Reveal key="overview" className="space-y-8">
+            <header>
+              <p className="kicker mb-3">{t('readiness.overallReadiness')}</p>
+              <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[28px] md:text-[34px] lg:text-mh-display-l">
+                {t('readiness.title')}
+              </h1>
+              <p className="text-sm text-ink-400 mt-2">
+                <span className="font-mono tabular-nums">{green}/{total}</span> {t('readiness.areasReady')}
+                {green < total && ` · ${total - green} ${t('readiness.withAttention')}`}
               </p>
-            </div>
+            </header>
 
-            {/* Overall progress */}
-            <div className="card-luxury p-5 mb-5">
-              <div className="flex items-center justify-between mb-3">
-                <p className="text-sm font-medium text-ink-600">{t('readiness.overallReadiness')}</p>
-                <span className={cn(
-                  'text-xs font-medium px-2 py-0.5 rounded-full',
-                  overallGreen === overallTotal ? 'bg-status-ready-soft text-status-ready-text' : 'bg-status-attention-soft text-status-attention-text'
-                )}>
-                  {Math.round((overallGreen / overallTotal) * 100)}%
-                </span>
+            {loading && areas.length === 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" aria-busy="true">
+                {[0, 1, 2, 3, 4].map(i => <div key={i} className="h-40 rounded-[14px] skeleton-shimmer" />)}
               </div>
-              <div className="h-2 bg-bone-100 rounded-full overflow-hidden">
-                <div
-                  className={cn('h-full rounded-full transition-all duration-700', overallGreen === overallTotal ? 'bg-sage-400' : 'bg-clay-300')}
-                  style={{ width: `${(overallGreen / overallTotal) * 100}%` }}
-                />
+            ) : total === 0 ? (
+              <div className="card-luxury">
+                <EmptyState title={t('readiness.title')} meta={t('owner.houseMonitored')} />
               </div>
-            </div>
-
-            {/* Area grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {semaphoreAreas.map(area => {
-                const colors = statusColorMap[area.status]
-                const tasks = getAreaTasks(area.id, inventoryItems, checklistExecutions)
-                const completedTasks = tasks.filter(t => t.status === 'completed').length
-                const overdueTasks = tasks.filter(t => t.status === 'overdue').length
-
-                return (
-                  <button
-                    key={area.id}
-                    onClick={() => setSelectedArea(area)}
-                    className={cn(
-                      'card-luxury p-4 text-left transition-all hover:shadow-luxury-md border',
-                      colors.bg, colors.border
-                    )}
-                  >
-                    <div className="flex items-start justify-between mb-3">
-                      <span className={cn('opacity-70', colors.text)}>
-                        {iconMap[area.icon]}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <div className={cn('w-2 h-2 rounded-full', colors.dot)} />
-                        <span className={cn('text-xs font-medium', colors.text)}>
-                          {getAreaStatusLabel(area.status)}
-                        </span>
-                      </div>
+            ) : (
+              <>
+                <div className={cn(allReady ? 'cc-card-agora' : 'card-luxury', 'p-6')}>
+                  <div className="flex items-end justify-between gap-4 mb-4">
+                    <div>
+                      <p className="mono-label">{t('readiness.overallReadiness')}</p>
+                      <p className="font-display text-[40px] leading-none tracking-[-0.025em] text-ink-700 mt-2 tabular-nums">
+                        <CountUp value={pct} format={(n) => `${Math.round(n)}%`} />
+                      </p>
                     </div>
-                    <h3 className="font-medium text-ink-600 text-sm">{area.name}</h3>
-                    <p className="text-xs text-ink-500 mt-0.5">{area.summary}</p>
-                    <div className="mt-3 flex items-center gap-3 text-[11px] text-ink-400">
-                      <span className="flex items-center gap-1"><CheckCircle2 size={11} strokeWidth={1.5} /> {completedTasks}/{tasks.length} {t('readiness.tasks')}</span>
-                      {overdueTasks > 0 && (
-                        <span className="flex items-center gap-1 text-status-alert-dot"><AlertCircle size={11} strokeWidth={1.5} /> {overdueTasks} {overdueTasks > 1 ? t('readiness.overdueMultiple') : t('readiness.overdue')}</span>
-                      )}
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </>
+                    <span className={cn('text-[11.5px] font-medium px-2.5 py-1 rounded-full border',
+                      allReady ? 'bg-status-ready-soft text-status-ready-text border-status-ready-border'
+                        : 'bg-status-attention-soft text-status-attention-text border-status-attention-border')}>
+                      {allReady ? t('readiness.ready') : `${total - green} ${t('readiness.withAttention')}`}
+                    </span>
+                  </div>
+                  <div className="h-2 bg-bone-100 rounded-full overflow-hidden">
+                    <div className={cn('h-full rounded-full transition-[width] duration-mh-slow ease-mh', allReady ? 'bg-sage-500' : 'bg-clay-400')}
+                      style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {areas.map(area => {
+                    const colors = STATUS_COLORS[area.status]
+                    const done = area.tasks.filter(x => x.status === 'completed').length
+                    const late = area.tasks.filter(x => x.status === 'overdue').length
+                    return (
+                      <button key={area.id} type="button" onClick={() => setSelectedId(area.id)}
+                        className={cn('group card-luxury border p-5 text-left', colors.surface)}>
+                        <div className="flex items-start justify-between mb-4">
+                          <span className={cn('inline-flex h-9 w-9 items-center justify-center rounded-full bg-bone-100', colors.text)}>
+                            {ICONS[area.icon] ?? <Home size={18} strokeWidth={1.5} />}
+                          </span>
+                          <span className="flex items-center gap-2">
+                            <SemaphoreDot status={area.status} size="sm" />
+                            <span className={cn('text-xs font-medium', colors.text)}>{statusLabel(area.status)}</span>
+                          </span>
+                        </div>
+                        <h3 className="font-display text-[18px] leading-snug text-ink-700">{area.name}</h3>
+                        <p className="text-xs text-ink-500 mt-1 leading-relaxed">{area.summary}</p>
+                        <div className="mt-4 flex items-center gap-3 text-[11px] text-ink-400">
+                          <span className="flex items-center gap-1 font-mono tabular-nums">
+                            <CheckCircle2 size={11} strokeWidth={1.5} /> {done}/{area.tasks.length} {t('readiness.tasks')}
+                          </span>
+                          {late > 0 && (
+                            <span className="flex items-center gap-1 text-status-alert">
+                              <AlertCircle size={11} strokeWidth={1.5} /> {late} {late > 1 ? t('readiness.overdueMultiple') : t('readiness.overdue')}
+                            </span>
+                          )}
+                          <ChevronRight size={13} strokeWidth={1.5} className="ml-auto text-ink-300 transition duration-mh-fast ease-mh group-hover:translate-x-0.5 group-hover:text-ink-500" />
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+          </Reveal>
         )}
 
-        {/* ═══ AREA DETAIL VIEW ═══ */}
-        {selectedArea && (
-          <div>
-            <button
-              onClick={() => setSelectedArea(null)}
-              className="flex items-center gap-1.5 text-sm text-ink-400 hover:text-ink-500 mb-4 transition-colors"
-            >
-              <ArrowLeft size={16} strokeWidth={1.5} />
+        {selected && (
+          <Reveal key={`area-${selected.id}`}>
+            <button type="button" onClick={() => setSelectedId(null)} className="group cc-btn-ghost !px-3 !py-1.5 mb-4 -ml-1">
+              <ArrowLeft size={16} strokeWidth={1.5} className="transition-transform duration-mh-fast ease-mh group-hover:-translate-x-0.5" />
               {t('back')}
             </button>
 
-            <div className={cn(
-              'card-luxury p-5 mb-5 border',
-              statusColorMap[selectedArea.status].bg,
-              statusColorMap[selectedArea.status].border
-            )}>
-              <div className="flex items-center gap-3 mb-2">
-                <span className={cn('opacity-70', statusColorMap[selectedArea.status].text)}>
-                  {iconMap[selectedArea.icon]}
+            <div className={cn('card-luxury border p-6 mb-6', STATUS_COLORS[selected.status].surface)}>
+              <div className="flex items-center gap-4 mb-3">
+                <span className={cn('inline-flex h-12 w-12 items-center justify-center rounded-full bg-bone-100', STATUS_COLORS[selected.status].text)}>
+                  {ICONS[selected.icon]}
                 </span>
-                <div>
-                  <h2 className="font-display text-xl text-ink-700">{selectedArea.name}</h2>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <div className={cn('w-2 h-2 rounded-full', statusColorMap[selectedArea.status].dot)} />
-                    <span className={cn('text-xs font-medium', statusColorMap[selectedArea.status].text)}>
-                      {getAreaStatusLabel(selectedArea.status)}
-                    </span>
+                <div className="min-w-0">
+                  <p className="kicker mb-1">{t('readiness.title')}</p>
+                  <h2 className="font-display text-[28px] leading-tight tracking-[-0.02em] text-ink-700">{selected.name}</h2>
+                  <div className="flex items-center gap-2 mt-1">
+                    <SemaphoreDot status={selected.status} size="sm" />
+                    <span className={cn('text-xs font-medium', STATUS_COLORS[selected.status].text)}>{statusLabel(selected.status)}</span>
                   </div>
                 </div>
+                <Link href={selected.href} className="ml-auto cc-btn-secondary !text-xs">
+                  {t('readiness.linkedTasks')} <ChevronRight size={12} strokeWidth={1.5} />
+                </Link>
               </div>
-              <p className="text-sm text-ink-500">{selectedArea.summary}</p>
-
-              {selectedArea.details && selectedArea.details.length > 0 && (
-                <div className="mt-3 pt-3 border-t border-black/5 space-y-1">
-                  {selectedArea.details.map((detail, i) => (
-                    <p key={i} className="text-xs text-ink-500 flex items-center gap-1.5">
-                      <span className="w-1 h-1 rounded-full bg-ink-400 flex-shrink-0" />
-                      {detail}
-                    </p>
-                  ))}
-                </div>
-              )}
+              <p className="text-sm text-ink-600 leading-relaxed">{selected.summary}</p>
             </div>
 
-            {/* Tasks */}
-            <h3 className="text-sm font-medium text-ink-500 mb-3">{t('readiness.linkedTasks')}</h3>
-            <div className="space-y-2">
-              {getAreaTasks(selectedArea.id, inventoryItems, checklistExecutions).map(task => (
-                <div key={task.id} className="card-luxury p-4">
-                  <div className="flex items-start gap-3">
-                    <span className="mt-0.5 flex-shrink-0">{getTaskStatusIcon(task.status)}</span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className={cn(
-                          'text-sm font-medium',
-                          task.status === 'completed' ? 'text-ink-400 line-through' : 'text-ink-600'
-                        )}>
-                          {task.name}
-                        </p>
-                        <span className={cn(
-                          'text-[10px] font-medium px-1.5 py-0.5 rounded-full flex-shrink-0 border',
-                          task.status === 'completed' ? 'bg-status-ready-soft text-status-ready border-status-ready-border' :
-                          task.status === 'in_progress' ? 'bg-status-progress-soft text-status-progress border-status-progress-border' :
-                          task.status === 'overdue' ? 'bg-status-alert-soft text-status-alert border-status-alert-border' :
-                          'bg-bone-50 text-ink-400 border-bone-200'
-                        )}>
-                          {getTaskStatusLabel(task.status)}
-                        </span>
-                      </div>
-                      <p className="text-xs text-ink-400 mt-1">
-                        {task.assignee}
-                        {task.dueTime && ` — até ${task.dueTime}`}
-                      </p>
-                      {task.notes && (
-                        <p className="text-xs text-ink-500 mt-1 bg-bone-50 rounded-lg px-2 py-1">{task.notes}</p>
-                      )}
-                      {task.completion !== undefined && task.status !== 'completed' && task.status !== 'pending' && (
-                        <div className="mt-2 flex items-center gap-2">
-                          <div className="flex-1 h-1.5 bg-bone-100 rounded-full overflow-hidden">
-                            <div className="h-full bg-sage-400 rounded-full transition-all" style={{ width: `${task.completion}%` }} />
-                          </div>
-                          <span className="text-[10px] text-ink-400 font-medium">{task.completion}%</span>
+            <h3 className="kicker mb-3">{t('readiness.linkedTasks')}</h3>
+            {selected.tasks.length === 0 ? (
+              <div className="card-luxury"><EmptyState title="Nada requer você." meta={selected.name.toLowerCase()} /></div>
+            ) : (
+              <div className="space-y-2">
+                {selected.tasks.map(task => {
+                  const body = (
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 flex-shrink-0"><TaskIcon status={task.status} /></span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className={cn('text-sm font-medium', task.status === 'completed' ? 'text-ink-400 line-through decoration-ink-300' : 'text-ink-700')}>
+                            {task.name}
+                          </p>
+                          <span className={cn('text-[10.5px] font-medium px-2 py-0.5 rounded-full flex-shrink-0 border',
+                            task.status === 'completed' ? 'bg-status-ready-soft text-status-ready-text border-status-ready-border'
+                              : task.status === 'in_progress' ? 'bg-status-progress-soft text-status-progress-text border-status-progress-border'
+                              : task.status === 'overdue' ? 'bg-status-alert-soft text-status-alert-text border-status-alert-border'
+                              : 'bg-bone-100 text-ink-400 border-bone-200')}>
+                            {taskLabel(task.status)}
+                          </span>
                         </div>
-                      )}
+                        <p className="text-xs text-ink-400 mt-1">
+                          {task.assignee ?? '—'}
+                          {task.due_time && <span className="font-mono text-[11px]"> · {task.due_time}</span>}
+                        </p>
+                        {task.completion != null && task.status === 'in_progress' && (
+                          <div className="mt-2.5 flex items-center gap-2">
+                            <div className="flex-1 h-1.5 bg-bone-100 rounded-full overflow-hidden">
+                              <div className="h-full bg-sage-500 rounded-full" style={{ width: `${task.completion}%` }} />
+                            </div>
+                            <span className="font-mono text-[10.5px] text-ink-400 tabular-nums">{task.completion}%</span>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  )
+                  return task.href ? (
+                    <Link key={task.id} href={task.href} className="block card-luxury p-4 transition-colors duration-mh-fast ease-mh hover:bg-sage-500/5">{body}</Link>
+                  ) : (
+                    <div key={task.id} className="card-luxury p-4">{body}</div>
+                  )
+                })}
+              </div>
+            )}
 
-            {/* Status explanation for owners */}
-            {selectedArea.status !== 'green' && (
-              <div className="mt-4 p-4 bg-status-attention-soft rounded-xl border border-amber-100">
-                <div className="flex items-start gap-2">
-                  <AlertCircle size={16} strokeWidth={1.5} className="text-status-attention mt-0.5 flex-shrink-0" />
+            {selected.status !== 'green' && (
+              <div className="mt-5 p-4 bg-status-attention-soft rounded-[14px] border border-status-attention-border">
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle size={16} strokeWidth={1.5} className="text-status-attention-text mt-0.5 flex-shrink-0" />
                   <div>
                     <p className="text-xs font-medium text-status-attention-text">{t('readiness.notReady')}</p>
-                    <p className="text-xs text-status-attention mt-0.5">
-                      {selectedArea.status === 'yellow'
-                        ? t('readiness.yellowMsg')
-                        : t('readiness.redMsg')
-                      }
+                    <p className="text-xs text-status-attention-text mt-0.5 leading-relaxed opacity-90">
+                      {selected.status === 'yellow' ? t('readiness.yellowMsg') : t('readiness.redMsg')}
                     </p>
                   </div>
                 </div>
               </div>
             )}
-          </div>
+          </Reveal>
         )}
       </div>
     </div>

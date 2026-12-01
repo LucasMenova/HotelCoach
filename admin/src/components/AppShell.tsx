@@ -21,14 +21,17 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   const email = data.user?.email ?? null
   const env = envFor(process.env.NEXT_PUBLIC_ADMIN_URL)
 
+  // Sem fundo opaco: a aurora do body aparece atrás do trilho de vidro
+  // e das superfícies. Nenhum wrapper aqui leva transform/filter — os
+  // modais inline (position: fixed) dependem disso.
   return (
-    <div className="flex min-h-screen bg-cc-surface">
+    <div className="flex min-h-screen">
       <Sidebar />
       <div className="flex-1 min-w-0 flex flex-col">
         <ImpersonationBanner />
         <TopBar email={email} env={env} />
-        <main className="flex-1 overflow-x-hidden">
-          <div className="max-w-[1200px] mx-auto px-8 py-10">
+        <main className="flex-1 min-w-0 overflow-x-clip">
+          <div className="max-w-[1240px] mx-auto px-6 lg:px-8 py-8 lg:py-10">
             {children}
           </div>
         </main>

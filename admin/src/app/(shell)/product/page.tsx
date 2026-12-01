@@ -173,11 +173,11 @@ export default async function ProductDashboardPage() {
                 }
               />
             </p>
-            <h2 className="font-display text-[22px] italic text-sage-600">
-              Atores únicos por dia.
+            <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
+              Atores únicos por dia<em className="text-clay-400 not-italic">.</em>
             </h2>
           </div>
-          <span className="text-[11px] font-mono text-bone-500">
+          <span className="text-[11px] font-mono text-ink-400 tabular-nums">
             {d.dau_series.reduce((s, r) => s + r.events, 0)} eventos totais
           </span>
         </div>
@@ -187,7 +187,8 @@ export default async function ProductDashboardPage() {
             value: r.dau,
           }))}
           height={100}
-          color="#3E5435"
+          color="var(--chart-brand)"
+          className="w-full"
         />
       </section>
 
@@ -222,22 +223,22 @@ export default async function ProductDashboardPage() {
               return (
                 <li key={s.step}>
                   <div className="flex items-baseline gap-3 mb-1.5 text-[13px]">
-                    <span className="cc-num text-[14px] text-bone-500 w-6">
+                    <span className="font-mono text-[11px] text-ink-300 w-6 tabular-nums">
                       {String(i + 1).padStart(2, '0')}
                     </span>
-                    <span className="flex-1 text-ink-500">{s.label}</span>
+                    <span className="flex-1 text-ink-700">{s.label}</span>
                     {i > 0 ? (
-                      <span className="text-[10.5px] font-mono text-bone-500">
+                      <span className="text-[10.5px] font-mono text-ink-400 tabular-nums">
                         {Math.round(stepPct)}% do passo anterior
                       </span>
                     ) : null}
-                    <span className="font-display italic text-[18px] text-ink-700">
+                    <span className="num text-[20px] text-ink-700 min-w-[2ch] text-right">
                       {s.count}
                     </span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-bone-100 overflow-hidden">
+                  <div className="h-1.5 rounded-full mh-track overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-sage-500 transition-[width] duration-500"
+                      className="h-full rounded-full bg-sage-500 transition-[width] duration-mh-slow ease-mh"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -245,9 +246,9 @@ export default async function ProductDashboardPage() {
               )
             })}
           </ol>
-          <p className="text-[11px] font-mono text-bone-500 mt-4">
+          <p className="text-[11px] font-mono text-ink-400 mt-4 pt-3 border-t border-cc-border">
             Taxa de ativação 7d:{' '}
-            <span className="text-ink-500">{t.activation_rate_7d}%</span>
+            <span className="text-ink-700">{t.activation_rate_7d}%</span>
           </p>
         </section>
 
@@ -268,29 +269,30 @@ export default async function ProductDashboardPage() {
             </p>
           </div>
           <div className="flex items-baseline gap-4 mb-4">
-            <p className="font-display text-[42px] leading-none text-ink-700">
+            <p className="num text-[44px] leading-none tracking-[-0.02em] text-ink-700">
               {t.new_signups_30d}
             </p>
             <Sparkline
               data={d.new_signup_series.map((s) => s.count)}
               width={140}
               height={38}
-              color="#3E5435"
+              color="var(--chart-brand)"
+              title="Novos perfis por dia · 30d"
             />
           </div>
           <div className="grid grid-cols-2 gap-3 text-[12px]">
             <div>
               <p className="cc-kicker mb-1">últimos 7d</p>
-              <p className="font-mono text-ink-500">{t.new_signups_7d}</p>
+              <p className="font-mono text-ink-700">{t.new_signups_7d}</p>
             </div>
             <div>
               <p className="cc-kicker mb-1">total no app</p>
-              <p className="font-mono text-ink-500">
+              <p className="font-mono text-ink-700">
                 {formatNumber(t.total_profiles)} perfis
               </p>
             </div>
           </div>
-          <div className="mt-5 pt-4 border-t border-cc-border text-[11.5px] font-mono text-bone-500">
+          <div className="mt-5 pt-4 border-t border-cc-border text-[11.5px] font-mono text-ink-400">
             {t.total_properties} propriedades ativas
           </div>
         </section>
@@ -313,23 +315,23 @@ export default async function ProductDashboardPage() {
                     <br />
                     Exemplo: linha <code>2026-03-30 / size 5</code> + coluna W2 = 2 (40%)
                     significa: dos 5 perfis criados na semana de 30/mar, 2 estavam ativos
-                    duas semanas depois. Verde escuro = retenção alta, verde claro =
+                    duas semanas depois. Verdigris escuro = retenção alta, claro =
                     retenção baixa, ponto = zero.
                   </>
                 }
                 align="right"
               />
             </p>
-            <h2 className="font-display text-[22px] italic text-clay-500">
-              Quem fica depois da 1ª semana.
+            <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
+              Quem fica depois da 1ª semana<em className="text-clay-400 not-italic">.</em>
             </h2>
           </div>
-          <span className="text-[11px] font-mono text-bone-500">
+          <span className="text-[11px] font-mono text-ink-400">
             {d.retention_cohort.length} cohorts
           </span>
         </div>
         <CohortGrid data={d.retention_cohort} />
-        <p className="text-[11px] font-mono text-bone-500 mt-4">
+        <p className="text-[11px] font-mono text-ink-400 mt-4">
           W0 = semana de signup. Células mostram % do cohort ativo naquela semana.
         </p>
       </section>
@@ -338,10 +340,10 @@ export default async function ProductDashboardPage() {
       <section>
         <div className="flex items-baseline gap-3 mb-4">
           <Activity size={14} strokeWidth={1.5} className="text-ink-300" />
-          <h2 className="font-display text-[22px] italic text-sage-600">
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
             Adoção de features · 7d vs. 7d anteriores
           </h2>
-          <span className="cc-kicker text-bone-500">
+          <span className="cc-kicker">
             {d.feature_adoption.length} tipos de evento
           </span>
           <InfoTip
@@ -350,7 +352,7 @@ export default async function ProductDashboardPage() {
                 Cada linha é um <code>event_type</code> (ex: <code>expense.registered</code>
                 , <code>ticket.opened</code>). Mostra quantas vezes foi emitido nos últimos 7
                 dias vs. na semana anterior, e quantos perfis únicos emitiram. Seta{' '}
-                <strong>↑ verde</strong> = feature crescendo. <strong>↓ vermelha</strong> =
+                <strong>↑ verdigris</strong> = feature crescendo. <strong>↓ brick</strong> =
                 caindo — pode ser regressão ou desuso. Ordenado por contagem dos últimos 7d.
               </>
             }
@@ -359,13 +361,13 @@ export default async function ProductDashboardPage() {
         </div>
         {d.feature_adoption.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">Sem atividade ainda.</p>
+            <p className="text-[13px] text-ink-400">Sem atividade ainda.</p>
           </div>
         ) : (
           <div className="cc-card overflow-hidden">
             <table className="w-full text-[12.5px]">
               <thead>
-                <tr className="border-b border-cc-border bg-bone-50">
+                <tr className="mh-thead">
                   <th className="text-left px-4 py-2.5 cc-kicker">event_type</th>
                   <th className="text-left px-3 py-2.5 cc-kicker">serviço</th>
                   <th className="text-right px-3 py-2.5 cc-kicker">7d</th>
@@ -388,28 +390,28 @@ export default async function ProductDashboardPage() {
                     delta > 0
                       ? 'text-sage-600'
                       : delta < 0
-                      ? 'text-clay-400'
-                      : 'text-bone-500'
+                      ? 'text-alert-soft'
+                      : 'text-ink-300'
                   return (
-                    <tr key={`${f.event_type}-${f.source_service}`} className="hover:bg-bone-50/60">
-                      <td className="px-4 py-2 font-mono text-[11.5px] text-ink-500">
+                    <tr key={`${f.event_type}-${f.source_service}`} className="mh-row">
+                      <td className="px-4 py-2 font-mono text-[11.5px] text-ink-700">
                         {f.event_type}
                       </td>
-                      <td className="px-3 py-2 text-[11.5px] text-bone-500">
+                      <td className="px-3 py-2 font-mono text-[11px] text-ink-400">
                         {f.source_service}
                       </td>
                       <td className="px-3 py-2 font-mono tabular-nums text-right text-ink-700">
                         {f.last_7d}
                       </td>
-                      <td className="px-3 py-2 font-mono tabular-nums text-right text-bone-500">
+                      <td className="px-3 py-2 font-mono tabular-nums text-right text-ink-400">
                         {f.prev_7d}
                       </td>
-                      <td
-                        className={`px-3 py-2 font-mono tabular-nums text-right ${toneClass} inline-flex items-center gap-1 justify-end w-full`}
-                      >
-                        <Arrow size={10} strokeWidth={1.5} />
-                        {pct > 0 ? '+' : ''}
-                        {pct}%
+                      <td className={`px-3 py-2 font-mono tabular-nums text-right ${toneClass}`}>
+                        <span className="inline-flex items-center gap-1 justify-end">
+                          <Arrow size={11} strokeWidth={1.5} />
+                          {pct > 0 ? '+' : ''}
+                          {pct}%
+                        </span>
                       </td>
                       <td className="px-3 py-2 font-mono tabular-nums text-right text-ink-500">
                         {f.actors_7d}
@@ -447,7 +449,7 @@ function EngagementCard({
 }) {
   const toneClass =
     tone === 'attention'
-      ? 'text-clay-300'
+      ? 'text-clay-500'
       : tone === 'passive'
       ? 'text-sage-500'
       : 'text-ink-700'
@@ -456,12 +458,12 @@ function EngagementCard({
     delta === undefined || delta === 0 ? null : delta > 0 ? TrendingUp : TrendingDown
   const deltaTone =
     delta === undefined
-      ? 'text-bone-500'
+      ? 'text-ink-400'
       : delta > 0
       ? 'text-sage-600'
       : delta < 0
-      ? 'text-clay-400'
-      : 'text-bone-500'
+      ? 'text-alert-soft'
+      : 'text-ink-400'
 
   return (
     <div className="cc-card p-6">
@@ -469,9 +471,9 @@ function EngagementCard({
         {label}
         {tooltip ? <InfoTip text={tooltip} /> : null}
       </p>
-      <p className={`font-display text-[42px] leading-none ${toneClass}`}>
+      <p className={`num text-[44px] leading-none tracking-[-0.02em] ${toneClass}`}>
         {value}
-        {suffix ? <span className="text-[20px] ml-0.5 text-bone-500">{suffix}</span> : null}
+        {suffix ? <span className="text-[20px] ml-0.5 text-ink-300">{suffix}</span> : null}
       </p>
       {!deltaHidden && delta !== undefined ? (
         <p className={`text-[11.5px] font-mono mt-2 inline-flex items-center gap-1 ${deltaTone}`}>
@@ -480,7 +482,7 @@ function EngagementCard({
           {delta} {caption}
         </p>
       ) : (
-        <p className="text-[11.5px] font-mono text-bone-500 mt-2">{caption}</p>
+        <p className="text-[11.5px] font-mono text-ink-400 mt-2">{caption}</p>
       )}
     </div>
   )

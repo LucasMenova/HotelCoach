@@ -20,7 +20,7 @@ export async function exportAnnualPdf(
   // Header
   doc.setFont('times', 'bold')
   doc.setFontSize(22)
-  doc.text(`Domus — Resumo Financeiro ${budget.year}`, 40, 60)
+  doc.text(`Mobius Hotel — Resumo Financeiro ${budget.year}`, 40, 60)
   doc.setFont('times', 'normal')
   doc.setFontSize(11)
   doc.setTextColor(100, 100, 100)

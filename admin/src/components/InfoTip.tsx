@@ -40,16 +40,16 @@ export function InfoTip({
       <Info
         size={size}
         strokeWidth={1.5}
-        className="text-bone-400 group-hover:text-ink-500 group-focus:text-ink-500 transition cursor-help"
+        className="text-ink-300 group-hover:text-ink-700 group-focus:text-ink-700 transition-colors duration-mh-fast cursor-help"
         aria-hidden
       />
       <span
         role="tooltip"
         className={clsx(
           'pointer-events-none absolute top-full mt-2 z-50 w-72',
-          'text-[11.5px] font-sans leading-relaxed text-ink-500 normal-case tracking-normal',
-          'bg-white border border-cc-border rounded-cc-md shadow-cc-sm p-3',
-          'opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition duration-cc-fast',
+          'text-[11.5px] font-sans font-normal leading-relaxed text-ink-600 normal-case tracking-normal text-left',
+          'mh-tooltip p-3 [&_code]:text-[10.5px] [&_code]:text-ink-700',
+          'opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-mh-fast ease-mh',
           alignClass,
         )}
       >

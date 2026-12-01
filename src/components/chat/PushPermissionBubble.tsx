@@ -18,9 +18,11 @@
  *     (sessionStorage). Em sessões futuras, volta a oferecer.
  */
 import { useState } from 'react'
-import { Bell, X } from 'lucide-react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { BellRing, Loader2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useChatPush } from '@/hooks/useChatPush'
+import { useFx } from '@/components/fx/FxProvider'
 
 const SESSION_DISMISS_KEY = 'domus_push_bubble_dismissed'
 
@@ -31,6 +33,9 @@ export function PushPermissionBubble() {
     try { return sessionStorage.getItem(SESSION_DISMISS_KEY) === '1' } catch { return false }
   })
   const [busy, setBusy] = useState(false)
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  const rich = mode === 'full' && !reduce
 
   // Esconde se: já está assinado, denied, unsupported, dismissou nesta sessão
   if (!supported) return null
@@ -57,70 +62,36 @@ export function PushPermissionBubble() {
   }
 
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-label="Permitir notificações"
-      style={{
-        position: 'fixed',
-        right: 16, bottom: 16,
-        zIndex: 50,
-        background: '#1C1C17',
-        color: '#FBF9F5',
-        borderRadius: 14,
-        padding: 14,
-        maxWidth: 340,
-        boxShadow: '0 12px 32px rgba(28,28,23,0.18)',
-        fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
-        display: 'flex',
-        alignItems: 'flex-start',
-        gap: 12,
-      }}
+      className="glass-strong liquid-edge fixed right-3 left-3 sm:left-auto bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] md:bottom-5 md:right-5 z-50 sm:max-w-[360px] rounded-[22px] p-4 flex items-start gap-3"
+      initial={rich ? { opacity: 0, y: 18, scale: 0.97 } : false}
+      animate={{ opacity: 1, y: 0, scale: 1, transitionEnd: { transform: 'none' } }}
+      transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1], delay: rich ? 0.2 : 0 }}
     >
-      <span aria-hidden style={{
-        width: 36, height: 36, borderRadius: '50%',
-        background: '#3E5435',
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-        flexShrink: 0,
-      }}>
-        <Bell size={18} strokeWidth={1.5} color="#FBF9F5" />
+      <span
+        aria-hidden
+        className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-sage-600 bg-sage-500/10 border border-sage-500/20"
+      >
+        <BellRing size={18} strokeWidth={1.5} />
       </span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{
-          fontFamily: 'Fraunces, ui-serif, Georgia, serif',
-          fontWeight: 500, fontSize: 16, letterSpacing: '-0.015em', marginBottom: 4,
-        }}>
-          Receber mensagens
-        </div>
-        <div style={{ fontSize: 12.5, color: '#C9C9BD', marginBottom: 10 }}>
-          Ative notificações pra ouvir quando alguém da equipe mandar algo, mesmo com o app fechado.
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+      <div className="flex-1 min-w-0">
+        <p className="font-display text-[18px] leading-tight text-ink-700">Receber mensagens</p>
+        <p className="text-[13px] text-ink-400 mt-1 leading-relaxed">
+          Ative notificações pra saber quando a equipe escrever, mesmo com o app fechado.
+        </p>
+        <div className="flex items-center gap-2 mt-3">
           <button
             type="button"
             onClick={handleSubscribe}
             disabled={busy}
-            style={{
-              background: '#CC8B62', color: '#FBF9F5',
-              border: 'none', borderRadius: 999,
-              padding: '7px 14px', fontSize: 13, fontWeight: 500,
-              cursor: busy ? 'wait' : 'pointer',
-              opacity: busy ? 0.7 : 1,
-              fontFamily: 'inherit',
-            }}
+            className="cc-btn-primary !px-4 !py-2 !text-[13px]"
           >
+            {busy && <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />}
             {busy ? 'Ativando…' : 'Ativar'}
           </button>
-          <button
-            type="button"
-            onClick={dismiss}
-            style={{
-              background: 'transparent',
-              color: '#9C9C8E',
-              border: 'none', borderRadius: 999,
-              padding: '7px 12px', fontSize: 13,
-              cursor: 'pointer', fontFamily: 'inherit',
-            }}
-          >
+          <button type="button" onClick={dismiss} className="cc-btn-ghost !px-3 !py-2 !text-[13px]">
             Agora não
           </button>
         </div>
@@ -129,15 +100,11 @@ export function PushPermissionBubble() {
         type="button"
         onClick={dismiss}
         aria-label="Fechar"
-        style={{
-          background: 'transparent', border: 'none',
-          color: '#6B6B5F', cursor: 'pointer', padding: 4,
-          alignSelf: 'flex-start',
-        }}
+        className="w-8 h-8 -mt-1 -mr-1 rounded-full flex items-center justify-center text-ink-400 hover:text-ink-700 hover:bg-white/40 dark:hover:bg-white/[0.06] transition-colors shrink-0"
       >
         <X size={16} strokeWidth={1.5} />
       </button>
-    </div>
+    </motion.div>
   )
 }
 

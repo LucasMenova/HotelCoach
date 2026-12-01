@@ -6,6 +6,7 @@ import Link from 'next/link'
 import {
   Activity,
   AlertCircle,
+  ArrowRight,
   CheckCircle2,
   Clock,
   Database,
@@ -206,24 +207,24 @@ export default async function EngineeringDashboardPage() {
                 }
               />
             </p>
-            <h2 className="font-display text-[22px] italic text-sage-600">
-              Tamanho da database.
+            <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
+              Tamanho da database<em className="text-clay-400 not-italic">.</em>
             </h2>
           </div>
           <div className="text-right">
-            <p className="font-display text-[28px] text-ink-700 leading-none">
+            <p className="num text-[30px] text-ink-700 leading-none">
               {t.db_size_pretty}
             </p>
-            <p className="text-[11px] font-mono text-bone-500 mt-1">
+            <p className="text-[11px] font-mono text-ink-400 mt-1.5">
               {t.db_size_pct_free_tier}% do Free · {formatNumber(t.event_log_rows)} linhas no event_log
             </p>
           </div>
         </div>
-        <div className="h-3 rounded-full bg-bone-100 overflow-hidden">
+        <div className="h-2.5 rounded-full mh-track overflow-hidden">
           <div
-            className={`h-full rounded-full transition-[width] duration-500 ${
+            className={`h-full rounded-full transition-[width] duration-mh-slow ease-mh ${
               t.db_size_pct_free_tier > 90
-                ? 'bg-clay-500'
+                ? 'bg-alert-soft'
                 : t.db_size_pct_free_tier > 75
                 ? 'bg-clay-400'
                 : 'bg-sage-500'
@@ -232,8 +233,9 @@ export default async function EngineeringDashboardPage() {
           />
         </div>
         {t.db_size_pct_free_tier > 75 ? (
-          <p className="text-[11.5px] font-mono text-clay-400 mt-3">
-            Atenção: próximo do limite. Upgrade Pro ($25/mês) → 8 GB.
+          <p className="text-[11.5px] font-mono text-clay-600 mt-3 inline-flex items-center gap-1.5">
+            <AlertCircle size={12} strokeWidth={1.5} />
+            Perto do limite. Upgrade Pro ($25/mês) → 8 GB.
           </p>
         ) : null}
       </section>
@@ -255,42 +257,44 @@ export default async function EngineeringDashboardPage() {
                 }
               />
             </p>
-            <h2 className="font-display text-[22px] italic text-clay-500">
-              Erros vs. throughput.
+            <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
+              Erros vs. throughput<em className="text-clay-400 not-italic">.</em>
             </h2>
           </div>
           <div className="flex items-center gap-4 text-[11px] font-mono">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-clay-400" />
-              <span className="text-bone-500">erros · 14d</span>
+              <span className="w-2 h-2 rounded-full" style={{ background: 'var(--chart-alert)' }} />
+              <span className="text-ink-400">erros · 14d</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-sage-500" />
-              <span className="text-bone-500">eventos · 30d</span>
+              <span className="w-2 h-2 rounded-full" style={{ background: 'var(--chart-brand)' }} />
+              <span className="text-ink-400">eventos · 30d</span>
             </span>
           </div>
         </div>
-        <div className="grid lg:grid-cols-2 gap-5">
-          <div>
-            <p className="cc-kicker mb-2 text-clay-400">erros por dia</p>
+        <div className="grid lg:grid-cols-2 gap-6">
+          <div className="min-w-0">
+            <p className="cc-kicker mb-2">erros por dia</p>
             <MiniBars
               data={d.error_series.map((r) => ({
                 label: `${r.date} · ${r.errors} erros / ${r.total} eventos`,
                 value: r.errors,
               }))}
               height={80}
-              color="#CC8B62"
+              color="var(--chart-alert)"
+              className="w-full"
             />
           </div>
-          <div>
-            <p className="cc-kicker mb-2 text-sage-500">throughput diário</p>
+          <div className="min-w-0">
+            <p className="cc-kicker mb-2">throughput diário</p>
             <MiniBars
               data={d.event_series.map((r) => ({
                 label: `${r.date} · ${r.events} eventos · ${r.services} serviços`,
                 value: r.events,
               }))}
               height={80}
-              color="#3E5435"
+              color="var(--chart-brand)"
+              className="w-full"
             />
           </div>
         </div>
@@ -299,8 +303,8 @@ export default async function EngineeringDashboardPage() {
       {/* Cron history */}
       <section className="mb-8">
         <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="font-display text-[22px] italic text-clay-500">Histórico de cron</h2>
-          <span className="cc-kicker text-bone-500">últimas {d.cron_history.length}</span>
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">Histórico de cron</h2>
+          <span className="cc-kicker">últimas {d.cron_history.length}</span>
           <InfoTip
             text={
               <>
@@ -314,14 +318,15 @@ export default async function EngineeringDashboardPage() {
           />
           <Link
             href="/ops/jobs"
-            className="ml-auto text-[11px] font-mono text-bone-500 hover:text-ink-500"
+            className="ml-auto cc-btn-ghost !py-1.5 !text-[12px]"
           >
-            console de cron →
+            Console de cron
+            <ArrowRight size={13} strokeWidth={1.5} />
           </Link>
         </div>
         {d.cron_history.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">
+            <p className="text-[13px] text-ink-400">
               Sem execuções de cron registradas.
             </p>
           </div>
@@ -329,8 +334,8 @@ export default async function EngineeringDashboardPage() {
           <div className="cc-card overflow-hidden">
             <table className="w-full text-[12px]">
               <thead>
-                <tr className="border-b border-cc-border bg-bone-50">
-                  <th className="text-left px-4 py-2 cc-kicker">job</th>
+                <tr className="mh-thead">
+                  <th className="text-left px-4 py-2.5 cc-kicker">job</th>
                   <th className="text-left px-3 py-2 cc-kicker">status</th>
                   <th className="text-right px-3 py-2 cc-kicker">duração</th>
                   <th className="text-right px-3 py-2 cc-kicker">quando</th>
@@ -343,19 +348,13 @@ export default async function EngineeringDashboardPage() {
                   return (
                     <tr
                       key={`${r.jobname}-${r.start_time}-${i}`}
-                      className="hover:bg-bone-50/60"
+                      className="mh-row"
                     >
-                      <td className="px-4 py-2 font-mono text-[11.5px] text-ink-500">
+                      <td className="px-4 py-2 font-mono text-[11.5px] text-ink-700">
                         {r.jobname}
                       </td>
                       <td className="px-3 py-2">
-                        <span
-                          className={`inline-flex items-center gap-1 text-[10.5px] font-mono px-1.5 py-0.5 rounded border ${
-                            success
-                              ? 'text-sage-600 bg-sage-50 border-sage-100'
-                              : 'text-clay-500 bg-clay-50 border-clay-200'
-                          }`}
-                        >
+                        <span className={`mh-chip ${success ? 'mh-chip-ok' : 'mh-chip-alert'}`}>
                           {success ? (
                             <CheckCircle2 size={10} strokeWidth={1.5} />
                           ) : (
@@ -364,11 +363,11 @@ export default async function EngineeringDashboardPage() {
                           {r.status}
                         </span>
                       </td>
-                      <td className="px-3 py-2 font-mono tabular-nums text-right text-bone-500">
+                      <td className="px-3 py-2 font-mono tabular-nums text-right text-ink-400">
                         {r.duration_seconds !== null ? `${r.duration_seconds}s` : '—'}
                       </td>
                       <td
-                        className="px-3 py-2 font-mono text-right text-bone-500"
+                        className="px-3 py-2 font-mono text-right text-ink-400 whitespace-nowrap"
                         title={format(new Date(r.start_time), 'PPpp', { locale: ptBR })}
                       >
                         {formatDistanceToNow(new Date(r.start_time), {
@@ -376,7 +375,7 @@ export default async function EngineeringDashboardPage() {
                           locale: ptBR,
                         })}
                       </td>
-                      <td className="px-3 py-2 text-[11px] text-ink-500 truncate max-w-[240px]">
+                      <td className="px-3 py-2 text-[11px] text-ink-500 font-mono truncate max-w-[240px]">
                         {r.return_message ?? '—'}
                       </td>
                     </tr>
@@ -393,7 +392,7 @@ export default async function EngineeringDashboardPage() {
         <section className="cc-card p-6">
           <div className="flex items-baseline gap-3 mb-4">
             <HardDrive size={13} strokeWidth={1.5} className="text-ink-300" />
-            <h3 className="font-display text-[18px] italic text-sage-600">Maiores tabelas</h3>
+            <h3 className="font-display text-[18px] text-ink-700">Maiores tabelas</h3>
             <InfoTip
               text={
                 <>
@@ -407,7 +406,7 @@ export default async function EngineeringDashboardPage() {
             />
           </div>
           {d.tables_largest.length === 0 ? (
-            <p className="text-[13px] text-cc-text-muted italic text-center py-6">sem dados</p>
+            <p className="text-[13px] text-ink-400 text-center py-6">sem dados</p>
           ) : (
             <ol className="space-y-2.5">
               {d.tables_largest.map((t) => {
@@ -417,18 +416,18 @@ export default async function EngineeringDashboardPage() {
                     <div className="flex items-baseline gap-3 text-[12px] mb-1">
                       <Link
                         href={`/entities/${encodeURIComponent(t.table_name)}`}
-                        className="font-mono text-ink-500 truncate flex-1 hover:text-sage-600"
+                        className="font-mono text-ink-600 truncate flex-1 hover:text-sage-600 transition-colors"
                       >
                         {t.table_name}
                       </Link>
-                      <span className="text-[10.5px] font-mono text-bone-500">
+                      <span className="text-[10.5px] font-mono text-ink-300">
                         {formatNumber(t.row_estimate < 0 ? 0 : t.row_estimate)} linhas est.
                       </span>
                       <span className="font-mono tabular-nums text-ink-700">{t.size_pretty}</span>
                     </div>
-                    <div className="h-1 rounded-full bg-bone-100 overflow-hidden">
+                    <div className="h-1.5 rounded-full mh-track overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-sage-500 transition-[width] duration-500"
+                        className="h-full rounded-full bg-sage-500 transition-[width] duration-mh-slow ease-mh"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -442,7 +441,7 @@ export default async function EngineeringDashboardPage() {
         <section className="cc-card p-6">
           <div className="flex items-baseline gap-3 mb-4">
             <Activity size={13} strokeWidth={1.5} className="text-ink-300" />
-            <h3 className="font-display text-[18px] italic text-clay-500">
+            <h3 className="font-display text-[18px] text-ink-700">
               Top event types · 30d
             </h3>
             <InfoTip
@@ -458,7 +457,7 @@ export default async function EngineeringDashboardPage() {
             />
           </div>
           {d.top_event_types.length === 0 ? (
-            <p className="text-[13px] text-cc-text-muted italic text-center py-6">sem dados</p>
+            <p className="text-[13px] text-ink-400 text-center py-6">sem dados</p>
           ) : (
             <ul className="divide-y divide-cc-border">
               {d.top_event_types.slice(0, 10).map((e, i) => (
@@ -466,22 +465,22 @@ export default async function EngineeringDashboardPage() {
                   key={`${e.event_type}-${e.source_service}-${i}`}
                   className="py-2 flex items-baseline gap-3"
                 >
-                  <span className="cc-num text-[12px] text-bone-500 w-6">
+                  <span className="font-mono text-[11px] text-ink-300 w-6 tabular-nums">
                     {String(i + 1).padStart(2, '0')}
                   </span>
                   <Link
                     href={`/ops/events?q=${encodeURIComponent(e.event_type)}`}
-                    className="font-mono text-[12px] text-ink-500 flex-1 min-w-0 truncate hover:text-sage-600"
+                    className="font-mono text-[12px] text-ink-600 flex-1 min-w-0 truncate hover:text-sage-600 transition-colors"
                   >
                     {e.event_type}
                   </Link>
-                  <span className="text-[10.5px] font-mono text-bone-500">
+                  <span className="text-[10.5px] font-mono text-ink-300">
                     {e.source_service}
                   </span>
                   <span className="font-mono tabular-nums text-ink-700 min-w-[60px] text-right">
                     {formatNumber(e.count)}
                   </span>
-                  <span className="text-[10.5px] font-mono text-bone-500 min-w-[70px] text-right">
+                  <span className="text-[10.5px] font-mono text-ink-300 min-w-[70px] text-right">
                     {e.actors} atores
                   </span>
                 </li>
@@ -495,10 +494,10 @@ export default async function EngineeringDashboardPage() {
       <section>
         <div className="flex items-baseline gap-3 mb-4">
           <Shield size={14} strokeWidth={1.5} className="text-ink-300" />
-          <h2 className="font-display text-[22px] italic text-ink-500">
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
             Impersonações recentes
           </h2>
-          <span className="cc-kicker text-bone-500">{d.impersonations.length}</span>
+          <span className="cc-kicker">{d.impersonations.length}</span>
           <InfoTip
             text={
               <>
@@ -514,7 +513,7 @@ export default async function EngineeringDashboardPage() {
         </div>
         {d.impersonations.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">
+            <p className="text-[13px] text-ink-400">
               Nenhuma impersonação nos últimos 20 registros.
             </p>
           </div>
@@ -524,14 +523,14 @@ export default async function EngineeringDashboardPage() {
               {d.impersonations.map((s) => {
                 const active = !s.revoked_at && new Date(s.expires_at) > new Date()
                 return (
-                  <li key={s.id} className="px-5 py-2.5 flex items-baseline gap-3 flex-wrap">
-                    <span className="font-mono text-[11px] text-bone-500 min-w-[140px]">
+                  <li key={s.id} className="mh-row px-5 py-2.5 flex items-baseline gap-3 flex-wrap">
+                    <span className="font-mono text-[11px] text-ink-400 min-w-[140px]">
                       {format(new Date(s.started_at), 'dd MMM HH:mm', { locale: ptBR })}
                     </span>
                     <span className="text-[12px] text-ink-500">
                       {s.admin_name ?? '—'}
                     </span>
-                    <span className="text-[11px] text-bone-500">impersonou</span>
+                    <span className="text-[11px] text-ink-300">impersonou</span>
                     {s.target_profile_id ? (
                       <Link
                         href={`/users/${encodeURIComponent(s.target_profile_id)}`}
@@ -542,17 +541,15 @@ export default async function EngineeringDashboardPage() {
                     ) : (
                       <span className="text-[12px] text-ink-700">{s.target_name ?? '—'}</span>
                     )}
-                    <span className="ml-auto text-[11px] font-mono text-bone-500">
+                    <span className="ml-auto text-[11px] font-mono text-ink-300">
                       {s.ip ?? '—'}
                     </span>
                     {active ? (
-                      <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded border text-clay-500 bg-clay-50 border-clay-100">
-                        ativa
-                      </span>
+                      <span className="mh-chip mh-chip-warn">ativa</span>
                     ) : s.revoked_at ? (
-                      <span className="text-[10.5px] font-mono text-bone-500">encerrada</span>
+                      <span className="mh-chip mh-chip-muted">encerrada</span>
                     ) : (
-                      <span className="text-[10.5px] font-mono text-bone-500">expirada</span>
+                      <span className="mh-chip mh-chip-muted">expirada</span>
                     )}
                   </li>
                 )
@@ -582,9 +579,9 @@ function StatCard({
 }) {
   const toneClass =
     tone === 'alert'
-      ? 'text-clay-400'
+      ? 'text-alert-soft'
       : tone === 'attention'
-      ? 'text-clay-300'
+      ? 'text-clay-500'
       : tone === 'passive'
       ? 'text-sage-500'
       : 'text-ink-700'
@@ -597,9 +594,9 @@ function StatCard({
           {tooltip ? <InfoTip text={tooltip} /> : null}
         </span>
       </div>
-      <p className={`font-display text-[32px] leading-none ${toneClass}`}>{value}</p>
+      <p className={`num text-[34px] leading-none tracking-[-0.02em] ${toneClass}`}>{value}</p>
       {caption ? (
-        <p className="text-[11.5px] font-mono text-bone-500 mt-2">{caption}</p>
+        <p className="text-[11.5px] font-mono text-ink-400 mt-2">{caption}</p>
       ) : null}
     </div>
   )

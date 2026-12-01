@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Download, FileSpreadsheet, FileText, Check } from 'lucide-react'
+import { FileSpreadsheet, FileText, Check, Loader2 } from 'lucide-react'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useData } from '@/contexts/DataContext'
 import { useProperty } from '@/contexts/PropertyContext'
@@ -9,6 +9,8 @@ import { cn, formatCurrency } from '@/lib/utils'
 import { AnnualMatrix } from './AnnualMatrix'
 import { BudgetWaterfall } from './BudgetWaterfall'
 import toast from 'react-hot-toast'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { CountUp } from '@/components/fx/Motion'
 import type { AnnualBudget, AnnualBudgetStatus } from '@/lib/types'
 
 const statusStyle: Record<AnnualBudgetStatus, string> = {
@@ -18,16 +20,19 @@ const statusStyle: Record<AnnualBudgetStatus, string> = {
 }
 
 export function AnnualTab({ canApprove = false }: { canApprove?: boolean }) {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { annualBudget, capexProjects, expenseList, updateAnnualBudget } = useData()
   const { currentProperty } = useProperty()
   const [exporting, setExporting] = useState<'pdf' | 'excel' | null>(null)
 
   if (!annualBudget) {
     return (
-      <div className="card-luxury p-8 text-center">
-        <p className="font-display text-base text-ink-600 mb-1">{t('annual.title')}</p>
-        <p className="text-xs text-ink-400">—</p>
+      <div className="card-luxury">
+        <EmptyState
+          title={t('annual.title')}
+          meta={tt('annual.empty', 'orçamento anual ainda não cadastrado')}
+          className="py-12"
+        />
       </div>
     )
   }
@@ -61,55 +66,76 @@ export function AnnualTab({ canApprove = false }: { canApprove?: boolean }) {
     toast.success(t('annual.approved'))
   }
 
+  const usedPct = Math.round((yearSpent / Math.max(yearBudget, 1)) * 100)
+
   return (
     <div className="space-y-5">
       {/* Header card */}
-      <div className="card-luxury p-5">
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div>
-            <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full border', statusStyle[annualBudget.status])}>
+      <div className="card-luxury p-6">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 mb-2 flex-wrap">
+              <span className={cn('text-[11px] font-medium px-2.5 py-0.5 rounded-full border', statusStyle[annualBudget.status])}>
                 {t(`annual.status.${annualBudget.status}`)}
               </span>
             </div>
-            <h2 className="font-display text-xl text-ink-700">{t('annual.title')} · {annualBudget.year}</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-4">
+            <h2 className="font-display text-[26px] leading-tight tracking-[-0.02em] text-ink-700">
+              {t('annual.title')} <span className="text-ink-300">·</span> <span className="tabular-nums">{annualBudget.year}</span>
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-5 mt-5">
               <div>
-                <p className="text-[10px] uppercase text-ink-400">{t('annual.totalYear')}</p>
-                <p className="font-display text-xl text-ink-700">{formatCurrency(yearBudget)}</p>
+                <p className="mono-label">{t('annual.totalYear')}</p>
+                <p className="font-display text-[24px] leading-none tracking-[-0.02em] text-ink-700 mt-2 tabular-nums">
+                  <CountUp value={yearBudget} format={formatCurrency} />
+                </p>
               </div>
               <div>
-                <p className="text-[10px] uppercase text-ink-400">{t('annual.spent')}</p>
-                <p className="font-display text-xl text-ink-700">{formatCurrency(yearSpent)}</p>
-                <p className="text-[10px] text-ink-400">{Math.round((yearSpent / Math.max(yearBudget, 1)) * 100)}%</p>
+                <p className="mono-label">{t('annual.spent')}</p>
+                <p className="font-display text-[24px] leading-none tracking-[-0.02em] text-ink-700 mt-2 tabular-nums">
+                  <CountUp value={yearSpent} format={formatCurrency} />
+                </p>
+                <div className="mt-2 flex items-center gap-2">
+                  <div className="h-1 w-16 rounded-full bg-bone-100 overflow-hidden">
+                    <div
+                      className={cn('h-full rounded-full', usedPct > 100 ? 'bg-mh-alert-critical' : usedPct >= 80 ? 'bg-clay-400' : 'bg-sage-500')}
+                      style={{ width: `${Math.min(usedPct, 100)}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[10.5px] text-ink-400 tabular-nums">{usedPct}%</span>
+                </div>
               </div>
               <div>
-                <p className="text-[10px] uppercase text-ink-400">{t('annual.capexProvisions')}</p>
-                <p className="font-display text-xl text-ink-700">{formatCurrency(capexTotal)}</p>
+                <p className="mono-label">{t('annual.capexProvisions')}</p>
+                <p className="font-display text-[24px] leading-none tracking-[-0.02em] text-ink-700 mt-2 tabular-nums">
+                  <CountUp value={capexTotal} format={formatCurrency} />
+                </p>
               </div>
             </div>
           </div>
           <div className="flex flex-col gap-2 items-stretch w-full sm:w-auto">
             <button
+              type="button"
               onClick={() => handleExport('pdf')}
               disabled={exporting !== null}
-              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-bone-200 text-ink-500 hover:bg-bone-50 text-xs font-medium transition-colors disabled:opacity-40"
+              className="cc-btn-secondary !px-4 !py-2 !text-xs"
             >
-              <FileText size={14} strokeWidth={1.5} />
+              {exporting === 'pdf' ? <Loader2 size={14} strokeWidth={1.5} className="animate-spin" /> : <FileText size={14} strokeWidth={1.5} />}
               {exporting === 'pdf' ? t('annual.pdfGenerating') : t('annual.exportPdf')}
             </button>
             <button
+              type="button"
               onClick={() => handleExport('excel')}
               disabled={exporting !== null}
-              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-bone-200 text-ink-500 hover:bg-bone-50 text-xs font-medium transition-colors disabled:opacity-40"
+              className="cc-btn-secondary !px-4 !py-2 !text-xs"
             >
-              <FileSpreadsheet size={14} strokeWidth={1.5} />
+              {exporting === 'excel' ? <Loader2 size={14} strokeWidth={1.5} className="animate-spin" /> : <FileSpreadsheet size={14} strokeWidth={1.5} />}
               {exporting === 'excel' ? t('annual.excelGenerating') : t('annual.exportExcel')}
             </button>
             {canApprove && annualBudget.status === 'pending_approval' && (
               <button
+                type="button"
                 onClick={handleApprove}
-                className="cc-btn-primary !px-3 !py-2 !text-xs justify-center"
+                className="cc-btn-primary !px-4 !py-2 !text-xs"
               >
                 <Check size={14} strokeWidth={1.5} />
                 {t('annual.approve')}

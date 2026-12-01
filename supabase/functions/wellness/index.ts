@@ -7,13 +7,15 @@
 //
 // Routes (mounted at /functions/v1/wellness):
 //   POST  /sessions                       → record a workout (authenticated)
-//   POST  /webhooks/technogym             → vendor webhook (no auth; header
-//                                           signature check would live here)
+//   POST  /webhooks/technogym             → vendor webhook, HMAC-SHA256 por hotel:
+//                                           x-technogym-timestamp (unix s, ±300 s)
+//                                           x-technogym-signature = hex(HMAC(secret, `${ts}.${rawBody}`))
+//                                           segredo: webhook_inbound_secrets (migration 115)
 //   POST  /equipment/:id/register-usage   → add hours to equipment
 //   POST  /automations/:id/toggle         → enable/disable an automation
 //   POST  /automations/:id/trigger        → manual trigger (for testing)
 
-import { handleCors, json, error } from '../_shared/cors.ts'
+import { handleCors, json, error, withCors, dbError } from '../_shared/cors.ts'
 import { requireAuth, requireRole, AuthError } from '../_shared/auth.ts'
 import { serviceClient } from '../_shared/db.ts'
 import { emitEvent } from '../_shared/events.ts'
@@ -21,7 +23,7 @@ import { emitEvent } from '../_shared/events.ts'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const Deno: any
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withCors(async (req: Request): Promise<Response> => {
   const cors = handleCors(req)
   if (cors) return cors
 
@@ -51,7 +53,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     console.error('[wellness] unhandled:', e)
     return error('Internal error', 500)
   }
-})
+}))
 
 function pidFrom(body: Record<string, unknown>): string | null {
   return typeof body.propertyId === 'string' ? body.propertyId
@@ -73,13 +75,58 @@ async function handleRecordSession(req: Request): Promise<Response> {
   return await insertSessionAndTriggerAutomations(pid, body, ctx.profileId, ctx.role)
 }
 
+const TECHNOGYM_TOLERANCE_S = 300
+const MAX_WEBHOOK_BYTES = 256 * 1024
+
+async function hmacSha256Hex(secret: string, data: string): Promise<string> {
+  const enc = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(data))
+  return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+// Antes: público, sem autenticação, aceitava qualquer propertyId e gravava
+// sessões/automações via service role. Agora fail-closed: sem segredo ativo
+// para o hotel, sem assinatura válida ou com timestamp velho → 401.
 async function handleTechnogymWebhook(req: Request): Promise<Response> {
-  // TODO: validate X-Technogym-Signature when Technogym is wired up.
-  // Minimal shape: { propertyId, userId, userName, startTime, endTime, ... }.
-  const body = await req.json().catch(() => null) as Record<string, unknown> | null
-  if (!body) return error('Invalid JSON body')
+  const raw = await req.text()
+  if (raw.length > MAX_WEBHOOK_BYTES) return error('Payload too large', 413)
+  let body: Record<string, unknown> | null = null
+  try { body = JSON.parse(raw) as Record<string, unknown> } catch { body = null }
+  if (!body || typeof body !== 'object') return error('Invalid JSON body')
   const pid = pidFrom(body)
   if (!pid) return error('Missing propertyId')
+
+  const ts = req.headers.get('x-technogym-timestamp') ?? ''
+  const tsNum = Number(ts)
+  if (!ts || !Number.isFinite(tsNum) || Math.abs(Date.now() / 1000 - tsNum) > TECHNOGYM_TOLERANCE_S) {
+    return error('Invalid or stale timestamp', 401)
+  }
+  const signature = (req.headers.get('x-technogym-signature') ?? '').replace(/^sha256=/i, '').toLowerCase()
+
+  const admin = serviceClient()
+  const { data: secretRow } = await admin
+    .from('webhook_inbound_secrets')
+    .select('secret, active')
+    .eq('property_id', pid)
+    .eq('source', 'technogym')
+    .maybeSingle()
+  // Mesma resposta para "sem segredo" e "assinatura errada": não revela
+  // quais hotéis têm o webhook ligado.
+  if (!secretRow?.active || !secretRow.secret || !signature) return error('Invalid signature', 401)
+  const expected = await hmacSha256Hex(String(secretRow.secret), `${ts}.${raw}`)
+  if (!timingSafeEqual(expected, signature)) return error('Invalid signature', 401)
+
+  await admin.from('webhook_inbound_secrets')
+    .update({ last_used_at: new Date().toISOString() })
+    .eq('property_id', pid).eq('source', 'technogym')
 
   await emitEvent({
     type: 'webhook.received', sourceService: 'wellness',
@@ -88,7 +135,13 @@ async function handleTechnogymWebhook(req: Request): Promise<Response> {
     payload: { vendor: 'technogym', raw: body },
   })
 
-  return await insertSessionAndTriggerAutomations(pid, body, 'system', 'system')
+  const vendorId = typeof body.id === 'string' || typeof body.id === 'number' ? String(body.id) : null
+  return await insertSessionAndTriggerAutomations(
+    pid,
+    { ...body, id: vendorId ? `tgm-${pid}-${vendorId}`.slice(0, 120) : undefined, source: 'technogym' },
+    'system',
+    'system',
+  )
 }
 
 async function insertSessionAndTriggerAutomations(
@@ -117,7 +170,7 @@ async function insertSessionAndTriggerAutomations(
   }
 
   const { data, error: dbErr } = await admin.from('wellness_sessions').insert(sessionRow).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'wellness')
 
   await emitEvent({
     type: 'session.completed', sourceService: 'wellness',
@@ -196,7 +249,7 @@ async function handleRegisterUsage(req: Request, id: string): Promise<Response> 
     .from('gym_equipment')
     .update({ total_hours_used: newHours, last_used: new Date().toISOString(), status: newStatus })
     .eq('id', id).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'wellness')
 
   if (newStatus === 'maintenance_due' && eq.status !== 'maintenance_due') {
     await emitEvent({
@@ -221,7 +274,7 @@ async function handleToggleAutomation(req: Request, id: string): Promise<Respons
 
   const { data, error: dbErr } = await admin
     .from('wellness_automations').update({ enabled: !existing.enabled }).eq('id', id).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'wellness')
 
   await emitEvent({
     type: 'automation.toggled', sourceService: 'wellness',

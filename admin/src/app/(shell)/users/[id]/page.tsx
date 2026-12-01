@@ -121,9 +121,9 @@ export default async function UserDetailPage({ params }: { params: { id: string 
       <div className="mb-4">
         <Link
           href="/users"
-          className="inline-flex items-center gap-1.5 text-[12px] font-mono text-bone-500 hover:text-ink-500 transition"
+          className="cc-btn-ghost !px-3 !py-1.5 !text-[12px] -ml-3"
         >
-          <ArrowLeft size={12} strokeWidth={1.5} />
+          <ArrowLeft size={13} strokeWidth={1.5} />
           Todas as pessoas
         </Link>
       </div>
@@ -133,40 +133,38 @@ export default async function UserDetailPage({ params }: { params: { id: string 
         <div className="flex items-start gap-5 flex-wrap">
           <div
             className={`w-16 h-16 rounded-full shrink-0 flex items-center justify-center font-display text-[22px] ${
-              p.is_admin ? 'bg-clay-500 text-bone-50' : 'bg-sage-50 text-sage-600'
+              p.is_admin ? 'mh-avatar' : 'bg-sage-500/10 text-sage-600 ring-1 ring-sage-500/20'
             }`}
           >
             {initials(p.name)}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="cc-kicker mb-2">perfil · {p.id}</p>
-            <h1 className="font-display text-[32px] leading-tight text-ink-700 mb-3">
+            <p className="kicker mb-2">perfil · <span className="normal-case tracking-normal text-ink-300">{p.id}</span></p>
+            <h1 className="font-display text-[34px] leading-tight tracking-[-0.025em] text-ink-700 mb-3">
               {p.name}
-              <em className="text-clay-300 not-italic">.</em>
+              <em className="text-clay-400 not-italic">.</em>
             </h1>
             <div className="flex items-center gap-2 flex-wrap">
               <span
-                className={`text-[10.5px] font-mono px-2 py-0.5 rounded border ${roleClass(p.role)}`}
+                className={`mh-chip ${roleClass(p.role)}`}
               >
                 {p.role}
               </span>
               {p.staff_role ? (
-                <span className="text-[10.5px] font-mono px-2 py-0.5 rounded border text-ink-500 bg-bone-50 border-bone-200">
-                  {p.staff_role}
-                </span>
+                <span className="mh-chip">{p.staff_role}</span>
               ) : null}
               {p.is_admin ? (
-                <span className="text-[10.5px] font-mono px-2 py-0.5 rounded border text-clay-500 bg-clay-50 border-clay-100 inline-flex items-center gap-1">
-                  <Shield size={9} strokeWidth={1.5} />
+                <span className="mh-chip mh-chip-warn">
+                  <Shield size={10} strokeWidth={1.5} />
                   admin
                 </span>
               ) : null}
               {!p.active ? (
-                <span className="text-[10.5px] font-mono text-bone-500">inativo</span>
+                <span className="mh-chip mh-chip-muted">inativo</span>
               ) : null}
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5 mt-5 text-[13px] text-ink-500">
+            <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2 mt-5 pt-4 border-t border-cc-border text-[13px] text-ink-400">
               <Field icon={Mail} label="email" value={p.email} />
               <Field icon={Phone} label="telefone" value={p.phone} />
               <Field icon={Building2} label="propriedade" value={p.property_id} />
@@ -214,14 +212,14 @@ export default async function UserDetailPage({ params }: { params: { id: string 
       {/* Memberships */}
       <section className="mb-10">
         <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="font-display text-[22px] italic text-sage-600">Memberships</h2>
-          <span className="cc-kicker text-bone-500">
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">Memberships</h2>
+          <span className="cc-kicker">
             {detail.memberships.length} {detail.memberships.length === 1 ? 'propriedade' : 'propriedades'}
           </span>
         </div>
         {detail.memberships.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">
+            <p className="text-[13px] text-ink-400">
               Sem membership em nenhuma propriedade.
             </p>
           </div>
@@ -229,20 +227,20 @@ export default async function UserDetailPage({ params }: { params: { id: string 
           <div className="cc-card overflow-hidden">
             <ul className="divide-y divide-cc-border">
               {detail.memberships.map((m) => (
-                <li key={m.id} className="px-5 py-3 flex items-center gap-3">
-                  <Building2 size={14} strokeWidth={1.5} className="text-bone-400 shrink-0" />
+                <li key={m.id} className="mh-row px-5 py-3 flex items-center gap-3">
+                  <Building2 size={14} strokeWidth={1.5} className="text-ink-300 shrink-0" />
                   <Link
                     href={`/properties/${encodeURIComponent(m.property_id)}`}
-                    className="flex-1 font-display text-[15px] text-ink-700 hover:text-sage-600 transition"
+                    className="flex-1 font-display text-[15.5px] text-ink-700 hover:text-sage-600 transition-colors"
                   >
                     {m.property_name ?? m.property_id}
                   </Link>
                   <span
-                    className={`text-[10.5px] font-mono px-2 py-0.5 rounded border ${roleClass(m.role)}`}
+                    className={`mh-chip ${roleClass(m.role)}`}
                   >
                     {m.role}
                   </span>
-                  <span className="text-[11px] font-mono text-bone-500 min-w-[140px] text-right">
+                  <span className="text-[11px] font-mono text-ink-400 min-w-[140px] text-right">
                     desde {format(new Date(m.created_at), 'd MMM yyyy', { locale: ptBR })}
                   </span>
                 </li>
@@ -255,14 +253,14 @@ export default async function UserDetailPage({ params }: { params: { id: string 
       {/* Activity */}
       <section className="mb-10">
         <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="font-display text-[22px] italic text-clay-500">Atividade</h2>
-          <span className="cc-kicker text-bone-500">
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">Atividade</h2>
+          <span className="cc-kicker">
             últimos {events.length} eventos
           </span>
         </div>
         {events.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">
+            <p className="text-[13px] text-ink-400">
               Nenhum evento onde esta pessoa foi ator.
             </p>
           </div>
@@ -270,19 +268,19 @@ export default async function UserDetailPage({ params }: { params: { id: string 
           <div className="cc-card overflow-hidden">
             <ul className="divide-y divide-cc-border">
               {events.map((e) => (
-                <li key={e.id} className="px-5 py-2.5 flex items-baseline gap-3 flex-wrap">
-                  <span className="font-mono text-[12px] text-ink-500 flex-1 min-w-0 truncate">
+                <li key={e.id} className="mh-row px-5 py-2.5 flex items-baseline gap-3 flex-wrap">
+                  <span className="font-mono text-[12px] text-ink-700 flex-1 min-w-0 truncate">
                     {e.event_type}
                   </span>
-                  <span className="text-[11px] text-cc-text-muted">{e.source_service}</span>
+                  <span className="text-[11px] text-ink-400">{e.source_service}</span>
                   {e.entity_type ? (
-                    <span className="text-[11px] text-bone-500 font-mono truncate max-w-[220px]">
+                    <span className="text-[11px] text-ink-300 font-mono truncate max-w-[220px]">
                       {e.entity_type}
                       {e.entity_id ? ` · ${e.entity_id}` : ''}
                     </span>
                   ) : null}
                   <span
-                    className="text-[11px] font-mono text-bone-500"
+                    className="text-[11px] font-mono text-ink-400 whitespace-nowrap"
                     title={format(new Date(e.created_at), 'PPpp', { locale: ptBR })}
                   >
                     {formatDistanceToNow(new Date(e.created_at), {
@@ -300,12 +298,12 @@ export default async function UserDetailPage({ params }: { params: { id: string 
       {/* Impersonation history */}
       <section>
         <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="font-display text-[22px] italic text-ink-500">Impersonações</h2>
-          <span className="cc-kicker text-bone-500">{impersonationHistory.length} sessões</span>
+          <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">Impersonações</h2>
+          <span className="cc-kicker">{impersonationHistory.length} sessões</span>
         </div>
         {impersonationHistory.length === 0 ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">
+            <p className="text-[13px] text-ink-400">
               Este perfil nunca foi impersonado.
             </p>
           </div>
@@ -315,25 +313,23 @@ export default async function UserDetailPage({ params }: { params: { id: string 
               {impersonationHistory.map((s: any) => {
                 const active = !s.revoked_at && new Date(s.expires_at) > new Date()
                 return (
-                  <li key={s.id} className="px-5 py-3 flex items-baseline gap-3 flex-wrap">
-                    <UserCog size={13} strokeWidth={1.5} className="text-bone-400 shrink-0" />
-                    <span className="font-mono text-[12px] text-ink-500">
+                  <li key={s.id} className="mh-row px-5 py-3 flex items-baseline gap-3 flex-wrap">
+                    <UserCog size={14} strokeWidth={1.5} className="text-ink-300 shrink-0 self-center" />
+                    <span className="font-mono text-[12px] text-ink-700">
                       {format(new Date(s.started_at), 'PPpp', { locale: ptBR })}
                     </span>
                     {active ? (
-                      <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded border text-clay-500 bg-clay-50 border-clay-100">
-                        ativa
-                      </span>
+                      <span className="mh-chip mh-chip-warn">ativa</span>
                     ) : s.revoked_at ? (
-                      <span className="text-[10.5px] font-mono text-bone-500">
+                      <span className="mh-chip mh-chip-muted">
                         encerrada {format(new Date(s.revoked_at), 'HH:mm', { locale: ptBR })}
                       </span>
                     ) : (
-                      <span className="text-[10.5px] font-mono text-bone-500">expirada</span>
+                      <span className="mh-chip mh-chip-muted">expirada</span>
                     )}
                     <span className="flex-1" />
                     {s.ip ? (
-                      <span className="text-[11px] font-mono text-bone-500">{s.ip}</span>
+                      <span className="text-[11px] font-mono text-ink-300">{s.ip}</span>
                     ) : null}
                   </li>
                 )
@@ -356,10 +352,10 @@ function Field({
   value: string | null
 }) {
   return (
-    <div className="flex items-baseline gap-2">
-      <Icon size={12} strokeWidth={1.5} />
-      <span className="cc-kicker">{label}</span>
-      <span className="font-mono text-[12px] text-ink-500 truncate">{value ?? '—'}</span>
+    <div className="flex items-center gap-2 min-w-0">
+      <Icon size={13} strokeWidth={1.5} className="text-ink-300 shrink-0" />
+      <span className="cc-kicker w-[78px] shrink-0">{label}</span>
+      <span className="font-mono text-[12px] text-ink-700 truncate">{value ?? '—'}</span>
     </div>
   )
 }
@@ -377,9 +373,9 @@ function Counter({
 }) {
   const toneClass =
     tone === 'alert'
-      ? 'text-clay-400'
+      ? 'text-alert-soft'
       : tone === 'attention'
-      ? 'text-clay-300'
+      ? 'text-clay-500'
       : tone === 'passive'
       ? 'text-sage-500'
       : 'text-ink-700'
@@ -389,7 +385,7 @@ function Counter({
         {Icon ? <Icon size={13} strokeWidth={1.5} /> : null}
         <span className="cc-kicker">{label}</span>
       </div>
-      <p className={`font-display text-[34px] leading-none ${toneClass}`}>{value}</p>
+      <p className={`num text-[36px] leading-none tracking-[-0.02em] ${toneClass}`}>{value}</p>
     </div>
   )
 }

@@ -1,15 +1,17 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Calendar, Plus, X, User, LogIn, LogOut, Ban, Zap,
   Users as UsersIcon, BedDouble, Globe, Phone, Heart, EyeOff, Lock,
+  AlertTriangle, Building2, Receipt,
 } from 'lucide-react'
 import { displayPhone, defaultMessageFor } from '@/lib/whatsapp'
 import { translateRpcError } from '@/lib/rpc-errors'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { Reveal, CountUp } from '@/components/fx/Motion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
@@ -17,14 +19,14 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
 import { WhatsAppButton } from '@/components/shared/WhatsAppButton'
+import TapeChart, { type TapeCreatePrefill } from '@/components/reservations/tape-chart/TapeChart'
 import {
   reservationMapper, reservationItemMapper, roomTypeMapper,
-  roomMapper, ratePlanMapper, rateMapper, hotelGuestMapper,
+  roomMapper, ratePlanMapper, hotelGuestMapper,
 } from '@/lib/db-mappers'
-import { emitClientEvent } from '@/lib/client-events'
 import type {
-  Reservation, ReservationItem, RoomType, Room, RatePlan, Rate,
-  HotelGuest, ReservationChannel, NightlyBreakdown, GuestDocumentType,
+  Reservation, ReservationItem, RoomType, Room, RatePlan,
+  HotelGuest, ReservationChannel, GuestDocumentType,
 } from '@/lib/types'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
@@ -46,10 +48,16 @@ type ResForm = {
   roomId: string
   ratePlanId: string
   specialRequests: string
+  // Empresa/agência: o servidor aplica a tarifa do contrato vigente.
+  corporateAccountId: string
+  // Lista de espera que originou a reserva (promovida na mesma transação).
+  waitlistId: string
+  // Gerente/proprietário pode passar por cima de restrições de venda
+  // (stop-sell, LOS, CTA/CTD, kill switch). Disponibilidade nunca.
+  overrideRestrictions: boolean
   // Group booking: quartos adicionais que compartilham dates/guest
   // mas têm seu próprio room_type/room/capacidade. Cada um gera um
-  // reservation_item extra. Mantidos simples aqui — split-folio /
-  // datas distintas ficam pra iterações futuras.
+  // reservation_item extra.
   extraRooms: ExtraRoom[]
 }
 
@@ -58,6 +66,82 @@ type ExtraRoom = {
   roomId: string
   adults: string
   children: string
+}
+
+type CorporateAccount = { id: string; code: string; legal_name: string; trade_name: string | null }
+
+// Cotação calculada no servidor (reservation_quote / create_reservation).
+type QuoteIssue = { code: string; message: string; room_index?: number; date?: string }
+type QuoteRoom = {
+  index: number
+  room_type_name: string
+  room_number: string | null
+  subtotal: number
+  tax_amount: number
+  total: number
+  contract_applied: boolean
+  nightly: { date: string; price: number; base_price: number }[]
+}
+type Quote = {
+  ok: boolean
+  errors: QuoteIssue[]
+  warnings: QuoteIssue[]
+  nights?: number
+  rooms?: QuoteRoom[]
+  contract?: { code: string; name: string; account_name: string | null; applied: boolean } | null
+  taxes?: { configured: boolean; iss_mode: string; iss_rate: number; service_fee_rate: number | null; tourism_tax_mode: string; tourism_tax_label: string | null }
+  totals?: { subtotal: number; tax_amount: number; total: number; iss_included: number; iss_added: number; service_fee: number; tourism_tax: number }
+}
+type CreateResult = {
+  ok: boolean
+  error?: string
+  message?: string
+  errors?: QuoteIssue[]
+  reservationId?: string
+  confirmationCode?: string
+  postedNights?: number
+  warnings?: QuoteIssue[]
+}
+type OverbookingAlert = { date: string; room_type_name: string; excess: number }
+
+// Códigos que um gerente pode liberar com "passar por cima".
+const OVERRIDABLE = new Set([
+  'stop_sell', 'sales_closed', 'closed_to_arrival', 'closed_to_departure', 'min_los', 'max_los',
+  'min_los_not_met', 'max_los_exceeded', 'advance_purchase_required', 'too_far_in_advance',
+  'plan_not_yet_valid', 'plan_expired', 'allotment', 'past_check_in', 'rate_not_found',
+])
+
+function brl(n: number | undefined | null): string {
+  return (n ?? 0).toLocaleString(getBcpLocaleNow(), { style: 'currency', currency: 'BRL' })
+}
+
+function buildPayload(form: ResForm) {
+  return {
+    guest: form.guestId
+      ? { id: form.guestId }
+      : {
+          full_name: form.guestName.trim(),
+          email: form.guestEmail.trim() || null,
+          phone: form.guestPhone.trim() || null,
+          document_type: form.guestDoc.trim() ? form.guestDocType : null,
+          document_number: form.guestDoc.trim() || null,
+        },
+    check_in: form.checkIn,
+    check_out: form.checkOut,
+    channel: form.channel,
+    rate_plan_id: form.ratePlanId || null,
+    corporate_account_id: form.corporateAccountId || null,
+    waitlist_id: form.waitlistId || null,
+    override_restrictions: form.overrideRestrictions,
+    special_requests: form.specialRequests.trim() || null,
+    rooms: [
+      { room_type_id: form.roomTypeId, room_id: form.roomId || null, adults: parseInt(form.adults, 10) || 1, children: parseInt(form.children, 10) || 0 },
+      ...form.extraRooms.map(er => ({
+        room_type_id: er.roomTypeId, room_id: er.roomId || null,
+        adults: parseInt(er.adults, 10) || 1, children: parseInt(er.children, 10) || 0,
+      })),
+    ],
+  }
 }
 
 // Local-timezone-safe YMD (avoids toISOString() UTC drift at midnight)
@@ -73,19 +157,14 @@ function addDays(d: Date, n: number): Date {
 function todayYmd(): string {
   const d = new Date(); d.setHours(0, 0, 0, 0); return toYmd(d)
 }
-function diffDays(a: Date, b: Date): number {
-  const ms = b.getTime() - a.getTime()
-  return Math.max(1, Math.round(ms / (1000 * 60 * 60 * 24)))
-}
-
 function statusBadge(status: Reservation['status']): { label: string; cls: string } {
   const map: Record<Reservation['status'], { label: string; cls: string }> = {
-    tentative:   { label: 'Pendente',   cls: 'bg-sand-100 text-ink-700 border border-sand-200' },
-    confirmed:   { label: 'Confirmada', cls: 'bg-sage-50 text-sage-800 border border-sage-200' },
-    checked_in:  { label: 'Hospedada',  cls: 'bg-sage-200 text-sage-900 border border-sage-300' },
-    checked_out: { label: 'Encerrada',  cls: 'bg-bone-100 text-ink-600 border border-bone-300' },
+    tentative:   { label: 'Pendente',   cls: 'bg-status-attention-soft text-status-attention-text border border-status-attention-border' },
+    confirmed:   { label: 'Confirmada', cls: 'bg-status-progress-soft text-status-progress-text border border-status-progress-border' },
+    checked_in:  { label: 'Hospedada',  cls: 'bg-status-ready text-bone-50 border border-status-ready' },
+    checked_out: { label: 'Encerrada',  cls: 'bg-bone-200 text-ink-400 border border-bone-300' },
     cancelled:   { label: 'Cancelada',  cls: 'bg-status-alert-soft text-status-alert-text border border-status-alert-border' },
-    no_show:     { label: 'No-show',    cls: 'bg-status-attention-soft text-status-attention-text border border-status-attention-border' },
+    no_show:     { label: 'No-show',    cls: 'bg-clay-50 text-clay-600 border border-clay-200' },
   }
   return map[status]
 }
@@ -124,15 +203,19 @@ const defaultForm = (): ResForm => {
     adults: '1', children: '0',
     roomTypeId: '', roomId: '', ratePlanId: '',
     specialRequests: '',
+    corporateAccountId: '',
+    waitlistId: '',
+    overrideRestrictions: false,
     extraRooms: [],
   }
 }
 
 export default function ReservationsPage() {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
   const { currentProperty } = useProperty()
-  const { currentUser, loading: authLoading } = useAuth()
+  const { isOwner, isManager } = useAuth()
   const propertyId = currentProperty?.id
+  const prefillDone = useRef(false)
 
   const [loading, setLoading] = useState(true)
   const [view, setView] = useState<View>('list')
@@ -141,8 +224,9 @@ export default function ReservationsPage() {
   const [rooms, setRooms] = useState<Room[]>([])
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([])
   const [plans, setPlans] = useState<RatePlan[]>([])
-  const [rates, setRates] = useState<Rate[]>([])
   const [guests, setGuests] = useState<HotelGuest[]>([])
+  const [accounts, setAccounts] = useState<CorporateAccount[]>([])
+  const [overbooking, setOverbooking] = useState<OverbookingAlert[]>([])
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<ResForm>(defaultForm())
   const [saving, setSaving] = useState(false)
@@ -163,41 +247,101 @@ export default function ReservationsPage() {
   })
 
   const today = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d }, [])
-  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(today, i)), [today])
 
   const load = useCallback(async () => {
-    // Auth precisa estar resolvido — sem session, RLS filtra tudo e a
-    // página vira um shell vazio até o usuário dar F5.
-    if (authLoading || !currentUser) return
     if (!propertyId) return
     setLoading(true)
-    const horizonEnd = toYmd(addDays(today, 60))
-    const horizonStart = toYmd(addDays(today, -30))
-    const [resRes, itemsRes, roomsRes, typesRes, plansRes, ratesRes, guestsRes] = await Promise.all([
-      supabase.from('reservations').select('*').eq('property_id', propertyId)
-        .gte('check_in_date', horizonStart)
-        .order('check_in_date'),
-      supabase.from('reservation_items').select('*').eq('property_id', propertyId)
-        .gte('check_in_date', horizonStart),
-      supabase.from('rooms').select('*').eq('property_id', propertyId).eq('active', true).order('number'),
-      supabase.from('room_types').select('*').eq('property_id', propertyId).eq('active', true).order('display_order'),
-      supabase.from('rate_plans').select('*').eq('property_id', propertyId).eq('active', true).order('display_order'),
-      supabase.from('rates').select('*').eq('property_id', propertyId)
-        .gte('date', todayYmd()).lt('date', horizonEnd),
-      supabase.from('hotel_guests').select('*').eq('property_id', propertyId).order('full_name'),
-    ])
-    if (resRes.error) toast.error(resRes.error.message)
-    setReservations((resRes.data ?? []).map(reservationMapper.fromDb))
-    setItems((itemsRes.data ?? []).map(reservationItemMapper.fromDb))
-    setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
-    setRoomTypes((typesRes.data ?? []).map(roomTypeMapper.fromDb))
-    setPlans((plansRes.data ?? []).map(ratePlanMapper.fromDb))
-    setRates((ratesRes.data ?? []).map(rateMapper.fromDb))
-    setGuests((guestsRes.data ?? []).map(hotelGuestMapper.fromDb))
-    setLoading(false)
+    try {
+      const horizonStart = toYmd(addDays(today, -30))
+      const [resRes, itemsRes, roomsRes, typesRes, plansRes, guestsRes, accRes, obRes] = await Promise.all([
+        supabase.from('reservations').select('*').eq('property_id', propertyId)
+          .gte('check_in_date', horizonStart)
+          .order('check_in_date'),
+        supabase.from('reservation_items').select('*').eq('property_id', propertyId)
+          .gte('check_in_date', horizonStart),
+        supabase.from('rooms').select('*').eq('property_id', propertyId).eq('active', true).order('number'),
+        supabase.from('room_types').select('*').eq('property_id', propertyId).eq('active', true).order('display_order'),
+        supabase.from('rate_plans').select('*').eq('property_id', propertyId).eq('active', true).order('display_order'),
+        supabase.from('hotel_guests').select('*').eq('property_id', propertyId).order('full_name'),
+        supabase.from('corporate_accounts').select('id, code, legal_name, trade_name')
+          .eq('property_id', propertyId).eq('active', true).order('legal_name'),
+        supabase.rpc('inventory_overbooking_alerts', { p_property_id: propertyId, p_days: 60 }),
+      ])
+      if (resRes.error) toast.error(resRes.error.message)
+      setReservations((resRes.data ?? []).map(reservationMapper.fromDb))
+      setItems((itemsRes.data ?? []).map(reservationItemMapper.fromDb))
+      setRooms((roomsRes.data ?? []).map(roomMapper.fromDb))
+      setRoomTypes((typesRes.data ?? []).map(roomTypeMapper.fromDb))
+      setPlans((plansRes.data ?? []).map(ratePlanMapper.fromDb))
+      setGuests((guestsRes.data ?? []).map(hotelGuestMapper.fromDb))
+      setAccounts((accRes.data ?? []) as CorporateAccount[])
+      const ob = obRes.data as { ok?: boolean; alerts?: OverbookingAlert[] } | null
+      setOverbooking(!obRes.error && ob?.ok ? ob.alerts ?? [] : [])
+    } finally {
+      setLoading(false)
+    }
   }, [propertyId, today])
 
   usePageBootstrap(load, setLoading)
+
+  // Lista de espera → reserva: /manager/reservations?prefill_waitlist=<id>
+  // (lido de window.location para não exigir Suspense com useSearchParams)
+  useEffect(() => {
+    if (!propertyId || prefillDone.current) return
+    const prefillWaitlistId = new URLSearchParams(window.location.search).get('prefill_waitlist')
+    if (!prefillWaitlistId) return
+    prefillDone.current = true
+    void (async () => {
+      const { data } = await supabase.from('reservation_waitlist')
+        .select('id, contact_name, contact_phone, contact_email, room_type_id, check_in_date, check_out_date, adults, children, notes, status')
+        .eq('id', prefillWaitlistId).eq('property_id', propertyId).maybeSingle()
+      if (!data || data.status !== 'waiting') {
+        toast.error(tt('res.waitlistHandled', 'Esta entrada da lista de espera já foi tratada.'))
+        return
+      }
+      setForm({
+        ...defaultForm(),
+        guestName: data.contact_name ?? '',
+        guestPhone: data.contact_phone ?? '',
+        guestEmail: data.contact_email ?? '',
+        checkIn: data.check_in_date,
+        checkOut: data.check_out_date,
+        adults: String(data.adults ?? 1),
+        children: String(data.children ?? 0),
+        roomTypeId: data.room_type_id ?? '',
+        specialRequests: data.notes ?? '',
+        channel: 'phone',
+        waitlistId: data.id,
+      })
+      setShowForm(true)
+    })()
+  }, [propertyId, tt])
+
+  // Mapa direto: /manager/reservations?view=map
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get('view')
+    if (v === 'map' || v === 'timeline') setView('timeline')
+  }, [])
+
+  // Mapa de reservas → nova reserva já preenchida (quarto, tipo e datas).
+  const openCreateFromMap = useCallback((p: TapeCreatePrefill) => {
+    setForm({ ...defaultForm(), checkIn: p.checkIn, checkOut: p.checkOut, roomTypeId: p.roomTypeId, roomId: p.roomId })
+    setShowForm(true)
+  }, [])
+
+  // Atalhos (desktop): Ctrl+N nova reserva, Esc fecha o formulário aberto.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
+        e.preventDefault()
+        setForm(defaultForm()); setShowForm(true)
+      } else if (e.key === 'Escape') {
+        setShowForm(false); setShowWalkIn(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const guestById = useMemo(() => {
     const m = new Map<string, HotelGuest>()
@@ -219,248 +363,34 @@ export default function ReservationsPage() {
     return reservations.filter(r => statusFilter === 'all' || r.status === statusFilter)
   }, [reservations, statusFilter])
 
-  // Timeline — map room_id to list of reservation_items with dates in window
-  const timelineRows = useMemo(() => {
-    const rowsByRoom = new Map<string, { room: Room; items: { item: ReservationItem; res: Reservation }[] }>()
-    rooms.forEach(r => rowsByRoom.set(r.id, { room: r, items: [] }))
-    const windowStart = days[0]
-    const windowEnd = days[days.length - 1]
-    const resById = new Map(reservations.map(r => [r.id, r]))
-    items.forEach(item => {
-      if (!item.roomId) return
-      if (item.checkOutDate < windowStart) return
-      if (item.checkInDate > windowEnd) return
-      const row = rowsByRoom.get(item.roomId)
-      const res = resById.get(item.reservationId)
-      if (!row || !res) return
-      if (res.status === 'cancelled') return
-      row.items.push({ item, res })
-    })
-    return Array.from(rowsByRoom.values()).sort((a, b) => a.room.number.localeCompare(b.room.number))
-  }, [rooms, items, reservations, days])
-
-  const computeQuote = (typeId: string, planId: string, checkIn: Date, checkOut: Date) => {
-    const breakdown: NightlyBreakdown[] = []
-    let subtotal = 0
-    for (let d = new Date(checkIn); d < checkOut; d = addDays(d, 1)) {
-      const r = rates.find(x => x.ratePlanId === planId && x.roomTypeId === typeId && toYmd(x.date) === toYmd(d))
-      const price = r?.price ?? roomTypes.find(rt => rt.id === typeId)?.defaultPrice ?? 0
-      breakdown.push({ date: toYmd(d), price })
-      subtotal += price
-    }
-    return { subtotal, breakdown }
-  }
-
+  // Criação atômica no servidor: hóspede, reserva, quartos, folio, impostos,
+  // contrato e lista de espera numa transação (create_reservation).
   const handleCreate = async () => {
     if (!propertyId) return
-    if (!form.guestName.trim()) { toast.error(t('res.fillGuestName')); return }
+    if (!form.guestId && !form.guestName.trim()) { toast.error(t('res.fillGuestName')); return }
     if (!form.roomTypeId) { toast.error(t('res.pickRoomType')); return }
-    const checkIn = new Date(form.checkIn + 'T00:00:00')
-    const checkOut = new Date(form.checkOut + 'T00:00:00')
-    if (checkOut <= checkIn) { toast.error(t('res.invalidDates')); return }
+    if (form.checkOut <= form.checkIn) { toast.error(t('res.invalidDates')); return }
+    if (form.extraRooms.some(er => !er.roomTypeId)) { toast.error(t('res.pickRoomType')); return }
 
     setSaving(true)
-
-    // 1. Upsert or create guest
-    let guestId = form.guestId
-    if (!guestId) {
-      guestId = `hg-${Date.now()}`
-      const docCountry =
-        form.guestDocType === 'cpf' || form.guestDocType === 'rg' || form.guestDocType === 'cnpj'
-          ? 'BR'
-          : form.guestDocType === 'passport' || form.guestDocType === 'foreign_id'
-            ? 'XX' // unknown foreign country — user can edit later
-            : 'BR'
-      const { error: gErr } = await supabase.from('hotel_guests').insert({
-        id: guestId,
-        property_id: propertyId,
-        full_name: form.guestName.trim(),
-        email: form.guestEmail.trim() || null,
-        phone: form.guestPhone.trim() || null,
-        document_type: form.guestDoc.trim() ? form.guestDocType : null,
-        document_number: form.guestDoc.trim() || null,
-        document_country: docCountry,
-        country: docCountry === 'XX' ? 'XX' : 'BR',
-        marketing_opt_in: false,
-        fnrh_sent: false,
+    try {
+      const { data, error } = await supabase.rpc('create_reservation', {
+        p_property_id: propertyId,
+        p_payload: buildPayload(form),
       })
-      if (gErr) { toast.error(gErr.message); setSaving(false); return }
-      emitClientEvent({
-        type: 'guest.registered',
-        entityType: 'hotel_guest', entityId: guestId, propertyId,
-        payload: { fullName: form.guestName.trim(), actorId: currentUser?.id },
-      })
-    }
-
-    // 2. Quote do quarto principal + soma por cada extra (group booking)
-    const { subtotal: mainSubtotal, breakdown: mainBreakdown } =
-      computeQuote(form.roomTypeId, form.ratePlanId, checkIn, checkOut)
-    const nights = diffDays(checkIn, checkOut)
-
-    // Quotes dos quartos extras + total consolidado
-    const extraQuotes = form.extraRooms.map(er => ({
-      ...er,
-      ...computeQuote(er.roomTypeId, form.ratePlanId, checkIn, checkOut),
-    }))
-    const extrasSubtotal = extraQuotes.reduce((s, q) => s + q.subtotal, 0)
-    const subtotal = mainSubtotal + extrasSubtotal
-    const totalAdults = (parseInt(form.adults, 10) || 1)
-      + extraQuotes.reduce((s, q) => s + (parseInt(q.adults, 10) || 1), 0)
-    const totalChildren = (parseInt(form.children, 10) || 0)
-      + extraQuotes.reduce((s, q) => s + (parseInt(q.children, 10) || 0), 0)
-
-    // 3. Create reservation (soma ocupação de todos os quartos)
-    const resId = `res-${Date.now()}`
-    const confirmationCode = `HC${Date.now().toString(36).toUpperCase().slice(-6)}`
-    const { error: rErr } = await supabase.from('reservations').insert({
-      id: resId,
-      property_id: propertyId,
-      confirmation_code: confirmationCode,
-      channel: form.channel,
-      status: 'confirmed',
-      primary_guest_id: guestId,
-      check_in_date: toYmd(checkIn),
-      check_out_date: toYmd(checkOut),
-      nights,
-      adults: totalAdults,
-      children: totalChildren,
-      currency: 'BRL',
-      subtotal_amount: subtotal,
-      tax_amount: 0,
-      extras_amount: 0,
-      discount_amount: 0,
-      total_amount: subtotal,
-      payment_status: 'unpaid',
-      special_requests: form.specialRequests.trim() || null,
-      source_metadata: form.extraRooms.length > 0 ? { group: true, extraRooms: form.extraRooms.length } : {},
-      confirmed_at: new Date().toISOString(),
-    })
-    if (rErr) { toast.error(rErr.message); setSaving(false); return }
-
-    // 4. Create reservation_item principal — if a specific room was picked, assign it now
-    const itemId = `ri-${Date.now()}`
-    const pickedRoomId = form.roomId || null
-    const { error: iErr } = await supabase.from('reservation_items').insert({
-      id: itemId,
-      reservation_id: resId,
-      property_id: propertyId,
-      room_type_id: form.roomTypeId,
-      room_id: pickedRoomId,
-      rate_plan_id: form.ratePlanId || null,
-      check_in_date: toYmd(checkIn),
-      check_out_date: toYmd(checkOut),
-      nights,
-      adults: parseInt(form.adults, 10) || 1,
-      children: parseInt(form.children, 10) || 0,
-      rate_amount: mainSubtotal,
-      tax_amount: 0,
-      extras_amount: 0,
-      discount_amount: 0,
-      total_amount: mainSubtotal,
-      nightly_breakdown: mainBreakdown,
-      status: pickedRoomId ? 'assigned' : 'pending',
-    })
-    if (iErr) { toast.error(iErr.message); setSaving(false); return }
-
-    // 4b. Se quarto principal foi escolhido, marca como reservado
-    if (pickedRoomId) {
-      await supabase.from('rooms').update({ status: 'reserved' }).eq('id', pickedRoomId)
-      emitClientEvent({
-        type: 'room.assigned',
-        entityType: 'reservation_item', entityId: itemId, propertyId,
-        payload: { reservationId: resId, roomId: pickedRoomId, actorId: currentUser?.id },
-      })
-    }
-
-    // 4c. Group booking — cria um reservation_item pra cada quarto extra.
-    // Cada item aponta pra mesma reservation_id. O folio é único (criado
-    // logo abaixo) e agrega tudo; split depois se o cliente quiser separar.
-    for (let idx = 0; idx < extraQuotes.length; idx++) {
-      const er = extraQuotes[idx]
-      const exItemId = `ri-${Date.now()}-ex${idx + 1}`
-      const exRoomId = er.roomId || null
-      const { error: exErr } = await supabase.from('reservation_items').insert({
-        id: exItemId,
-        reservation_id: resId,
-        property_id: propertyId,
-        room_type_id: er.roomTypeId,
-        room_id: exRoomId,
-        rate_plan_id: form.ratePlanId || null,
-        check_in_date: toYmd(checkIn),
-        check_out_date: toYmd(checkOut),
-        nights,
-        adults: parseInt(er.adults, 10) || 1,
-        children: parseInt(er.children, 10) || 0,
-        rate_amount: er.subtotal,
-        tax_amount: 0,
-        extras_amount: 0,
-        discount_amount: 0,
-        total_amount: er.subtotal,
-        nightly_breakdown: er.breakdown,
-        status: exRoomId ? 'assigned' : 'pending',
-      })
-      if (exErr) {
-        // Overbooking (23P01) ou outro: a reservation principal já foi criada,
-        // mas falha aqui deixa o grupo incompleto. Usuário é avisado e pode
-        // re-tentar na detalhe.
-        toast.error(`Quarto extra ${idx + 1}: ${exErr.message}`)
-        setSaving(false); return
+      if (error) { toast.error(translateRpcError(error, t)); return }
+      const r = data as CreateResult
+      if (!r.ok) {
+        toast.error(r.error ? tt(`res.err.${r.error}`, r.message ?? t('common.error')) : (r.message ?? t('common.error')))
+        return
       }
-      if (exRoomId) {
-        await supabase.from('rooms').update({ status: 'reserved' }).eq('id', exRoomId)
-        emitClientEvent({
-          type: 'room.assigned',
-          entityType: 'reservation_item', entityId: exItemId, propertyId,
-          payload: { reservationId: resId, roomId: exRoomId, actorId: currentUser?.id },
-        })
-      }
+      toast.success(`${t('res.created')}: ${r.confirmationCode}`)
+      if (r.warnings && r.warnings.length > 0) toast(r.warnings[0].message)
+      setShowForm(false); setForm(defaultForm())
+      await load()
+    } finally {
+      setSaving(false)
     }
-
-    // 5. Link guest_stay (só do titular no quarto principal;
-    //    acompanhantes podem ser adicionados manualmente depois)
-    await supabase.from('guest_stays').insert({
-      id: `gs-${Date.now()}`,
-      hotel_guest_id: guestId,
-      reservation_item_id: itemId,
-      property_id: propertyId,
-      is_primary: true,
-    })
-
-    // 6. Open folio — ALWAYS starts zeroed. Nightly room charges are posted
-    //    at check-in (or on reservation confirmation for prepaid OTAs).
-    //    This keeps the ledger in sync with the balance.
-    const folioId = `fo-${Date.now()}`
-    await supabase.from('folios').insert({
-      id: folioId,
-      property_id: propertyId,
-      reservation_id: resId,
-      reservation_item_id: itemId,
-      primary_guest_id: guestId,
-      status: 'open',
-      currency: 'BRL',
-      total_charges: 0,
-      total_payments: 0,
-      balance: 0,
-    })
-    emitClientEvent({
-      type: 'folio.opened',
-      entityType: 'folio', entityId: folioId, propertyId,
-      payload: { reservationId: resId, actorId: currentUser?.id },
-    })
-
-    emitClientEvent({
-      type: 'reservation.created',
-      entityType: 'reservation', entityId: resId, propertyId,
-      payload: {
-        confirmationCode, channel: form.channel,
-        checkIn: toYmd(checkIn), checkOut: toYmd(checkOut),
-        total: subtotal, actorId: currentUser?.id,
-      },
-    })
-
-    toast.success(`${t('res.created')}: ${confirmationCode}`)
-    setShowForm(false); setForm(defaultForm()); setSaving(false)
-    await load()
   }
 
   const openCreate = () => { setForm(defaultForm()); setShowForm(true) }
@@ -503,74 +433,55 @@ export default function ReservationsPage() {
       toast.error(t('res.editInvalidDates')); return
     }
 
+    const room = rooms.find(r => r.id === walkInForm.roomId)
+    if (!room) { toast.error(t('res.walkInRoomRequired')); return }
+
     setSaving(true)
-    const { data, error } = await supabase.rpc('walk_in_reservation', {
-      p_property_id:     propertyId,
-      p_room_id:         walkInForm.roomId,
-      p_guest_id:        walkInForm.guestId || null,
-      p_guest_full_name: walkInForm.guestName.trim() || null,
-      p_guest_document:  walkInForm.guestDoc.trim() || null,
-      p_guest_doc_type:  walkInForm.guestDocType,
-      p_guest_email:     walkInForm.guestEmail.trim() || null,
-      p_guest_phone:     walkInForm.guestPhone.trim() || null,
-      p_check_in_date:   walkInForm.checkIn,
-      p_check_out_date:  walkInForm.checkOut,
-      p_adults:          adults,
-      p_children:        children,
-    })
-    if (error) {
-      // Helper compartilhado faz match dos RAISE EXCEPTION em inglês
-      // do banco e devolve a string PT/EN/ES correspondente.
-      toast.error(translateRpcError(error, t))
-      setSaving(false); return
+    try {
+      const { data, error } = await supabase.rpc('create_reservation', {
+        p_property_id: propertyId,
+        p_payload: {
+          walk_in: true,
+          check_in: walkInForm.checkIn,
+          check_out: walkInForm.checkOut,
+          guest: walkInForm.guestId
+            ? { id: walkInForm.guestId }
+            : {
+                full_name: walkInForm.guestName.trim(),
+                email: walkInForm.guestEmail.trim() || null,
+                phone: walkInForm.guestPhone.trim() || null,
+                document_type: walkInForm.guestDoc.trim() ? walkInForm.guestDocType : null,
+                document_number: walkInForm.guestDoc.trim() || null,
+              },
+          rooms: [{ room_type_id: room.roomTypeId, room_id: room.id, adults, children }],
+        },
+      })
+      if (error) { toast.error(translateRpcError(error, t)); return }
+      const result = data as CreateResult
+      if (!result.ok) {
+        toast.error(result.error ? tt(`res.err.${result.error}`, result.message ?? t('common.error')) : (result.message ?? t('common.error')))
+        return
+      }
+      toast.success(`${t('res.walkInDone')} · ${result.confirmationCode}`)
+      setShowWalkIn(false)
+      await load()
+    } finally {
+      setSaving(false)
     }
-
-    const result = data as {
-      reservationId: string; confirmationCode: string; folioId: string;
-      guestId: string; postedNights: number;
-    }
-
-    // Event bridge — 3 separate events so every listener picks up the
-    // right granularity (created → confirmed → checked_in).
-    emitClientEvent({
-      type: 'reservation.created',
-      entityType: 'reservation', entityId: result.reservationId, propertyId,
-      payload: {
-        channel: 'walk_in',
-        confirmationCode: result.confirmationCode,
-        guestId: result.guestId,
-        roomId: walkInForm.roomId,
-        actorId: currentUser?.id,
-      },
-    })
-    emitClientEvent({
-      type: 'reservation.checked_in',
-      entityType: 'reservation', entityId: result.reservationId, propertyId,
-      payload: {
-        roomId: walkInForm.roomId,
-        postedNights: result.postedNights,
-        source: 'walk_in',
-        actorId: currentUser?.id,
-      },
-    })
-
-    toast.success(`${t('res.walkInDone')} · ${result.confirmationCode}`)
-    setShowWalkIn(false); setSaving(false)
-    await load()
   }
 
   return (
-    <div className="page-enter">
+    <div className="min-h-screen">
       <Header title={t('res.title')} />
 
-      <div className="px-6 md:px-10 py-6 max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-6">
+      <div className="px-4 sm:px-6 md:px-10 py-6 md:py-8 max-w-7xl mx-auto">
+        <Reveal className="flex items-end justify-between gap-4 flex-wrap mb-7">
           <div>
-            <h1 className="font-display text-3xl text-ink-700">{t('res.title')}</h1>
-            <p className="text-sm text-ink-500 mt-1">{t('res.subtitle')}</p>
+            <p className="kicker">{t('res.subtitle')}</p>
+            <h1 className="font-display text-[34px] md:text-mh-display-l leading-[1.02] tracking-[-0.025em] text-ink-700 mt-2">{t('res.title')}</h1>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={openWalkIn} className="cc-btn-ghost inline-flex items-center gap-2">
+            <button onClick={openWalkIn} className="cc-btn-secondary inline-flex items-center gap-2" title="Walk-in">
               <Zap size={16} strokeWidth={1.5} />
               {t('res.walkIn')}
             </button>
@@ -579,47 +490,85 @@ export default function ReservationsPage() {
               {t('res.new')}
             </button>
           </div>
-        </div>
+        </Reveal>
 
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex gap-1 p-1 bg-sand-100 rounded-lg">
-            <button
-              onClick={() => setView('list')}
-              className={cn(
-                'px-3 py-1.5 text-xs rounded transition',
-                view === 'list' ? 'bg-bone-50 text-ink-700 shadow-sm' : 'text-ink-500',
-              )}
-            >
-              {t('res.viewList')}
-            </button>
-            <button
-              onClick={() => setView('timeline')}
-              className={cn(
-                'px-3 py-1.5 text-xs rounded transition',
-                view === 'timeline' ? 'bg-bone-50 text-ink-700 shadow-sm' : 'text-ink-500',
-              )}
-            >
-              {t('res.viewTimeline')}
-            </button>
+        {overbooking.length > 0 && (
+          <div role="alert" className="mb-5 flex items-start gap-3 p-4 rounded-[14px] bg-status-alert-soft border border-status-alert-border text-status-alert-text">
+            <AlertTriangle size={16} strokeWidth={1.5} className="shrink-0 mt-0.5" />
+            <div className="min-w-0 text-[13px] leading-relaxed">
+              <p className="font-medium">
+                {tt('res.overbookingTitle', 'Vendido acima do inventário')} · {overbooking.length} {overbooking.length === 1 ? tt('res.night', 'noite') : tt('res.nights', 'noites')}
+              </p>
+              <p className="mt-0.5">
+                {overbooking.slice(0, 3).map(a =>
+                  `${new Date(`${a.date}T12:00:00`).toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })} · ${a.room_type_name} +${a.excess}`,
+                ).join('  ·  ')}
+                {overbooking.length > 3 ? ' …' : ''}
+              </p>
+              <p className="mono-label !text-[10px] mt-1.5 !text-status-alert-text/80">
+                {tt('res.overbookingHint', 'Reservas de OTA nunca são recusadas. Realoque, faça upgrade ou feche a venda.')}
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <div className="inline-flex gap-1 p-1 rounded-full glass-subtle" role="tablist">
+            {(['list', 'timeline'] as const).map(v => (
+              <button
+                key={v}
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => setView(v)}
+                className={cn(
+                  'px-4 py-1.5 text-xs rounded-full transition-colors duration-mh-fast ease-mh',
+                  view === v ? 'mh-nav-pill text-ink-700 font-medium' : 'text-ink-400 hover:text-ink-700',
+                )}
+              >
+                {v === 'list' ? t('res.viewList') : t('res.viewTimeline')}
+              </button>
+            ))}
           </div>
           {view === 'list' && (
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as Reservation['status'] | 'all')}
-              className="cc-input !py-1.5 !text-xs"
-            >
-              <option value="all">{t('res.filterAll')}</option>
-              <option value="tentative">{t('res.status.tentative')}</option>
-              <option value="confirmed">{t('res.status.confirmed')}</option>
-              <option value="checked_in">{t('res.status.checked_in')}</option>
-              <option value="checked_out">{t('res.status.checked_out')}</option>
-              <option value="cancelled">{t('res.status.cancelled')}</option>
-            </select>
+            <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label={t('res.filterAll')}>
+              {(['all', 'tentative', 'confirmed', 'checked_in', 'checked_out', 'cancelled'] as const).map(st => {
+                const active = statusFilter === st
+                const count = st === 'all' ? reservations.length : reservations.filter(r => r.status === st).length
+                return (
+                  <button
+                    key={st}
+                    onClick={() => setStatusFilter(st)}
+                    aria-pressed={active}
+                    className={cn(
+                      'tap-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors duration-mh-fast ease-mh',
+                      active
+                        ? 'bg-ink-700 text-bone-50 border-ink-700 dark:bg-bone-100 dark:text-ink-700 dark:border-bone-100'
+                        : 'glass-subtle border-transparent text-ink-500 hover:text-ink-700',
+                    )}
+                  >
+                    {st === 'all' ? t('res.filterAll') : t(`res.status.${st}`)}
+                    <span className={cn('font-mono text-[10px] tabular-nums', active ? 'opacity-70' : 'text-ink-300')}>{count}</span>
+                  </button>
+                )
+              })}
+            </div>
           )}
         </div>
 
-        {loading ? (
-          <div className="card-luxury p-10 text-center text-sm text-ink-500">{t('common.loading')}</div>
+        {loading && view === 'list' ? (
+          <div className="card-luxury divide-y divide-bone-200 overflow-hidden" aria-busy="true">
+            <span className="sr-only">{t('common.loading')}</span>
+            {[0, 1, 2, 3, 4].map(i => (
+              <div key={i} className="p-4 flex items-center gap-4">
+                <div className="w-11 h-11 rounded-full skeleton-shimmer bg-bone-200" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 w-48 rounded-full skeleton-shimmer bg-bone-200" />
+                  <div className="h-2.5 w-72 max-w-full rounded-full skeleton-shimmer bg-bone-200" />
+                </div>
+                <div className="h-4 w-20 rounded-full skeleton-shimmer bg-bone-200" />
+              </div>
+            ))}
+          </div>
         ) : view === 'list' ? (
           filtered.length === 0 ? (
             <EmptyState
@@ -628,7 +577,7 @@ export default function ReservationsPage() {
               description={t('res.emptyDesc')}
             />
           ) : (
-            <div className="card-luxury divide-y divide-cc-border">
+            <div className="card-luxury divide-y divide-bone-200 overflow-hidden">
               {filtered.map(r => {
                 const g = r.primaryGuestId ? guestById.get(r.primaryGuestId) : null
                 const its = itemsByRes.get(r.id) ?? []
@@ -644,17 +593,17 @@ export default function ReservationsPage() {
                   <Link
                     key={r.id}
                     href={`/manager/reservations/${r.id}`}
-                    className="block p-4 hover:bg-sand-50 transition"
+                    className="group block px-4 py-3.5 sm:px-5 hover:bg-sage-500/[0.05] transition-colors duration-mh-fast ease-mh"
                   >
                     <div className="flex items-start gap-4">
-                      {/* Avatar — gradient sage com inicial. Pra futuro:
+                      {/* Avatar — verdigris com inicial. Pra futuro:
                           se hotel_guests.photo_url existir, troca pra <img>. */}
-                      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-sage-200 to-sage-400 text-sage-900 flex items-center justify-center font-display text-lg shrink-0 shadow-sm">
+                      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-sage-400 to-sage-600 text-bone-50 flex items-center justify-center font-display text-lg shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] transition-transform duration-mh-base ease-mh-spring group-hover:scale-105">
                         {g ? g.fullName.charAt(0).toUpperCase() : '?'}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <p className="font-medium text-ink-700">
+                          <p className="font-medium text-ink-700 group-hover:text-sage-600 transition-colors duration-mh-fast">
                             {g?.isIncognito ? '— oculto —' : (g?.fullName ?? t('res.noGuest'))}
                           </p>
                           <span className={cn('text-[10px] px-2 py-0.5 rounded-full font-medium', badge.cls)}>
@@ -662,7 +611,7 @@ export default function ReservationsPage() {
                           </span>
                           {g?.isHabitue && (
                             <span
-                              className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-700 border border-clay-200"
+                              className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-clay-50 text-clay-600 border border-clay-200"
                               title={g.habitueNotes ?? 'Hóspede frequente'}
                             >
                               <Heart size={9} strokeWidth={1.5} />
@@ -678,14 +627,14 @@ export default function ReservationsPage() {
                               Incógnito
                             </span>
                           )}
-                          <span className="text-xs text-ink-400 font-mono">{r.confirmationCode}</span>
+                          <span className="mono-label !text-[10.5px]">{r.confirmationCode}</span>
                         </div>
 
                         {/* Linha 1 — datas + ocupação + tipo de quarto + canal,
                             todos com ícones discretos pra ficar legível mesmo
                             sem hover. */}
                         <div className="text-xs text-ink-500 mt-1.5 flex items-center gap-x-4 gap-y-1 flex-wrap">
-                          <span className="inline-flex items-center gap-1">
+                          <span className="inline-flex items-center gap-1 tabular-nums">
                             <Calendar size={12} strokeWidth={1.5} className="text-ink-400" />
                             {r.checkInDate.toLocaleDateString(getBcpLocaleNow(), { day: '2-digit', month: 'short' })}
                             <span className="text-ink-400">→</span>
@@ -743,11 +692,15 @@ export default function ReservationsPage() {
                             R$ •••
                           </div>
                         ) : (
-                          <div className="text-sm font-medium text-ink-700 tabular-nums">
+                          <div className="font-display text-[17px] text-ink-700 tabular-nums leading-tight">
                             R$ {r.totalAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
                           </div>
                         )}
-                        <div className="text-[10px] text-ink-400">
+                        <div className={cn(
+                          'mono-label !text-[10px] mt-0.5',
+                          !r.confidentialRate && r.paymentStatus === 'paid' && '!text-sage-600',
+                          !r.confidentialRate && r.paymentStatus === 'unpaid' && '!text-clay-600',
+                        )}>
                           {r.confidentialRate && r.rateOwner
                             ? r.rateOwner
                             : (PAYMENT_STATUS_LABELS[r.paymentStatus] ?? r.paymentStatus)}
@@ -760,64 +713,7 @@ export default function ReservationsPage() {
             </div>
           )
         ) : (
-          <div className="card-luxury overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-cc-border">
-                  <th className="text-left p-3 font-medium text-ink-500 sticky left-0 bg-bone-50 z-10 min-w-[120px]">
-                    {t('res.room')}
-                  </th>
-                  {days.map(d => (
-                    <th key={toYmd(d)} className="p-2 font-medium text-ink-500 whitespace-nowrap min-w-[44px]">
-                      <div className="text-[10px] text-ink-400">{d.toLocaleDateString(getBcpLocaleNow(), { weekday: 'narrow' })}</div>
-                      <div>{d.getDate()}</div>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {timelineRows.map(row => (
-                  <tr key={row.room.id} className="border-b border-cc-border last:border-0 relative">
-                    <td className="p-2 sticky left-0 bg-bone-50 z-10">
-                      <div className="text-ink-700 font-medium">{row.room.number}</div>
-                      <div className="text-[10px] text-ink-400">
-                        {roomTypes.find(rt => rt.id === row.room.roomTypeId)?.code}
-                      </div>
-                    </td>
-                    {days.map((d, di) => {
-                      const occupying = row.items.find(({ item }) =>
-                        d >= item.checkInDate && d < item.checkOutDate,
-                      )
-                      if (!occupying) {
-                        return <td key={toYmd(d)} className="h-10 border-l border-cc-border/50"></td>
-                      }
-                      const g = occupying.res.primaryGuestId ? guestById.get(occupying.res.primaryGuestId) : null
-                      const isStart = toYmd(d) === toYmd(occupying.item.checkInDate)
-                      const bg = occupying.res.status === 'checked_in' ? 'bg-sage-600' : 'bg-sage-400'
-                      return (
-                        <td key={toYmd(d)} className="h-10 border-l border-cc-border/50 p-0 relative">
-                          <Link
-                            href={`/manager/reservations/${occupying.res.id}`}
-                            className={cn('absolute inset-0.5 rounded text-[10px] text-bone-50 px-1 flex items-center overflow-hidden', bg)}
-                            title={`${g?.fullName ?? '?'} · ${occupying.res.confirmationCode}`}
-                          >
-                            {isStart && <span className="truncate">{g?.fullName ?? '?'}</span>}
-                          </Link>
-                        </td>
-                      )
-                    })}
-                  </tr>
-                ))}
-                {timelineRows.length === 0 && (
-                  <tr>
-                    <td colSpan={days.length + 1} className="p-8 text-center text-ink-500">
-                      {t('res.noRooms')}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <TapeChart onCreate={openCreateFromMap} onChanged={load} />
         )}
 
         {/* Quick stats */}
@@ -838,6 +734,9 @@ export default function ReservationsPage() {
           rooms={rooms}
           items={items}
           plans={plans}
+          accounts={accounts}
+          propertyId={propertyId ?? ''}
+          canOverride={isOwner || isManager}
           saving={saving}
           onClose={() => setShowForm(false)}
           onSave={handleCreate}
@@ -845,19 +744,22 @@ export default function ReservationsPage() {
       )}
 
       {showWalkIn && (
-        <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-          <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl text-ink-700">{t('res.walkInTitle')}</h2>
-              <button onClick={() => setShowWalkIn(false)} className="text-ink-400 hover:text-ink-600">
-                <X size={20} strokeWidth={1.5} />
+        <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+          <div className="glass-strong w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-6 max-h-[90vh] overflow-y-auto animate-slide-up">
+            <div className="flex items-start justify-between gap-3 mb-1">
+              <div>
+                <p className="kicker">Walk-in</p>
+                <h2 className="font-display text-[24px] leading-tight text-ink-700 mt-1">{t('res.walkInTitle')}</h2>
+              </div>
+              <button onClick={() => setShowWalkIn(false)} aria-label={t('common.cancel')} className="p-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
-            <p className="text-xs text-ink-500 mb-4">{t('res.walkInDesc')}</p>
+            <p className="text-[13px] text-ink-400 mb-5">{t('res.walkInDesc')}</p>
 
             {/* Guest picker — existing OR new (simple radio-like toggle via select) */}
             <div className="mb-3">
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.guest')}</label>
+              <label className="cc-label">{t('res.guest')}</label>
               <select
                 value={walkInForm.guestId}
                 onChange={(e) => setWalkInForm(p => ({ ...p, guestId: e.target.value }))}
@@ -872,9 +774,9 @@ export default function ReservationsPage() {
 
             {/* Inline new-guest fields (only when no existing guest picked) */}
             {!walkInForm.guestId && (
-              <div className="mb-3 space-y-2 border-l-2 border-sand-200 pl-3">
+              <div className="mb-3 space-y-2 border-l-2 border-sage-200 pl-3">
                 <div>
-                  <label className="text-xs text-ink-500 mb-1 block">
+                  <label className="cc-label">
                     {t('res.walkInGuestName')} *
                   </label>
                   <input
@@ -886,7 +788,7 @@ export default function ReservationsPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[11px] text-ink-500 mb-1 block">Documento</label>
+                    <label className="cc-label">Documento</label>
                     <input
                       value={walkInForm.guestDoc}
                       onChange={(e) => setWalkInForm(p => ({ ...p, guestDoc: e.target.value }))}
@@ -895,7 +797,7 @@ export default function ReservationsPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-ink-500 mb-1 block">Tipo</label>
+                    <label className="cc-label">Tipo</label>
                     <select
                       value={walkInForm.guestDocType}
                       onChange={(e) => setWalkInForm(p => ({ ...p, guestDocType: e.target.value as GuestDocumentType }))}
@@ -909,7 +811,7 @@ export default function ReservationsPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="text-[11px] text-ink-500 mb-1 block">E-mail</label>
+                    <label className="cc-label">E-mail</label>
                     <input
                       type="email"
                       value={walkInForm.guestEmail}
@@ -918,7 +820,7 @@ export default function ReservationsPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-ink-500 mb-1 block">Telefone</label>
+                    <label className="cc-label">Telefone</label>
                     <input
                       value={walkInForm.guestPhone}
                       onChange={(e) => setWalkInForm(p => ({ ...p, guestPhone: e.target.value }))}
@@ -931,7 +833,7 @@ export default function ReservationsPage() {
 
             {/* Room select — only rooms NOT in maintenance/out_of_order */}
             <div className="mb-3">
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.room')} *</label>
+              <label className="cc-label">{t('res.room')} *</label>
               <select
                 value={walkInForm.roomId}
                 onChange={(e) => setWalkInForm(p => ({ ...p, roomId: e.target.value }))}
@@ -950,14 +852,14 @@ export default function ReservationsPage() {
                   })}
               </select>
               {rooms.filter(r => r.status === 'available').length === 0 && (
-                <p className="text-[10px] text-status-attention mt-1">{t('res.walkInNoRoom')}</p>
+                <p className="text-[11px] text-status-attention-text mt-1">{t('res.walkInNoRoom')}</p>
               )}
             </div>
 
             {/* Dates + occupancy */}
             <div className="grid grid-cols-2 gap-3 mb-3">
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editCheckIn')}</label>
+                <label className="cc-label">{t('res.editCheckIn')}</label>
                 <input
                   type="date"
                   value={walkInForm.checkIn}
@@ -966,7 +868,7 @@ export default function ReservationsPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editCheckOut')}</label>
+                <label className="cc-label">{t('res.editCheckOut')}</label>
                 <input
                   type="date"
                   value={walkInForm.checkOut}
@@ -975,7 +877,7 @@ export default function ReservationsPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editAdults')}</label>
+                <label className="cc-label">{t('res.editAdults')}</label>
                 <input
                   type="number"
                   min="1"
@@ -985,7 +887,7 @@ export default function ReservationsPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-ink-500 mb-1 block">{t('res.editChildren')}</label>
+                <label className="cc-label">{t('res.editChildren')}</label>
                 <input
                   type="number"
                   min="0"
@@ -997,7 +899,7 @@ export default function ReservationsPage() {
             </div>
 
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setShowWalkIn(false)} className="cc-btn-ghost flex-1" disabled={saving}>
+              <button onClick={() => setShowWalkIn(false)} className="cc-btn-secondary flex-1" disabled={saving}>
                 {t('common.cancel')}
               </button>
               <button
@@ -1018,20 +920,22 @@ export default function ReservationsPage() {
 
 function StatTile({ label, value, icon: Icon }: { label: string; value: number; icon: typeof User }) {
   return (
-    <div className="card-luxury p-3 flex items-center gap-3">
-      <div className="w-9 h-9 rounded-lg bg-sand-100 text-ink-500 flex items-center justify-center shrink-0">
+    <div className="card-luxury p-3.5 flex items-center gap-3">
+      <div className="w-10 h-10 rounded-full bg-sage-500/[0.08] text-sage-600 flex items-center justify-center shrink-0">
         <Icon size={16} strokeWidth={1.5} />
       </div>
-      <div>
-        <div className="text-2xl font-display text-ink-700 tabular-nums">{value}</div>
-        <div className="text-[10px] text-ink-500">{label}</div>
+      <div className="min-w-0">
+        <div className="text-[26px] leading-none font-display text-ink-700 tabular-nums">
+          <CountUp value={value} />
+        </div>
+        <div className="kicker !text-[10px] mt-1 truncate">{label}</div>
       </div>
     </div>
   )
 }
 
 function ReservationForm({
-  form, setForm, guests, roomTypes, rooms, items, plans, saving, onClose, onSave,
+  form, setForm, guests, roomTypes, rooms, items, plans, accounts, propertyId, canOverride, saving, onClose, onSave,
 }: {
   form: ResForm
   setForm: (f: ResForm | ((prev: ResForm) => ResForm)) => void
@@ -1040,11 +944,42 @@ function ReservationForm({
   rooms: Room[]
   items: ReservationItem[]
   plans: RatePlan[]
+  accounts: CorporateAccount[]
+  propertyId: string
+  canOverride: boolean
   saving: boolean
   onClose: () => void
   onSave: () => void
 }) {
-  const { t } = useTheme()
+  const { t, tt } = useTheme()
+
+  // Cotação no servidor (preço noite a noite, contrato, impostos,
+  // disponibilidade por tipo e restrições). Recalcula com atraso curto.
+  const [quote, setQuote] = useState<Quote | null>(null)
+  const [quoting, setQuoting] = useState(false)
+  const payloadKey = JSON.stringify(buildPayload(form))
+  const ready = !!form.roomTypeId && form.checkOut > form.checkIn && form.extraRooms.every(er => !!er.roomTypeId)
+  useEffect(() => {
+    if (!propertyId || !ready) { setQuote(null); return }
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      setQuoting(true)
+      try {
+        const { data, error } = await supabase.rpc('reservation_quote', {
+          p_property_id: propertyId,
+          p_payload: JSON.parse(payloadKey),
+        })
+        if (!cancelled) setQuote(error ? null : (data as Quote))
+      } finally {
+        if (!cancelled) setQuoting(false)
+      }
+    }, 350)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [propertyId, ready, payloadKey])
+
+  const blocking = (quote?.errors ?? []).filter(e => !(form.overrideRestrictions && canOverride && OVERRIDABLE.has(e.code)))
+  const overridable = canOverride && (quote?.errors ?? []).some(e => OVERRIDABLE.has(e.code))
+  const canSave = !saving && (!!form.guestId || !!form.guestName.trim()) && ready && !!quote && (quote.ok || blocking.length === 0)
 
   // Rooms compatible with the picked type AND not occupied/maintenance/out_of_order,
   // AND not already assigned to an overlapping reservation in the same window.
@@ -1069,18 +1004,21 @@ function ReservationForm({
     )
   }, [form.roomTypeId, form.checkIn, form.checkOut, rooms, items])
   return (
-    <div className="fixed inset-0 bg-ink-900/55 backdrop-blur-md z-50 flex items-end md:items-center justify-center">
-      <div className="bg-bone-50 w-full md:max-w-lg md:rounded-2xl rounded-t-2xl p-6 shadow-xl max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-5">
-          <h2 className="font-display text-xl text-ink-700">{t('res.new')}</h2>
-          <button onClick={onClose} className="text-ink-400 hover:text-ink-600">
-            <X size={20} strokeWidth={1.5} />
+    <div className="fixed inset-0 bg-ink-900/55 z-50 flex items-end md:items-center justify-center md:p-4 animate-fade-in">
+      <div className="glass-strong w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-6 max-h-[92vh] overflow-y-auto animate-slide-up">
+        <div className="flex items-start justify-between gap-3 mb-5">
+          <div>
+            <p className="kicker">{t('res.title')}</p>
+            <h2 className="font-display text-[24px] leading-tight text-ink-700 mt-1">{t('res.new')}</h2>
+          </div>
+          <button onClick={onClose} aria-label={t('common.cancel')} className="p-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
+            <X size={18} strokeWidth={1.5} />
           </button>
         </div>
 
         <div className="space-y-3">
           <div>
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.guest')}</label>
+            <label className="cc-label">{t('res.guest')}</label>
             <select
               value={form.guestId}
               onChange={(e) => {
@@ -1148,7 +1086,7 @@ function ReservationForm({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.checkIn')}</label>
+              <label className="cc-label">{t('res.checkIn')}</label>
               <input
                 type="date"
                 value={form.checkIn}
@@ -1157,7 +1095,7 @@ function ReservationForm({
               />
             </div>
             <div>
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.checkOut')}</label>
+              <label className="cc-label">{t('res.checkOut')}</label>
               <input
                 type="date"
                 value={form.checkOut}
@@ -1169,7 +1107,7 @@ function ReservationForm({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.adults')}</label>
+              <label className="cc-label">{t('res.adults')}</label>
               <input
                 type="number" min="1"
                 value={form.adults}
@@ -1178,7 +1116,7 @@ function ReservationForm({
               />
             </div>
             <div>
-              <label className="text-xs text-ink-500 mb-1 block">{t('res.children')}</label>
+              <label className="cc-label">{t('res.children')}</label>
               <input
                 type="number" min="0"
                 value={form.children}
@@ -1189,7 +1127,7 @@ function ReservationForm({
           </div>
 
           <div>
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.roomType')}</label>
+            <label className="cc-label">{t('res.roomType')}</label>
             <select
               value={form.roomTypeId}
               onChange={(e) => setForm(p => ({ ...p, roomTypeId: e.target.value, roomId: '' }))}
@@ -1202,7 +1140,7 @@ function ReservationForm({
 
           {form.roomTypeId && (
             <div>
-              <label className="text-xs text-ink-500 mb-1 block">
+              <label className="cc-label">
                 {t('res.specificRoom')} <span className="text-ink-400">({t('common.optional')})</span>
               </label>
               <select
@@ -1219,17 +1157,17 @@ function ReservationForm({
                 ))}
               </select>
               {availableRooms.length === 0 && (
-                <p className="text-[10px] text-status-attention mt-1">{t('res.noRoomsAvailable')}</p>
+                <p className="text-[11px] text-status-attention-text mt-1">{t('res.noRoomsAvailable')}</p>
               )}
             </div>
           )}
 
           {/* Group booking — quartos adicionais. Mesmos check-in/out. */}
           {form.roomTypeId && (
-            <div className="border-t border-cc-border pt-3">
+            <div className="border-t border-bone-200 pt-3">
               {form.extraRooms.length > 0 && (
                 <div className="space-y-3 mb-3">
-                  <div className="text-xs text-ink-500 uppercase tracking-wider">
+                  <div className="kicker">
                     {t('res.extraRooms')} · {form.extraRooms.length}
                   </div>
                   {form.extraRooms.map((er, idx) => {
@@ -1239,7 +1177,7 @@ function ReservationForm({
                       r.status !== 'out_of_order'
                     )
                     return (
-                      <div key={idx} className="p-3 border border-cc-border rounded-lg space-y-2">
+                      <div key={idx} className="p-3 bg-bone-100 border border-bone-200 rounded-[14px] space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="text-[11px] font-medium text-ink-600">
                             {t('res.extraRoom')} {idx + 2}
@@ -1250,7 +1188,7 @@ function ReservationForm({
                               ...p,
                               extraRooms: p.extraRooms.filter((_, i) => i !== idx),
                             }))}
-                            className="text-[11px] text-status-alert hover:underline inline-flex items-center gap-0.5"
+                            className="text-[11px] text-status-alert-text hover:underline inline-flex items-center gap-0.5"
                           >
                             <X size={11} strokeWidth={1.5} />
                             {t('res.removeRoom')}
@@ -1291,7 +1229,7 @@ function ReservationForm({
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="text-[10px] text-ink-400">{t('res.editAdults')}</label>
+                            <label className="cc-label !mb-1">{t('res.editAdults')}</label>
                             <input
                               type="number"
                               min="1"
@@ -1306,7 +1244,7 @@ function ReservationForm({
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] text-ink-400">{t('res.editChildren')}</label>
+                            <label className="cc-label !mb-1">{t('res.editChildren')}</label>
                             <input
                               type="number"
                               min="0"
@@ -1332,7 +1270,7 @@ function ReservationForm({
                   ...p,
                   extraRooms: [...p.extraRooms, { roomTypeId: '', roomId: '', adults: '1', children: '0' }],
                 }))}
-                className="text-xs text-sage-600 hover:text-sage-700 inline-flex items-center gap-1"
+                className="tap-press text-xs text-sage-600 hover:text-sage-700 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sage-500/[0.08]"
               >
                 <Plus size={12} strokeWidth={1.5} />
                 {t('res.addRoom')}
@@ -1344,7 +1282,22 @@ function ReservationForm({
           )}
 
           <div>
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.ratePlan')}</label>
+            <label className="cc-label inline-flex items-center gap-1.5">
+              <Building2 size={12} strokeWidth={1.5} />
+              {tt('res.corporateAccount', 'Empresa ou agência')} <span className="text-ink-400">({t('common.optional')})</span>
+            </label>
+            <select
+              value={form.corporateAccountId}
+              onChange={(e) => setForm(p => ({ ...p, corporateAccountId: e.target.value }))}
+              className="cc-input !py-2 !text-sm w-full"
+            >
+              <option value="">{tt('res.noCorporate', 'Particular (tarifa de balcão)')}</option>
+              {accounts.map(a => <option key={a.id} value={a.id}>{a.trade_name ?? a.legal_name} · {a.code}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label className="cc-label">{t('res.ratePlan')}</label>
             <select
               value={form.ratePlanId}
               onChange={(e) => setForm(p => ({ ...p, ratePlanId: e.target.value }))}
@@ -1356,7 +1309,7 @@ function ReservationForm({
           </div>
 
           <div>
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.channel')}</label>
+            <label className="cc-label">{t('res.channel')}</label>
             <select
               value={form.channel}
               onChange={(e) => setForm(p => ({ ...p, channel: e.target.value as ReservationChannel }))}
@@ -1374,7 +1327,7 @@ function ReservationForm({
           </div>
 
           <div>
-            <label className="text-xs text-ink-500 mb-1 block">{t('res.specialRequests')}</label>
+            <label className="cc-label">{t('res.specialRequests')}</label>
             <textarea
               value={form.specialRequests}
               onChange={(e) => setForm(p => ({ ...p, specialRequests: e.target.value }))}
@@ -1384,14 +1337,94 @@ function ReservationForm({
           </div>
         </div>
 
-        <div className="flex gap-2 mt-6">
-          <button onClick={onClose} className="cc-btn-ghost flex-1" disabled={saving}>
+        {ready && (
+          <div className="mt-5 rounded-[14px] border border-bone-300 bg-bone-50/70 dark:bg-ink-700/30 p-4" aria-live="polite">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="kicker inline-flex items-center gap-1.5">
+                <Receipt size={12} strokeWidth={1.5} />
+                {tt('res.quote', 'Cotação')}
+              </span>
+              {quoting && <span className="mono-label !text-[10px]">{tt('res.quoting', 'calculando')}</span>}
+            </div>
+            {!quote ? (
+              <div className="h-10 rounded-[10px] skeleton-shimmer bg-bone-200" />
+            ) : (
+              <>
+                {(quote.rooms ?? []).map(r => (
+                  <div key={r.index} className="flex items-center justify-between gap-3 text-[13px] py-0.5">
+                    <span className="text-ink-600 truncate">
+                      {r.room_type_name}{r.room_number ? ` · ${r.room_number}` : ''} · {quote.nights} {quote.nights === 1 ? tt('res.night', 'noite') : tt('res.nights', 'noites')}
+                      {r.contract_applied && <span className="ml-1.5 mono-label !text-[10px] !text-sage-600">{tt('res.contractRate', 'tarifa acordo')}</span>}
+                    </span>
+                    <span className="font-mono tabular-nums text-ink-700">{brl(r.subtotal)}</span>
+                  </div>
+                ))}
+                {quote.totals && quote.totals.tax_amount > 0 && (
+                  <div className="flex items-center justify-between gap-3 text-[12px] text-ink-500 py-0.5">
+                    <span>
+                      {[
+                        quote.totals.iss_added > 0 ? `ISS ${quote.taxes?.iss_rate ?? ''}%` : null,
+                        quote.totals.service_fee > 0 ? `${tt('res.serviceFee', 'Taxa de serviço')} ${quote.taxes?.service_fee_rate ?? ''}%` : null,
+                        quote.totals.tourism_tax > 0 ? (quote.taxes?.tourism_tax_label ?? tt('res.tourismTax', 'Taxa de turismo')) : null,
+                      ].filter(Boolean).join(' · ')}
+                    </span>
+                    <span className="font-mono tabular-nums">{brl(quote.totals.tax_amount)}</span>
+                  </div>
+                )}
+                {quote.totals && (
+                  <div className="flex items-center justify-between gap-3 mt-1.5 pt-1.5 border-t border-bone-200">
+                    <span className="kicker !text-[10px]">{tt('res.total', 'Total')}</span>
+                    <span className="font-display text-[20px] text-ink-700 tabular-nums">{brl(quote.totals.total)}</span>
+                  </div>
+                )}
+                {quote.totals && quote.totals.iss_included > 0 && (
+                  <p className="mono-label !text-[10px] mt-1">ISS {quote.taxes?.iss_rate}% {tt('res.issIncluded', 'incluso')} · {brl(quote.totals.iss_included)}</p>
+                )}
+                {quote.contract?.applied && (
+                  <p className="text-[11px] text-sage-700 mt-1.5">
+                    {tt('res.contractApplied', 'Contrato aplicado')}: {quote.contract.code} · {quote.contract.account_name}
+                  </p>
+                )}
+                {[...(quote.errors ?? []), ...(quote.warnings ?? [])].slice(0, 4).map((e, i) => {
+                  const isError = (quote.errors ?? []).includes(e)
+                  const released = isError && form.overrideRestrictions && canOverride && OVERRIDABLE.has(e.code)
+                  return (
+                    <p key={`${e.code}-${i}`} className={cn(
+                      'text-[12px] mt-1.5 flex items-start gap-1.5',
+                      isError && !released ? 'text-status-alert-text' : 'text-status-attention-text',
+                    )}>
+                      <AlertTriangle size={12} strokeWidth={1.5} className="shrink-0 mt-0.5" />
+                      {e.message}
+                    </p>
+                  )
+                })}
+                {overridable && (
+                  <label className="mt-2.5 flex items-center gap-2 text-[12px] text-ink-600">
+                    <input
+                      type="checkbox"
+                      checked={form.overrideRestrictions}
+                      onChange={(e) => setForm(p => ({ ...p, overrideRestrictions: e.target.checked }))}
+                    />
+                    {tt('res.overrideRestrictions', 'Passar por cima das restrições de venda (gerente)')}
+                  </label>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {form.waitlistId && (
+          <p className="mono-label !text-[10px] mt-3">{tt('res.fromWaitlist', 'Origem · lista de espera')}</p>
+        )}
+
+        <div className="flex gap-2 mt-5">
+          <button onClick={onClose} className="cc-btn-secondary flex-1" disabled={saving}>
             {t('common.cancel')}
           </button>
           <button
             onClick={onSave}
             className="cc-btn-primary flex-1"
-            disabled={saving || !form.guestName.trim() || !form.roomTypeId}
+            disabled={!canSave}
           >
             {saving ? t('common.saving') : t('res.create')}
           </button>

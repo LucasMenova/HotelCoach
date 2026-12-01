@@ -57,38 +57,41 @@ export function ImpersonateButton({
         onClick={() => setOpen(true)}
         disabled={disabled}
         title={reasonDisabled}
-        className="cc-btn-attention disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-2"
+        className="cc-btn-attention"
       >
-        <UserCog size={13} strokeWidth={1.5} />
+        <UserCog size={14} strokeWidth={1.5} />
         Impersonar
       </button>
 
       {open ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-700/40 backdrop-blur-[2px] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/55 animate-fade-in p-4"
           onClick={() => !pending && setOpen(false)}
         >
           <div
-            className="cc-card p-6 max-w-lg w-full"
+            className="glass-strong liquid-edge !rounded-[24px] p-6 max-w-lg w-full animate-scale-in"
             onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
           >
             <div className="flex items-start justify-between mb-4">
               <div>
                 <p className="cc-kicker mb-2">admin · impersonação</p>
-                <h2 className="font-display text-[22px] italic text-ink-700">
+                <h2 className="font-display text-[22px] text-ink-700 tracking-[-0.015em]">
                   Por que entrar como este usuário?
                 </h2>
               </div>
               <button
                 onClick={() => setOpen(false)}
                 disabled={pending}
-                className="text-bone-400 hover:text-ink-500 transition"
+                className="p-1.5 -m-1.5 rounded-full text-ink-300 hover:text-ink-700 mh-hover"
+                aria-label="Fechar"
               >
                 <X size={18} strokeWidth={1.5} />
               </button>
             </div>
 
-            <p className="text-[12.5px] text-cc-text-muted mb-5 leading-relaxed">
+            <p className="text-[12.5px] text-ink-400 mb-5 leading-relaxed">
               O motivo fica registrado no <span className="font-mono">event_log</span> +{' '}
               <span className="font-mono">impersonation_sessions</span>. Tudo é auditável pelo
               próprio usuário.
@@ -127,7 +130,7 @@ export function ImpersonateButton({
               <button
                 onClick={submit}
                 disabled={pending || reason.trim().length < 10}
-                className="cc-btn-attention disabled:opacity-50"
+                className="cc-btn-attention"
               >
                 {pending ? 'Iniciando…' : 'Iniciar impersonação'}
               </button>

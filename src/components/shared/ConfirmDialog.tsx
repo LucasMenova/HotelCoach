@@ -1,7 +1,8 @@
 'use client'
 
 /**
- * ConfirmDialog — substitui window.confirm() com UX DOMUS.
+ * ConfirmDialog — substitui window.confirm() com UX Mobius Hotel
+ * (painel de vidro do <Modal>, botões pílula: ghost + ember ou brick).
  *
  * Uso:
  *   const [confirm, setConfirm] = useState<{ open, onConfirm } | null>(null)
@@ -33,6 +34,7 @@
  */
 
 import { useState, type ReactNode } from 'react'
+import { AlertTriangle, Loader2 } from 'lucide-react'
 import { Modal } from './Modal'
 import { useTheme } from '@/contexts/ThemeContext'
 import { cn } from '@/lib/utils'
@@ -68,9 +70,7 @@ export function ConfirmDialog({
     }
   }
 
-  const cls = variant === 'danger'
-    ? 'bg-clay-500 hover:bg-clay-600 text-white'
-    : 'bg-clay-400 hover:bg-clay-500 text-white'
+  const danger = variant === 'danger'
 
   return (
     <Modal
@@ -79,22 +79,23 @@ export function ConfirmDialog({
       title={title}
       size="sm"
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
           <button
+            type="button"
             onClick={onClose}
             disabled={busy}
-            className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700 disabled:opacity-50 transition-colors"
+            className="cc-btn-ghost"
           >
             {cancelLabel ?? tt('common.cancel', 'Cancelar')}
           </button>
           <button
+            type="button"
             onClick={handleConfirm}
             disabled={busy}
-            className={cn(
-              'px-4 py-2 text-sm rounded-full disabled:opacity-50 transition-all duration-200',
-              cls,
-            )}
+            aria-busy={busy}
+            className={cn(danger ? 'cc-btn-attention' : 'cc-btn-primary', 'min-w-[8.5rem]')}
           >
+            {busy ? <Loader2 size={14} strokeWidth={1.5} className="animate-spin" /> : null}
             {busy
               ? tt('common.confirming', 'Confirmando…')
               : (confirmLabel ?? tt('common.confirm', 'Confirmar'))}
@@ -103,7 +104,17 @@ export function ConfirmDialog({
       }
     >
       {description && (
-        <p className="text-sm text-ink-500 leading-relaxed">{description}</p>
+        <div className="flex items-start gap-3">
+          {danger ? (
+            <span
+              aria-hidden
+              className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-status-alert-soft text-status-alert-text"
+            >
+              <AlertTriangle size={16} strokeWidth={1.5} />
+            </span>
+          ) : null}
+          <div className={cn('text-[14px] text-ink-400 leading-relaxed', danger && 'pt-1.5')}>{description}</div>
+        </div>
       )}
     </Modal>
   )

@@ -1,33 +1,33 @@
 import Link from 'next/link'
+import { ShieldOff } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 
 export default function ForbiddenPage() {
   return (
-    <main className="min-h-screen flex items-center justify-center px-4 py-12 bg-cc-surface">
+    <main className="min-h-screen flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md text-center">
-        <div className="mb-10 flex justify-center">
-          <Logo layout="stacked" size="md" subtitle="Admin" />
+        <div className="mb-9 flex justify-center">
+          <Logo layout="stacked" size="md" descriptor="Admin" animated />
         </div>
 
-        <div className="cc-card p-8">
-          <p className="cc-kicker mb-3" style={{ color: '#8E5130' }}>
-            Sem acesso
-          </p>
-          <h1 className="font-display text-cc-display-sm text-ink-700 mb-3 leading-tight">
-            Apenas administradores
-            <em className="text-clay-300 not-italic">.</em>
+        <div className="glass-strong liquid-edge !rounded-[28px] p-8">
+          <span className="mx-auto mb-4 w-11 h-11 rounded-full flex items-center justify-center mh-chip-alert border">
+            <ShieldOff size={18} strokeWidth={1.5} />
+          </span>
+          <p className="kicker mb-3">Sem acesso</p>
+          <h1 className="font-display text-cc-display-sm text-ink-700 mb-3 leading-tight tracking-[-0.02em]">
+            Só administradores
+            <em className="text-clay-400 not-italic">.</em>
           </h1>
-          <p className="text-[13px] text-cc-text-muted leading-relaxed mb-6">
-            Esta conta não está na lista de administradores. Peça a quem tem
-            acesso pra adicionar seu email em{' '}
-            <span className="font-mono text-[11.5px] text-ink-500">
-              app_config.admin_emails
-            </span>.
+          <p className="text-[13px] text-ink-400 leading-relaxed mb-6">
+            Esta conta não está na lista de administradores. Peça a quem tem acesso pra
+            incluir seu email em{' '}
+            <code className="text-[11.5px] text-ink-700">app_config.admin_emails</code>.
           </p>
 
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2">
             <form action="/auth/sign-out" method="post">
-              <button className="cc-btn-primary w-full" type="submit">
+              <button className="cc-btn-primary w-full !py-3" type="submit">
                 Sair da conta
               </button>
             </form>
@@ -37,9 +37,7 @@ export default function ForbiddenPage() {
           </div>
         </div>
 
-        <p className="font-mono text-[11px] text-bone-500 text-center mt-6">
-          Domus · Hospitality OS
-        </p>
+        <p className="mono-label text-center mt-6">Mobius Hotel · admin · 403</p>
       </div>
     </main>
   )

@@ -1,10 +1,10 @@
-// DOMUS — Badge primitive.
-// Brand book §7. Five variants (see badges section):
-//   - alert     · "3"              : requires action (clay, white text)
-//   - attention · "em andamento"   : in progress (clay-300)
-//   - passive   · "pronto" + dot   : status OK (sage-50, sage-600 text)
-//   - meta      · "há 2h"          : timestamps/author (bone bg, ink-400)
-//   - role      · "Principal"      : scope/role labels (ink-700 bg)
+// Mobius Hotel — Badge primitive · Design System v3 "Liquid Glass".
+// Pílulas compactas (classes cc-badge-* em globals.css):
+//   - alert     · "3"             : exige ação (brick, texto claro)
+//   - attention · "em andamento"  : em curso (ember, texto claro)
+//   - passive   · "pronto" + ponto: status OK (tinta verdigris)
+//   - meta      · "há 2h"         : horário/autor (vidro, ink-400)
+//   - role      · "Principal"     : escopo/papel (petróleo sólido)
 
 import { cn } from '@/lib/utils'
 
@@ -34,7 +34,7 @@ export function Badge({
   return (
     <span className={cn(VARIANT_CLASS[variant], className)} {...rest}>
       {withDot && variant === 'passive' ? (
-        <span className="w-1.5 h-1.5 rounded-full bg-sage-500" aria-hidden />
+        <span className="status-dot-green w-1.5 h-1.5 rounded-full" aria-hidden />
       ) : null}
       {children}
     </span>

@@ -14,12 +14,14 @@
  * - Contato (telefone, email, endereço)
  *
  * Storage: jsonb opaco em properties.policies. RPCs em migration 065.
+ * Visual (Design System v3): seções em vidro, edição inline com campos
+ * de vidro, switches verdigris.
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import {
   Clock, Wifi, Coffee, Dog, Cigarette, Baby, Car, BookOpen, Phone,
-  Save, X, Edit3, Languages, Zap, AlertTriangle, Check,
+  Save, X, Edit3, Languages, Zap, AlertTriangle, Check, Loader2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
@@ -28,6 +30,7 @@ import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import { usePageBootstrap } from '@/lib/usePageBootstrap'
+import { Reveal } from '@/components/fx/Motion'
 import { cn, getBcpLocaleNow } from '@/lib/utils'
 
 type Policies = {
@@ -91,16 +94,19 @@ export default function PoliciesPage() {
     if (authLoading || !currentUser) return
     if (!propertyId) return
     setLoading(true)
-    const { data, error } = await supabase.rpc('get_property_policies', {
-      p_property_id: propertyId,
-    })
-    setLoading(false)
-    if (error) { toast.error('Erro ao carregar políticas'); return }
-    const r = data as { ok?: boolean; name?: string; policies?: Policies; error?: string } | null
-    if (!r?.ok) { toast.error(r?.error ?? 'Erro'); return }
-    setHotelName(r.name ?? '')
-    setPolicies(r.policies ?? {})
-  }, [propertyId])
+    try {
+      const { data, error } = await supabase.rpc('get_property_policies', {
+        p_property_id: propertyId,
+      })
+      if (error) { toast.error('Erro ao carregar políticas'); return }
+      const r = data as { ok?: boolean; name?: string; policies?: Policies; error?: string } | null
+      if (!r?.ok) { toast.error(r?.error ?? 'Erro'); return }
+      setHotelName(r.name ?? '')
+      setPolicies(r.policies ?? {})
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId, authLoading, currentUser])
 
   usePageBootstrap(load, setLoading)
 
@@ -132,28 +138,38 @@ export default function PoliciesPage() {
 
   if (loading) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="page-enter min-h-screen">
         <Header title={tt('nav.preferences', 'Políticas do hotel')} />
-        <div className="mx-auto max-w-3xl px-6 md:px-10 py-10 text-center text-sm text-ink-400">
-          Carregando…
+        <div className="mx-auto max-w-3xl px-6 md:px-10 py-8 md:py-10 space-y-5" aria-busy="true">
+          <div className="space-y-3">
+            <div className="h-3 w-28 rounded-full bg-bone-100 skeleton-shimmer" />
+            <div className="h-10 w-2/3 rounded-full bg-bone-100 skeleton-shimmer" />
+          </div>
+          {[0, 1, 2].map(i => (
+            <div key={i} className="card-luxury p-5 space-y-3">
+              <div className="h-5 w-32 rounded-full bg-bone-100 skeleton-shimmer" />
+              {[0, 1, 2].map(j => <div key={j} className="h-9 rounded-[14px] bg-bone-100 skeleton-shimmer" />)}
+            </div>
+          ))}
         </div>
       </div>
     )
   }
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title={tt('nav.preferences', 'Políticas do hotel')} />
-      <div className="mx-auto max-w-3xl px-6 md:px-10 py-8 md:py-10 space-y-6">
-        <div>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+      <div className="mx-auto max-w-3xl px-6 md:px-10 py-8 md:py-10 space-y-5">
+        <Reveal>
+          <p className="kicker mb-2">Configuração · Políticas</p>
+          <h1 className="font-display text-ink-700 text-[30px] md:text-[40px] leading-[1.02] tracking-[-0.025em]">
             Políticas do hotel
           </h1>
-          <p className="text-sm text-ink-400">
-            {hotelName ? `${hotelName} · ` : ''}
-            Configurações que aparecem para hóspedes e equipe. Editar requer função de gerente ou proprietário.
+          <p className="text-sm text-ink-400 mt-2.5 max-w-xl leading-relaxed">
+            Aparecem para hóspedes e equipe. Edição restrita a gerente ou proprietário.
           </p>
-        </div>
+          {hotelName && <p className="mono-label mt-2">{hotelName}</p>}
+        </Reveal>
 
         {/* Horários */}
         <Section icon={<Clock size={16} strokeWidth={1.5} />} title="Horários">
@@ -353,9 +369,11 @@ export default function PoliciesPage() {
 function Section({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
     <section className="card-luxury overflow-hidden">
-      <div className="px-5 py-4 border-b border-bone-100 flex items-center gap-2">
-        <span className="text-ink-500">{icon}</span>
-        <h2 className="font-display text-base text-ink-700">{title}</h2>
+      <div className="px-5 md:px-6 py-4 border-b border-bone-200 flex items-center gap-3">
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sage-50 border border-sage-200 text-sage-600 flex-shrink-0">
+          {icon}
+        </span>
+        <h2 className="font-display text-[19px] leading-tight tracking-[-0.01em] text-ink-700">{title}</h2>
       </div>
       <div className="divide-y divide-bone-100">
         {children}
@@ -382,15 +400,16 @@ type FieldRowProps = {
 function FieldRow(props: FieldRowProps) {
   const { label, value, type, rawValue, saving, editing, draft, setDraft, onEdit, onCancel, onSave } = props
   return (
-    <div className="px-5 py-3 flex items-center justify-between gap-3">
-      <div className="text-sm text-ink-500 flex-1">{label}</div>
+    <div className="group px-5 md:px-6 py-3.5 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap transition-colors duration-mh-fast ease-mh hover:bg-sage-500/[0.04]">
+      <div className="text-sm text-ink-500 flex-1 min-w-[140px]">{label}</div>
       {editing ? (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 animate-scale-in">
           <input
             type={type}
             value={(draft as string | number | undefined) ?? rawValue ?? ''}
             onChange={e => setDraft(type === 'number' ? Number(e.target.value) : e.target.value)}
-            className="px-2 py-1.5 border border-sage-300 rounded-lg text-sm w-40 focus:outline-none"
+            className={cn('input !w-44 !py-1.5', (type === 'time' || type === 'number') && 'font-mono tabular-nums')}
+            aria-label={label}
             autoFocus
             onKeyDown={e => {
               if (e.key === 'Enter') onSave()
@@ -400,20 +419,26 @@ function FieldRow(props: FieldRowProps) {
           <button
             onClick={onSave}
             disabled={saving}
-            className="p-1.5 text-sage-600 hover:bg-sage-50 rounded disabled:opacity-50"
+            className="p-2 rounded-full text-sage-600 tap-press transition-colors duration-mh-fast ease-mh hover:bg-sage-500/[0.1] disabled:opacity-50"
             title="Salvar"
+            aria-label="Salvar"
           >
-            <Save size={14} strokeWidth={1.5} />
+            {saving ? <Loader2 size={14} strokeWidth={1.5} className="animate-spin" /> : <Check size={14} strokeWidth={1.5} />}
           </button>
-          <button onClick={onCancel} className="p-1.5 text-ink-400 hover:bg-bone-50 rounded">
+          <button onClick={onCancel} className="p-2 rounded-full text-ink-400 tap-press transition-colors duration-mh-fast ease-mh hover:bg-sage-500/[0.06] hover:text-mh-ink-primary" aria-label="Cancelar" title="Cancelar">
             <X size={14} strokeWidth={1.5} />
           </button>
         </div>
       ) : (
         <div className="flex items-center gap-1.5">
-          <span className="text-sm font-medium text-ink-700">{value}</span>
-          <button onClick={onEdit} className="p-1 text-ink-300 hover:text-sage-600 rounded">
-            <Edit3 size={12} strokeWidth={1.5} />
+          <span className={cn('text-sm font-medium text-ink-700', (type === 'time' || type === 'number') && 'font-mono tabular-nums')}>{value}</span>
+          <button
+            onClick={onEdit}
+            className="p-1.5 rounded-full text-ink-300 tap-press transition-colors duration-mh-fast ease-mh hover:text-mh-brand hover:bg-sage-500/[0.08] group-hover:text-mh-ink-muted"
+            aria-label={`Editar ${label}`}
+            title="Editar"
+          >
+            <Edit3 size={13} strokeWidth={1.5} />
           </button>
         </div>
       )}
@@ -435,39 +460,45 @@ function TextAreaRow({
   onSave: () => void
 }) {
   return (
-    <div className="px-5 py-3">
-      <div className="flex items-start justify-between gap-3 mb-1">
+    <div className="group px-5 md:px-6 py-4">
+      <div className="flex items-start justify-between gap-3 mb-1.5">
         <div className="text-sm text-ink-500">{label}</div>
         {!editing && (
-          <button onClick={onEdit} className="p-1 text-ink-300 hover:text-sage-600 rounded">
-            <Edit3 size={12} strokeWidth={1.5} />
+          <button
+            onClick={onEdit}
+            className="p-1.5 rounded-full text-ink-300 tap-press transition-colors duration-mh-fast ease-mh hover:text-mh-brand hover:bg-sage-500/[0.08] group-hover:text-mh-ink-muted"
+            aria-label={`Editar ${label}`}
+            title="Editar"
+          >
+            <Edit3 size={13} strokeWidth={1.5} />
           </button>
         )}
       </div>
       {editing ? (
-        <div className="space-y-2">
+        <div className="space-y-2 animate-scale-in">
           <textarea
             value={(draft as string | undefined) ?? value}
             onChange={e => setDraft(e.target.value)}
-            className="w-full px-2 py-1.5 border border-sage-300 rounded-lg text-sm focus:outline-none min-h-[80px]"
+            className="input min-h-[96px] resize-y leading-relaxed"
+            aria-label={label}
             autoFocus
           />
           <div className="flex items-center justify-end gap-1.5">
-            <button onClick={onCancel} className="text-xs px-3 py-1.5 text-ink-500 hover:bg-bone-50 rounded">
+            <button onClick={onCancel} className="cc-btn-ghost !px-3 !py-1.5 !text-xs">
               Cancelar
             </button>
             <button
               onClick={onSave}
               disabled={saving}
-              className="text-xs px-3 py-1.5 bg-ink-700 text-bone-50 rounded inline-flex items-center gap-1 disabled:opacity-50"
+              className="cc-btn-secondary !px-3.5 !py-1.5 !text-xs"
             >
-              <Save size={12} strokeWidth={1.5} />
+              {saving ? <Loader2 size={12} strokeWidth={1.5} className="animate-spin" /> : <Save size={12} strokeWidth={1.5} />}
               Salvar
             </button>
           </div>
         </div>
       ) : (
-        <p className="text-sm text-ink-700 whitespace-pre-wrap">{value || '—'}</p>
+        <p className={cn('text-sm whitespace-pre-wrap leading-relaxed', value ? 'text-ink-700' : 'text-ink-300')}>{value || 'Não definido'}</p>
       )}
     </div>
   )
@@ -482,19 +513,24 @@ function ToggleRow({
   onChange: (v: boolean) => void
 }) {
   return (
-    <div className="px-5 py-3 flex items-center justify-between gap-3">
+    <div className="px-5 md:px-6 py-3.5 flex items-center justify-between gap-3 transition-colors duration-mh-fast ease-mh hover:bg-sage-500/[0.04]">
       <div className="text-sm text-ink-500">{label}</div>
       <button
         onClick={() => onChange(!value)}
         disabled={saving}
+        role="switch"
+        aria-checked={value}
+        aria-label={label}
         className={cn(
-          'relative inline-flex h-6 w-10 items-center rounded-full transition-colors disabled:opacity-50',
-          value ? 'bg-sage-500' : 'bg-bone-300'
+          'relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full border',
+          'transition-colors duration-mh-base ease-mh disabled:opacity-50',
+          value ? 'bg-sage-500 border-sage-500' : 'bg-ink-200 border-ink-200',
         )}
       >
         <span className={cn(
-          'inline-block h-4 w-4 transform rounded-full bg-bone-50 transition-transform',
-          value ? 'translate-x-5' : 'translate-x-1'
+          'inline-block h-[18px] w-[18px] rounded-full bg-marfim-50 shadow-[0_1px_3px_rgba(4,18,22,0.35)]',
+          'transition-transform duration-mh-base ease-mh-spring',
+          value ? 'translate-x-[22px]' : 'translate-x-[2px]',
         )} />
       </button>
     </div>
@@ -511,13 +547,14 @@ function SelectRow({
   onChange: (v: string) => void
 }) {
   return (
-    <div className="px-5 py-3 flex items-center justify-between gap-3">
-      <div className="text-sm text-ink-500 flex-1">{label}</div>
+    <div className="px-5 md:px-6 py-3.5 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap transition-colors duration-mh-fast ease-mh hover:bg-sage-500/[0.04]">
+      <div className="text-sm text-ink-500 flex-1 min-w-[140px]">{label}</div>
       <select
         value={value}
         onChange={e => onChange(e.target.value)}
         disabled={saving}
-        className="px-2 py-1.5 border border-bone-200 rounded-lg text-sm bg-bone-50 text-ink-700 focus:outline-none focus:border-sage-400 disabled:opacity-50"
+        aria-label={label}
+        className="input !w-auto !py-1.5 !text-sm disabled:opacity-50"
       >
         {options.map(o => (
           <option key={o.value} value={o.value}>{o.label}</option>

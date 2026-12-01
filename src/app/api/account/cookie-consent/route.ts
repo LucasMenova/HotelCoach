@@ -29,19 +29,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'invalid_body' }, { status: 400 })
   }
 
-  const { error } = await supabase
+  // profiles.id é texto próprio; o vínculo com o auth é auth_user_id.
+  const { data, error } = await supabase
     .from('profiles')
     .update({
       cookies_consent_at: body.decidedAt || new Date().toISOString(),
       cookies_consent_functional: Boolean(body.functional),
       cookies_consent_analytics: Boolean(body.analytics),
     })
-    .eq('id', user.id)
+    .eq('auth_user_id', user.id)
+    .select('id')
 
   if (error) {
     console.error('[/api/account/cookie-consent]', error)
     return NextResponse.json({ error: 'persist_failed' }, { status: 500 })
   }
 
-  return NextResponse.json({ ok: true, persisted: true })
+  return NextResponse.json({ ok: true, persisted: (data?.length ?? 0) > 0 })
 }

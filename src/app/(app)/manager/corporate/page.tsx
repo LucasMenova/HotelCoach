@@ -20,6 +20,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Plus, Building2, Edit2, Trash2, X, Save, FileText, Mail, Phone, AlertCircle, CheckCircle2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { EmptyState } from '@/components/shared/EmptyState'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -259,58 +261,59 @@ export default function CorporatePage() {
   )
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="min-h-screen">
       <Header title={tt('nav.corporate', 'Corporate')} />
-      <div className="mx-auto max-w-6xl px-6 md:px-10 py-6 space-y-5">
-        <div className="flex items-center justify-between flex-wrap gap-3">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 md:px-10 py-6 md:py-8 space-y-5">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
           <div>
-            <h1 className="font-display text-3xl text-ink-700">Contas corporativas</h1>
-            <p className="text-sm text-ink-500 mt-1">
+            <p className="kicker tabular-nums">
               {accounts.length} {accounts.length === 1 ? 'empresa' : 'empresas'}
               {totalOverdue > 0 && (
-                <span className="text-status-alert ml-2">
+                <span className="!text-status-alert-text ml-2">
                   · {totalOverdue} fatura{totalOverdue > 1 ? 's' : ''} em atraso
                 </span>
               )}
             </p>
+            <h1 className="font-display text-[34px] md:text-mh-display-l leading-[1.02] tracking-[-0.025em] text-ink-700 mt-2">Contas corporativas</h1>
           </div>
           <button onClick={startCreate} className="cc-btn-primary">
             <Plus size={16} strokeWidth={1.5} />
             Nova empresa
           </button>
-        </div>
+        </Reveal>
 
         {/* KPIs */}
         {accounts.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="card-glass p-4">
-              <div className="text-[10px] uppercase tracking-wide text-ink-500 mb-1">A receber</div>
-              <div className="font-display text-2xl text-ink-700 tabular-nums">
-                R$ {totalOpenAmount.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2 })}
+              <div className="kicker !text-[10.5px] mb-2">A receber</div>
+              <div className="font-display text-[28px] leading-none text-ink-700 tabular-nums tracking-[-0.02em]">
+                <CountUp value={totalOpenAmount} format={(n) => `R$ ${n.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
               </div>
-              <div className="text-xs text-ink-400 mt-1">soma de faturas em aberto</div>
+              <div className="text-[11.5px] text-ink-400 mt-2">soma de faturas em aberto</div>
             </div>
             <div className="card-glass p-4">
-              <div className="text-[10px] uppercase tracking-wide text-ink-500 mb-1">Receita YTD</div>
-              <div className="font-display text-2xl text-sage-700 tabular-nums">
-                R$ {accounts.reduce((s, a) => s + a.revenueYtd, 0).toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 0 })}
+              <div className="kicker !text-[10.5px] mb-2">Receita YTD</div>
+              <div className="font-display text-[28px] leading-none text-sage-600 tabular-nums tracking-[-0.02em]">
+                <CountUp value={accounts.reduce((s, a) => s + a.revenueYtd, 0)} format={(n) => `R$ ${Math.round(n).toLocaleString(getBcpLocaleNow())}`} />
               </div>
-              <div className="text-xs text-ink-400 mt-1">
+              <div className="text-[11.5px] text-ink-400 mt-2">
                 {accounts.reduce((s, a) => s + a.reservationsYtd, 0)} reservas no ano
               </div>
             </div>
             <div className={cn(
-              'card-glass p-4',
-              totalOverdue > 0 && 'ring-1 ring-status-alert/30',
+              'card-glass p-4 overflow-hidden',
+              totalOverdue > 0 && 'border-status-alert-border',
             )}>
-              <div className="text-[10px] uppercase tracking-wide text-ink-500 mb-1">Em atraso</div>
+              {totalOverdue > 0 && <span className="absolute left-0 top-4 bottom-4 w-[3px] rounded-full bg-status-alert" aria-hidden />}
+              <div className="kicker !text-[10.5px] mb-2">Em atraso</div>
               <div className={cn(
-                'font-display text-2xl tabular-nums',
-                totalOverdue > 0 ? 'text-status-alert' : 'text-ink-700',
+                'font-display text-[28px] leading-none tabular-nums tracking-[-0.02em]',
+                totalOverdue > 0 ? 'text-status-alert-text' : 'text-ink-700',
               )}>
-                {totalOverdue}
+                <CountUp value={totalOverdue} />
               </div>
-              <div className="text-xs text-ink-400 mt-1">
+              <div className="text-[11.5px] text-ink-400 mt-2">
                 {totalOverdue === 0 ? 'tudo em dia' : 'fatura(s) atrasada(s)'}
               </div>
             </div>
@@ -319,12 +322,15 @@ export default function CorporatePage() {
 
         {/* Account form */}
         {showAccountForm && (
-          <div className="card-glass p-6 space-y-4 ring-1 ring-clay-300/50">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-xl text-ink-700">
-                {editingId ? 'Editar empresa' : 'Nova empresa'}
-              </h3>
-              <button onClick={cancel} className="text-ink-500 hover:text-ink-700">
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 space-y-4 animate-slide-up">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="kicker">Conta corporativa</p>
+                <h3 className="font-display text-[22px] leading-tight text-ink-700 mt-1">
+                  {editingId ? 'Editar empresa' : 'Nova empresa'}
+                </h3>
+              </div>
+              <button onClick={cancel} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
                 <X size={18} strokeWidth={1.5} />
               </button>
             </div>
@@ -375,8 +381,8 @@ export default function CorporatePage() {
               <textarea value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} className="input min-h-[60px]" />
             </Field>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-bone-300/40">
-              <button onClick={cancel} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">Cancelar</button>
+            <div className="flex justify-end gap-2 pt-3 border-t border-bone-200">
+              <button onClick={cancel} className="cc-btn-ghost">Cancelar</button>
               <button onClick={saveAccount} disabled={busy} className="cc-btn-primary disabled:opacity-50">
                 <Save size={14} strokeWidth={1.5} />
                 {busy ? 'Salvando…' : 'Salvar'}
@@ -387,17 +393,20 @@ export default function CorporatePage() {
 
         {/* Invoice form */}
         {showInvoiceForm && selectedAccountId && (
-          <div className="card-glass p-6 space-y-4 ring-1 ring-clay-300/50">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-xl text-ink-700">
-                Gerar fatura · {accounts.find(a => a.id === selectedAccountId)?.legalName}
-              </h3>
-              <button onClick={() => { setShowInvoiceForm(false); setSelectedAccountId(null) }} className="text-ink-500 hover:text-ink-700">
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 space-y-4 animate-slide-up">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="kicker">Fatura</p>
+                <h3 className="font-display text-[22px] leading-tight text-ink-700 mt-1">
+                  {accounts.find(a => a.id === selectedAccountId)?.legalName}
+                </h3>
+              </div>
+              <button onClick={() => { setShowInvoiceForm(false); setSelectedAccountId(null) }} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
                 <X size={18} strokeWidth={1.5} />
               </button>
             </div>
-            <p className="text-xs text-ink-500">
-              Consolida reservas check-in/check-out/in-house desta empresa no período em uma fatura única.
+            <p className="text-[13px] text-ink-400">
+              Consolida as reservas da empresa no período em uma fatura única.
             </p>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Início do período">
@@ -407,8 +416,8 @@ export default function CorporatePage() {
                 <input type="date" value={invoiceForm.periodEnd} onChange={e => setInvoiceForm({ ...invoiceForm, periodEnd: e.target.value })} className="input" />
               </Field>
             </div>
-            <div className="flex justify-end gap-2 pt-3 border-t border-bone-300/40">
-              <button onClick={() => { setShowInvoiceForm(false); setSelectedAccountId(null) }} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+            <div className="flex justify-end gap-2 pt-3 border-t border-bone-200">
+              <button onClick={() => { setShowInvoiceForm(false); setSelectedAccountId(null) }} className="cc-btn-ghost">
                 Cancelar
               </button>
               <button onClick={generateInvoice} disabled={busy} className="cc-btn-primary disabled:opacity-50">
@@ -421,12 +430,17 @@ export default function CorporatePage() {
 
         {/* Lista de contas */}
         {loading ? (
-          <div className="card-glass p-12 text-center text-sm text-ink-500">Carregando…</div>
+          <div className="space-y-3" aria-busy="true">
+            <span className="sr-only">Carregando…</span>
+            {[0, 1, 2].map(i => <div key={i} className="h-36 rounded-[20px] skeleton-shimmer bg-bone-200" />)}
+          </div>
         ) : accounts.length === 0 ? (
-          <div className="card-glass p-12 text-center">
-            <Building2 size={32} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
-            <p className="font-display text-lg text-ink-600 mb-1">Nenhuma conta corporativa.</p>
-            <p className="text-sm text-ink-500">Cadastre empresas que pagam postpaid via fatura mensal.</p>
+          <div className="card-glass">
+            <EmptyState
+              icon={<Building2 size={22} strokeWidth={1.5} />}
+              title="Nenhuma conta corporativa."
+              description="Empresas que pagam por fatura mensal entram aqui."
+            />
           </div>
         ) : (
           <div className="space-y-3">
@@ -434,20 +448,23 @@ export default function CorporatePage() {
               const accountInvoices = invoices.filter(i => i.corporateAccountId === a.id)
               return (
                 <div key={a.id} className={cn(
-                  'card-glass p-4',
-                  a.overdueCount > 0 && 'ring-1 ring-status-alert/30',
+                  'card-glass p-4 sm:p-5 overflow-hidden',
+                  a.overdueCount > 0 && 'border-status-alert-border',
                   !a.active && 'opacity-60',
                 )}>
+                  {a.overdueCount > 0 && <span className="absolute left-0 top-4 bottom-4 w-[3px] rounded-full bg-status-alert" aria-hidden />}
                   <div className="flex items-start justify-between gap-3 flex-wrap">
                     <div className="flex-1 min-w-[280px]">
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <Building2 size={16} strokeWidth={1.5} className="text-ink-500" />
-                        <span className="font-mono text-[10px] uppercase tracking-wide bg-bone-200/60 text-ink-700 px-1.5 py-0.5 rounded">
+                      <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                        <span className="w-8 h-8 rounded-full bg-sage-500/[0.08] text-sage-600 flex items-center justify-center flex-shrink-0">
+                          <Building2 size={15} strokeWidth={1.5} />
+                        </span>
+                        <h3 className="font-display text-[20px] text-ink-700">{a.legalName}</h3>
+                        <span className="font-mono text-[10px] uppercase tracking-[0.08em] bg-bone-100 border border-bone-200 text-ink-500 px-2 py-0.5 rounded-full">
                           {a.code}
                         </span>
-                        <h3 className="font-display text-lg text-ink-700">{a.legalName}</h3>
                         {a.cnpj && (
-                          <span className="font-mono text-[10px] text-ink-500">CNPJ {a.cnpj}</span>
+                          <span className="mono-label !text-[10px]">CNPJ {a.cnpj}</span>
                         )}
                       </div>
                       {(a.contactName || a.contactEmail) && (
@@ -479,7 +496,7 @@ export default function CorporatePage() {
                           value={`R$ ${a.revenueYtd.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 0 })}`} />
                       </div>
                       {a.creditLimit && a.openInvoicesAmount > a.creditLimit && (
-                        <div className="mt-2 inline-flex items-center gap-1 text-[11px] text-status-alert">
+                        <div className="mt-3 inline-flex items-center gap-1.5 text-[11.5px] text-status-alert-text px-2.5 py-1 rounded-full bg-status-alert-soft border border-status-alert-border">
                           <AlertCircle size={11} strokeWidth={1.5} />
                           Acima do limite de crédito (R$ {a.creditLimit.toLocaleString(getBcpLocaleNow(), { minimumFractionDigits: 0 })})
                         </div>
@@ -488,42 +505,44 @@ export default function CorporatePage() {
                     <div className="flex flex-col gap-1">
                       <button
                         onClick={() => { setSelectedAccountId(a.id); setShowInvoiceForm(true) }}
-                        className="text-xs text-clay-700 hover:text-clay-800 inline-flex items-center gap-1 px-2 py-1"
+                        className="cc-btn-secondary !px-3 !py-1.5 !text-xs inline-flex items-center gap-1"
                       >
                         <FileText size={12} strokeWidth={1.5} />
                         Gerar fatura
                       </button>
-                      <button onClick={() => startEdit(a)}
-                        className="p-1.5 rounded text-ink-500 hover:bg-bone-200/60 hover:text-ink-700">
-                        <Edit2 size={14} strokeWidth={1.5} />
-                      </button>
-                      <button onClick={() => remove(a.id)}
-                        className="p-1.5 rounded text-status-alert hover:bg-status-alert/10">
-                        <Trash2 size={14} strokeWidth={1.5} />
-                      </button>
+                      <div className="flex items-center justify-end gap-1">
+                        <button onClick={() => startEdit(a)} aria-label="Editar" title="Editar"
+                          className="p-2 rounded-full text-ink-500 hover:bg-sage-500/[0.08] hover:text-ink-700 transition-colors duration-mh-fast">
+                          <Edit2 size={14} strokeWidth={1.5} />
+                        </button>
+                        <button onClick={() => remove(a.id)} aria-label="Remover" title="Remover"
+                          className="p-2 rounded-full text-status-alert-text hover:bg-status-alert-soft transition-colors duration-mh-fast">
+                          <Trash2 size={14} strokeWidth={1.5} />
+                        </button>
+                      </div>
                     </div>
                   </div>
 
                   {/* Faturas dessa conta */}
                   {accountInvoices.length > 0 && (
-                    <div className="mt-4 pt-3 border-t border-bone-300/40">
-                      <div className="text-[10px] uppercase tracking-wide text-ink-500 mb-2">
-                        Faturas ({accountInvoices.length})
+                    <div className="mt-4 pt-3 border-t border-bone-200">
+                      <div className="kicker !text-[10px] mb-2">
+                        Faturas · {accountInvoices.length}
                       </div>
                       <div className="space-y-1.5">
                         {accountInvoices.slice(0, 5).map(inv => (
-                          <div key={inv.id} className="flex items-center justify-between text-xs gap-2 py-1.5 px-2 rounded hover:bg-bone-100/60">
+                          <div key={inv.id} className="flex items-center justify-between text-xs gap-2 py-2 px-2.5 rounded-[10px] hover:bg-sage-500/[0.05] transition-colors duration-mh-fast">
                             <div className="flex items-center gap-2 flex-1 min-w-0">
                               <span className="font-mono text-ink-700">{inv.invoiceNumber}</span>
-                              <span className="text-ink-500">
+                              <span className="text-ink-500 font-mono tabular-nums">
                                 {inv.periodStart.toLocaleDateString(getBcpLocaleNow())} → {inv.periodEnd.toLocaleDateString(getBcpLocaleNow())}
                               </span>
                               <span className={cn(
-                                'text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded',
-                                STATUS_TONE[inv.status] === 'attention' && 'text-status-attention bg-status-attention/10',
-                                STATUS_TONE[inv.status] === 'sage' && 'text-sage-700 bg-sage-100/60',
-                                STATUS_TONE[inv.status] === 'alert' && 'text-status-alert bg-status-alert/10',
-                                STATUS_TONE[inv.status] === 'neutral' && 'text-ink-500 bg-bone-200/60',
+                                'text-[10px] font-medium px-2 py-0.5 rounded-full border',
+                                STATUS_TONE[inv.status] === 'attention' && 'bg-status-attention-soft text-status-attention-text border-status-attention-border',
+                                STATUS_TONE[inv.status] === 'sage' && 'bg-status-ready-soft text-status-ready-text border-status-ready-border',
+                                STATUS_TONE[inv.status] === 'alert' && 'bg-status-alert-soft text-status-alert-text border-status-alert-border',
+                                STATUS_TONE[inv.status] === 'neutral' && 'bg-bone-100 text-ink-400 border-bone-300',
                               )}>
                                 {STATUS_LABEL[inv.status]}
                               </span>
@@ -535,7 +554,7 @@ export default function CorporatePage() {
                               {inv.status === 'open' || inv.status === 'partial' || inv.status === 'overdue' ? (
                                 <button
                                   onClick={() => markPaid(inv.id)}
-                                  className="text-[11px] text-sage-700 hover:text-sage-800 inline-flex items-center gap-1"
+                                  className="tap-press text-[11px] text-sage-600 inline-flex items-center gap-1 px-2 py-0.5 rounded-full hover:bg-sage-500/[0.1] transition-colors duration-mh-fast"
                                 >
                                   <CheckCircle2 size={11} strokeWidth={1.5} />
                                   Quitar
@@ -545,7 +564,7 @@ export default function CorporatePage() {
                           </div>
                         ))}
                         {accountInvoices.length > 5 && (
-                          <div className="text-[10px] text-ink-400 text-center pt-1">
+                          <div className="mono-label !text-[10px] text-center pt-1">
                             + {accountInvoices.length - 5} faturas mais antigas
                           </div>
                         )}
@@ -565,9 +584,9 @@ export default function CorporatePage() {
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-ink-700 mb-1">{label}</label>
+      <label className="cc-label">{label}</label>
       {children}
-      {hint && <p className="text-[10px] text-ink-500 mt-1">{hint}</p>}
+      {hint && <p className="text-[11px] text-ink-400 mt-1">{hint}</p>}
     </div>
   )
 }
@@ -575,12 +594,12 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'sage' | 'attention' | 'alert' }) {
   return (
     <div>
-      <div className="text-[10px] uppercase tracking-wide text-ink-500">{label}</div>
+      <div className="kicker !text-[9.5px]">{label}</div>
       <div className={cn(
-        'font-mono text-sm tabular-nums mt-0.5',
-        tone === 'sage' && 'text-sage-700',
-        tone === 'attention' && 'text-status-attention',
-        tone === 'alert' && 'text-status-alert',
+        'font-mono text-[14px] tabular-nums mt-1',
+        tone === 'sage' && 'text-sage-600',
+        tone === 'attention' && 'text-status-attention-text',
+        tone === 'alert' && 'text-status-alert-text',
         !tone && 'text-ink-700',
       )}>
         {value}

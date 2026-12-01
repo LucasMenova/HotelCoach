@@ -6,8 +6,9 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
-import { Lock, Eye, EyeOff, ArrowRight, Loader2, CheckCircle2 } from 'lucide-react'
+import { Lock, Eye, EyeOff, ArrowRight, Loader2, CheckCircle2, Check, KeyRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { AuthShell, AuthPending } from '@/components/auth/AuthShell'
 
 function dashboardPathFor(role: 'owner' | 'manager' | 'staff' | 'guest' | undefined): string {
   if (role === 'owner') return '/owner'
@@ -80,180 +81,201 @@ export default function ResetPasswordPage() {
     }, 1400)
   }
 
+  const footer = (
+    <p className="mono-label mt-7 text-center">
+      {t('app.name')} · {new Date().getFullYear()}
+    </p>
+  )
+
   // Loading the session check
   if (hasRecoverySession === null || loading) {
-    return (
-      <div className="min-h-screen bg-surface flex items-center justify-center">
-        <Loader2 size={24} strokeWidth={1.5} className="animate-spin text-sage-500" />
-      </div>
-    )
+    return <AuthPending caption="Verificando link…" />
   }
 
   // No session means the recovery link was invalid or expired.
   if (!hasRecoverySession) {
     return (
-      <div className="min-h-screen bg-surface flex flex-col">
-        <div className="h-1.5 bg-gradient-to-r from-amber-400 via-amber-500 to-amber-600" />
-        <div className="flex-1 flex items-center justify-center px-4 py-12">
-          <div className="w-full max-w-md text-center">
-            <h1 className="font-display text-3xl text-ink-600 mb-3">Link inválido</h1>
-            <p className="text-sm text-ink-500 mb-6">
-              Este link de recuperação expirou ou já foi utilizado. Peça um novo.
-            </p>
-            <Link
-              href="/forgot-password"
-              className={cn(
-                'inline-flex rounded-lg bg-sage-600 text-white py-2.5 px-5 text-sm font-medium',
-                'hover:bg-sage-700 active:bg-sage-800 transition-colors',
-                'items-center justify-center gap-2',
-              )}
-            >
-              Pedir novo link
-              <ArrowRight size={16} strokeWidth={1.5} />
-            </Link>
-          </div>
+      <AuthShell
+        panelKicker="Redefinir senha"
+        panelTitle={
+          <>
+            Um link novo, <em className="not-italic text-clay-300">em segundos.</em>
+          </>
+        }
+        panelLede="Links de recuperação valem uma única vez. Peça outro quando precisar."
+      >
+        <div className="glass-strong liquid-edge rounded-[28px] p-7 text-center">
+          <span className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-status-attention-soft ring-1 ring-inset ring-status-attention-border">
+            <KeyRound size={24} strokeWidth={1.5} className="text-status-attention-text" />
+          </span>
+          <p className="kicker mb-2">Acesso</p>
+          <h1 className="font-display text-[30px] leading-tight tracking-[-0.02em] text-ink-700">Link inválido.</h1>
+          <p className="mt-2 text-sm text-ink-400">Este link expirou ou já foi usado. Peça um novo.</p>
+          <Link href="/forgot-password" className="cc-btn-primary w-full !py-3.5 !text-[15px] mt-6">
+            Pedir novo link
+            <ArrowRight size={16} strokeWidth={1.5} />
+          </Link>
         </div>
-      </div>
+        {footer}
+      </AuthShell>
     )
   }
 
+  const inputClass = cn(
+    'w-full rounded-[14px] pl-11 pr-3 py-3 input text-base sm:text-sm',
+    'disabled:opacity-60 disabled:cursor-not-allowed',
+  )
+  const longEnough = password.length >= 8
+  const matches = confirm.length > 0 && password === confirm
+
   return (
-    <div className="min-h-screen bg-surface flex flex-col">
-      <div className="h-1.5 bg-gradient-to-r from-sage-400 via-sage-500 to-sage-600" />
+    <AuthShell
+      panelKicker="Redefinir senha"
+      panelTitle={
+        <>
+          Uma chave nova, <em className="not-italic text-clay-300">a mesma casa.</em>
+        </>
+      }
+      panelLede="Escolha uma senha que só você saiba."
+    >
+      <div className="mb-8">
+        <p className="kicker mb-3">Acesso</p>
+        <h1 className="font-display text-[34px] leading-tight tracking-[-0.02em] text-ink-700">
+          {success ? 'Senha redefinida.' : 'Nova senha.'}
+        </h1>
+        <p className="mt-2 text-sm text-ink-400">
+          {success ? 'Entrando na sua conta.' : 'Mínimo de 8 caracteres.'}
+        </p>
+      </div>
 
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md">
-          <div className="text-center mb-8">
-            <h1 className="font-display text-3xl text-ink-600 mb-2">
-              {success ? 'Senha redefinida' : 'Nova senha'}
-            </h1>
-            <p className="text-ink-400 text-sm">
-              {success
-                ? 'Tudo certo — estamos entrando na sua conta.'
-                : 'Escolha uma nova senha. Mínimo 8 caracteres.'}
-            </p>
-            <div className="w-16 h-px bg-bone-300 mx-auto mt-4" />
-          </div>
+      {error && (
+        <div
+          role="alert"
+          className="mb-5 rounded-[14px] border border-status-alert-border bg-status-alert-soft px-4 py-3 text-sm text-status-alert-text animate-scale-in"
+        >
+          {error}
+        </div>
+      )}
 
-          {error && (
-            <div className="mb-5 rounded-lg border border-status-alert-border bg-status-alert-soft px-4 py-3 text-sm text-status-alert-text">
-              {error}
-            </div>
-          )}
-
-          {success ? (
-            <div className="card-luxury p-6 text-center space-y-4">
-              <div className="mx-auto w-14 h-14 rounded-full bg-sage-50 border border-sage-200 flex items-center justify-center">
-                <CheckCircle2 size={26} strokeWidth={1.5} className="text-sage-600" />
-              </div>
-              <Loader2 size={18} strokeWidth={1.5} className="animate-spin text-sage-500 mx-auto" />
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="card-luxury p-6 space-y-5" noValidate>
-              <div className="space-y-1.5">
-                <label htmlFor="password" className="block text-xs font-medium text-ink-500 uppercase tracking-wider">
-                  Nova senha
-                </label>
-                <div className="relative">
-                  <Lock
-                    size={16}
-                    strokeWidth={1.5}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none"
-                  />
-                  <input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    autoFocus
-                    required
-                    minLength={8}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Mínimo 8 caracteres"
-                    disabled={submitting}
-                    className={cn(
-                      'w-full rounded-lg border border-bone-300 bg-white pl-10 pr-10 py-2.5 text-sm',
-                      'text-ink-600 placeholder:text-ink-300',
-                      'focus:outline-none focus:ring-2 focus:ring-sage-400 focus:border-sage-400',
-                      'disabled:opacity-60 disabled:cursor-not-allowed transition-all',
-                    )}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((s) => !s)}
-                    tabIndex={-1}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-ink-400 hover:text-ink-500 transition-colors"
-                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                  >
-                    {showPassword ? (
-                      <EyeOff size={16} strokeWidth={1.5} />
-                    ) : (
-                      <Eye size={16} strokeWidth={1.5} />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="confirm" className="block text-xs font-medium text-ink-500 uppercase tracking-wider">
-                  Confirmar senha
-                </label>
-                <div className="relative">
-                  <Lock
-                    size={16}
-                    strokeWidth={1.5}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none"
-                  />
-                  <input
-                    id="confirm"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    required
-                    minLength={8}
-                    value={confirm}
-                    onChange={(e) => setConfirm(e.target.value)}
-                    placeholder="Digite novamente"
-                    disabled={submitting}
-                    className={cn(
-                      'w-full rounded-lg border border-bone-300 bg-white pl-10 pr-3 py-2.5 text-sm',
-                      'text-ink-600 placeholder:text-ink-300',
-                      'focus:outline-none focus:ring-2 focus:ring-sage-400 focus:border-sage-400',
-                      'disabled:opacity-60 disabled:cursor-not-allowed transition-all',
-                    )}
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting || !password || !confirm}
-                className={cn(
-                  'w-full rounded-lg bg-sage-600 text-white py-2.5 text-sm font-medium',
-                  'hover:bg-sage-700 active:bg-sage-800 transition-colors',
-                  'disabled:opacity-60 disabled:cursor-not-allowed',
-                  'flex items-center justify-center gap-2',
-                )}
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 size={16} strokeWidth={1.5} className="animate-spin" />
-                    Salvando…
-                  </>
-                ) : (
-                  <>
-                    Salvar nova senha
-                    <ArrowRight size={16} strokeWidth={1.5} />
-                  </>
-                )}
-              </button>
-            </form>
-          )}
-
-          <p className="text-[10px] text-ink-300 mt-6 text-center">
-            {t('app.name')} · {t('app.luxury')}
+      {success ? (
+        <div className="glass-strong liquid-edge rounded-[28px] p-7 text-center animate-scale-in">
+          <span className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-sage-500/10 ring-1 ring-inset ring-sage-500/20">
+            <CheckCircle2 size={26} strokeWidth={1.5} className="text-sage-600" />
+          </span>
+          <p className="inline-flex items-center gap-2 text-sm text-ink-400">
+            <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />
+            Redirecionando…
           </p>
         </div>
-      </div>
-    </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="glass-strong liquid-edge p-7 space-y-5 rounded-[28px]" noValidate>
+          <div className="space-y-1.5">
+            <label htmlFor="password" className="cc-label">
+              Nova senha
+            </label>
+            <div className="relative">
+              <Lock
+                size={16}
+                strokeWidth={1.5}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none z-10"
+              />
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                autoFocus
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Mínimo 8 caracteres"
+                disabled={submitting}
+                className={cn(inputClass, '!pr-11')}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((s) => !s)}
+                tabIndex={-1}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-ink-400 hover:text-ink-700 transition-colors z-10"
+                aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+              >
+                {showPassword ? <EyeOff size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="confirm" className="cc-label">
+              Confirmar senha
+            </label>
+            <div className="relative">
+              <Lock
+                size={16}
+                strokeWidth={1.5}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none z-10"
+              />
+              <input
+                id="confirm"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                required
+                minLength={8}
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                placeholder="Digite novamente"
+                disabled={submitting}
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          <ul className="flex flex-wrap gap-x-5 gap-y-1.5" aria-live="polite">
+            <Requirement met={longEnough} label="8 caracteres" />
+            <Requirement met={matches} label="Senhas iguais" />
+          </ul>
+
+          <button
+            type="submit"
+            disabled={submitting || !password || !confirm}
+            className="cc-btn-primary w-full !py-3.5 !text-[15px]"
+          >
+            {submitting ? (
+              <>
+                <Loader2 size={16} strokeWidth={1.5} className="animate-spin" />
+                Salvando…
+              </>
+            ) : (
+              <>
+                Salvar nova senha
+                <ArrowRight size={16} strokeWidth={1.5} />
+              </>
+            )}
+          </button>
+        </form>
+      )}
+
+      {footer}
+    </AuthShell>
+  )
+}
+
+function Requirement({ met, label }: { met: boolean; label: string }) {
+  return (
+    <li
+      className={cn(
+        'inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] transition-colors duration-mh-base',
+        met ? 'text-sage-600' : 'text-ink-300',
+      )}
+    >
+      <span
+        className={cn(
+          'flex h-4 w-4 items-center justify-center rounded-full border transition-colors duration-mh-base',
+          met ? 'border-sage-500/40 bg-sage-500/15' : 'border-bone-300',
+        )}
+      >
+        {met && <Check size={10} strokeWidth={1.5} />}
+      </span>
+      {label}
+    </li>
   )
 }

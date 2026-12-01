@@ -10,14 +10,16 @@
  * jogo se preferir tela limpa enquanto espera. Após dispensar, jogo NÃO
  * volta nesta tela de loading — só na próxima vez que houver loading > 5s.
  *
- * Antes do delay, retorna fundo bone-50 vazio (não há nada pra mostrar e
- * loadings curtos passam despercebidos — UX limpa). Após delay, fade-in
- * suave do BellhopDash.
+ * Antes do delay, deixa a aurora do fundo aparecer com o monograma
+ * Möbius animado num ladrilho petróleo — entra com 360ms de atraso, então
+ * loadings curtos passam despercebidos. Após o delay, fade-in suave do
+ * BellhopDash (também sobre petróleo).
  */
 
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { BellhopDash } from './BellhopDash'
+import { MobiusMark } from '@/components/brand/MobiusMark'
 
 type Props = {
   caption?: string
@@ -58,31 +60,21 @@ export function SmartLoader({ caption, delayMs = 5000 }: Props) {
   }, [show, dismissed])
 
   if (!show || dismissed) {
-    // Tela limpa — loading curto (<5s), dispensado pelo user, ou apenas
-    // bone-50 enquanto espera. Apenas um indicador discreto pra não ficar
-    // vazio puro caso a espera continue.
+    // Tela limpa — loading curto (<5s), dispensado pelo user, ou apenas a
+    // aurora enquanto espera. O monograma entra com atraso (CSS) pra não
+    // piscar em loadings instantâneos.
     return (
-      <div
-        aria-hidden
-        style={{
-          minHeight: '100vh', background: '#FBF9F5',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}
-      >
-        {dismissed && (
-          <span
-            style={{
-              width: 22, height: 22, borderRadius: '50%',
-              border: '1.5px solid #3E5435', borderTopColor: 'transparent',
-              animation: 'domus-spin 800ms linear infinite',
-            }}
-          />
-        )}
-        <style
-          dangerouslySetInnerHTML={{
-            __html: `@keyframes domus-spin { to { transform: rotate(360deg) } }`,
-          }}
-        />
+      <div aria-hidden className="min-h-screen flex items-center justify-center px-6">
+        <div className="mh-loader-in flex flex-col items-center gap-5">
+          <span className="flex h-16 w-16 items-center justify-center rounded-[20px] bg-ink-700 shadow-glass-lg ring-1 ring-inset ring-bone-100/10">
+            <MobiusMark size={34} color="#EDE4D3" animated />
+          </span>
+          <span className="relative h-[2px] w-16 overflow-hidden rounded-full bg-ink-700/10 dark:bg-bone-100/10">
+            <span className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-clay-400 to-transparent animate-mh-shine" />
+          </span>
+          {dismissed && <span className="mono-label">Carregando…</span>}
+        </div>
+        <LoaderKeyframes />
       </div>
     )
   }
@@ -92,24 +84,8 @@ export function SmartLoader({ caption, delayMs = 5000 }: Props) {
     : caption ?? 'Carregando · espaço, seta ou toque pra pular as malas'
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: '#FBF9F5',
-        padding: '0 16px',
-        position: 'relative',
-        animation: 'domus-loader-in 240ms cubic-bezier(.2,.7,.2,1) both',
-      }}
-    >
-      <style
-        dangerouslySetInnerHTML={{
-          __html: `@keyframes domus-loader-in { from { opacity: 0 } to { opacity: 1 } }`,
-        }}
-      />
+    <div className="mh-loader-in-fast relative min-h-screen flex flex-col items-center justify-center px-4">
+      <LoaderKeyframes />
 
       <BellhopDash caption={finalCaption} />
 
@@ -117,57 +93,39 @@ export function SmartLoader({ caption, delayMs = 5000 }: Props) {
       <div
         role="region"
         aria-label="Sair do jogo"
-        style={{
-          marginTop: 16,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 10,
-          fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
-          color: '#6B6B5F',
-          fontSize: 12.5,
-          textAlign: 'center',
-          maxWidth: 460,
-        }}
+        className="mt-2 flex max-w-[460px] flex-col items-center gap-3 text-center text-[12.5px] leading-relaxed text-ink-400"
       >
-        <p style={{ margin: 0, lineHeight: 1.5 }}>
-          Carregamento está demorando mais que o normal.
-          {' '}Aperte <kbd style={{
-            display: 'inline-block',
-            padding: '1px 7px',
-            background: '#FBF9F5',
-            border: '1px solid #C9C9BD',
-            borderRadius: 6,
-            fontFamily: 'IBM Plex Mono, monospace',
-            fontSize: 11,
-            color: '#1C1C17',
-            margin: '0 2px',
-          }}>ESC</kbd> pra voltar ao sistema.
+        <p className="m-0">
+          O carregamento está mais lento que o normal. Aperte{' '}
+          <kbd className="mx-0.5 inline-block rounded-md border border-bone-300 bg-bone-100 px-1.5 py-px font-mono text-[11px] text-ink-700">
+            ESC
+          </kbd>{' '}
+          pra voltar ao sistema.
         </p>
-        <button
-          type="button"
-          onClick={() => setDismissed(true)}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '7px 16px',
-            background: '#FBF9F5',
-            border: '1px solid #C9C9BD',
-            borderRadius: 999,
-            color: '#1C1C17',
-            fontSize: 12.5,
-            fontWeight: 500,
-            fontFamily: 'inherit',
-            cursor: 'pointer',
-            letterSpacing: '-0.005em',
-          }}
-        >
+        <button type="button" onClick={() => setDismissed(true)} className="cc-btn-secondary !px-4 !py-2 !text-[12.5px]">
           <X size={14} strokeWidth={1.5} />
           Voltar ao sistema
         </button>
       </div>
     </div>
+  )
+}
+
+/** Keyframes locais (opacity only — nenhum transform residual). */
+function LoaderKeyframes() {
+  return (
+    <style
+      dangerouslySetInnerHTML={{
+        __html: `
+          @keyframes mh-loader-in { from { opacity: 0 } to { opacity: 1 } }
+          .mh-loader-in { animation: mh-loader-in 420ms cubic-bezier(.2,.8,.2,1) 360ms both; }
+          .mh-loader-in-fast { animation: mh-loader-in 280ms cubic-bezier(.2,.8,.2,1) both; }
+          @media (prefers-reduced-motion: reduce) {
+            .mh-loader-in, .mh-loader-in-fast { animation: none; }
+          }
+        `,
+      }}
+    />
   )
 }
 

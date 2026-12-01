@@ -5,13 +5,15 @@
  *
  * Sprint 28: estrutura POS F&B parte 1.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import {
   UtensilsCrossed, Wine, Coffee, ChevronRight, Wallet,
   ClipboardList, Activity, BedDouble,
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { EmptyState } from '@/components/shared/EmptyState'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
@@ -77,73 +79,97 @@ export default function FBHubPage() {
   )
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter">
       <Header title={tt('nav.fb', 'F&B')} />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10 lg:px-16 py-8 md:py-10 space-y-6">
-        <div>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[22px] md:text-cc-display-sm lg:text-cc-display-md mb-1">
+        <Reveal>
+          <p className="kicker">Serviços · alimentos & bebidas</p>
+          <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.025em] text-[34px] md:text-[44px] mt-2">
             Restaurante &amp; Bar
           </h1>
-          <p className="text-sm text-ink-400">
+          <p className="text-sm text-ink-400 mt-2">
             {outlets.length === 0 && !loading
-              ? 'Nenhum outlet configurado para esta propriedade.'
-              : `${outlets.length} ${outlets.length === 1 ? 'ponto de venda' : 'pontos de venda'} · ${totals.occupied}/${totals.tables} mesas ocupadas · ${totals.orders} comandas abertas`}
+              ? 'Nenhum ponto de venda configurado.'
+              : <>
+                  <span className="font-mono tabular-nums">{outlets.length}</span> {outlets.length === 1 ? 'ponto de venda' : 'pontos de venda'}
+                  {' · '}<span className="font-mono tabular-nums">{totals.occupied}/{totals.tables}</span> mesas ocupadas
+                  {' · '}<span className="font-mono tabular-nums">{totals.orders}</span> comandas abertas
+                </>}
           </p>
-        </div>
+        </Reveal>
 
         {loading ? (
-          <div className="py-10 text-center text-sm text-ink-400">Carregando…</div>
+          <div className="space-y-4" aria-busy="true">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {[0, 1, 2, 3].map(i => <div key={i} className="h-28 rounded-[20px] skeleton-shimmer" />)}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[0, 1].map(i => <div key={i} className="h-48 rounded-[20px] skeleton-shimmer" />)}
+            </div>
+            <p className="mono-label text-center">{t('common.loading')}</p>
+          </div>
         ) : outlets.length === 0 ? (
-          <div className="card-luxury p-10 text-center text-sm text-ink-400">
-            Nenhum outlet configurado.
+          <div className="card-luxury">
+            <EmptyState
+              icon={<UtensilsCrossed size={28} strokeWidth={1.5} />}
+              title="Nenhum ponto de venda."
+              description="Restaurante, bar e room service configurados aparecem aqui."
+            />
           </div>
         ) : (
           <>
             {/* KPIs agregados */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <KPI icon={<UtensilsCrossed size={14} strokeWidth={1.5} />}
-                label="Outlets" value={outlets.length}
+                label="Pontos de venda" value={outlets.length}
                 hint={`${outlets.filter(o => o.kind === 'restaurant').length} restaurante · ${outlets.filter(o => o.kind === 'bar').length} bar`} />
               <KPI icon={<BedDouble size={14} strokeWidth={1.5} />}
-                label="Mesas ocupadas" value={`${totals.occupied}/${totals.tables}`}
+                label="Mesas ocupadas" value={totals.occupied} suffix={`/${totals.tables}`}
                 tone={totals.tables > 0 && totals.occupied / totals.tables >= 0.7 ? 'success' : undefined} />
               <KPI icon={<ClipboardList size={14} strokeWidth={1.5} />}
                 label="Comandas abertas" value={totals.orders} />
               <KPI icon={<Wallet size={14} strokeWidth={1.5} />}
-                label="Receita hoje" value={fmtBRL(totals.revenue)} tone="success" />
+                label="Receita hoje" value={totals.revenue} format={fmtBRL} tone="success" />
             </div>
 
             {/* Cards dos outlets */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {outlets.map(o => (
-                <Link key={o.id} href={`/manager/fb/${o.id}`}
-                  className="card-luxury p-5 hover:bg-bone-50/50 transition-colors group">
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-sage-50 text-sage-700 flex items-center justify-center">
-                        {outletIcon(o.kind, 20)}
-                      </div>
-                      <div>
-                        <div className="font-display text-lg text-ink-700">{o.name}</div>
-                        <div className="text-[11px] text-ink-400">
-                          {fmtTime(o.opens_at)} – {fmtTime(o.closes_at)} · gorjeta {o.service_charge_pct}%
+              {outlets.map(o => {
+                const occ = o.tables_total > 0 ? o.tables_occupied / o.tables_total : 0
+                return (
+                  <Link key={o.id} href={`/manager/fb/${o.id}`}
+                    className="card-luxury p-5 md:p-6 group tap-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay-400/60">
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-11 h-11 rounded-full glass-subtle !rounded-full text-sage-700 flex items-center justify-center">
+                          {outletIcon(o.kind, 20)}
+                        </div>
+                        <div>
+                          <div className="font-display text-xl text-ink-700">{o.name}</div>
+                          <div className="font-mono text-[11px] text-ink-400 tabular-nums mt-0.5">
+                            {fmtTime(o.opens_at)} – {fmtTime(o.closes_at)} · serviço {o.service_charge_pct}%
+                          </div>
                         </div>
                       </div>
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full text-ink-400 transition-[color,background-color,transform] duration-mh-base ease-mh group-hover:bg-sage-500/10 group-hover:text-ink-700 group-hover:translate-x-0.5">
+                        <ChevronRight size={16} strokeWidth={1.5} />
+                      </span>
                     </div>
-                    <ChevronRight size={18} strokeWidth={1.5}
-                      className="text-ink-400 group-hover:translate-x-0.5 transition-transform" />
-                  </div>
-                  {o.description && (
-                    <p className="text-xs text-ink-500 mb-3">{o.description}</p>
-                  )}
-                  <div className="grid grid-cols-3 gap-3 pt-3 border-t border-bone-200">
-                    <Stat label="Mesas" value={`${o.tables_occupied}/${o.tables_total}`}
-                      hot={o.tables_total > 0 && o.tables_occupied / o.tables_total >= 0.7} />
-                    <Stat label="Comandas" value={o.open_orders} hot={o.open_orders > 0} />
-                    <Stat label="Hoje" value={fmtBRL(Number(o.revenue_today || 0))} />
-                  </div>
-                </Link>
-              ))}
+                    {o.description && (
+                      <p className="text-[13px] text-ink-500 mb-4 line-clamp-2">{o.description}</p>
+                    )}
+                    <div className="h-1 rounded-full bg-bone-200 overflow-hidden mb-4" aria-hidden>
+                      <div className={cn('h-full rounded-full transition-[width] duration-mh-slow ease-mh', occ >= 0.7 ? 'bg-sage-500' : 'bg-sage-300')} style={{ width: `${occ * 100}%` }} />
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <Stat label="Mesas" value={`${o.tables_occupied}/${o.tables_total}`}
+                        hot={occ >= 0.7} />
+                      <Stat label="Comandas" value={o.open_orders} hot={o.open_orders > 0} />
+                      <Stat label="Hoje" value={fmtBRL(Number(o.revenue_today || 0))} mono />
+                    </div>
+                  </Link>
+                )
+              })}
             </div>
           </>
         )}
@@ -153,30 +179,37 @@ export default function FBHubPage() {
 }
 
 function KPI({
-  icon, label, value, hint, tone,
+  icon, label, value, format, suffix, hint, tone,
 }: {
-  icon: React.ReactNode; label: string; value: number | string; hint?: string;
+  icon: React.ReactNode; label: string; value: number; format?: (n: number) => string; suffix?: string; hint?: string;
   tone?: 'success' | 'attention' | 'alert'
 }) {
   const cls = tone === 'success' ? 'text-sage-700' :
               tone === 'attention' ? 'text-clay-500' :
-              tone === 'alert' ? 'text-clay-700' : 'text-ink-700'
+              tone === 'alert' ? 'text-status-alert-text' : 'text-ink-700'
   return (
-    <div className="card-luxury p-4">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-ink-400">
-        {icon}<span>{label}</span>
+    <div className="card-luxury p-4 md:p-5">
+      <div className="flex items-center gap-1.5 kicker !text-[10px]">
+        <span className="text-ink-400">{icon}</span><span>{label}</span>
       </div>
-      <div className={cn('font-display text-3xl mt-1', cls)}>{value}</div>
-      {hint && <div className="text-[10px] text-ink-400 mt-0.5">{hint}</div>}
+      <div className={cn('font-display text-[28px] md:text-[32px] leading-none mt-2.5 tabular-nums tracking-[-0.015em]', cls)}>
+        <CountUp value={Number(value) || 0} format={format} />
+        {suffix && <span className="text-ink-300 text-[18px]">{suffix}</span>}
+      </div>
+      {hint && <div className="font-mono text-[11px] text-ink-400 mt-2">{hint}</div>}
     </div>
   )
 }
 
-function Stat({ label, value, hot }: { label: string; value: string | number; hot?: boolean }) {
+function Stat({ label, value, hot, mono }: { label: string; value: string | number; hot?: boolean; mono?: boolean }) {
   return (
-    <div>
-      <div className="text-[10px] text-ink-400 uppercase tracking-wider mb-0.5">{label}</div>
-      <div className={cn('font-display text-xl', hot ? 'text-sage-700' : 'text-ink-700')}>{value}</div>
+    <div className="rounded-[14px] bg-bone-100 px-3 py-2.5">
+      <div className="mono-label mb-1">{label}</div>
+      <div className={cn(
+        mono ? 'font-mono text-[14px] font-medium' : 'font-display text-xl',
+        'tabular-nums truncate',
+        hot ? 'text-sage-700' : 'text-ink-700',
+      )}>{value}</div>
     </div>
   )
 }

@@ -1,8 +1,8 @@
-# Política de Privacidade · Domus Hotel
+# Política de Privacidade · Mobius Hotel
 
 **Versão 1.0** · Vigente a partir de 15/05/2026 · Última revisão: 15/05/2026
 
-A Menova Tecnologia Ltda. ("Menova", "nós") opera o Domus Hotel,
+A Menova Tecnologia Ltda. ("Menova", "nós") opera o Mobius Hotel,
 plataforma de gestão hoteleira (hospitality OS) destinada a boutique
 hotels. Esta Política descreve o tratamento de dados pessoais que
 realizamos enquanto **controladora** (do colaborador que opera o

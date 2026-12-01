@@ -1,82 +1,88 @@
 /**
- * DOMUS — dToast
+ * Mobius Hotel — dToast
  *
- * Wrapper de react-hot-toast que aplica a voz e o visual DOMUS (§7.2).
+ * Wrapper de react-hot-toast com a voz e o visual Mobius Hotel: vidro
+ * petróleo (o mesmo do <Toaster> em layout.tsx), texto marfim, selo com o
+ * monograma Möbius.
  *
- * Estrutura canônica (§7.2 do brand book):
+ *   ┌────────────────────────────────────────┐
+ *   │ (M)  KICKER EM MONO                     │
+ *   │      Corpo em Fraunces, 17px.           │
+ *   └────────────────────────────────────────┘
  *
- *   ┌──────────────────────────────────────┐
- *   │ (seal) [KICKER]                      │
- *   │       Corpo em Fraunces, 17px.       │
- *   └──────────────────────────────────────┘
- *
- * Três entradas:
+ * Entradas:
  *
  *   dToast.notice({ kicker: 'Suíte Marina', body: 'Pronta. 3 min abaixo.' })
- *   dToast.success('Reserva criada')        // string curta (fallback)
+ *   dToast.success('Reserva criada')        // string curta
  *   dToast.error('Não foi possível salvar') // idem
  *
- * Uso de emergência: ainda aceita `import toast from 'react-hot-toast'`
- * direto. Os call-sites antigos não quebram; só não ganham a voz DOMUS.
+ * `import toast from 'react-hot-toast'` direto continua válido: o <Toaster>
+ * já aplica o vidro petróleo. Só não ganha selo + kicker.
  *
- * Regra da poda (§1.5): se a string tiver > 8 palavras, pode corta.
+ * Voz: calma, precisa, sem "!" e sem emoji. Mais de 8 palavras? Corte.
  */
 
 import toast, { Toast } from 'react-hot-toast'
 import { createElement } from 'react'
+import { MobiusMark } from '@/components/brand/MobiusMark'
 
 type NoticePayload = {
-  /** Kicker curto (uppercase, tracking wide) — ex: "Suíte Marina" */
+  /** Kicker curto (mono, caixa alta) — ex: "Suíte Marina" */
   kicker?: string
   /** Corpo editorial — ex: "Pronta. 3 minutos abaixo do padrão." */
   body: string
-  /** Duração em ms. Default 5000 (§6: toast in 280ms, auto-dismiss 5s) */
+  /** Duração em ms. Default 5000 */
   duration?: number
 }
 
-/** Estrutura visual do notice — selo + kicker + corpo editorial */
+const EASE = 'cubic-bezier(.2,.8,.2,1)'
+const SPRING = 'cubic-bezier(.34,1.56,.64,1)'
+
+/** Modo leve (sem blur): o vidro fica quase opaco pra manter a leitura. */
+function isLite(): boolean {
+  if (typeof document === 'undefined') return false
+  return document.documentElement.dataset.fx === 'lite'
+}
+
+/** Selo + kicker + corpo editorial */
 function NoticeBody({ kicker, body }: { kicker?: string; body: string }) {
   return createElement(
     'div',
     { style: { display: 'flex', gap: 14, alignItems: 'flex-start' } },
-    // Selo "D" — pequeno
+    // Selo — monograma Möbius em marfim sobre soot
     createElement(
       'span',
       {
+        'aria-hidden': true,
         style: {
-          width: 28,
-          height: 28,
+          width: 32,
+          height: 32,
           borderRadius: '50%',
-          background: '#3E5435',
-          color: '#FBF9F5',
+          background: 'rgba(22, 55, 65, 0.9)',
+          boxShadow: 'inset 0 0 0 1px rgba(237, 228, 211, 0.16), inset 0 1px 0 rgba(237, 228, 211, 0.12)',
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          fontFamily: 'Fraunces, ui-serif, Georgia, serif',
-          fontWeight: 500,
-          fontSize: 18,
-          letterSpacing: '-0.025em',
-          fontVariationSettings: '"opsz" 144',
           flexShrink: 0,
-          lineHeight: 1,
         },
       },
-      'D',
+      createElement(MobiusMark, { size: 20, color: '#EDE4D3', title: '' }),
     ),
     createElement(
       'div',
-      { style: { minWidth: 0 } },
+      { style: { minWidth: 0, paddingTop: 1 } },
       kicker
         ? createElement(
             'div',
             {
               style: {
-                fontFamily: 'IBM Plex Mono, JetBrains Mono, ui-monospace, monospace',
-                fontSize: 10,
-                color: '#C9D0BD',
-                letterSpacing: '0.08em',
+                fontFamily: '"JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace',
+                fontSize: 10.5,
+                fontWeight: 500,
+                color: '#86AFA8',
+                letterSpacing: '0.16em',
                 textTransform: 'uppercase',
-                marginBottom: 2,
+                marginBottom: 3,
               },
             },
             kicker,
@@ -91,7 +97,7 @@ function NoticeBody({ kicker, body }: { kicker?: string; body: string }) {
             fontWeight: 400,
             letterSpacing: '-0.01em',
             lineHeight: 1.25,
-            color: '#FBF9F5',
+            color: '#F4EEE3',
           },
         },
         body,
@@ -101,22 +107,28 @@ function NoticeBody({ kicker, body }: { kicker?: string; body: string }) {
 }
 
 export const dToast = {
-  /** Notice canônico DOMUS — selo + kicker + corpo editorial */
+  /** Notice canônico — selo Möbius + kicker + corpo editorial */
   notice({ kicker, body, duration = 5000 }: NoticePayload) {
+    const lite = isLite()
     return toast.custom(
       (t: Toast) =>
         createElement(
           'div',
           {
+            role: 'status',
+            'aria-live': 'polite',
             style: {
-              background: '#1C1C17',
-              color: '#FBF9F5',
+              background: lite ? 'rgba(14, 42, 51, 0.97)' : 'rgba(14, 42, 51, 0.82)',
+              color: '#F4EEE3',
               padding: '14px 18px',
-              borderRadius: 10,
-              boxShadow: '0 4px 20px rgba(28,28,23,0.12)',
+              borderRadius: 18,
+              border: '1px solid rgba(237, 228, 211, 0.14)',
+              boxShadow: 'inset 0 1px 0 rgba(237, 228, 211, 0.12), 0 18px 40px -16px rgba(4, 18, 22, 0.6)',
+              backdropFilter: lite ? 'none' : 'blur(18px) saturate(160%)',
+              WebkitBackdropFilter: lite ? 'none' : 'blur(18px) saturate(160%)',
               opacity: t.visible ? 1 : 0,
-              transform: t.visible ? 'translateY(0)' : 'translateY(-6px)',
-              transition: `opacity 280ms cubic-bezier(.2,.7,.2,1), transform 280ms cubic-bezier(.2,.7,.2,1)`,
+              transform: t.visible ? 'translateY(0) scale(1)' : 'translateY(-8px) scale(0.98)',
+              transition: `opacity 280ms ${EASE}, transform 280ms ${t.visible ? SPRING : EASE}`,
               maxWidth: 420,
             },
           },
@@ -126,12 +138,12 @@ export const dToast = {
     )
   },
 
-  /** Success curto — usa react-hot-toast default com styling DOMUS (layout.tsx) */
+  /** Success curto — usa o <Toaster> (vidro petróleo, ícone verdigris) */
   success(msg: string, duration = 4000) {
     return toast.success(msg, { duration })
   },
 
-  /** Error curto — sem "Oops!", sem rosto triste. §8.3 */
+  /** Error curto — sem "Oops", sem rosto triste */
   error(msg: string, duration = 5000) {
     return toast.error(msg, { duration })
   },

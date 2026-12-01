@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-generate-context-pdf.py — gera PDF com contexto completo do Domus Hotel.
+generate-context-pdf.py — gera PDF com contexto completo do Mobius Hotel.
 
 Saída: docs/CONTEXTO-DOMUS-HOTEL.pdf
 
@@ -154,7 +154,7 @@ class DomusCanvas(canvas.Canvas):
         # Footer text
         self.setFont('Helvetica', 7)
         self.setFillColor(INK_400)
-        self.drawString(2*cm, 1.1*cm, 'Domus Hotel · Contexto Completo · 15/05/2026')
+        self.drawString(2*cm, 1.1*cm, 'Mobius Hotel · Contexto Completo · 15/05/2026')
         self.drawRightString(A4[0] - 2*cm, 1.1*cm, f'{page_num} / {total}')
         self.drawCentredString(A4[0] / 2, 1.1*cm, 'Menova Tecnologia Ltda. · confidencial')
         self.restoreState()
@@ -164,7 +164,7 @@ story = []
 
 # ─── Capa ───
 story.append(Spacer(1, 3.5*cm))
-story.append(Paragraph('<b>Domus Hotel</b>', st_title))
+story.append(Paragraph('<b>Mobius Hotel</b>', st_title))
 story.append(Paragraph('contexto completo do projeto', st_subtitle))
 story.append(Spacer(1, 0.5*cm))
 story.append(hr(thickness=1.2, color=SAGE_500, space_before=0, space_after=20))
@@ -194,7 +194,7 @@ story.append(Paragraph('1. O projeto', st_h1))
 story.append(hr())
 
 identity_rows = [
-    ['Nome', 'Domus Hotel'],
+    ['Nome', 'Mobius Hotel'],
     ['Categoria', 'Hospitality OS — PMS + back-office + mobile ops'],
     ['Escopo', 'PMS, F&B, Spa, Eventos, Mobius (transfer), Manutenção, CRM, Reviews, Yield, Reports'],
     ['Mercado', 'Boutique hotels (5-30 quartos) — começo BR (Búzios, Salvador, Paraty), depois UHNW'],
@@ -210,7 +210,7 @@ story.append(Spacer(1, 0.4*cm))
 story.append(Paragraph(
     '<b>Tech debt aceito:</b> identificadores legacy <font name="Courier">casa-coach-*</font>, '
     '<font name="Courier">cc-*</font>, <font name="Courier">hc-*</font> ainda existem no código e '
-    'no banco. Superfície usuário (UI, favicon, wordmark, emails) já é 100% Domus.',
+    'no banco. Superfície usuário (UI, favicon, wordmark, emails) já é 100% Mobius Hotel.',
     st_body,
 ))
 
@@ -245,7 +245,7 @@ story.append(Paragraph(
     '<font name="Courier">Produção:  https://domus-nu-three.vercel.app<br/>'
     'GitHub:    https://github.com/LucasMenova/HotelCoach<br/>'
     'Login:     lucas@hotelcoach.dev<br/>'
-    'Senha:     HotelCoach2026!<br/>'
+    'Senha:     (fornecida fora do repositório)<br/>'
     'Supabase:  ymqzvsfxwesqahburpvr.supabase.co (sa-east-1)<br/>'
     'DPO email: dpo@menova.tech</font>',
     st_mono_box,
@@ -314,7 +314,7 @@ pages_rows = [
     ['Staff (4)', 'home · chat · tasks · tickets · checklists/[id]'],
     ['Settings (5)', 'index · profile · security · notifications · account (LGPD)'],
     ['Admin (2)', 'audit · layout (acesso owner)'],
-    ['Pública nova', '/privacy · /terms (brand DOMUS aplicado)'],
+    ['Pública nova', '/privacy · /terms (brand Mobius Hotel aplicado)'],
     ['API routes', 'billing · channels · cron · ocr · payments · push · account/{export,delete,cookie-consent}'],
 ]
 story.append(make_table(pages_rows, col_widths=[3.5*cm, 12.5*cm]))
@@ -415,7 +415,7 @@ story.append(Paragraph('9. Auditoria pré-entrega UHNW (15/05)', st_h1))
 story.append(hr())
 
 story.append(Paragraph(
-    'Replicação do processo de validação que o Lucas executou no Domus Casa. '
+    'Replicação do processo de validação que o Lucas executou no Mobius Hotel Casa. '
     '10 fases sequenciais. Sprint só fecha com diagnóstico verde.',
     st_body,
 ))
@@ -467,7 +467,7 @@ story.append(Paragraph('11. LGPD compliance package', st_h1))
 story.append(hr())
 
 story.append(Paragraph(
-    'Replicação do package criado no Domus Casa, adaptado pro schema do Hotel '
+    'Replicação do package criado no Mobius Hotel Casa, adaptado pro schema do Hotel '
     '(profiles.id text, auth_user_id uuid, chat_messages.sender_profile_id, etc).',
     st_body,
 ))
@@ -486,8 +486,8 @@ story.append(Spacer(1, 0.3*cm))
 story.append(Paragraph('Páginas e endpoints', st_h2))
 endpoints_rows = [
     ['Rota', 'Propósito'],
-    ['/privacy', 'Política de Privacidade renderizada com brand DOMUS'],
-    ['/terms', 'Termos de Uso renderizados com brand DOMUS'],
+    ['/privacy', 'Política de Privacidade renderizada com brand Mobius Hotel'],
+    ['/terms', 'Termos de Uso renderizados com brand Mobius Hotel'],
     ['/settings/account', 'Direitos do titular: export JSON + delete com confirmação dupla'],
     ['POST /api/account/export', 'Art. 18 II — portabilidade · JSON download via RPC export_user_data'],
     ['POST /api/account/delete', 'Art. 18 IV — eliminação · RPC anonymize_profile + signOut'],
@@ -677,7 +677,7 @@ story.append(Paragraph('17. Identidade UHNW da plataforma', st_h1))
 story.append(hr())
 
 story.append(Paragraph(
-    'Domus não é um SaaS de PMS qualquer. O posicionamento é boutique hotel + UHNW. '
+    'Mobius Hotel não é um SaaS de PMS qualquer. O posicionamento é boutique hotel + UHNW. '
     'O tom da copy, o design, e o que NÃO tem na UI definem a marca tanto quanto o que tem.',
     st_body,
 ))
@@ -743,7 +743,7 @@ story.append(Spacer(1, 0.3*cm))
 story.append(Paragraph('Um leigo conseguiria fazer isso?', st_h3))
 story.append(Paragraph(
     'Não, mas não pelo motivo que parece. Um leigo dirigindo Claude consegue '
-    'CRUDs simples ou um SaaS de 10-20 telas. O Domus está em outro patamar (120+ páginas, '
+    'CRUDs simples ou um SaaS de 10-20 telas. O Mobius Hotel está em outro patamar (120+ páginas, '
     '~3.700 linhas só em translations.ts, ~100 migrations, design system completo, '
     'multi-role, multi-property, OCR, payments, cron, edge functions, RLS robusto, '
     'adversarial testing com transaction rollback, deploy pipeline, LGPD compliance). '
@@ -776,7 +776,7 @@ doc = SimpleDocTemplate(
     pagesize=A4,
     leftMargin=2*cm, rightMargin=2*cm,
     topMargin=2*cm, bottomMargin=2*cm,
-    title='Domus Hotel · Contexto Completo',
+    title='Mobius Hotel · Contexto Completo',
     author='Lucas Lacerda · Menova Tecnologia',
     subject='Documentação de handoff',
     creator='Menova',

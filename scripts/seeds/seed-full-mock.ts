@@ -1,5 +1,5 @@
 /**
- * Domus — seed mock data para todas as áreas do sistema.
+ * Mobius Hotel — seed mock data para todas as áreas do sistema.
  * Idempotente. Roda depois de seed-hotel-coach.ts e seed-pms-mock.ts.
  * Usage: npx tsx scripts/seed-full-mock.ts
  */
@@ -590,7 +590,7 @@ async function main() {
   console.log('═══════════════════════════════════════════')
   console.log('  Login:    http://localhost:3001/login')
   console.log('  Email:    lucas@hotelcoach.dev')
-  console.log('  Senha:    HotelCoach2026!')
+  console.log('  Senha:    (MH_ADMIN_PASSWORD)')
   console.log('═══════════════════════════════════════════\n')
 }
 

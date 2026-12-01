@@ -14,6 +14,7 @@ import Link from 'next/link'
 import { ArrowLeft, Bell, Mail, MessageSquare, Smartphone, Moon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { Reveal } from '@/components/fx/Motion'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { supabase } from '@/lib/supabase'
@@ -97,35 +98,52 @@ export default function NotificationsSettingsPage() {
 
   if (loading || !prefs) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div>
         <Header title={tt('notif.title', 'Notificações')} />
-        <div className="px-6 py-12 max-w-2xl mx-auto text-center text-sm text-ink-400">
-          {tt('common.loading', 'Carregando…')}
+        <div className="mx-auto max-w-2xl px-4 sm:px-6 md:px-10 py-8 md:py-10 space-y-6">
+          <BackLink label={tt('settings.title', 'Configurações')} />
+          <PageHero tt={tt} />
+          {loading ? (
+            <div className="space-y-6" aria-busy="true" aria-live="polite">
+              {[4, 6].map((rows, s) => (
+                <div key={s}>
+                  <div className="h-2.5 w-20 rounded-full skeleton-shimmer bg-ink-700/[0.06] dark:bg-white/[0.06] mb-3 ml-1" />
+                  <div className="card-luxury divide-y divide-bone-100">
+                    {Array.from({ length: rows }).map((_, i) => (
+                      <div key={i} className="px-4 py-4 flex items-center gap-3">
+                        <div className="flex-1 space-y-2">
+                          <div className="h-3 w-1/3 rounded-full skeleton-shimmer bg-ink-700/[0.06] dark:bg-white/[0.06]" />
+                          <div className="h-2.5 w-2/3 rounded-full skeleton-shimmer bg-ink-700/[0.06] dark:bg-white/[0.06]" />
+                        </div>
+                        <div className="w-11 h-6 rounded-full skeleton-shimmer bg-ink-700/[0.06] dark:bg-white/[0.06]" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="card-luxury p-8 text-center">
+              <p className="font-display text-[22px] text-ink-700">
+                {tt('notif.loadError', 'Não foi possível carregar suas preferências.')}
+              </p>
+              <p className="text-sm text-ink-400 mt-2">{tt('notif.loadErrorHint', 'Tente de novo em um momento.')}</p>
+              <button type="button" onClick={() => void load()} className="cc-btn-secondary mt-5">
+                {tt('common.retry', 'Tentar de novo')}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     )
   }
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div>
       <Header title={tt('notif.title', 'Notificações')} />
-      <div className="mx-auto max-w-2xl px-6 md:px-10 py-8 md:py-10 space-y-5 animate-fade-in">
-        <Link
-          href="/settings"
-          className="inline-flex items-center gap-2 text-sm text-ink-500 hover:text-ink-700 transition-colors"
-        >
-          <ArrowLeft size={14} strokeWidth={1.5} />
-          {tt('common.back', 'Voltar')}
-        </Link>
-
-        <div>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[28px] md:text-[36px]">
-            {tt('notif.title', 'Notificações')}
-          </h1>
-          <p className="text-sm text-ink-500 mt-1">
-            {tt('notif.subtitle', 'Quais eventos te avisam, e por onde.')}
-          </p>
-        </div>
+      <div className="mx-auto max-w-2xl px-4 sm:px-6 md:px-10 py-8 md:py-10 space-y-6">
+        <BackLink label={tt('settings.title', 'Configurações')} />
+        <PageHero tt={tt} />
 
         {/* Canais */}
         <Section title={tt('notif.channels', 'Canais')} kicker="Canais">
@@ -250,27 +268,23 @@ export default function NotificationsSettingsPage() {
               compact
             />
             {prefs.quiet_hours_enabled && (
-              <div className="grid grid-cols-2 gap-3 mt-3 pl-7">
+              <div className="grid grid-cols-2 gap-3 mt-4 pl-11 animate-fade-in">
                 <label>
-                  <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1 block">
-                    {tt('notif.from', 'De')}
-                  </span>
+                  <span className="cc-label">{tt('notif.from', 'De')}</span>
                   <input
                     type="time"
                     value={(prefs.quiet_hours_start ?? '22:00:00').slice(0, 5)}
                     onChange={(e) => setQuietHours('quiet_hours_start', e.target.value + ':00')}
-                    className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 outline-none tabular-nums font-mono"
+                    className="input font-mono tabular-nums"
                   />
                 </label>
                 <label>
-                  <span className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-1 block">
-                    {tt('notif.to', 'Até')}
-                  </span>
+                  <span className="cc-label">{tt('notif.to', 'Até')}</span>
                   <input
                     type="time"
                     value={(prefs.quiet_hours_end ?? '07:00:00').slice(0, 5)}
                     onChange={(e) => setQuietHours('quiet_hours_end', e.target.value + ':00')}
-                    className="w-full px-3 py-2 text-sm rounded-lg bg-bone-50 border border-bone-200 focus:border-sage-300 outline-none tabular-nums font-mono"
+                    className="input font-mono tabular-nums"
                   />
                 </label>
               </div>
@@ -278,7 +292,7 @@ export default function NotificationsSettingsPage() {
           </div>
         </Section>
 
-        <p className="text-[11px] text-ink-400 text-center pt-2">
+        <p className="mono-label text-center pt-2">
           {tt('notif.savedAuto', 'Mudanças são salvas automaticamente.')}
         </p>
       </div>
@@ -286,20 +300,46 @@ export default function NotificationsSettingsPage() {
   )
 }
 
+function BackLink({ label }: { label: string }) {
+  return (
+    <Link
+      href="/settings"
+      className="group inline-flex items-center gap-2 text-sm text-ink-400 hover:text-ink-700 transition-colors duration-mh-fast"
+    >
+      <ArrowLeft size={14} strokeWidth={1.5} className="transition-transform duration-mh-fast ease-mh group-hover:-translate-x-0.5" />
+      {label}
+    </Link>
+  )
+}
+
+function PageHero({ tt }: { tt: (k: string, f: string) => string }) {
+  return (
+    <Reveal>
+      <p className="kicker">{tt('settings.account', 'Conta')}</p>
+      <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.02em] text-[30px] md:text-[40px] mt-2">
+        {tt('notif.title', 'Notificações')}
+      </h1>
+      <p className="text-sm text-ink-400 mt-2">
+        {tt('notif.subtitle', 'Quais eventos te avisam, e por onde.')}
+      </p>
+    </Reveal>
+  )
+}
+
 function Section({
   title, kicker, children,
 }: { title: string; kicker?: string; children: React.ReactNode }) {
   return (
-    <div>
+    <section>
       {kicker && (
-        <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-2 px-1">
+        <h2 className="kicker mb-3 px-1">
           {title}
         </h2>
       )}
-      <div className="card-luxury divide-y divide-bone-100">
+      <div className="card-luxury overflow-hidden divide-y divide-bone-100">
         {children}
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -316,36 +356,55 @@ function ToggleRow({
 }) {
   return (
     <button
+      type="button"
+      role="switch"
+      aria-checked={value}
       onClick={onToggle}
       disabled={busy}
       className={cn(
-        'w-full flex items-center gap-3 text-left transition-colors',
-        compact ? 'py-1' : 'px-4 py-3.5 hover:bg-bone-50',
+        'w-full flex items-center gap-3 text-left transition-colors duration-mh-fast ease-mh',
+        compact ? 'py-1' : 'px-4 py-3.5 min-h-[60px] hover:bg-white/40 dark:hover:bg-white/[0.04]',
         busy && 'opacity-60',
       )}
     >
-      {icon && <span className="text-ink-400 flex-shrink-0">{icon}</span>}
+      {icon && (
+        <span
+          className={cn(
+            'w-8 h-8 rounded-full flex items-center justify-center shrink-0 border transition-colors duration-mh-base',
+            value
+              ? 'text-sage-600 bg-sage-500/10 border-sage-500/20'
+              : 'text-ink-400 bg-white/40 dark:bg-white/[0.05] border-white/60 dark:border-white/10',
+          )}
+        >
+          {icon}
+        </span>
+      )}
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-ink-700">{label}</p>
-        {desc && <p className="text-[11px] text-ink-500 mt-0.5 leading-relaxed">{desc}</p>}
+        {desc && <p className="text-xs text-ink-400 mt-0.5 leading-relaxed">{desc}</p>}
       </div>
       <Switch on={value} />
     </button>
   )
 }
 
+/** Toggle líquido — thumb em marfim (não usa bg-white: o dark mode o apaga). */
 function Switch({ on }: { on: boolean }) {
   return (
     <span
+      aria-hidden
       className={cn(
-        'relative inline-block w-9 h-5 rounded-full transition-colors flex-shrink-0',
-        on ? 'bg-sage-500' : 'bg-bone-200',
+        'relative inline-flex items-center w-11 h-6 rounded-full flex-shrink-0 border transition-colors duration-mh-base ease-mh',
+        'shadow-[inset_0_1px_2px_rgba(14,42,51,0.18)]',
+        on ? 'bg-sage-500 border-sage-600/40' : 'bg-ink-700/15 dark:bg-white/15 border-transparent',
       )}
     >
       <span
         className={cn(
-          'absolute top-0.5 w-4 h-4 bg-white rounded-full shadow-sm transition-transform duration-200',
-          on ? 'translate-x-[18px]' : 'translate-x-0.5',
+          'absolute top-[3px] left-[3px] w-[18px] h-[18px] rounded-full bg-marfim-50',
+          'shadow-[0_1px_3px_rgba(4,18,22,0.3),inset_0_1px_0_rgba(255,255,255,0.9)]',
+          'transition-transform duration-mh-base ease-mh-spring',
+          on ? 'translate-x-5' : 'translate-x-0',
         )}
       />
     </span>

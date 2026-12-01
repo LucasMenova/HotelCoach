@@ -1,17 +1,19 @@
 // Shared role colors + helpers used across /users and /properties.
+// Devolve classes de chip (mh-chip-*, globals.css) — o call-site soma
+// `mh-chip`. Tons Möbius com par claro/escuro já resolvido no CSS.
 
 export type Role = 'owner' | 'manager' | 'staff' | 'guest' | string
 
 export const ROLE_ACCENT: Record<string, string> = {
-  owner: 'text-sage-600 bg-sage-50 border-sage-100',
-  manager: 'text-clay-500 bg-clay-50 border-clay-100',
-  staff: 'text-ink-500 bg-bone-100 border-bone-200',
-  guest: 'text-ink-400 bg-bone-50 border-bone-200',
+  owner: 'mh-chip-ok',
+  manager: 'mh-chip-ink',
+  staff: '',
+  guest: 'mh-chip-muted',
 }
 
 export function roleClass(role: string | null | undefined): string {
-  if (!role) return 'text-ink-400 bg-bone-50 border-bone-200'
-  return ROLE_ACCENT[role] ?? 'text-ink-400 bg-bone-50 border-bone-200'
+  if (!role) return 'mh-chip-muted'
+  return ROLE_ACCENT[role] ?? 'mh-chip-muted'
 }
 
 // Two initials, first letter of first word + first of last word.

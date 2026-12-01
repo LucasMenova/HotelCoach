@@ -13,7 +13,19 @@ export const supabase = createBrowserClient(supabaseUrl, supabasePublishableKey)
 // scripts). Reads SUPABASE_SECRET_KEY at call time so it never leaks into
 // the client bundle.
 export function getServiceClient() {
-  const secretKey = process.env.SUPABASE_SECRET_KEY
+  // SUPABASE_SERVICE_ROLE_KEY é o nome clássico do painel Supabase/Vercel;
+  // aceitamos ambos para não quebrar deploys que usam um ou outro.
+  const secretKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!secretKey) throw new Error('SUPABASE_SECRET_KEY not configured')
-  return createClient(supabaseUrl, secretKey)
+  return createClient(supabaseUrl, secretKey, { global: { fetch: noStoreFetch } })
+}
+
+// O Next 14 aplica o Data Cache a todo fetch feito dentro de Route Handler
+// que só exporta GET — inclusive os POST do supabase-js (RPC) — mesmo com
+// `dynamic = 'force-dynamic'`. Sem isto, a 2ª requisição recebia a resposta
+// guardada da 1ª: chave de API revogada continuava autenticando, contador de
+// rate limit não andava, crons GET não executavam de novo e o portal do
+// hóspede mostrava saldo antigo. Achado QA 2026-12 (docs/qa/).
+export function noStoreFetch(input: RequestInfo | URL, init?: RequestInit) {
+  return fetch(input, { ...init, cache: 'no-store' })
 }

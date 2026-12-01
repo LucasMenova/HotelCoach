@@ -1,18 +1,16 @@
 'use client'
 
-// Sidebar — brand v2 (light).
-// Was: dark chrome (bg-ink-600, white-on-ink). Now: bone-50 surface with
-// ink text and sage-500 active state. Matches the admin app's sidebar
-// treatment and the brand book §2 "editorial, calmo, disciplinado".
-//
-// Structure is unchanged from v1 — property switcher, user row, nav
-// items grouped by role, footer with language + theme. Only tokens +
-// Logo swap + emoji removal.
+// Sidebar — Mobius Hotel · trilho de vidro flutuante.
+// Painel liquid glass destacado da borda (12px), indicador ativo que
+// desliza entre os itens (Framer Motion layoutId) e ponto ember no item
+// atual. Estrutura (busca, nav por role, usuário, idioma/tema) mantida.
 
 import { useState } from 'react'
+import { motion } from 'framer-motion'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LogOut, ChevronDown, Globe, Sun, Moon } from 'lucide-react'
+import { LogOut, ChevronDown, Globe, Sun, Moon, Sparkles } from 'lucide-react'
+import { useFx } from '@/components/fx/FxProvider'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme, languageLabels, type Language } from '@/contexts/ThemeContext'
 import { cn } from '@/lib/utils'
@@ -32,26 +30,41 @@ function NavLink({ item }: { item: NavItem }) {
   return (
     <Link
       href={item.href}
+      aria-current={active ? 'page' : undefined}
       className={cn(
-        'relative flex items-center gap-3 px-3 py-2.5 rounded-cc-md text-sm font-medium',
-        'transition duration-cc-fast ease-cc-out',
+        'group relative flex items-center gap-3 px-3 py-2.5 rounded-full text-[13.5px] font-medium',
+        'transition-colors duration-mh-fast ease-mh',
         active
-          ? 'bg-white dark:bg-sage-500/20 text-sage-600 dark:text-sage-200 shadow-cc-xs'
-          : 'text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-white/60 dark:hover:bg-ink-500/50',
+          ? 'text-ink-700 dark:text-bone-50'
+          : 'text-ink-400 dark:text-bone-300 hover:text-ink-700 dark:hover:text-bone-50',
       )}
     >
       {active ? (
+        <motion.span
+          layoutId="mh-nav-pill"
+          aria-hidden
+          className="absolute inset-0 rounded-full mh-nav-pill"
+          transition={{ type: 'spring', stiffness: 420, damping: 34, mass: 0.7 }}
+        />
+      ) : (
         <span
           aria-hidden
-          className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-sage-500 dark:bg-sage-300"
+          className="absolute inset-0 rounded-full opacity-0 transition-opacity duration-mh-fast group-hover:opacity-100 mh-nav-hover"
         />
-      ) : null}
-      <span className={cn('flex-shrink-0', active ? 'text-sage-500 dark:text-sage-200' : 'text-ink-300 dark:text-bone-400')}>
+      )}
+      <span
+        className={cn(
+          'relative flex-shrink-0 transition-transform duration-mh-base ease-mh-spring group-hover:scale-110',
+          active ? 'text-sage-500 dark:text-sage-300' : 'text-ink-300 dark:text-bone-400',
+        )}
+      >
         {item.icon}
       </span>
-      <span className="flex-1">{item.label}</span>
+      <span className="relative flex-1 truncate">{item.label}</span>
       {item.badge && item.badge > 0 ? (
-        <span className="cc-badge-alert">{item.badge}</span>
+        <span className="relative cc-badge-alert">{item.badge}</span>
+      ) : active ? (
+        <span aria-hidden className="relative h-1.5 w-1.5 rounded-full bg-clay-400 shadow-[0_0_10px_rgba(217,98,28,0.8)]" />
       ) : null}
     </Link>
   )
@@ -65,6 +78,7 @@ export default function Sidebar() {
   const { currentUser, logout } = useAuth()
   const { t, theme, toggleTheme, language, setLanguage } = useTheme()
   const { ownerNav, managerNav, staffNav } = useNavItems()
+  const { preference, setPreference } = useFx()
   const [showLangPicker, setShowLangPicker] = useState(false)
   const langShort: Record<Language, string> = { 'pt-BR': 'PT', en: 'EN', es: 'ES' }
 
@@ -76,12 +90,14 @@ export default function Sidebar() {
   const roleLabel = t(`role.${currentUser.role}`)
 
   return (
-    <aside className="hidden md:flex flex-col w-64 h-screen bg-sage-50 dark:bg-ink-600 border-r border-cc-border dark:border-ink-500 fixed left-0 top-0 z-30">
-      {/* Brand lockup — descritor "Hotels" diferencia da solução residencial.
-          Single-tenant: cada hotel só vê seus próprios dados, sem switcher. */}
-      <div className="h-20 flex items-center px-5 border-b border-cc-border dark:border-ink-500 shrink-0">
-        <Logo size="md" descriptor="Hotels" />
+    <aside className="hidden md:flex flex-col w-[232px] fixed left-3 top-3 bottom-3 z-30 mh-rail">
+      {/* Lockup Möbius Hotel — single-tenant, sem switcher. */}
+      <div className="h-[76px] flex items-center px-5 shrink-0">
+        <Link href="/" aria-label="Mobius Hotel" className="rounded-full">
+          <Logo size="md" descriptor="Hotel" animated />
+        </Link>
       </div>
+      <div className="mx-5 cc-rule" />
 
       {/* Busca de módulos com dropdown inline */}
       <div className="px-3 pt-3 shrink-0">
@@ -89,19 +105,20 @@ export default function Sidebar() {
       </div>
 
       {/* Nav (ocupa o meio inteiro) */}
-      <nav className="flex-1 px-3 py-3 overflow-y-auto space-y-0.5">
+      <nav className="flex-1 px-2.5 py-3 overflow-y-auto space-y-0.5">
         {navItems.map((item) => (
           <NavLink key={item.href} item={item} />
         ))}
       </nav>
 
       {/* Footer — user card + controles compactos */}
-      <div className="px-3 py-3 border-t border-cc-border dark:border-ink-500 space-y-0.5">
+      <div className="mx-5 cc-rule" />
+      <div className="px-2.5 py-3 space-y-0.5">
 
         {/* User card — discreto, leva pro /settings ao clicar */}
         <Link
           href="/settings"
-          className="flex items-center gap-3 px-2 py-2 rounded-cc-md hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast mb-1"
+          className="flex items-center gap-3 px-2 py-2 rounded-full hover:bg-white/40 dark:hover:bg-white/5 transition duration-cc-fast mb-1"
         >
           {currentUser.avatar ? (
             <img
@@ -110,7 +127,7 @@ export default function Sidebar() {
               className="w-8 h-8 rounded-full object-cover ring-1 ring-sage-200 shrink-0"
             />
           ) : (
-            <div className="w-8 h-8 rounded-full bg-sage-500 flex items-center justify-center text-white text-xs font-medium shrink-0">
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-sage-400 to-ink-700 flex items-center justify-center text-bone-50 text-xs font-medium shrink-0 ring-1 ring-white/50">
               {currentUser.name.charAt(0)}
             </div>
           )}
@@ -125,7 +142,7 @@ export default function Sidebar() {
         <div className="relative flex items-center gap-2 mb-1 px-1">
           <button
             onClick={() => setShowLangPicker(!showLangPicker)}
-            className="flex-1 flex items-center gap-2 px-2.5 py-2 rounded-cc-md text-xs font-medium text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
+            className="flex-1 flex items-center gap-2 px-2.5 py-2 rounded-full text-xs font-medium text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
             aria-label="Language"
           >
             <Globe size={14} strokeWidth={1.5} className="text-ink-300 dark:text-bone-400 flex-shrink-0" />
@@ -140,8 +157,19 @@ export default function Sidebar() {
             />
           </button>
           <button
+            onClick={() => setPreference(preference === 'lite' ? 'full' : 'lite')}
+            className={cn(
+              'p-2 rounded-full transition duration-cc-fast hover:bg-white/40 dark:hover:bg-white/5',
+              preference === 'lite' ? 'text-ink-300 dark:text-bone-400' : 'text-clay-500 dark:text-clay-300',
+            )}
+            aria-label={preference === 'lite' ? 'Ativar efeitos visuais completos' : 'Usar efeitos visuais leves'}
+            title={preference === 'lite' ? 'Efeitos leves' : 'Efeitos completos'}
+          >
+            <Sparkles size={16} strokeWidth={1.5} />
+          </button>
+          <button
             onClick={toggleTheme}
-            className="p-2 rounded-cc-md text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
+            className="p-2 rounded-full text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
           >
@@ -153,7 +181,7 @@ export default function Sidebar() {
           </button>
 
           {showLangPicker && (
-            <div className="absolute bottom-full left-0 right-0 mb-2 bg-white dark:bg-ink-600 border border-cc-border dark:border-ink-500 rounded-cc-md shadow-cc-md overflow-hidden z-40">
+            <div className="absolute bottom-full left-0 right-0 mb-2 glass-strong overflow-hidden z-40 animate-scale-in">
               {(Object.keys(languageLabels) as Language[]).map((lang) => (
                 <button
                   key={lang}
@@ -181,7 +209,7 @@ export default function Sidebar() {
 
         <button
           onClick={logout}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-cc-md text-sm font-medium text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-full text-sm font-medium text-ink-400 dark:text-bone-300 hover:text-ink-600 dark:hover:text-bone-50 hover:bg-bone-100 dark:hover:bg-ink-500/50 transition duration-cc-fast"
         >
           <LogOut size={18} strokeWidth={1.5} className="text-ink-300 dark:text-bone-400" />
           <span>{t('nav.logout')}</span>

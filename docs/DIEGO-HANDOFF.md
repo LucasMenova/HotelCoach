@@ -1,8 +1,8 @@
-# Diego · onboarding completo no Domus Hotel
+# Diego · onboarding completo no Mobius Hotel
 
 **Versão 1.1** · atualizado em 02/06/2026
 
-Oi Diego, bem-vindo ao Domus Hotel. Este doc é tudo que você precisa
+Oi Diego, bem-vindo ao Mobius Hotel. Este doc é tudo que você precisa
 pra começar a contribuir de fato — código, banco, deploy.
 
 **Status do projeto:** 104 migrations · ~70k LOC · ~120 páginas ·
@@ -337,4 +337,4 @@ Pega 1 ou 2 desses primeiros pra entrar no fluxo.
 
 **Bem-vindo ao projeto. Qualquer dúvida que não estiver aqui — pergunta ao Lucas ou consulta o CLAUDE.md.**
 
-— equipe Domus · 15/05/2026
+— equipe Mobius Hotel · 15/05/2026

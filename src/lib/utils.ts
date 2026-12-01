@@ -59,7 +59,7 @@ export function getBcpLocale(language: Language): string {
  *
  * Resolution chain:
  *   1. localStorage 'hotel-coach-lang' (set pelo ThemeContext)
- *   2. fallback 'pt-BR' (idioma default Domus)
+ *   2. fallback 'pt-BR' (idioma default Mobius Hotel)
  *
  * Server-side (typeof window === 'undefined') sempre devolve 'pt-BR'.
  */

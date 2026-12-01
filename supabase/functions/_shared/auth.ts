@@ -43,9 +43,14 @@ export async function requireAuth(req: Request, propertyHint?: string): Promise<
     role: m.role,
   }))
 
-  const activeProperty = propertyHint && membershipList.some(m => m.propertyId === propertyHint)
-    ? propertyHint
-    : membershipList[0]?.propertyId || null
+  // Propriedade pedida e não pertencente ao usuário → 403. Antes caía na
+  // primeira membership e o handler gravava no propertyId cru do corpo/URL
+  // com o papel de outro hotel (IDOR entre hotéis — audit 07/06 #4 e #9).
+  if (propertyHint && !membershipList.some(m => m.propertyId === propertyHint)) {
+    throw new AuthError('Forbidden: not a member of this property', 403)
+  }
+
+  const activeProperty = propertyHint || membershipList[0]?.propertyId || null
 
   const activeRole = activeProperty
     ? (membershipList.find(m => m.propertyId === activeProperty)?.role as AuthContext['role'])

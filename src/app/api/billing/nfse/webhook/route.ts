@@ -1,17 +1,27 @@
 /**
- * POST /api/billing/nfse/webhook
- *
- * Endpoint que o provedor fiscal chama quando NFS-e muda de status
- * (issued | cancelled | error). STUB — Sprint 4C.
- *
- * Quando ligado:
- *   - Validará assinatura HMAC do provedor (header X-Signature).
- *   - Atualizará fiscal_invoices.status / pdf_url / xml_url / nf_number.
- *   - Emitirá event_log: invoice.issued | invoice.cancelled | invoice.error.
+ * POST /api/billing/nfse/webhook — rota legada. Prefira
+ * /api/fiscal/webhook/focus_nfe ou /api/fiscal/webhook/plugnotas.
+ * Detecta o provedor pelo formato do payload e delega.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { handleFiscalWebhook } from '@/lib/integrations/fiscal/service.server'
 
-export async function POST(_request: NextRequest) {
-  // Sem provedor: aceita silenciosamente pra evitar retry storm em testes.
-  return NextResponse.json({ ok: true, ignored: 'provider_not_configured' }, { status: 200 })
+export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
+
+export async function POST(request: NextRequest) {
+  let payload: Record<string, unknown> = {}
+  try {
+    payload = await request.json()
+  } catch {
+    return NextResponse.json({ ok: true, ignored: 'invalid_body' })
+  }
+  const provider = 'idIntegracao' in payload || 'documents' in payload ? 'plugnotas' : 'focus_nfe'
+  try {
+    const res = await handleFiscalWebhook(provider, payload)
+    return NextResponse.json({ ok: true, ...res })
+  } catch (err) {
+    console.error('[fiscal] legacy webhook failed', err)
+    return NextResponse.json({ ok: true, handled: false })
+  }
 }

@@ -8,15 +8,15 @@ import {
 } from '@/components/legal/LegalLayout'
 
 /**
- * /privacy — Política de Privacidade renderizada com brand DOMUS.
+ * /privacy — Política de Privacidade renderizada com brand Mobius Hotel.
  *
  * Conteúdo canônico está em `docs/LGPD/POLITICA_PRIVACIDADE.md`. Esta
  * página é a versão para o usuário final. Mudanças devem ser feitas
  * primeiro no Markdown (arquivo controlado) e depois replicadas aqui.
  */
 export const metadata = {
-  title: 'Política de Privacidade · Domus Hotel',
-  description: 'Como a Menova trata dados pessoais no Domus Hotel.',
+  title: 'Política de Privacidade · Mobius Hotel',
+  description: 'Como a Menova trata dados pessoais no Mobius Hotel.',
 }
 
 const toc = [
@@ -41,14 +41,14 @@ export default function PrivacyPage() {
   return (
     <LegalLayout
       title="Política de Privacidade"
-      subtitle="como a Menova trata dados pessoais no Domus Hotel"
+      subtitle="como a Menova trata dados pessoais no Mobius Hotel"
       version="1.0"
       effectiveDate="15/05/2026"
       toc={toc}
     >
       <LegalSection id="identificacao" title="Identificação do controlador">
         <LegalParagraph>
-          A <strong>Menova Tecnologia Ltda.</strong> opera o Domus Hotel,
+          A <strong>Menova Tecnologia Ltda.</strong> opera o Mobius Hotel,
           plataforma de gestão hoteleira (hospitality OS) destinada a boutique
           hotels. Esta Política descreve o tratamento de dados pessoais que
           realizamos enquanto controladora (do colaborador que opera o sistema)

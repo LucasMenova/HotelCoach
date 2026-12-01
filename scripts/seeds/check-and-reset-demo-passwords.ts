@@ -29,7 +29,12 @@ try {
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const SERVICE_KEY = process.env.SUPABASE_SECRET_KEY!
-const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'demo-casa-coach-2026'
+// Sem fallback: a senha antiga está no histórico do git e foi rotacionada.
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? ''
+if (!DEMO_PASSWORD) {
+  console.error('Missing DEMO_PASSWORD')
+  process.exit(1)
+}
 
 const supabase = createClient(SUPABASE_URL, SERVICE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },

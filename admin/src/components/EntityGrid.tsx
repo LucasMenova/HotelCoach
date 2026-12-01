@@ -119,12 +119,12 @@ export function EntityGrid({
           <Search
             size={13}
             strokeWidth={1.5}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-bone-400"
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-300 pointer-events-none z-10"
           />
           <input
             value={searchDraft}
             onChange={(e) => setSearchDraft(e.target.value)}
-            className="cc-input pl-9"
+            className="cc-input !pl-9 !rounded-full"
             placeholder="Buscar em todas as colunas de texto…"
           />
         </div>
@@ -132,7 +132,7 @@ export function EntityGrid({
         <select
           value={pageSize}
           onChange={(e) => pushParams({ pageSize: e.target.value, page: '1' })}
-          className="cc-input max-w-[120px]"
+          className="cc-input !rounded-full max-w-[140px]"
         >
           {[25, 50, 100, 200].map((n) => (
             <option key={n} value={n}>
@@ -142,7 +142,7 @@ export function EntityGrid({
         </select>
 
         {metadata?.pii ? (
-          <span className="cc-badge-attention inline-flex items-center gap-1.5">
+          <span className="mh-chip mh-chip-warn">
             <ShieldAlert size={12} strokeWidth={1.5} />
             contém PII
           </span>
@@ -150,11 +150,11 @@ export function EntityGrid({
 
         <a
           href={exportUrl}
-          className="cc-btn-ghost ml-auto"
+          className="cc-btn-secondary ml-auto"
           title="Exportar CSV com filtros aplicados (até 10 000 linhas)"
         >
-          <Download size={13} strokeWidth={1.5} />
-          Export CSV
+          <Download size={14} strokeWidth={1.5} />
+          Exportar CSV
         </a>
       </div>
 
@@ -163,23 +163,27 @@ export function EntityGrid({
         <div className="overflow-x-auto">
           <table className="w-full text-[12.5px]">
             <thead>
-              <tr className="border-b border-cc-border bg-bone-50">
+              <tr className="mh-thead">
                 <th className="w-8" />
                 {displayCols.map((col) => {
                   const isSorted = sort === col
                   return (
                     <th
                       key={col}
-                      className="text-left px-3 py-2.5 cc-kicker cursor-pointer hover:text-ink-600 select-none"
+                      className={clsx(
+                        'text-left px-3 py-2.5 cc-kicker cursor-pointer hover:!text-ink-700 select-none transition-colors',
+                        isSorted && '!text-ink-700',
+                      )}
                       onClick={() => handleSort(col)}
+                      aria-sort={isSorted ? (dir === 'desc' ? 'descending' : 'ascending') : undefined}
                     >
                       <span className="inline-flex items-center gap-1">
                         {col}
                         {isSorted ? (
                           dir === 'desc' ? (
-                            <ArrowDown size={10} strokeWidth={1.5} />
+                            <ArrowDown size={11} strokeWidth={1.5} className="text-sage-500" />
                           ) : (
-                            <ArrowUp size={10} strokeWidth={1.5} />
+                            <ArrowUp size={11} strokeWidth={1.5} className="text-sage-500" />
                           )
                         ) : null}
                       </span>
@@ -195,13 +199,11 @@ export function EntityGrid({
                     colSpan={displayCols.length + 1}
                     className="px-5 py-12 text-center"
                   >
-                    <p className="font-display text-[20px] italic text-ink-500 mb-1">
-                      Nada por aqui ainda.
+                    <p className="font-display text-[20px] text-ink-700 mb-1">
+                      {search ? 'Nada bate com o filtro.' : 'Tabela vazia.'}
                     </p>
-                    <p className="text-[12px] text-cc-text-muted">
-                      {search
-                        ? 'Nenhuma linha bate com o filtro atual.'
-                        : 'Tabela vazia.'}
+                    <p className="mono-label">
+                      {search ? `busca · ${search}` : `${table} · 0 linhas`}
                     </p>
                   </td>
                 </tr>
@@ -228,10 +230,10 @@ export function EntityGrid({
       </div>
 
       {/* Pagination */}
-      <div className="flex items-center justify-between text-[11.5px] font-mono text-bone-500">
+      <div className="flex items-center justify-between text-[11.5px] font-mono text-ink-400">
         <span>
           {from}–{to} de{' '}
-          <span className="text-ink-500">{totalRows.toLocaleString('pt-BR')}</span>
+          <span className="text-ink-700">{totalRows.toLocaleString('pt-BR')}</span>
         </span>
         <div className="flex items-center gap-2">
           <button
@@ -241,8 +243,8 @@ export function EntityGrid({
           >
             Anterior
           </button>
-          <span className="px-2">
-            página {page} / {totalPages}
+          <span className="px-2 tabular-nums">
+            {page} / {totalPages}
           </span>
           <button
             className="cc-btn-ghost disabled:opacity-40 disabled:cursor-not-allowed"
@@ -274,14 +276,14 @@ function EntityRow({
 }) {
   return (
     <>
-      <tr className="hover:bg-bone-50/60 transition duration-cc-fast cursor-pointer" onClick={onToggle}>
+      <tr className={clsx('mh-row cursor-pointer', isOpen && 'mh-selected')} onClick={onToggle}>
         <td className="pl-3 py-2.5 align-top">
           <ChevronRight
             size={13}
             strokeWidth={1.5}
             className={clsx(
-              'text-bone-400 transition duration-cc-fast',
-              isOpen && 'rotate-90',
+              'text-ink-300 transition-transform duration-mh-fast ease-mh',
+              isOpen && 'rotate-90 text-sage-500',
             )}
           />
         </td>
@@ -293,15 +295,15 @@ function EntityRow({
       </tr>
       {isOpen ? (
         <tr>
-          <td colSpan={displayCols.length + 1} className="bg-bone-50 border-t border-cc-border px-5 py-5">
+          <td colSpan={displayCols.length + 1} className="mh-selected border-t border-cc-border px-5 py-5">
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
               {columns.map((c) => (
                 <div key={c.column_name}>
                   <div className="cc-kicker mb-1">{c.column_name}</div>
-                  <div className="text-[12px] font-mono text-ink-500 break-all">
+                  <div className="text-[12px] font-mono text-ink-600 break-all">
                     <CellValue value={row[c.column_name]} full />
                   </div>
-                  <div className="text-[10px] font-mono text-bone-400 mt-0.5">
+                  <div className="text-[10px] font-mono text-ink-300 mt-0.5">
                     {c.data_type}
                     {c.is_primary_key ? ' · pk' : ''}
                     {c.is_nullable ? '' : ' · not null'}
@@ -310,8 +312,8 @@ function EntityRow({
               ))}
             </div>
             <details>
-              <summary className="cursor-pointer cc-kicker mb-2">raw JSON</summary>
-              <pre className="font-mono text-[11.5px] leading-relaxed bg-white border border-cc-border rounded-cc-sm p-4 overflow-auto max-h-96 text-ink-500">
+              <summary className="cursor-pointer cc-kicker mb-2 hover:!text-ink-700">JSON cru</summary>
+              <pre className="mh-code p-4 overflow-auto max-h-96">
                 {JSON.stringify(row, null, 2)}
               </pre>
             </details>
@@ -324,22 +326,19 @@ function EntityRow({
 
 function CellValue({ value, full }: { value: unknown; full?: boolean }) {
   if (value === null || value === undefined) {
-    return <span className="text-bone-400 italic">—</span>
+    return <span className="text-ink-300">—</span>
   }
   if (typeof value === 'boolean') {
     return (
       <span
-        className={clsx(
-          'font-mono text-[11px] px-1.5 py-0.5 rounded',
-          value ? 'bg-sage-50 text-sage-600' : 'bg-bone-50 text-bone-500',
-        )}
+        className={clsx('mh-chip', value ? 'mh-chip-ok' : 'mh-chip-muted')}
       >
         {String(value)}
       </span>
     )
   }
   if (typeof value === 'number') {
-    return <span className="font-mono tabular-nums text-ink-500">{value.toLocaleString('pt-BR')}</span>
+    return <span className="font-mono tabular-nums text-ink-700">{value.toLocaleString('pt-BR')}</span>
   }
   if (typeof value === 'string') {
     // ISO timestamp detection
@@ -347,7 +346,7 @@ function CellValue({ value, full }: { value: unknown; full?: boolean }) {
       try {
         const d = new Date(value)
         return (
-          <span className="font-mono text-ink-500" title={d.toISOString()}>
+          <span className="font-mono text-ink-600 whitespace-nowrap" title={d.toISOString()}>
             {d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
           </span>
         )
@@ -356,10 +355,10 @@ function CellValue({ value, full }: { value: unknown; full?: boolean }) {
       }
     }
     const truncated = !full && value.length > 64 ? value.slice(0, 64) + '…' : value
-    return <span className="text-ink-500">{truncated}</span>
+    return <span className="text-ink-700">{truncated}</span>
   }
   // Object / array — JSON stringify
   const json = JSON.stringify(value)
   const truncated = !full && json.length > 80 ? json.slice(0, 80) + '…' : json
-  return <span className="font-mono text-[11.5px] text-ink-500">{truncated}</span>
+  return <span className="font-mono text-[11.5px] text-ink-400">{truncated}</span>
 }

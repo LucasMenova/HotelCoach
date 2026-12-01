@@ -2,7 +2,7 @@
 // ──────────────────────────────────────────────────────────────────────
 // SMOKE COMPLETO · DOMUS HOTEL · 14 CAMADAS
 //
-// Adaptado de tests/e2e/smoke-complete.mjs do Domus Casa (50 camadas).
+// Adaptado de tests/e2e/smoke-complete.mjs do Mobius Hotel Casa (50 camadas).
 // As 14 escolhidas são as que fazem sentido no escopo Hotel hoje (sem
 // Nanda, sem wellness vera, sem futucador — coisas Casa-específicas).
 //

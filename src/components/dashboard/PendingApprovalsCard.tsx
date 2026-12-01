@@ -1,15 +1,16 @@
-// PendingApprovalsCard — the one block on owner home that actually
-// requires action. Replaces the old 2-column ApprovalCard grid.
+// PendingApprovalsCard — o único bloco da home do dono que exige ação.
 //
-// Shows up to 3 pending approvals as compact rows (icon + item + amount),
-// the total R$, and a single "Revisar todas" primary CTA that goes to
-// /owner/approvals where the owner can approve/reject with details.
+// Mostra até 3 aprovações pendentes em linhas compactas (ícone + item +
+// valor), o total em R$ e um único CTA "Revisar todas" para
+// /owner/approvals, onde o dono decide com justificativa, fotos e
+// contexto de orçamento.
 //
-// Design call: we REMOVED per-row approve/reject buttons here. The
-// audit said "owner home creates anxiety" — giving ambient authority
-// without context (just a line item + R$) leads to rubber-stamping.
-// All real decisions move to /owner/approvals which shows justification,
-// photos, historical budget context, etc.
+// Decisão de desenho: SEM aprovar/rejeitar por linha aqui. Autoridade sem
+// contexto (só item + R$) leva a carimbar no automático. Toda decisão real
+// acontece em /owner/approvals.
+//
+// Visual: `cc-card-agora` (vidro verdigris com régua de marca) — trabalho
+// vivo. CTA em ember líquido: a ação primária da tela.
 
 import Link from 'next/link'
 import { DollarSign, ChevronRight } from 'lucide-react'
@@ -29,64 +30,56 @@ export function PendingApprovalsCard({ approvals, total, lastUpdatedLabel }: Pro
   const extra = approvals.length - shown.length
 
   return (
-    <section
-      aria-labelledby="pending-approvals-title"
-      className="rounded-cc-lg border-2 border-sage-200 bg-sage-50 p-6"
-    >
+    <section aria-labelledby="pending-approvals-title" className="cc-card-agora p-6">
       <div className="flex items-baseline justify-between gap-3 mb-4 flex-wrap">
         <div>
-          <p className="cc-kicker text-sage-600 mb-1">{t('owner.pendingApprovals')}</p>
+          <p className="kicker mb-1.5"><span className="text-sage-600">{t('owner.pendingApprovals')}</span></p>
           <h2
             id="pending-approvals-title"
-            className="font-display text-ink-700 text-[22px] leading-tight"
+            className="font-display text-ink-700 text-[24px] leading-tight tracking-[-0.02em]"
           >
             {t('owner.pendingApprovals.title')
               .replace('{count}', approvals.length.toString())
               .replace('{total}', formatCurrency(total))}
-            <em className="text-clay-300 not-italic">.</em>
+            <em className="text-clay-400 not-italic">.</em>
           </h2>
         </div>
       </div>
 
-      <ul className="divide-y divide-sage-100">
+      <ul className="divide-y divide-sage-200/50">
         {shown.map((a) => (
-          <li key={a.id} className="py-2.5 flex items-center gap-3">
-            <span className="w-8 h-8 rounded-full bg-sage-100 flex items-center justify-center shrink-0">
+          <li key={a.id} className="py-3 flex items-center gap-3">
+            <span className="w-9 h-9 rounded-full bg-sage-100 border border-sage-200 flex items-center justify-center shrink-0">
               <DollarSign size={14} strokeWidth={1.5} className="text-sage-600" />
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block text-[13.5px] text-ink-600 font-medium truncate">
+              <span className="block text-[13.5px] text-ink-700 font-medium truncate">
                 {a.item}
               </span>
               {a.supplierName ? (
-                <span className="block text-[11px] text-cc-text-muted truncate">
+                <span className="block text-[11.5px] text-ink-400 truncate">
                   {a.supplierName}
                 </span>
               ) : null}
             </span>
-            <span className="font-mono text-[12.5px] text-ink-500 tabular-nums shrink-0">
+            <span className="font-mono text-[12.5px] text-ink-600 tabular-nums shrink-0">
               {formatCurrency(a.amount)}
             </span>
           </li>
         ))}
         {extra > 0 ? (
-          <li className="py-2 text-[11.5px] text-cc-text-muted italic">
+          <li className="py-2.5 mono-label">
             + {extra} {extra === 1 ? t('owner.moreApproval') : t('owner.moreApprovals')}
           </li>
         ) : null}
       </ul>
 
       <div className="mt-5 flex items-center justify-between gap-3 flex-wrap">
-        <Link
-          href="/owner/approvals"
-          className="cc-btn-primary !bg-sage-600 hover:!bg-sage-500 inline-flex items-center gap-1.5"
-        >
+        <Link href="/owner/approvals" className="group cc-btn-primary">
           {t('owner.pendingApprovals.cta')}
-          <ChevronRight size={13} strokeWidth={1.5} />
+          <ChevronRight size={14} strokeWidth={1.5} className="transition-transform duration-mh-fast ease-mh group-hover:translate-x-0.5" />
         </Link>
-        {lastUpdatedLabel ? (
-          <span className="font-mono text-[10.5px] text-sage-600/80">{lastUpdatedLabel}</span>
-        ) : null}
+        {lastUpdatedLabel ? <span className="mono-label">{lastUpdatedLabel}</span> : null}
       </div>
     </section>
   )

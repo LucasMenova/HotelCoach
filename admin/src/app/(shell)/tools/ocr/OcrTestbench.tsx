@@ -96,8 +96,8 @@ export function OcrTestbench() {
           onDragLeave={() => setDragOver(false)}
           onDrop={onDrop}
           onClick={() => inputRef.current?.click()}
-          className={`cc-card p-6 cursor-pointer transition border-2 border-dashed ${
-            dragOver ? 'border-sage-500 bg-sage-50/40' : 'border-bone-200'
+          className={`cc-card p-6 cursor-pointer !border-2 !border-dashed ${
+            dragOver ? '!border-sage-400 !bg-sage-500/10' : '!border-bone-300 hover:!border-sage-300'
           } flex flex-col items-center justify-center text-center min-h-[240px]`}
         >
           {preview ? (
@@ -106,25 +106,28 @@ export function OcrTestbench() {
               <img
                 src={preview}
                 alt="preview"
-                className="max-h-56 w-full object-contain rounded"
+                className="max-h-56 w-full object-contain rounded-[12px]"
               />
               <button
                 onClick={(e) => {
                   e.stopPropagation()
                   reset()
                 }}
-                className="absolute top-1 right-1 bg-ink-700/70 text-bone-50 rounded-full p-1 hover:bg-ink-700"
+                className="absolute top-1.5 right-1.5 bg-ink-700/75 text-bone-50 rounded-full p-1.5 hover:bg-ink-700 transition-colors"
+                aria-label="Remover imagem"
               >
                 <X size={12} strokeWidth={1.5} />
               </button>
             </div>
           ) : (
             <>
-              <Upload size={28} strokeWidth={1.5} className="text-bone-400 mb-3" />
-              <p className="font-display text-[16px] italic text-ink-700 mb-1">
-                Arrasta ou clique.
+              <span className="w-12 h-12 rounded-full glass-subtle flex items-center justify-center mb-3">
+                <Upload size={20} strokeWidth={1.5} className="text-sage-500" />
+              </span>
+              <p className="font-display text-[18px] text-ink-700 mb-1">
+                Arraste ou clique<em className="text-clay-400 not-italic">.</em>
               </p>
-              <p className="text-[11.5px] text-cc-text-muted leading-relaxed max-w-[220px]">
+              <p className="text-[11.5px] text-ink-400 leading-relaxed max-w-[220px]">
                 JPG, PNG ou WebP · até 5 MB. Envia pro Claude Vision e mostra o JSON
                 estruturado abaixo.
               </p>
@@ -139,7 +142,7 @@ export function OcrTestbench() {
           className="hidden"
         />
         {pending ? (
-          <p className="mt-3 text-[11.5px] font-mono text-bone-500 inline-flex items-center gap-2">
+          <p className="mt-3 text-[11.5px] font-mono text-ink-400 inline-flex items-center gap-2">
             <Loader2 size={11} strokeWidth={1.5} className="animate-spin" />
             Chamando Claude Vision…
           </p>
@@ -149,8 +152,8 @@ export function OcrTestbench() {
       {/* Output */}
       <div className="space-y-4 min-w-0">
         {error ? (
-          <div className="cc-card p-5 border-l-4 border-l-clay-500">
-            <p className="cc-kicker text-clay-500 mb-1">erro</p>
+          <div className="cc-card mh-edge-alert p-5 pl-6" role="alert">
+            <p className="cc-kicker !text-alert-soft mb-1.5">erro</p>
             <pre className="text-[12px] font-mono text-ink-700 whitespace-pre-wrap leading-relaxed">
               {error}
             </pre>
@@ -162,22 +165,22 @@ export function OcrTestbench() {
             {/* Parsed fields — structured view */}
             <div className="cc-card p-5">
               <div className="flex items-baseline gap-3 mb-4">
-                <FileImage size={13} strokeWidth={1.5} className="text-ink-300" />
+                <FileImage size={14} strokeWidth={1.5} className="text-sage-500 self-center" />
                 <span className="cc-kicker">parsed</span>
                 {parsed?.confidence ? (
                   <span
-                    className={`text-[10.5px] font-mono px-1.5 py-0.5 rounded border ${
+                    className={`mh-chip ${
                       parsed.confidence === 'high'
-                        ? 'text-sage-600 bg-sage-50 border-sage-100'
+                        ? 'mh-chip-ok'
                         : parsed.confidence === 'medium'
-                        ? 'text-clay-400 bg-clay-50 border-clay-100'
-                        : 'text-clay-500 bg-clay-50 border-clay-200'
+                        ? 'mh-chip-warn'
+                        : 'mh-chip-alert'
                     }`}
                   >
                     confidence: {parsed.confidence}
                   </span>
                 ) : null}
-                <span className="ml-auto text-[10.5px] font-mono text-bone-500">
+                <span className="ml-auto text-[10.5px] font-mono text-ink-400 tabular-nums">
                   {result.inputTokens} in · {result.outputTokens} out ·{' '}
                   {result.elapsedMs}ms
                 </span>
@@ -198,7 +201,7 @@ export function OcrTestbench() {
                   <ParsedField label="categoria">{parsed.category ?? '—'}</ParsedField>
                 </div>
               ) : (
-                <p className="text-[12px] text-clay-500 font-mono">
+                <p className="text-[12px] text-alert-soft font-mono">
                   JSON parse falhou: {result.parseError}
                 </p>
               )}
@@ -209,10 +212,10 @@ export function OcrTestbench() {
                   <ul className="space-y-1 text-[12px]">
                     {parsed.items.map((it, i) => (
                       <li key={i} className="flex justify-between">
-                        <span className="text-ink-500">
+                        <span className="text-ink-700">
                           {it.quantity}× {it.name}
                         </span>
-                        <span className="font-mono text-bone-500">
+                        <span className="font-mono text-ink-400 tabular-nums">
                           R$ {it.unit_price.toFixed(2)}
                         </span>
                       </li>
@@ -224,19 +227,18 @@ export function OcrTestbench() {
 
             {/* Raw model response */}
             <details className="cc-card p-5">
-              <summary className="cursor-pointer cc-kicker">
+              <summary className="cursor-pointer cc-kicker hover:!text-ink-700">
                 resposta bruta do modelo ({result.model ?? 'unknown'})
               </summary>
-              <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap mt-3 text-ink-500 max-h-96 overflow-auto">
+              <pre className="mh-code p-4 whitespace-pre-wrap mt-3 max-h-96 overflow-auto">
                 {result.rawResponse}
               </pre>
             </details>
           </>
         ) : !error ? (
           <div className="cc-card p-6 text-center">
-            <p className="text-[13px] text-cc-text-muted italic">
-              Envia uma imagem pra começar.
-            </p>
+            <p className="font-display text-[18px] text-ink-700">Nenhuma imagem ainda.</p>
+            <p className="mono-label mt-1">envie um recibo pra começar</p>
           </div>
         ) : null}
       </div>
@@ -254,7 +256,7 @@ function ParsedField({
   return (
     <div>
       <p className="cc-kicker mb-1">{label}</p>
-      <p className="text-[14px] text-ink-700 font-display italic">{children}</p>
+      <p className="text-[15px] text-ink-700 font-display">{children}</p>
     </div>
   )
 }

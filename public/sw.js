@@ -1,5 +1,5 @@
 /**
- * Domus Service Worker — minimalista por design.
+ * Mobius Hotel Service Worker — minimalista por design.
  *
  * Lições aprendidas: cache aggressive em SW + Next.js + deploys frequentes
  * = bugs de chunks defasados que travam hidratação. Removi todo cache de
@@ -19,7 +19,7 @@
  * watchdog reload, sem flash de jogo.
  */
 
-const SW_VERSION = 'domus-sw-2026-04-27d'
+const SW_VERSION = 'mobius-sw-2026-11-30a'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
@@ -40,7 +40,7 @@ self.addEventListener('activate', (event) => {
 
 // Push notification — Sprint 4B
 self.addEventListener('push', (event) => {
-  let payload = { title: 'Domus', body: 'Nova mensagem.', url: '/' }
+  let payload = { title: 'Mobius Hotel', body: 'Nova mensagem.', url: '/' }
   try {
     if (event.data) payload = { ...payload, ...event.data.json() }
   } catch {
@@ -52,7 +52,7 @@ self.addEventListener('push', (event) => {
       body: payload.body,
       icon: '/icons/icon-192.svg',
       badge: '/icons/icon-192.svg',
-      tag: payload.tag || 'domus-default',
+      tag: payload.tag || 'mobius-default',
       data: { url: payload.url || '/' },
       vibrate: [60, 40, 60],
       requireInteraction: false,

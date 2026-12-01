@@ -12,6 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { isAllowedPushEndpoint } from '@/lib/push-endpoint'
 
 type SubscribeBody = {
   endpoint?: string
@@ -28,6 +29,10 @@ export async function POST(request: NextRequest) {
       { ok: false, error: 'missing_required_fields', required: ['endpoint', 'keys.p256dh', 'keys.auth'] },
       { status: 400 },
     )
+  }
+  // O servidor faz POST nesse endpoint ao enviar push: só serviços de push reais.
+  if (!isAllowedPushEndpoint(body.endpoint)) {
+    return NextResponse.json({ ok: false, error: 'invalid_endpoint' }, { status: 400 })
   }
 
   const cookieStore = cookies()
@@ -51,13 +56,15 @@ export async function POST(request: NextRequest) {
     p_endpoint: body.endpoint,
     p_p256dh: body.keys.p256dh,
     p_auth_secret: body.keys.auth,
-    p_user_agent: body.user_agent ?? request.headers.get('user-agent') ?? null,
+    p_user_agent: (body.user_agent ?? request.headers.get('user-agent') ?? '').slice(0, 300) || null,
   })
 
   if (error || !data?.ok) {
+    if (error) console.error('[push/subscribe]', error.message)
+    const code = typeof data?.error === 'string' ? data.error : 'rpc_failed'
     return NextResponse.json(
-      { ok: false, error: error?.message || data?.error || 'rpc_failed' },
-      { status: 500 },
+      { ok: false, error: code },
+      { status: code === 'invalid_endpoint' || code === 'invalid_keys' ? 400 : 500 },
     )
   }
 

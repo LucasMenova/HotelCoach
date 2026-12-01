@@ -22,7 +22,7 @@
 // grow beyond "row exists in guests" (e.g. check-in timestamp,
 // occupancy_log write), reintroduce the route here.
 
-import { handleCors, json, error } from '../_shared/cors.ts'
+import { handleCors, json, error, withCors, dbError } from '../_shared/cors.ts'
 import { requireAuth, requireRole, AuthError } from '../_shared/auth.ts'
 import { serviceClient } from '../_shared/db.ts'
 import { emitEvent } from '../_shared/events.ts'
@@ -30,7 +30,7 @@ import { emitEvent } from '../_shared/events.ts'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const Deno: any
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withCors(async (req: Request): Promise<Response> => {
   const cors = handleCors(req)
   if (cors) return cors
 
@@ -67,7 +67,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     console.error('[operations] unhandled:', e)
     return error('Internal error', 500)
   }
-})
+}))
 
 function pidFrom(body: Record<string, unknown>): string | null {
   return typeof body.propertyId === 'string' ? body.propertyId
@@ -101,7 +101,7 @@ async function handleCreateTicket(req: Request): Promise<Response> {
   }
   const admin = serviceClient()
   const { data, error: dbErr } = await admin.from('maintenance_tickets').insert(row).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'operations')
 
   await emitEvent({
     type: 'ticket.opened', sourceService: 'operations',
@@ -129,7 +129,7 @@ async function handleResolveTicket(req: Request, id: string): Promise<Response> 
       resolution_notes: body.notes ?? null,
     })
     .eq('id', id).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'operations')
 
   await emitEvent({
     type: 'ticket.resolved', sourceService: 'operations',
@@ -155,7 +155,7 @@ async function handleAssignTicket(req: Request, id: string): Promise<Response> {
     .from('maintenance_tickets')
     .update({ assigned_to: body.assignedTo })
     .eq('id', id).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'operations')
 
   await emitEvent({
     type: 'ticket.assigned', sourceService: 'operations',
@@ -201,7 +201,7 @@ async function handleExecuteChecklist(req: Request): Promise<Response> {
   }
 
   const { error: execErr } = await admin.from('checklist_executions').insert(execution)
-  if (execErr) return error(execErr.message, 500)
+  if (execErr) return dbError(execErr, 'operations')
 
   const items = Array.isArray(template.checklist_items) ? template.checklist_items : []
   if (items.length > 0) {
@@ -237,7 +237,7 @@ async function handleCompleteChecklist(req: Request, id: string): Promise<Respon
     .from('checklist_executions')
     .update({ status: 'completed', completed_at: now, completion_percentage: 100 })
     .eq('id', id).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'operations')
 
   await emitEvent({
     type: 'checklist.completed', sourceService: 'operations',
@@ -322,7 +322,7 @@ async function handleAdjustInventory(req: Request, id: string): Promise<Response
 
   const { data, error: dbErr } = await admin
     .from('inventory_items').update({ current_quantity: newQty, status }).eq('id', id).select().single()
-  if (dbErr) return error(dbErr.message, 500)
+  if (dbErr) return dbError(dbErr, 'operations')
 
   if (newQty <= 0) {
     await emitEvent({

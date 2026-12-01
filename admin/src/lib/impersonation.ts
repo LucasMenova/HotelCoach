@@ -9,7 +9,7 @@
 // shell page. Admin reads / UI is otherwise unchanged.
 //
 // Full session-swap into the main app lives in a later phase — once
-// the main Domus app is wired to real Supabase Auth (today it
+// the main Mobius Hotel app is wired to real Supabase Auth (today it
 // still uses a mock AuthContext). See docs/plans/admin-dashboard.md.
 
 import { cookies } from 'next/headers'

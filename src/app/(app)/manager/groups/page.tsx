@@ -18,6 +18,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Plus, Users, Calendar, X, Save, Briefcase, Heart, Plane, Sparkles, Trash2, Check } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { Reveal } from '@/components/fx/Motion'
+import { EmptyState } from '@/components/shared/EmptyState'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -209,27 +211,30 @@ export default function GroupsPage() {
   }
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="min-h-screen">
       <Header title={tt('nav.groups', 'Grupos')} />
-      <div className="mx-auto max-w-6xl px-6 md:px-10 py-6 space-y-5">
-        <div className="flex items-center justify-between flex-wrap gap-3">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 md:px-10 py-6 md:py-8 space-y-5">
+        <Reveal className="flex items-end justify-between flex-wrap gap-4">
           <div>
-            <h1 className="font-display text-3xl text-ink-700">Grupos & blocos</h1>
-            <p className="text-sm text-ink-500 mt-1">
+            <p className="kicker tabular-nums">
               {blocks.length} {blocks.length === 1 ? 'bloco' : 'blocos'} · casamentos, eventos e tour groups
             </p>
+            <h1 className="font-display text-[34px] md:text-mh-display-l leading-[1.02] tracking-[-0.025em] text-ink-700 mt-2">Grupos & blocos</h1>
           </div>
           <button onClick={startCreate} className="cc-btn-primary">
             <Plus size={16} strokeWidth={1.5} />
             Novo bloco
           </button>
-        </div>
+        </Reveal>
 
         {showForm && (
-          <div className="card-glass p-6 space-y-4 ring-1 ring-clay-300/50">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-xl text-ink-700">Novo bloco de grupo</h3>
-              <button onClick={cancel} className="text-ink-500 hover:text-ink-700">
+          <div className="glass-strong liquid-edge rounded-[28px] p-6 space-y-4 animate-slide-up">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="kicker">Novo</p>
+                <h3 className="font-display text-[22px] leading-tight text-ink-700 mt-1">Novo bloco de grupo</h3>
+              </div>
+              <button onClick={cancel} aria-label="Fechar" className="p-1.5 -mr-1.5 rounded-full text-ink-400 hover:text-ink-700 hover:bg-sage-500/[0.08] transition-colors duration-mh-fast">
                 <X size={18} strokeWidth={1.5} />
               </button>
             </div>
@@ -330,14 +335,14 @@ export default function GroupsPage() {
             </div>
 
             {/* Allocations */}
-            <div className="space-y-2 pt-3 border-t border-bone-300/40">
+            <div className="space-y-2 pt-3 border-t border-bone-200">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-ink-700">
+                <label className="cc-label !mb-0">
                   Alocação por tipo de quarto
                 </label>
                 <button
                   onClick={addAlloc}
-                  className="text-xs text-clay-600 hover:text-clay-700 inline-flex items-center gap-1"
+                  className="tap-press text-xs text-sage-600 hover:text-sage-700 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sage-500/[0.08] transition-colors duration-mh-fast"
                   type="button"
                 >
                   <Plus size={12} strokeWidth={1.5} />
@@ -374,8 +379,9 @@ export default function GroupsPage() {
                   />
                   <button
                     onClick={() => removeAlloc(idx)}
-                    className="p-1.5 text-status-alert hover:bg-status-alert/10 rounded"
+                    className="p-2 rounded-full text-status-alert-text hover:bg-status-alert-soft transition-colors duration-mh-fast"
                     type="button"
+                    aria-label="Remover"
                   >
                     <Trash2 size={14} strokeWidth={1.5} />
                   </button>
@@ -392,8 +398,8 @@ export default function GroupsPage() {
               />
             </Field>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-bone-300/40">
-              <button onClick={cancel} className="px-4 py-2 text-sm text-ink-500 hover:text-ink-700">
+            <div className="flex justify-end gap-2 pt-3 border-t border-bone-200">
+              <button onClick={cancel} className="cc-btn-ghost">
                 Cancelar
               </button>
               <button
@@ -410,14 +416,17 @@ export default function GroupsPage() {
 
         {/* Lista */}
         {loading ? (
-          <div className="card-glass p-12 text-center text-sm text-ink-500">Carregando…</div>
+          <div className="space-y-3" aria-busy="true">
+            <span className="sr-only">Carregando…</span>
+            {[0, 1, 2].map(i => <div key={i} className="h-40 rounded-[20px] skeleton-shimmer bg-bone-200" />)}
+          </div>
         ) : blocks.length === 0 ? (
-          <div className="card-glass p-12 text-center">
-            <Users size={32} strokeWidth={1.5} className="mx-auto text-ink-300 mb-3" />
-            <p className="font-display text-lg text-ink-600 mb-1">Nenhum bloco ativo.</p>
-            <p className="text-sm text-ink-500">
-              Crie blocos pra eventos B2B, casamentos e tour groups.
-            </p>
+          <div className="card-glass">
+            <EmptyState
+              icon={<Users size={22} strokeWidth={1.5} />}
+              title="Nenhum bloco ativo."
+              description="Blocos reúnem eventos B2B, casamentos e tour groups."
+            />
           </div>
         ) : (
           <div className="space-y-3">
@@ -425,32 +434,44 @@ export default function GroupsPage() {
               const Icon = KIND_LABELS[b.kind]?.icon ?? Users
               const statusCfg = STATUS_LABELS[b.status]
               return (
-                <div key={b.id} className="card-glass p-4 hover:ring-1 hover:ring-sage-300/50 transition-all">
+                <div key={b.id} className="card-glass p-4 sm:p-5">
                   <div className="flex items-start justify-between gap-3 flex-wrap">
                     <div className="flex-1 min-w-[280px]">
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <Icon size={16} strokeWidth={1.5} className="text-ink-500" />
-                        <span className="font-mono text-[10px] uppercase tracking-wide bg-bone-200/60 text-ink-700 px-1.5 py-0.5 rounded">
+                      <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                        <span className="w-8 h-8 rounded-full bg-sage-500/[0.08] text-sage-600 flex items-center justify-center flex-shrink-0">
+                          <Icon size={15} strokeWidth={1.5} />
+                        </span>
+                        <h3 className="font-display text-[20px] text-ink-700">{b.name}</h3>
+                        <span className="font-mono text-[10px] uppercase tracking-[0.08em] bg-bone-100 border border-bone-200 text-ink-500 px-2 py-0.5 rounded-full">
                           {b.code}
                         </span>
-                        <h3 className="font-display text-lg text-ink-700">{b.name}</h3>
                         <span className={cn(
-                          'text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded',
-                          statusCfg?.tone === 'attention' && 'text-status-attention bg-status-attention/10',
-                          statusCfg?.tone === 'sage' && 'text-sage-700 bg-sage-100/60',
-                          statusCfg?.tone === 'ink' && 'text-bone-50 bg-ink-700',
-                          statusCfg?.tone === 'alert' && 'text-status-alert bg-status-alert/10',
-                          statusCfg?.tone === 'neutral' && 'text-ink-500 bg-bone-200/60',
+                          'text-[10px] font-medium px-2 py-0.5 rounded-full border',
+                          statusCfg?.tone === 'attention' && 'bg-status-attention-soft text-status-attention-text border-status-attention-border',
+                          statusCfg?.tone === 'sage' && 'bg-status-progress-soft text-status-progress-text border-status-progress-border',
+                          statusCfg?.tone === 'ink' && 'bg-status-ready text-bone-50 border-status-ready',
+                          statusCfg?.tone === 'alert' && 'bg-status-alert-soft text-status-alert-text border-status-alert-border',
+                          statusCfg?.tone === 'neutral' && 'bg-bone-200 text-ink-400 border-bone-300',
                         )}>
                           {statusCfg?.label ?? b.status}
                         </span>
                       </div>
-                      <div className="flex items-center gap-3 text-xs text-ink-500 mb-3">
-                        <span className="inline-flex items-center gap-1">
+                      <div className="flex items-center gap-3 text-xs text-ink-500 mb-3 pl-10">
+                        <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                           <Calendar size={11} strokeWidth={1.5} />
                           {new Date(b.block_start_date).toLocaleDateString(getBcpLocaleNow())} → {new Date(b.block_end_date).toLocaleDateString(getBcpLocaleNow())}
-                          <span className="text-ink-400">· {b.total_nights} noites</span>
+                          <span className="text-ink-400 font-sans">· {b.total_nights} noites</span>
                         </span>
+                      </div>
+                      {/* Pickup — régua de progresso */}
+                      <div className="mb-3 h-1.5 rounded-full bg-bone-200 overflow-hidden" aria-hidden>
+                        <div
+                          className={cn(
+                            'h-full rounded-full transition-[width] duration-mh-slow ease-mh',
+                            b.pickup_pct >= 80 ? 'bg-sage-500' : b.pickup_pct >= 50 ? 'bg-status-attention-dot' : 'bg-clay-400',
+                          )}
+                          style={{ width: `${Math.min(100, Math.max(0, b.pickup_pct))}%` }}
+                        />
                       </div>
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                         <Stat label="Quartos alocados" value={`${b.total_rooms}`} />
@@ -464,7 +485,7 @@ export default function GroupsPage() {
                       {b.status === 'tentative' && (
                         <button
                           onClick={() => confirmBlock(b.id)}
-                          className="text-xs text-sage-700 hover:text-sage-800 inline-flex items-center gap-1 px-2 py-1"
+                          className="cc-btn-secondary !px-3 !py-1.5 !text-xs inline-flex items-center gap-1"
                         >
                           <Check size={12} strokeWidth={1.5} />
                           Confirmar
@@ -473,7 +494,7 @@ export default function GroupsPage() {
                       {!['cancelled', 'departed'].includes(b.status) && (
                         <button
                           onClick={() => cancelBlock(b.id)}
-                          className="text-xs text-status-alert hover:text-status-alert-text inline-flex items-center gap-1 px-2 py-1"
+                          className="cc-btn-ghost !px-3 !py-1.5 !text-xs inline-flex items-center gap-1 !text-status-alert-text hover:!bg-status-alert-soft"
                         >
                           <X size={12} strokeWidth={1.5} />
                           Cancelar
@@ -494,9 +515,9 @@ export default function GroupsPage() {
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-ink-700 mb-1">{label}</label>
+      <label className="cc-label">{label}</label>
       {children}
-      {hint && <p className="text-[10px] text-ink-500 mt-1">{hint}</p>}
+      {hint && <p className="text-[11px] text-ink-400 mt-1">{hint}</p>}
     </div>
   )
 }
@@ -504,12 +525,12 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'sage' | 'attention' | 'alert' }) {
   return (
     <div>
-      <div className="text-[10px] uppercase tracking-wide text-ink-500">{label}</div>
+      <div className="kicker !text-[9.5px]">{label}</div>
       <div className={cn(
-        'font-mono text-sm tabular-nums mt-0.5',
-        tone === 'sage' && 'text-sage-700',
-        tone === 'attention' && 'text-status-attention',
-        tone === 'alert' && 'text-status-alert',
+        'font-mono text-[14px] tabular-nums mt-1',
+        tone === 'sage' && 'text-sage-600',
+        tone === 'attention' && 'text-status-attention-text',
+        tone === 'alert' && 'text-status-alert-text',
         !tone && 'text-ink-700',
       )}>
         {value}

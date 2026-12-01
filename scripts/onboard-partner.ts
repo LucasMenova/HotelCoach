@@ -1,5 +1,5 @@
 /**
- * onboard-partner.ts — provisiona conta de sócio (owner) no Domus Hotel.
+ * onboard-partner.ts — provisiona conta de sócio (owner) no Mobius Hotel.
  *
  * O que faz:
  *   1. Cria entry em auth.users via Supabase Admin API
@@ -10,7 +10,7 @@
  * Uso:
  *   npx tsx scripts/onboard-partner.ts <email> "<full name>" [--password=...] [--property=hc-demo-01]
  *
- * Se --password omitido, gera senha forte aleatória.
+ * Senha: ONBOARD_PASSWORD (env) ou --password=. Se ambos omitidos, gera senha forte aleatória.
  *
  * Idempotente: se email já existe, atualiza membership + role e devolve
  * "already exists" (não recria nem reseta senha).
@@ -40,7 +40,9 @@ if (!SUPABASE_URL || !SERVICE_KEY) {
 const args = process.argv.slice(2)
 const email = args[0]
 const fullName = args[1]
-const passwordArg = args.find((a) => a.startsWith('--password='))?.split('=')[1]
+// Preferir ONBOARD_PASSWORD (env) a --password=: argumento de linha de comando
+// aparece em `ps` e no histórico do shell.
+const passwordArg = process.env.ONBOARD_PASSWORD || args.find((a) => a.startsWith('--password='))?.slice('--password='.length)
 const propertyArg = args.find((a) => a.startsWith('--property='))?.split('=')[1] || 'hc-demo-01'
 const roleArg = (args.find((a) => a.startsWith('--role='))?.split('=')[1] || 'owner') as 'owner' | 'manager' | 'staff'
 

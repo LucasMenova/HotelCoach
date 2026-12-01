@@ -1,26 +1,36 @@
 'use client'
 
 /**
- * DOMUS Housekeeping Board
+ * Mobius Hotel · Quadro de governança
  * ─────────────────────────
  * Kanban de governança: 4 colunas (Sujo / Limpo / Vistoriado / Fora de
  * serviço) com drag-and-drop nativo HTML5 — quem arrasta um card pra
  * outra coluna, dispara o UPDATE no rooms.housekeeping_status e emite
  * o evento `room.housekeeping_updated`.
  *
- * Visual:
- *  · Card mostra número do quarto, tipo, status operacional (occupied,
- *    cleaning, etc.) e dot de hóspede atual se houver.
- *  · Filtros por tipo e andar no header.
- *  · Stats no topo: quantos em cada estado + alerta de "dirty" excessivo.
+ * Visual (Design System v3 · Liquid Glass):
+ *  · Colunas em vidro; card do quarto em tinta com régua de cor por
+ *    estado (ember = sujo, verdigris = limpo/vistoriado, brick = bloqueado).
+ *  · Mudança de estado anima o card entre colunas (Framer layoutId).
+ *    O wrapper do card é um motion.div separado do elemento `draggable`
+ *    porque os handlers de drag do Framer conflitam com os nativos.
+ *  · Filtros por tipo e andar no header; KPIs com CountUp e barra de
+ *    distribuição.
  *
  * Por que HTML5 nativo: pra evitar dependência (@dnd-kit, react-dnd) num
  * caso de uso desktop-first onde o drag nativo é estável.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Sparkles, AlertTriangle, BedDouble, User, Wrench, CheckCircle2, ClipboardList, Plus, Check } from 'lucide-react'
+import { motion, useReducedMotion } from 'framer-motion'
+import {
+  Sparkles, AlertTriangle, BedDouble, User, Wrench, CheckCircle2, ClipboardList,
+  Plus, Check, Play, Loader2, ShieldCheck,
+} from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { Reveal, CountUp } from '@/components/fx/Motion'
+import { useFx } from '@/components/fx/FxProvider'
+import { EmptyState } from '@/components/shared/EmptyState'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -52,6 +62,7 @@ type HkTask = {
 }
 
 type StaffProfile = { id: string; name: string | null; role: string | null }
+type TaskSummary = { pending: number; in_progress: number; completed: number; urgent: number }
 
 const TASK_KIND_LABELS: Record<HkTask['kind'], string> = {
   turn_down: 'Arrumação noturna',
@@ -69,6 +80,24 @@ const COLUMNS: { id: HousekeepingStatus; tone: 'attention' | 'ready' | 'progress
   { id: 'out_of_service', tone: 'alert' },
 ]
 
+// Cor por estado — só paleta Mobius. `bar` = régua/ponto, `text` = ícone
+// e número, `chip` = pílula de status. Dark mode vem dos overrides globais.
+const HK_TONE: Record<HousekeepingStatus, { bar: string; text: string; chip: string }> = {
+  dirty:          { bar: 'bg-clay-400',  text: 'text-clay-600',          chip: 'bg-clay-50 text-clay-600 border-clay-200' },
+  clean:          { bar: 'bg-sage-400',  text: 'text-sage-600',          chip: 'bg-sage-50 text-sage-600 border-sage-200' },
+  inspected:      { bar: 'bg-sage-600',  text: 'text-sage-700',          chip: 'bg-status-ready-soft text-status-ready-text border-status-ready-border' },
+  out_of_service: { bar: 'bg-alert-soft', text: 'text-status-alert-text', chip: 'bg-status-alert-soft text-status-alert-text border-status-alert-border' },
+}
+
+const PRIORITY_DOT: Record<HkTask['priority'], string> = {
+  urgent: 'bg-alert-soft',
+  high:   'bg-clay-400',
+  normal: 'bg-sage-400',
+  low:    'bg-ink-200',
+}
+
+const EASE = [0.2, 0.8, 0.2, 1] as const
+
 function toYmd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
@@ -77,6 +106,9 @@ export default function HousekeepingPage() {
   const { t } = useTheme()
   const { currentProperty } = useProperty()
   const { currentUser, loading: authLoading } = useAuth()
+  const { mode: fxMode } = useFx()
+  const reducedMotion = useReducedMotion()
+  const lite = fxMode === 'lite' || !!reducedMotion
   const propertyId = currentProperty?.id
 
   const [loading, setLoading] = useState(true)
@@ -94,6 +126,7 @@ export default function HousekeepingPage() {
   const [staff, setStaff] = useState<StaffProfile[]>([])
   const [generatingTasks, setGeneratingTasks] = useState(false)
   const [taskBusy, setTaskBusy] = useState<string | null>(null)
+  const [taskSummary, setTaskSummary] = useState<TaskSummary | null>(null)
   // Round C2 — discrepância
   const [discrepancy, setDiscrepancy] = useState<Array<{
     reservation_id: string; confirmation_code: string;
@@ -107,6 +140,7 @@ export default function HousekeepingPage() {
     if (authLoading || !currentUser) return
     if (!propertyId) return
     setLoading(true)
+    try {
 
     const today = toYmd(new Date())
     const [roomsRes, typesRes, resRes, itemsRes, guestsRes, tasksRes, staffRes] = await Promise.all([
@@ -120,10 +154,9 @@ export default function HousekeepingPage() {
         .lte('check_in_date', today)
         .gt('check_out_date', today),
       supabase.from('hotel_guests').select('*').eq('property_id', propertyId),
-      supabase.from('housekeeping_tasks').select('*')
-        .eq('property_id', propertyId)
-        .eq('scheduled_for', today)
-        .order('priority', { ascending: false }),
+      // Tarefas do dia já ordenadas por prioridade + resumo (pendente,
+      // em andamento, concluída, urgente) numa chamada.
+      supabase.rpc('housekeeping_kanban_view', { p_property_id: propertyId, p_date: today }),
       supabase.from('profiles').select('id, name, role')
         .eq('property_id', propertyId).eq('active', true)
         .order('name'),
@@ -154,10 +187,14 @@ export default function HousekeepingPage() {
       gMap.set(guest.id, guest)
     })
     setGuestById(gMap)
-    setTasks((tasksRes.data ?? []) as HkTask[])
+    const kanban = tasksRes.data as { ok: boolean; tasks?: Omit<HkTask, 'property_id'>[]; summary?: TaskSummary } | null
+    setTasks((kanban?.tasks ?? []).map(t => ({ ...t, property_id: propertyId })) as HkTask[])
+    setTaskSummary(kanban?.summary ?? null)
     setStaff((staffRes.data ?? []) as StaffProfile[])
-    setLoading(false)
-  }, [propertyId])
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId, authLoading, currentUser])
 
   const generateTasks = async () => {
     if (!propertyId) return
@@ -313,20 +350,36 @@ export default function HousekeepingPage() {
     load()
   }
 
+
+  const totalRooms = filtered.length
+  const readyRooms = byColumn.clean.length + byColumn.inspected.length
+  const readyPct = totalRooms > 0 ? Math.round((readyRooms / totalRooms) * 100) : 0
+  const pendingTasks = tasks.filter(tk => tk.status !== 'done').length
+  const doneTasks = tasks.length - pendingTasks
+  const pendingDiscrepancy = discrepancy.filter(d => !d.verified).length
+  // Skeleton só na primeira carga: recarregar depois de um drop mantém o
+  // quadro montado pra que o card deslize entre colunas.
+  const firstLoad = loading && rooms.length === 0
+
   return (
     <div className="page-enter">
       <Header title={t('housekeeping.title')} />
-      <div className="mx-auto max-w-[1440px] px-6 md:px-10 py-6">
-        <div className="flex items-start justify-between gap-4 mb-6 flex-wrap">
-          <div>
-            <h1 className="font-display text-3xl text-ink-700">{t('housekeeping.title')}</h1>
-            <p className="text-sm text-ink-500 mt-1">{t('housekeeping.subtitle')}</p>
+      <div className="mx-auto max-w-[1440px] px-6 md:px-10 py-8 space-y-6">
+        {/* Cabeçalho */}
+        <Reveal className="flex items-end justify-between gap-4 flex-wrap">
+          <div className="min-w-0">
+            <p className="kicker mb-2">Operação · Governança</p>
+            <h1 className="font-display text-ink-700 text-[30px] md:text-[40px] leading-[1.02] tracking-[-0.025em]">
+              {t('housekeeping.title')}
+            </h1>
+            <p className="text-sm text-ink-400 mt-2 max-w-xl">{t('housekeeping.subtitle')}</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <select
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
-              className="cc-input !py-1.5 !text-sm"
+              className="input !w-auto !rounded-full !py-2 !text-xs"
+              aria-label={t('housekeeping.allTypes')}
             >
               <option value="">{t('housekeeping.allTypes')}</option>
               {roomTypes.map(rt => (
@@ -337,7 +390,8 @@ export default function HousekeepingPage() {
               <select
                 value={filterFloor}
                 onChange={(e) => setFilterFloor(e.target.value)}
-                className="cc-input !py-1.5 !text-sm"
+                className="input !w-auto !rounded-full !py-2 !text-xs"
+                aria-label={t('housekeeping.allFloors')}
               >
                 <option value="">{t('housekeeping.allFloors')}</option>
                 {floors.map(f => (
@@ -346,24 +400,68 @@ export default function HousekeepingPage() {
               </select>
             )}
           </div>
-        </div>
+        </Reveal>
 
-        {/* Stat tiles */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        {/* KPIs por estado */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {COLUMNS.map(c => (
             <StatTile
               key={c.id}
+              status={c.id}
               label={t(`rooms.hk.${c.id}` as Parameters<typeof t>[0])}
               count={byColumn[c.id].length}
+              total={totalRooms}
               icon={iconFor(c.id)}
-              tone={c.tone}
             />
           ))}
         </div>
 
-        {/* Kanban */}
-        {loading ? (
-          <div className="card-luxury p-10 text-center text-sm text-ink-500">{t('common.loading')}</div>
+        {/* Distribuição — quanto do hotel está pronto */}
+        <div className="glass px-5 py-4">
+          <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+            <span className="kicker">Quartos prontos</span>
+            <span className="mono-label tabular-nums">
+              {readyPct}% · {readyRooms} de {totalRooms}
+            </span>
+          </div>
+          <div className="flex h-2 w-full gap-[3px] overflow-hidden rounded-full bg-bone-200" role="img"
+            aria-label={`${readyRooms} de ${totalRooms} quartos prontos`}>
+            {totalRooms > 0 && COLUMNS.map(c => {
+              const pct = (byColumn[c.id].length / totalRooms) * 100
+              if (pct === 0) return null
+              return (
+                <motion.div
+                  key={c.id}
+                  className={cn('h-full first:rounded-l-full last:rounded-r-full', HK_TONE[c.id].bar)}
+                  initial={lite ? false : { width: 0 }}
+                  animate={{ width: `${pct}%` }}
+                  transition={{ duration: lite ? 0 : 0.7, ease: EASE }}
+                />
+              )
+            })}
+          </div>
+          <div className="mt-3 flex items-center gap-4 flex-wrap">
+            {COLUMNS.map(c => (
+              <span key={c.id} className="inline-flex items-center gap-1.5 text-[11px] text-ink-400">
+                <span className={cn('h-1.5 w-1.5 rounded-full', HK_TONE[c.id].bar)} />
+                {t(`rooms.hk.${c.id}` as Parameters<typeof t>[0])}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Quadro */}
+        {firstLoad ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" aria-busy="true">
+            {COLUMNS.map(c => (
+              <div key={c.id} className="glass p-3 min-h-[420px] space-y-2">
+                <div className="h-5 w-24 rounded-full bg-bone-100 skeleton-shimmer mb-4" />
+                {[0, 1, 2].map(i => (
+                  <div key={i} className="h-[84px] rounded-[14px] bg-bone-100 skeleton-shimmer" />
+                ))}
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {COLUMNS.map(col => (
@@ -384,41 +482,55 @@ export default function HousekeepingPage() {
                 typeById={typeById}
                 currentByRoom={currentByRoom}
                 guestById={guestById}
+                animate={!lite}
               />
             ))}
           </div>
         )}
 
-        <p className="text-[11px] text-ink-400 mt-6">
+        <p className="mono-label !normal-case !tracking-normal">
           {t('housekeeping.dragHint')}
         </p>
 
-        {/* ─── Tasks de hoje ──────────────────────────────────────── */}
-        <section className="mt-10">
-          <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <ClipboardList size={16} strokeWidth={1.5} className="text-ink-400" />
-              <h2 className="font-display text-lg text-ink-700">Tarefas de hoje</h2>
-              <span className="text-[11px] font-mono text-ink-400">
-                {tasks.filter(tk => tk.status !== 'done').length} pendentes · {tasks.filter(tk => tk.status === 'done').length} concluídas
-              </span>
+        {/* ─── Tarefas de hoje ──────────────────────────────────────── */}
+        <section className="space-y-3 pt-2">
+          <Reveal className="flex items-end justify-between gap-3 flex-wrap">
+            <div>
+              <p className="kicker mb-1.5 inline-flex items-center gap-1.5">
+                <ClipboardList size={12} strokeWidth={1.5} />
+                Hoje
+              </p>
+              <h2 className="font-display text-[22px] leading-tight tracking-[-0.02em] text-ink-700">Tarefas do dia</h2>
+              <p className="mono-label mt-1 tabular-nums">
+                {taskSummary
+                  ? `${taskSummary.pending} pendentes · ${taskSummary.in_progress} em andamento · ${taskSummary.completed} concluídas`
+                  : `${pendingTasks} pendentes · ${doneTasks} concluídas`}
+                {taskSummary && taskSummary.urgent > 0 && <span className="text-status-alert-text"> · {taskSummary.urgent} urgentes</span>}
+              </p>
             </div>
             <button
               onClick={generateTasks}
               disabled={generatingTasks}
-              className="cc-btn-ghost inline-flex items-center gap-1.5 text-xs"
+              className="cc-btn-secondary !px-4 !py-2 !text-xs"
             >
-              <Plus size={12} strokeWidth={1.5} />
+              {generatingTasks
+                ? <Loader2 size={13} strokeWidth={1.5} className="animate-spin" />
+                : <Plus size={13} strokeWidth={1.5} />}
               {generatingTasks ? 'Gerando…' : 'Gerar tarefas do dia'}
             </button>
-          </div>
+          </Reveal>
 
           {tasks.length === 0 ? (
-            <div className="card-luxury p-6 text-center text-sm text-ink-400">
-              Nenhuma tarefa programada hoje. Clique em "Gerar tarefas do dia" para criar baseado em check-ins/outs.
+            <div className="card-luxury">
+              <EmptyState
+                icon={<ClipboardList size={28} strokeWidth={1.5} />}
+                title="Nenhuma tarefa hoje."
+                description="Gere a lista a partir dos check-ins e check-outs do dia."
+                className="!py-12"
+              />
             </div>
           ) : (
-            <div className="card-luxury divide-y divide-cc-border">
+            <div className="card-luxury divide-y divide-bone-100 overflow-hidden">
               {tasks.map(tk => {
                 const room = roomById.get(tk.room_id)
                 const assignee = tk.assigned_to ? staffById.get(tk.assigned_to) : null
@@ -426,21 +538,21 @@ export default function HousekeepingPage() {
                 const isBusy = taskBusy === tk.id
                 return (
                   <div key={tk.id} className={cn(
-                    'p-3 flex items-center gap-3 text-sm flex-wrap md:flex-nowrap',
+                    'px-4 py-3 flex items-center gap-3 text-sm flex-wrap md:flex-nowrap transition-opacity duration-mh-base ease-mh',
                     isDone && 'opacity-60',
+                    isBusy && 'opacity-70',
                   )}>
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <span className={cn(
-                        'inline-block w-1.5 h-1.5 rounded-full flex-shrink-0',
-                        tk.priority === 'urgent' ? 'bg-status-alert' :
-                        tk.priority === 'high'   ? 'bg-clay-400' :
-                        tk.priority === 'normal' ? 'bg-sage-400' :
-                                                   'bg-ink-300',
-                      )} />
-                      <div className="font-display text-sm text-ink-700 flex-shrink-0">#{room?.number ?? '—'}</div>
-                      <div className="text-ink-700 truncate">{TASK_KIND_LABELS[tk.kind]}</div>
-                      <span className="text-[10px] font-mono text-ink-400 flex-shrink-0">
-                        ~{tk.estimated_minutes}min
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <span className={cn('h-2 w-2 rounded-full flex-shrink-0', PRIORITY_DOT[tk.priority],
+                        tk.priority === 'urgent' && !isDone && 'animate-pulse-gentle')} />
+                      <span className="font-display text-[17px] leading-none text-ink-700 w-12 flex-shrink-0 tabular-nums">
+                        {room?.number ?? '—'}
+                      </span>
+                      <span className={cn('truncate', isDone ? 'text-ink-400 line-through' : 'text-ink-700')}>
+                        {TASK_KIND_LABELS[tk.kind]}
+                      </span>
+                      <span className="mono-label !text-[10px] flex-shrink-0 tabular-nums">
+                        ~{tk.estimated_minutes} min
                       </span>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
@@ -449,9 +561,10 @@ export default function HousekeepingPage() {
                           value={tk.assigned_to ?? ''}
                           onChange={(e) => assignTask(tk.id, e.target.value)}
                           disabled={isBusy}
-                          className="cc-input !py-1 !text-xs"
+                          className="input !w-auto !rounded-full !py-1.5 !text-xs max-w-[180px]"
+                          aria-label="Camareira"
                         >
-                          <option value="">— sem camareira —</option>
+                          <option value="">Sem camareira</option>
                           {staff.map(s => (
                             <option key={s.id} value={s.id}>{s.name ?? s.id}</option>
                           ))}
@@ -459,25 +572,26 @@ export default function HousekeepingPage() {
                       )}
                       {isDone && assignee && (
                         <span className="text-[11px] text-sage-600 inline-flex items-center gap-1">
-                          <CheckCircle2 size={11} strokeWidth={1.5} />
-                          {assignee.name ?? '—'}
-                          {tk.actual_minutes && <span className="text-ink-400">({tk.actual_minutes}min)</span>}
+                          <CheckCircle2 size={12} strokeWidth={1.5} />
+                          {(assignee.name ?? '—').split(' ')[0]}
+                          {tk.actual_minutes && <span className="mono-label !text-[10px] ml-1">{tk.actual_minutes} min</span>}
                         </span>
                       )}
                       {!isDone && tk.status === 'pending' && (
                         <button
                           onClick={() => startTask(tk.id)}
                           disabled={isBusy}
-                          className="cc-btn-ghost inline-flex items-center gap-1 text-xs"
+                          className="cc-btn-ghost !px-3 !py-1.5 !text-xs"
                         >
-                          ▶ Iniciar
+                          <Play size={12} strokeWidth={1.5} />
+                          Iniciar
                         </button>
                       )}
                       {!isDone && (
                         <button
                           onClick={() => completeTask(tk.id)}
                           disabled={isBusy}
-                          className="cc-btn-ghost inline-flex items-center gap-1 text-xs"
+                          className="cc-btn-secondary !px-3 !py-1.5 !text-xs"
                         >
                           <Check size={12} strokeWidth={1.5} />
                           Concluir
@@ -497,44 +611,51 @@ export default function HousekeepingPage() {
             migué, fizeram o checkout, esqueceram algo, voltaram e
             ficaram de graça?" */}
         {discrepancy.length > 0 && (
-          <section className="mt-8">
-            <div className="flex items-center gap-2 mb-3">
-              <AlertTriangle size={14} strokeWidth={1.5} className="text-status-attention-text" />
-              <h2 className="font-display text-lg text-ink-700">Discrepância · checkouts do dia</h2>
-              <span className="text-[11px] font-mono text-ink-400">
-                {discrepancy.filter(d => !d.verified).length} pendente(s)
-              </span>
-            </div>
-            <p className="text-xs text-ink-500 mb-3">
-              Quartos com checkout hoje. Governança passa em cada um pra confirmar saída física do hóspede e verificar se nada ficou pra trás.
-            </p>
-            <div className="card-luxury divide-y divide-cc-border">
-              {discrepancy.map(d => (
-                <div key={d.reservation_id} className="p-3 flex items-center gap-3 text-sm flex-wrap">
-                  <span className="text-sm font-mono text-ink-700 font-medium w-12 flex-shrink-0">
-                    #{d.room_number}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-ink-700">{d.guest_name ?? '—'}</div>
-                    <div className="text-[11px] text-ink-500 font-mono">
-                      {d.confirmation_code}
-                      {d.check_out_time && ` · saiu ${new Date(d.check_out_time).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}`}
+          <section className="space-y-3 pt-2">
+            <Reveal>
+              <p className="kicker mb-1.5 inline-flex items-center gap-1.5 !text-mh-accent">
+                <AlertTriangle size={12} strokeWidth={1.5} />
+                Conferência
+              </p>
+              <h2 className="font-display text-[22px] leading-tight tracking-[-0.02em] text-ink-700">
+                Checkouts do dia
+              </h2>
+              <p className="text-sm text-ink-400 mt-1 max-w-2xl">
+                Passe em cada quarto para confirmar a saída do hóspede e o que ficou para trás.
+              </p>
+              <p className="mono-label mt-1 tabular-nums">
+                {pendingDiscrepancy} pendente{pendingDiscrepancy === 1 ? '' : 's'} · {discrepancy.length} no total
+              </p>
+            </Reveal>
+            <div className="card-luxury divide-y divide-bone-100 overflow-hidden">
+              {discrepancy.map(d => {
+                const hk = (['dirty', 'clean', 'inspected', 'out_of_service'] as const)
+                  .find(s => s === d.housekeeping_status)
+                return (
+                  <div key={d.reservation_id} className="px-4 py-3 flex items-center gap-3 text-sm flex-wrap">
+                    <span className="font-display text-[17px] leading-none text-ink-700 w-12 flex-shrink-0 tabular-nums">
+                      {d.room_number}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-ink-700 truncate">{d.guest_name ?? '—'}</div>
+                      <div className="mono-label !text-[10px] mt-0.5">
+                        {d.confirmation_code}
+                        {d.check_out_time && ` · saiu ${new Date(d.check_out_time).toLocaleTimeString(getBcpLocaleNow(), { hour: '2-digit', minute: '2-digit' })}`}
+                      </div>
                     </div>
+                    <span className={cn(
+                      'inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2.5 py-1 rounded-full border flex-shrink-0',
+                      hk ? HK_TONE[hk].chip : 'bg-bone-100 text-ink-500 border-bone-200',
+                    )}>
+                      <span className={cn('h-1.5 w-1.5 rounded-full', hk ? HK_TONE[hk].bar : 'bg-ink-200')} />
+                      {d.housekeeping_status === 'dirty' ? 'Sujo · pendente' :
+                       d.housekeeping_status === 'clean' ? 'Limpo · verificado' :
+                       d.housekeeping_status === 'inspected' ? 'Inspeção' :
+                       d.housekeeping_status}
+                    </span>
                   </div>
-                  <span className={cn(
-                    'text-[10px] px-2 py-0.5 rounded-full border font-medium flex-shrink-0',
-                    d.housekeeping_status === 'dirty' ? 'bg-clay-50 text-clay-700 border-clay-200' :
-                    d.housekeeping_status === 'clean' ? 'bg-sage-100 text-sage-800 border-sage-300' :
-                    d.housekeeping_status === 'inspected' ? 'bg-sage-100 text-sage-800 border-sage-300' :
-                    'bg-bone-100 text-ink-600 border-bone-300',
-                  )}>
-                    {d.housekeeping_status === 'dirty' ? 'Sujo · pendente' :
-                     d.housekeeping_status === 'clean' ? 'Limpo · verificado' :
-                     d.housekeeping_status === 'inspected' ? 'Inspeção' :
-                     d.housekeeping_status}
-                  </span>
-                </div>
-              ))}
+                )
+              })}
             </div>
           </section>
         )}
@@ -545,31 +666,34 @@ export default function HousekeepingPage() {
 
 function iconFor(s: HousekeepingStatus) {
   if (s === 'clean') return <Sparkles size={14} strokeWidth={1.5} />
-  if (s === 'inspected') return <CheckCircle2 size={14} strokeWidth={1.5} />
+  if (s === 'inspected') return <ShieldCheck size={14} strokeWidth={1.5} />
   if (s === 'out_of_service') return <Wrench size={14} strokeWidth={1.5} />
   return <AlertTriangle size={14} strokeWidth={1.5} />
 }
 
 function StatTile({
-  label, count, icon, tone,
+  status, label, count, total, icon,
 }: {
+  status: HousekeepingStatus
   label: string
   count: number
+  total: number
   icon: React.ReactNode
-  tone: 'attention' | 'ready' | 'progress' | 'alert'
 }) {
-  const toneClass =
-    tone === 'ready'     ? 'text-status-ready-text dark:text-sage-200' :
-    tone === 'attention' ? 'text-status-attention-text dark:text-clay-300' :
-    tone === 'progress'  ? 'text-status-progress-text dark:text-sage-200' :
-                            'text-status-alert-text dark:text-clay-300'
+  const tone = HK_TONE[status]
   return (
-    <div className="card-luxury p-3">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-cc-text-muted">
-        <span className={toneClass}>{icon}</span>
-        <span>{label}</span>
+    <div className="card-luxury p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="kicker inline-flex items-center gap-1.5 truncate">
+          <span className={cn('h-1.5 w-1.5 rounded-full flex-shrink-0', tone.bar)} />
+          {label}
+        </span>
+        <span className={cn('flex-shrink-0', tone.text)}>{icon}</span>
       </div>
-      <div className={cn('font-display text-2xl leading-none mt-1', toneClass)}>{count}</div>
+      <div className="mt-3 flex items-baseline gap-2">
+        <CountUp value={count} className="font-display text-[36px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums" />
+        <span className="mono-label tabular-nums">de {total}</span>
+      </div>
     </div>
   )
 }
@@ -577,7 +701,7 @@ function StatTile({
 function Column({
   col, tone, rooms, isOver, draggingId, updatingId,
   onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop,
-  t, typeById, currentByRoom, guestById,
+  t, typeById, currentByRoom, guestById, animate,
 }: {
   col: HousekeepingStatus
   tone: 'attention' | 'ready' | 'progress' | 'alert'
@@ -594,43 +718,49 @@ function Column({
   typeById: Map<string, RoomType>
   currentByRoom: Map<string, { res: Reservation; item: ReservationItem }>
   guestById: Map<string, HotelGuest>
+  animate: boolean
 }) {
-  const headerToneClass =
-    tone === 'ready'     ? 'text-status-ready-text dark:text-sage-200 border-l-status-ready' :
-    tone === 'attention' ? 'text-status-attention-text dark:text-clay-300 border-l-status-attention' :
-    tone === 'progress'  ? 'text-status-progress-text dark:text-sage-200 border-l-status-progress' :
-                            'text-status-alert-text dark:text-clay-300 border-l-status-alert'
+  const hk = HK_TONE[col]
   return (
     <div
       onDragOver={(e) => onDragOver(e, col)}
       onDragLeave={() => onDragLeave(col)}
       onDrop={(e) => onDrop(e, col)}
+      data-tone={tone}
       className={cn(
-        'rounded-domus-card border transition-colors min-h-[400px]',
-        isOver
-          ? 'border-sage-400 bg-sage-50 dark:bg-sage-500/15'
-          : 'border-cc-border bg-bone-50 dark:bg-ink-600',
+        'glass relative flex flex-col min-h-[420px] transition-shadow duration-mh-base ease-mh',
+        isOver && 'ring-2 ring-sage-400/50 shadow-glass-lg',
       )}
     >
-      <div className={cn(
-        'px-3 py-2.5 border-b border-cc-border flex items-center justify-between border-l-2',
-        headerToneClass,
-      )}>
-        <div className="flex items-center gap-1.5">
-          {iconFor(col)}
-          <span className="text-xs font-medium uppercase tracking-wider">
+      {/* Lavagem verdigris enquanto um card paira sobre a coluna */}
+      <div
+        aria-hidden
+        className={cn(
+          'pointer-events-none absolute inset-0 rounded-[inherit] bg-sage-500/10 transition-opacity duration-mh-base ease-mh',
+          isOver ? 'opacity-100' : 'opacity-0',
+        )}
+      />
+      <div className="relative px-4 pt-4 pb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={cn('h-2 w-2 rounded-full flex-shrink-0', hk.bar)} />
+          <span className="kicker !text-mh-ink-primary truncate">
             {t(`rooms.hk.${col}` as Parameters<typeof t>[0])}
           </span>
         </div>
-        <span className="text-[11px] font-mono text-ink-400 dark:text-bone-300">
-          {rooms.length}
+        <span className={cn('inline-flex items-center gap-1 flex-shrink-0', hk.text)}>
+          {iconFor(col)}
+          <span className="font-mono text-[12px] tabular-nums text-ink-400">{rooms.length}</span>
         </span>
       </div>
-      <div className="p-2 space-y-1.5">
+      <div className="relative mx-4 cc-rule" />
+      <div className="relative p-2.5 space-y-2 flex-1">
         {rooms.length === 0 ? (
-          <p className="text-[11px] text-ink-400 dark:text-bone-400 text-center py-6 italic">
-            {t('housekeeping.empty')}
-          </p>
+          <div className={cn(
+            'rounded-[14px] border border-dashed py-10 px-3 text-center transition-colors duration-mh-base ease-mh',
+            isOver ? 'border-sage-400' : 'border-bone-300',
+          )}>
+            <p className="mono-label">{t('housekeeping.empty')}</p>
+          </div>
         ) : (
           rooms.map(room => {
             const rt = typeById.get(room.roomTypeId)
@@ -639,39 +769,49 @@ function Column({
             const isDragging = draggingId === room.id
             const isUpdating = updatingId === room.id
             return (
-              <div
+              <motion.div
                 key={room.id}
-                draggable={!isUpdating}
-                onDragStart={(e) => onDragStart(e, room.id)}
-                onDragEnd={onDragEnd}
-                className={cn(
-                  'card-luxury p-2.5 cursor-grab select-none transition',
-                  isDragging && 'opacity-40 scale-[0.98]',
-                  isUpdating && 'opacity-60 cursor-wait',
-                )}
+                layout={animate ? 'position' : false}
+                layoutId={animate ? `hk-room-${room.id}` : undefined}
+                transition={{ type: 'spring', stiffness: 380, damping: 34, mass: 0.8 }}
               >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="font-display text-base text-ink-700 dark:text-bone-50">
-                    #{room.number}
-                  </span>
-                  <span className="text-[10px] font-mono text-ink-400 dark:text-bone-300">
-                    {rt?.code ?? '—'}
-                  </span>
-                </div>
-                <div className="text-[10px] text-ink-500 dark:text-bone-300 flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1">
-                    <BedDouble size={10} strokeWidth={1.5} />
-                    {t(`rooms.status.${room.status}` as Parameters<typeof t>[0])}
-                  </span>
-                  {room.floor && <span>· {t('rooms.floor')} {room.floor}</span>}
-                </div>
-                {guest && (
-                  <div className="text-[10px] text-sage-600 dark:text-sage-200 inline-flex items-center gap-1 mt-1 truncate">
-                    <User size={10} strokeWidth={1.5} />
-                    <span className="truncate">{guest.fullName.split(' ')[0]}</span>
+                <div
+                  draggable={!isUpdating}
+                  onDragStart={(e) => onDragStart(e, room.id)}
+                  onDragEnd={onDragEnd}
+                  className={cn(
+                    'card-luxury relative pl-5 pr-3 py-3 cursor-grab active:cursor-grabbing select-none',
+                    'transition-opacity duration-mh-base ease-mh',
+                    isDragging && 'opacity-40',
+                    isUpdating && 'opacity-60 cursor-wait',
+                  )}
+                >
+                  <span aria-hidden className={cn('absolute left-2 top-3 bottom-3 w-[3px] rounded-full', hk.bar)} />
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-display text-[24px] leading-none tracking-[-0.02em] text-ink-700 tabular-nums">
+                      {room.number}
+                    </span>
+                    {isUpdating ? (
+                      <Loader2 size={13} strokeWidth={1.5} className="animate-spin text-ink-400" />
+                    ) : (
+                      <span className="mono-label !text-[10px]">{rt?.code ?? '—'}</span>
+                    )}
                   </div>
-                )}
-              </div>
+                  <div className="mt-2 flex items-center gap-1.5 text-[11px] text-ink-400 flex-wrap">
+                    <span className="inline-flex items-center gap-1">
+                      <BedDouble size={12} strokeWidth={1.5} />
+                      {t(`rooms.status.${room.status}` as Parameters<typeof t>[0])}
+                    </span>
+                    {room.floor && <span className="text-ink-300">· {t('rooms.floor')} {room.floor}</span>}
+                  </div>
+                  {guest && (
+                    <div className="mt-1.5 text-[11px] text-sage-600 flex items-center gap-1 min-w-0">
+                      <User size={12} strokeWidth={1.5} className="flex-shrink-0" />
+                      <span className="truncate">{guest.fullName.split(' ')[0]}</span>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
             )
           })
         )}

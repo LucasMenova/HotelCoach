@@ -42,29 +42,31 @@ export function ApprovalCard({ approval, onApprove, onReject, onRequestInfo }: A
     <>
       <div className="card-luxury overflow-hidden">
         <button
+          type="button"
           onClick={() => setModalOpen(true)}
-          className="w-full p-4 text-left cursor-pointer hover:bg-bone-50/40 transition-colors"
+          className="group w-full p-5 text-left cursor-pointer transition-colors duration-mh-fast ease-mh hover:bg-[var(--glass-tint)]"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                <span className="text-xs font-medium text-clay-400 bg-status-attention-soft border border-status-attention-border px-2 py-0.5 rounded-full">
+              <div className="flex items-center gap-2 mb-2 flex-wrap">
+                <span className="cc-badge-meta">
                   {t(expenseCategoryKey(approval.category))}
                 </span>
                 {isCapex && (
-                  <span className="text-xs font-medium text-sage-700 bg-sage-50 border border-sage-200 px-2 py-0.5 rounded-full">
+                  <span className="cc-badge-passive">
                     {t('financial.capex')}
                   </span>
                 )}
               </div>
-              <h3 className="font-medium text-ink-600 text-sm">{approval.item}</h3>
-              <p className="font-display text-xl text-ink-700 mt-1">{formatCurrency(approval.amount)}</p>
-              <p className="text-xs text-ink-400 mt-1">
-                {t('approval.requestedBy')} {approval.requestedBy === 'fernanda' ? 'Fernanda' : approval.requestedBy} · {formatRelative(approval.requestedAt)}
+              <h3 className="font-medium text-ink-700 text-[14px] leading-snug">{approval.item}</h3>
+              <p className="font-display text-[26px] leading-none tracking-[-0.02em] text-ink-700 mt-2 tabular-nums">{formatCurrency(approval.amount)}</p>
+              <p className="text-xs text-ink-400 mt-2">
+                {t('approval.requestedBy')} {approval.requestedBy === 'fernanda' ? 'Fernanda' : approval.requestedBy}
+                <span className="font-mono text-[11px] text-ink-300"> · {formatRelative(approval.requestedAt)}</span>
               </p>
             </div>
             {hasDetail && (
-              <span className="p-1 text-ink-300 flex-shrink-0">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-bone-100 text-ink-400 flex-shrink-0 transition-colors group-hover:text-ink-700">
                 <Eye size={14} strokeWidth={1.5} />
               </span>
             )}
@@ -72,19 +74,25 @@ export function ApprovalCard({ approval, onApprove, onReject, onRequestInfo }: A
         </button>
 
         {approval.status === 'pending' && (
-          <div className="px-4 pb-4 flex gap-2">
+          <div className="px-5 pb-5 flex gap-2">
             <button
+              type="button"
               onClick={quickReject}
               disabled={loading !== null}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border border-status-alert-border text-status-alert text-sm font-medium hover:bg-status-alert-soft transition-colors disabled:opacity-50"
+              className="cc-btn-secondary flex-1 !py-2 text-status-alert-text hover:!border-status-alert-border"
             >
               <X size={14} strokeWidth={1.5} />
               {loading === 'reject' ? t('approval.rejecting') : t('approvals.reject')}
             </button>
             <button
+              type="button"
               onClick={quickApprove}
               disabled={loading !== null}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-sage-500 text-white text-sm font-medium hover:bg-sage-600 transition-colors disabled:opacity-50"
+              className={cn(
+                'flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-full text-sm font-medium',
+                'bg-sage-500 text-bone-50 border border-bone-50/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-12px_rgba(31,92,94,0.8)]',
+                'transition duration-mh-fast ease-mh hover:bg-sage-600 active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100',
+              )}
             >
               <Check size={14} strokeWidth={1.5} />
               {loading === 'approve' ? t('approval.approving') : t('approvals.approve')}

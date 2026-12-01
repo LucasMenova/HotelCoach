@@ -1,4 +1,4 @@
-// Smoke completo Domus Hotel · fixtures consolidados
+// Smoke completo Mobius Hotel · fixtures consolidados
 //
 // Adaptado do Casa em 25/05. Diferenças:
 //   - PROPERTY: hc-demo-01 (Hotel) em vez de sp-alphaville (Casa)
@@ -44,17 +44,19 @@ export const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY ?? ''
 // Quando hotelaria real chegar, replicar sandbox dedicado.
 export const SMOKE_PREFIX = 'smoke-'
 
+// Senhas só por ambiente (E2E_OWNER_PASSWORD / E2E_OWNER_ALT_PASSWORD); as
+// antigas ficaram no histórico do git e foram rotacionadas.
 export const ACCOUNTS = {
   owner: {
     email: 'lucas@hotelcoach.dev',
-    password: 'HotelCoach2026!',
+    password: process.env.E2E_OWNER_PASSWORD ?? '',
     name: 'Lucas (founder)',
     role: 'owner',
     landingPath: '/owner',
   },
   ownerAlt: {
     email: 'diego@menova.tech',
-    password: 'azpYnGHTGzu2zXLX!2',
+    password: process.env.E2E_OWNER_ALT_PASSWORD ?? '',
     name: 'Diego Menova',
     role: 'owner',
     landingPath: '/owner',
@@ -63,7 +65,7 @@ export const ACCOUNTS = {
     // Hotel sandbox: usa Lucas como proxy de manager (também tem acesso).
     // Quando houver demo.manager@hc.dev seedado, substituir.
     email: 'lucas@hotelcoach.dev',
-    password: 'HotelCoach2026!',
+    password: process.env.E2E_OWNER_PASSWORD ?? '',
     name: 'Lucas (manager proxy)',
     role: 'owner',
     landingPath: '/manager',
@@ -71,7 +73,7 @@ export const ACCOUNTS = {
   staff: {
     // idem — Lucas faz proxy enquanto não houver seed dedicado
     email: 'lucas@hotelcoach.dev',
-    password: 'HotelCoach2026!',
+    password: process.env.E2E_OWNER_PASSWORD ?? '',
     name: 'Lucas (staff proxy)',
     role: 'owner',
     landingPath: '/staff',

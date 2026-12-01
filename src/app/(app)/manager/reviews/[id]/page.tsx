@@ -14,6 +14,9 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Header from '@/components/layout/Header'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { CountUp, Reveal } from '@/components/fx/Motion'
+import { ReviewReplyDraft } from '@/components/ai/ReviewReplyDraft'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -44,8 +47,8 @@ type Survey = {
 const BAND_LABEL: Record<Survey['band'], { label: string; cls: string; icon: React.ReactNode }> = {
   promoter:  { label: 'Promotor',  cls: 'bg-sage-50 border-sage-200 text-sage-700',   icon: <Sparkles size={12} strokeWidth={1.5} /> },
   passive:   { label: 'Passivo',   cls: 'bg-bone-100 border-bone-200 text-ink-500',   icon: <Minus size={12} strokeWidth={1.5} /> },
-  detractor: { label: 'Detrator',  cls: 'bg-clay-50 border-clay-300 text-clay-700',   icon: <AlertTriangle size={12} strokeWidth={1.5} /> },
-  pending:   { label: 'Pendente',  cls: 'bg-bone-50 border-bone-200 text-ink-400',    icon: <Inbox size={12} strokeWidth={1.5} /> },
+  detractor: { label: 'Detrator',  cls: 'bg-status-alert-soft border-status-alert-border text-status-alert-text',   icon: <AlertTriangle size={12} strokeWidth={1.5} /> },
+  pending:   { label: 'Pendente',  cls: 'bg-bone-100 border-bone-200 text-ink-400',    icon: <Inbox size={12} strokeWidth={1.5} /> },
 }
 
 const CHANNEL_ICON: Record<NonNullable<Survey['sent_via']>, React.ReactNode> = {
@@ -90,136 +93,175 @@ export default function ReviewDetailPage() {
 
   if (loading) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="page-enter min-h-screen">
         <Header title="Review" />
-        <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">Carregando…</div>
+        <div className="mx-auto max-w-3xl px-5 md:px-10 py-8 space-y-5" aria-busy="true" aria-live="polite">
+          <div className="h-4 w-20 rounded-full skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+          <div className="h-32 rounded-[20px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+          <div className="h-64 rounded-[20px] skeleton-shimmer bg-bone-200/50 dark:bg-bone-100/10" />
+          <span className="sr-only">Carregando avaliação</span>
+        </div>
       </div>
     )
   }
 
   if (!survey) {
     return (
-      <div className="page-enter min-h-screen glass-canvas">
+      <div className="page-enter min-h-screen">
         <Header title="Review" />
-        <div className="mx-auto max-w-3xl px-6 py-10 text-center text-sm text-ink-400">
-          Review não encontrada.
+        <div className="mx-auto max-w-3xl px-5 md:px-10 py-10">
+          <div className="card-luxury">
+            <EmptyState
+              icon={<Inbox size={24} strokeWidth={1.5} />}
+              title="Avaliação não encontrada."
+              description="Ela pode ter expirado ou pertencer a outra propriedade."
+              meta={`pesquisa · ${surveyId.slice(0, 12) || '—'}`}
+              action={
+                <button onClick={() => router.push('/manager/reviews')} className="cc-btn-secondary">
+                  <ArrowLeft size={14} strokeWidth={1.5} /> Voltar às avaliações
+                </button>
+              }
+            />
+          </div>
         </div>
       </div>
     )
   }
 
   const band = BAND_LABEL[survey.band]
+  const npsCls =
+    survey.nps_score === null ? 'text-ink-700' :
+    survey.nps_score >= 9 ? 'text-sage-600' :
+    survey.nps_score >= 7 ? 'text-clay-500' :
+                             'text-status-alert'
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div className="page-enter min-h-screen">
       <Header title="Review" />
-      <div className="mx-auto max-w-3xl px-6 md:px-10 py-8 space-y-6">
+      <div className="mx-auto max-w-3xl px-5 md:px-10 py-8 space-y-6">
         <button onClick={() => router.push('/manager/reviews')}
-          className="inline-flex items-center gap-1.5 text-sm text-ink-500 hover:text-ink-700">
-          <ArrowLeft size={14} strokeWidth={1.5} /> Voltar
+          className="inline-flex items-center gap-1.5 text-sm text-ink-400 hover:text-ink-700 transition-colors duration-mh-fast">
+          <ArrowLeft size={14} strokeWidth={1.5} /> Avaliações
         </button>
 
-        {/* Header */}
-        <div className="card-luxury p-5">
-          <div className="flex items-start justify-between gap-3 mb-3">
-            <div>
-              <h1 className="font-display text-[22px] text-ink-700 mb-1">
-                {survey.guest_name ?? 'Hóspede'}
-              </h1>
-              <div className="flex items-center gap-2 flex-wrap text-xs text-ink-500">
-                {survey.confirmation_code && (
-                  <Link href={`/manager/reservations/${survey.reservation_id}`}
-                    className="inline-flex items-center gap-1 hover:text-sage-600 hover:underline">
-                    <Calendar size={11} strokeWidth={1.5} />
-                    <span className="font-mono">{survey.confirmation_code}</span>
-                  </Link>
-                )}
-                {survey.sent_via && (
-                  <span className="inline-flex items-center gap-1">
-                    {CHANNEL_ICON[survey.sent_via]} {survey.sent_via}
-                  </span>
-                )}
-                {survey.responded_at && (
-                  <span>respondido em {formatDateTimeBR(survey.responded_at)}</span>
-                )}
+        {/* Cabeçalho */}
+        <Reveal>
+          <div className="card-luxury p-5 md:p-6">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div className="min-w-0">
+                <p className="kicker mb-2">Pesquisa pós-estadia</p>
+                <h1 className="font-display text-[30px] leading-tight text-ink-700">
+                  {survey.guest_name ?? 'Hóspede'}
+                </h1>
+                <div className="mt-2 flex items-center gap-3 flex-wrap font-mono text-[11px] text-ink-400">
+                  {survey.confirmation_code && (
+                    <Link href={`/manager/reservations/${survey.reservation_id}`}
+                      className="inline-flex items-center gap-1 hover:text-sage-600 transition-colors duration-mh-fast">
+                      <Calendar size={11} strokeWidth={1.5} />
+                      <span>{survey.confirmation_code}</span>
+                    </Link>
+                  )}
+                  {survey.sent_via && (
+                    <span className="inline-flex items-center gap-1">
+                      {CHANNEL_ICON[survey.sent_via]} {survey.sent_via}
+                    </span>
+                  )}
+                  {survey.responded_at && (
+                    <span>respondido · {formatDateTimeBR(survey.responded_at)}</span>
+                  )}
+                </div>
               </div>
+              <span className={cn('text-[11px] px-3 py-1 rounded-full border inline-flex items-center gap-1.5', band.cls)}>
+                {band.icon}
+                {band.label}
+              </span>
             </div>
-            <span className={cn('text-[11px] px-3 py-1 rounded-full border inline-flex items-center gap-1', band.cls)}>
-              {band.icon}
-              {band.label}
-            </span>
-          </div>
 
-          {survey.guest_id && (
-            <Link href={`/manager/guests/${survey.guest_id}`}
-              className="text-xs text-sage-600 hover:underline inline-flex items-center gap-1">
-              Ver perfil completo do hóspede <ChevronRight size={11} strokeWidth={1.5} />
-            </Link>
-          )}
-        </div>
+            {survey.guest_id && (
+              <Link href={`/manager/guests/${survey.guest_id}`}
+                className="mt-4 inline-flex items-center gap-1 text-xs text-sage-600 hover:text-sage-700 transition-colors duration-mh-fast group">
+                Perfil do hóspede
+                <ChevronRight size={12} strokeWidth={1.5} className="transition-transform duration-mh-fast ease-mh group-hover:translate-x-0.5" />
+              </Link>
+            )}
+          </div>
+        </Reveal>
 
         {/* NPS hero */}
         {survey.nps_score !== null && (
-          <div className="card-luxury p-6 text-center">
-            <div className="text-[11px] uppercase tracking-wider text-ink-400 mb-2">Recomenda o hotel?</div>
-            <div className={cn(
-              'font-display text-7xl mb-2',
-              survey.nps_score >= 9 ? 'text-sage-600' :
-              survey.nps_score >= 7 ? 'text-clay-500' :
-                                       'text-clay-700'
-            )}>
-              {survey.nps_score}<span className="text-3xl text-ink-400">/10</span>
+          <Reveal delay={0.05}>
+            <div className="card-luxury liquid-edge p-6 md:p-8 text-center">
+              <div className="kicker">Recomendaria o hotel?</div>
+              <div className={cn('mt-4 font-display text-[112px] md:text-[136px] leading-[0.85] tracking-[-0.05em] tabular-nums', npsCls)}>
+                <CountUp value={survey.nps_score} />
+                <span className="text-[36px] md:text-[44px] tracking-[-0.02em] text-ink-300">/10</span>
+              </div>
+              <div className="flex items-end justify-center gap-1.5 mt-6" aria-hidden>
+                {Array.from({ length: 11 }).map((_, i) => (
+                  <div key={i} className={cn(
+                    'w-2.5 rounded-full transition-all duration-mh-base ease-mh',
+                    i === survey.nps_score ? 'h-9' : 'h-6',
+                    i === survey.nps_score
+                      ? (i <= 6 ? 'bg-status-alert' : i <= 8 ? 'bg-clay-400' : 'bg-sage-500')
+                      : i <= 6 ? 'bg-status-alert/20' : i <= 8 ? 'bg-clay-400/20' : 'bg-sage-500/20'
+                  )} />
+                ))}
+              </div>
+              <div className="flex items-center justify-between max-w-xs mx-auto mt-2 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
+                <span>0 · não</span>
+                <span>10 · com certeza</span>
+              </div>
             </div>
-            <div className="flex items-center justify-center gap-1 mt-3">
-              {Array.from({ length: 11 }).map((_, i) => (
-                <div key={i} className={cn(
-                  'w-2 h-6 rounded',
-                  i === survey.nps_score
-                    ? 'bg-ink-700'
-                    : i <= 6 ? 'bg-clay-200' : i <= 8 ? 'bg-bone-200' : 'bg-sage-200'
-                )} />
-              ))}
-            </div>
-            <div className="flex items-center justify-between text-[10px] text-ink-400 mt-1 max-w-md mx-auto">
-              <span>0 — não recomendaria</span>
-              <span>10 — com certeza</span>
-            </div>
-          </div>
+          </Reveal>
         )}
 
         {/* Categorias */}
         {survey.rating_avg !== null && (
-          <div>
-            <h3 className="text-[11px] uppercase tracking-wider text-ink-500 mb-3">Avaliação por categoria</h3>
-            <div className="grid grid-cols-2 gap-3">
-              <CategoryDetail icon={<BedDouble size={16} strokeWidth={1.5} />}
-                label="Quarto"        score={survey.rating_room} />
-              <CategoryDetail icon={<UsersIcon size={16} strokeWidth={1.5} />}
-                label="Atendimento"   score={survey.rating_staff} />
-              <CategoryDetail icon={<Coffee size={16} strokeWidth={1.5} />}
-                label="Café da manhã" score={survey.rating_breakfast} />
-              <CategoryDetail icon={<ShieldCheck size={16} strokeWidth={1.5} />}
-                label="Limpeza"       score={survey.rating_cleanliness} />
-            </div>
-          </div>
+          <Reveal delay={0.1}>
+            <section>
+              <div className="flex items-center gap-3 mb-3">
+                <h2 className="kicker">Por categoria</h2>
+                <div className="flex-1 cc-rule" />
+                <span className="mono-label">média {survey.rating_avg.toFixed(1)}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <CategoryDetail icon={<BedDouble size={15} strokeWidth={1.5} />}
+                  label="Quarto"        score={survey.rating_room} />
+                <CategoryDetail icon={<UsersIcon size={15} strokeWidth={1.5} />}
+                  label="Atendimento"   score={survey.rating_staff} />
+                <CategoryDetail icon={<Coffee size={15} strokeWidth={1.5} />}
+                  label="Café da manhã" score={survey.rating_breakfast} />
+                <CategoryDetail icon={<ShieldCheck size={15} strokeWidth={1.5} />}
+                  label="Limpeza"       score={survey.rating_cleanliness} />
+              </div>
+            </section>
+          </Reveal>
         )}
 
-        {/* Feedback */}
-        {survey.feedback ? (
-          <div className="card-luxury p-5">
-            <h3 className="text-[11px] uppercase tracking-wider text-ink-500 mb-2">Comentário</h3>
-            <p className="text-sm text-ink-700 italic leading-relaxed">
-              "{survey.feedback}"
-            </p>
-          </div>
-        ) : survey.status === 'responded' ? (
-          <div className="card-luxury p-5 text-center text-xs text-ink-400">
-            O hóspede respondeu sem comentário escrito.
-          </div>
-        ) : (
-          <div className="card-luxury p-5 text-center text-xs text-ink-400">
-            Aguardando resposta do hóspede.
-          </div>
+        {/* Comentário */}
+        <Reveal delay={0.15}>
+          {survey.feedback ? (
+            <div className="card-luxury p-6 md:p-7">
+              <p className="kicker mb-3">Comentário</p>
+              <blockquote className="font-display text-xl md:text-[22px] leading-snug text-ink-700">
+                &ldquo;{survey.feedback}&rdquo;
+              </blockquote>
+            </div>
+          ) : (
+            <div className="card-luxury">
+              <EmptyState
+                title={survey.status === 'responded' ? 'Respondeu sem comentário.' : 'Aguardando resposta.'}
+                meta={survey.status === 'responded' ? 'comentário · vazio' : `enviada · ${formatDateTimeBR(survey.sent_at)}`}
+                className="py-10"
+              />
+            </div>
+          )}
+        </Reveal>
+
+        {propertyId && (
+          <Reveal delay={0.2}>
+            <ReviewReplyDraft propertyId={propertyId} surveyId={survey.id} responded={survey.status === 'responded'} />
+          </Reveal>
         )}
       </div>
     </div>
@@ -231,29 +273,31 @@ function CategoryDetail({
 }: { icon: React.ReactNode; label: string; score: number | null }) {
   if (score === null) {
     return (
-      <div className="card-luxury p-4">
-        <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-ink-400 mb-1">
-          {icon}<span>{label}</span>
+      <div className="card-luxury p-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="kicker">{label}</span>
+          <span className="text-ink-300 shrink-0">{icon}</span>
         </div>
-        <div className="text-ink-400 text-sm">Não avaliado</div>
+        <div className="mono-label mt-4">não avaliado</div>
       </div>
     )
   }
-  const tone = score >= 4.5 ? 'text-sage-600' : score >= 4 ? 'text-sage-500' : score >= 3 ? 'text-clay-500' : 'text-clay-700'
+  const tone = score >= 4.5 ? 'text-sage-600' : score >= 4 ? 'text-sage-500' : score >= 3 ? 'text-clay-500' : 'text-status-alert'
   return (
-    <div className="card-luxury p-4">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-ink-400 mb-1">
-        {icon}<span>{label}</span>
+    <div className="card-luxury p-5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="kicker">{label}</span>
+        <span className="text-ink-300 shrink-0">{icon}</span>
       </div>
-      <div className="flex items-baseline gap-2 mb-2">
-        <span className={cn('font-display text-2xl', tone)}>{score}</span>
-        <span className="text-xs text-ink-400">/ 5</span>
+      <div className="flex items-baseline gap-2 mt-3">
+        <span className={cn('font-display text-[44px] leading-none tracking-[-0.03em] tabular-nums', tone)}>{score}</span>
+        <span className="font-mono text-xs text-ink-400">/ 5</span>
       </div>
-      <div className="flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5 mt-3" aria-label={`${score} de 5`}>
         {[1, 2, 3, 4, 5].map(n => (
           <Star key={n} size={14} strokeWidth={1.5}
             className={n <= score ? 'text-clay-400' : 'text-bone-300'}
-            fill={n <= score ? '#CC8B62' : 'none'} />
+            fill={n <= score ? 'currentColor' : 'none'} />
         ))}
       </div>
     </div>

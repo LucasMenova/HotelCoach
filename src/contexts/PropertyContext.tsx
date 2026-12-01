@@ -60,14 +60,27 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
   const { memberships, loading: authLoading, currentUser } = useAuth()
   const [rawProperties, setRawProperties] = useState<Property[]>(defaultProperties)
   const [currentId, setCurrentId] = useState<string | null>(null)
+  // A lista real do banco precisa chegar antes de escolher a propriedade:
+  // com várias memberships, resolver sobre os defaults escolhia um hotel e
+  // trocava logo depois, e páginas carregavam dados do hotel errado.
+  const [propsLoaded, setPropsLoaded] = useState(false)
+  const userId = currentUser?.id ?? null
 
-  // Fetch all properties from DB once. RLS already restricts to visible rows
-  // (migration 007), so this naturally matches the membership list.
+  // Busca as propriedades depois do login (anon não lê a tabela desde a 115).
+  // RLS restringe às visíveis para o usuário.
   useEffect(() => {
-    supabase.from('properties').select('*').eq('status', 'active').then(({ data }) => {
+    if (!userId) { setPropsLoaded(false); return }
+    let cancelled = false
+    supabase.from('properties').select('*').eq('status', 'active')
+      // Ordem estável: sem preferência salva, entra no hotel mais antigo.
+      .order('created_at', { ascending: true }).order('id', { ascending: true })
+      .then(({ data }) => {
+      if (cancelled) return
       if (data && data.length > 0) setRawProperties(data.map(mapPropertyFromDb))
-    })
-  }, [])
+      setPropsLoaded(true)
+    }, () => { if (!cancelled) setPropsLoaded(true) })
+    return () => { cancelled = true }
+  }, [userId])
 
   // Properties the current user actually has access to, derived from memberships.
   const allProperties = useMemo(() => {
@@ -81,6 +94,7 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
   // still valid for this user; otherwise fall back to the first allowed one.
   useEffect(() => {
     if (authLoading) return
+    if (currentUser && !propsLoaded) return
     if (allProperties.length === 0) {
       setCurrentId(null)
       return
@@ -92,7 +106,7 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
     if (nextId !== saved && typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_KEY, nextId)
     }
-  }, [allProperties, authLoading])
+  }, [allProperties, authLoading, currentUser, propsLoaded])
 
   const switchProperty = useCallback(
     (id: string) => {
@@ -145,10 +159,10 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
       allProperties,
       switchProperty,
       addProperty,
-      loading: authLoading,
-      noAccess: !authLoading && currentUser != null && allProperties.length === 0,
+      loading: authLoading || (currentUser != null && (!propsLoaded || currentId == null) && allProperties.length > 0),
+      noAccess: !authLoading && currentUser != null && propsLoaded && allProperties.length === 0,
     }),
-    [currentProperty, allProperties, switchProperty, addProperty, authLoading, currentUser],
+    [currentProperty, allProperties, switchProperty, addProperty, authLoading, currentUser, propsLoaded, currentId],
   )
 
   return <PropertyContext.Provider value={value}>{children}</PropertyContext.Provider>

@@ -31,27 +31,33 @@ export function AnnualMatrix({ budget }: Props) {
     return 'text-ink-500'
   }
 
+  // Coluna fixa precisa de fundo sólido (senão os valores rolam por baixo
+  // do vidro); --color-surface troca sozinho no escuro.
+  const stickyBg = 'bg-[var(--color-surface)]'
+  const thBase = 'px-3 py-2.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] border-b border-bone-200 whitespace-nowrap'
+
   return (
     <div className="card-luxury overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-xs border-separate border-spacing-0">
           <thead>
-            <tr className="bg-bone-50">
-              <th className="sticky left-0 bg-bone-50 text-left px-3 py-2 font-medium text-ink-500 border-b border-bone-200 min-w-[140px]">
+            <tr className="bg-bone-100">
+              <th className={cn('sticky left-0 z-[1] text-left text-ink-400 min-w-[140px]', stickyBg, thBase)}>
                 {t('annual.category')}
               </th>
               {Array.from({ length: 12 }, (_, m) => (
                 <th
                   key={m}
                   className={cn(
-                    'text-right px-3 py-2 font-medium border-b border-bone-200 whitespace-nowrap',
-                    m === currentMonth ? 'text-sage-700 bg-sage-50/50' : 'text-ink-500',
+                    'text-right',
+                    thBase,
+                    m === currentMonth ? 'text-sage-600 bg-sage-500/[0.08]' : 'text-ink-400',
                   )}
                 >
                   {t(`annual.monthShort.${m}`)}
                 </th>
               ))}
-              <th className="text-right px-3 py-2 font-medium text-ink-500 border-b border-bone-200 whitespace-nowrap">
+              <th className={cn('text-right text-ink-400', thBase)}>
                 {t('annual.totalYear')}
               </th>
             </tr>
@@ -68,7 +74,7 @@ export function AnnualMatrix({ budget }: Props) {
               }, 0)
               return (
                 <tr key={cat}>
-                  <th className="sticky left-0 bg-white text-left px-3 py-2 font-normal text-ink-500 border-b border-bone-100">
+                  <th className={cn('sticky left-0 z-[1] text-left px-3 py-2.5 font-normal text-ink-600 border-b border-bone-100', stickyBg)}>
                     {cat}
                   </th>
                   {budget.months.map(m => {
@@ -78,8 +84,8 @@ export function AnnualMatrix({ budget }: Props) {
                       <td
                         key={m.month}
                         className={cn(
-                          'text-right px-3 py-2 border-b border-bone-100 whitespace-nowrap tabular-nums',
-                          m.month === currentMonth && 'bg-sage-50/30',
+                          'text-right px-3 py-2.5 border-b border-bone-100 whitespace-nowrap tabular-nums font-mono text-[11.5px]',
+                          m.month === currentMonth && 'bg-sage-500/[0.06]',
                         )}
                         title={cell ? `${formatCurrency(cell.spent)} / ${formatCurrency(cell.budgeted)}` : undefined}
                       >
@@ -89,31 +95,31 @@ export function AnnualMatrix({ budget }: Props) {
                       </td>
                     )
                   })}
-                  <td className="text-right px-3 py-2 border-b border-bone-100 whitespace-nowrap tabular-nums font-medium text-ink-600">
+                  <td className="text-right px-3 py-2.5 border-b border-bone-100 whitespace-nowrap tabular-nums font-medium text-ink-700">
                     {formatCurrency(rowSpent)}
-                    <span className="text-ink-300"> / {formatCurrency(rowBudgeted)}</span>
+                    <span className="text-ink-300 font-normal"> / {formatCurrency(rowBudgeted)}</span>
                   </td>
                 </tr>
               )
             })}
             {/* Totals row */}
-            <tr className="bg-bone-50">
-              <th className="sticky left-0 bg-bone-50 text-left px-3 py-2 font-medium text-ink-600 border-t border-bone-200">
+            <tr className="bg-bone-100">
+              <th className={cn('sticky left-0 z-[1] text-left px-3 py-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] font-medium text-ink-600 border-t border-bone-200', stickyBg)}>
                 Total
               </th>
               {totals.map((t, m) => (
-                <td key={m} className={cn('text-right px-3 py-2 border-t border-bone-200 whitespace-nowrap tabular-nums text-ink-500')}>
+                <td key={m} className={cn('text-right px-3 py-2.5 border-t border-bone-200 whitespace-nowrap tabular-nums text-ink-500', m === currentMonth && 'bg-sage-500/[0.08]')}>
                   {m > currentMonth ? '—' : formatCurrency(t.spent)}
                 </td>
               ))}
-              <td className="text-right px-3 py-2 border-t border-bone-200 whitespace-nowrap tabular-nums font-medium text-ink-700">
-                {formatCurrency(yearSpent)} <span className="text-ink-300">/ {formatCurrency(yearBudget)}</span>
+              <td className="text-right px-3 py-2.5 border-t border-bone-200 whitespace-nowrap tabular-nums font-medium text-ink-700">
+                {formatCurrency(yearSpent)} <span className="text-ink-300 font-normal">/ {formatCurrency(yearBudget)}</span>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p className="text-[10px] text-ink-400 italic px-3 py-2 border-t border-bone-100">{t('annual.cellHint')}</p>
+      <p className="mono-label px-4 py-2.5 border-t border-bone-100 !normal-case !tracking-[0.02em]">{t('annual.cellHint')}</p>
     </div>
   )
 }

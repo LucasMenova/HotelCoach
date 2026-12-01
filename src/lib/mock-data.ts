@@ -484,15 +484,15 @@ export const suppliers: Supplier[] = [
 // ─── Schedule Events ──────────────────────────────────────────────────────────
 
 export const scheduleEvents: ScheduleEvent[] = [
-  { id: 'evt-001', title: 'Almoço de Negócios', type: 'meal', startTime: new Date(new Date().setHours(12, 30, 0, 0)), endTime: new Date(new Date().setHours(14, 30, 0, 0)), guestCount: 6, description: 'Sócios da empresa. Cardápio: Risoto + Salmão', operationalImpact: ['Cozinha', 'Sala de Jantar'], color: '#3D7C6F' },
-  { id: 'evt-002', title: 'Manutenção AC', type: 'maintenance', startTime: new Date(new Date().setHours(15, 0, 0, 0)), endTime: new Date(new Date().setHours(17, 0, 0, 0)), description: 'Visita técnica TechCool — inspeção sala principal', operationalImpact: ['Sala de Estar'], color: '#6B7280' },
-  { id: 'evt-003', title: 'Chegada Sra. Clara', type: 'arrival', startTime: new Date(new Date().setHours(18, 0, 0, 0)), description: 'Chegando de viagem a Paris', operationalImpact: ['Suíte Master', 'Cozinha'], color: '#C9956B' },
-  { id: 'evt-004', title: 'Pilates com Personal', type: 'wellness', startTime: new Date(new Date().setHours(7, 15, 0, 0)), endTime: new Date(new Date().setHours(8, 15, 0, 0)), description: 'Studio particular — sem impacto operacional', color: '#93B09A' },
+  { id: 'evt-001', title: 'Almoço de Negócios', type: 'meal', startTime: new Date(new Date().setHours(12, 30, 0, 0)), endTime: new Date(new Date().setHours(14, 30, 0, 0)), guestCount: 6, description: 'Sócios da empresa. Cardápio: Risoto + Salmão', operationalImpact: ['Cozinha', 'Sala de Jantar'], color: '#4E8580' },
+  { id: 'evt-002', title: 'Manutenção AC', type: 'maintenance', startTime: new Date(new Date().setHours(15, 0, 0, 0)), endTime: new Date(new Date().setHours(17, 0, 0, 0)), description: 'Visita técnica TechCool — inspeção sala principal', operationalImpact: ['Sala de Estar'], color: '#5D7479' },
+  { id: 'evt-003', title: 'Chegada Sra. Clara', type: 'arrival', startTime: new Date(new Date().setHours(18, 0, 0, 0)), description: 'Chegando de viagem a Paris', operationalImpact: ['Suíte Master', 'Cozinha'], color: '#EA9864' },
+  { id: 'evt-004', title: 'Pilates com Personal', type: 'wellness', startTime: new Date(new Date().setHours(7, 15, 0, 0)), endTime: new Date(new Date().setHours(8, 15, 0, 0)), description: 'Studio particular — sem impacto operacional', color: '#86AFA8' },
   {
     id: 'evt-005', title: 'Jantar Privativo', type: 'meal',
     startTime: new Date(new Date(today).setDate(today.getDate() + 2) ),
     endTime: new Date(new Date(today).setDate(today.getDate() + 2)),
-    guestCount: 4, description: 'Jantar íntimo com família Almeida', operationalImpact: ['Cozinha', 'Sala de Jantar'], color: '#3D7C6F'
+    guestCount: 4, description: 'Jantar íntimo com família Almeida', operationalImpact: ['Cozinha', 'Sala de Jantar'], color: '#4E8580'
   },
   {
     id: 'evt-006', title: 'Visita Dr. Renato Silva', type: 'visit',

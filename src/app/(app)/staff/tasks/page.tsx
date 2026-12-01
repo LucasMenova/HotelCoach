@@ -8,10 +8,14 @@
 
 import { useCallback, useState } from 'react'
 import Link from 'next/link'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
-  CheckCircle2, Clock, AlertCircle, ClipboardList, ChevronRight, MapPin,
+  Clock, AlertCircle, ClipboardList, ChevronRight, MapPin,
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
+import { useFx } from '@/components/fx/FxProvider'
+import { CountUp, Reveal } from '@/components/fx/Motion'
+import { AnimatedCheck } from '../_components/AnimatedCheck'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useProperty } from '@/contexts/PropertyContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -70,42 +74,60 @@ export default function StaffTasksPage() {
   const completed = tasks.filter(t => t.status === 'completed').slice(0, 5)
 
   return (
-    <div className="page-enter min-h-screen glass-canvas">
+    <div>
       <Header title={tt('staffDash.myTasks', 'Minhas tarefas')} />
-      <div className="mx-auto max-w-2xl px-4 py-6 space-y-5 animate-fade-in">
-        <div>
-          <h1 className="font-display text-ink-700 leading-[1.05] tracking-[-0.015em] text-[24px] md:text-[32px]">
-            {tt('staffDash.myTasks', 'Minhas tarefas')}
-          </h1>
-          <p className="text-sm text-ink-500 mt-1 tabular-nums">
-            {pending.length} {pending.length === 1 ? 'pendente' : 'pendentes'}
-          </p>
-        </div>
+      <div className="mx-auto max-w-2xl px-4 sm:px-6 py-6 md:py-10 space-y-7">
+        <Reveal className="flex items-end justify-between gap-4">
+          <div>
+            <p className="kicker">{tt('staffDash.checklists', 'Checklists')}</p>
+            <h1 className="font-display text-ink-700 leading-[1.02] tracking-[-0.02em] text-[32px] md:text-[40px] mt-2">
+              {tt('staffDash.myTasks', 'Minhas tarefas')}
+            </h1>
+          </div>
+          {!loading && tasks.length > 0 && (
+            <div className="text-right shrink-0">
+              <CountUp value={pending.length} className="font-display text-[40px] leading-none tracking-[-0.03em] text-ink-700 tabular-nums" />
+              <p className="mono-label mt-1">{pending.length === 1 ? 'pendente' : 'pendentes'}</p>
+            </div>
+          )}
+        </Reveal>
 
         {loading ? (
-          <div className="card-luxury p-12 text-center text-sm text-ink-400">Carregando…</div>
+          <div className="space-y-3" aria-busy="true" aria-live="polite">
+            <span className="sr-only">Carregando…</span>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="card-luxury p-5 flex items-center gap-4">
+                <div className="w-12 h-12 rounded-full skeleton-shimmer bg-ink-700/[0.06] dark:bg-white/[0.06] shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-2/3 rounded-full skeleton-shimmer bg-ink-700/[0.06] dark:bg-white/[0.06]" />
+                  <div className="h-3 w-1/3 rounded-full skeleton-shimmer bg-ink-700/[0.06] dark:bg-white/[0.06]" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : tasks.length === 0 ? (
-          <div className="card-luxury p-12 text-center">
-            <CheckCircle2 size={28} strokeWidth={1.5} className="mx-auto text-sage-500 mb-3" />
-            <p className="text-sm text-ink-700 font-medium">Nada agendado pra você.</p>
-            <p className="text-xs text-ink-500 mt-1">Quando o gerente atribuir um checklist, aparece aqui.</p>
+          <div className="card-luxury px-6 py-12 text-center">
+            <span className="mx-auto w-14 h-14 rounded-full flex items-center justify-center text-sage-600 bg-sage-500/10 border border-sage-500/20">
+              <ClipboardList size={24} strokeWidth={1.5} />
+            </span>
+            <p className="font-display text-[24px] text-ink-700 mt-5">Nada agendado pra você.</p>
+            <p className="text-sm text-ink-400 mt-2">Quando o gerente atribuir um checklist, aparece aqui.</p>
           </div>
         ) : (
           <>
             {pending.length > 0 && (
-              <div className="card-luxury divide-y divide-bone-100 stagger-in">
-                {pending.map(t => <TaskRow key={t.id} task={t} />)}
-              </div>
+              <section aria-labelledby="tasks-pending" className="space-y-3">
+                <h2 id="tasks-pending" className="sr-only">Pendentes</h2>
+                {pending.map(t => <TaskCard key={t.id} task={t} />)}
+              </section>
             )}
             {completed.length > 0 && (
-              <div>
-                <h2 className="text-[11px] uppercase tracking-[0.14em] text-ink-500 font-medium mb-2 mt-5">
-                  Concluídas hoje
-                </h2>
-                <div className="card-luxury divide-y divide-bone-100">
-                  {completed.map(t => <TaskRow key={t.id} task={t} />)}
+              <section aria-labelledby="tasks-done">
+                <h2 id="tasks-done" className="kicker mb-3 px-1">Concluídas hoje</h2>
+                <div className="card-luxury overflow-hidden divide-y divide-bone-100">
+                  {completed.map(t => <TaskCard key={t.id} task={t} compact />)}
                 </div>
-              </div>
+              </section>
             )}
           </>
         )}
@@ -114,61 +136,93 @@ export default function StaffTasksPage() {
   )
 }
 
-function TaskRow({ task }: { task: Execution }) {
+function TaskCard({ task, compact = false }: { task: Execution; compact?: boolean }) {
   const isOverdue = task.status === 'overdue' ||
     (new Date(task.due_date) < new Date() && task.status !== 'completed')
   const due = new Date(task.due_date)
+  const done = task.status === 'completed'
 
   return (
     <Link
       href={`/staff/checklists/${task.id}`}
-      className="p-4 flex items-start gap-3 hover:bg-bone-50/40 transition-colors group"
+      className={cn(
+        'group flex items-center gap-4 transition-colors duration-mh-fast ease-mh',
+        compact
+          ? 'px-4 py-3.5 min-h-[64px] hover:bg-white/40 dark:hover:bg-white/[0.04]'
+          : 'card-luxury tap-press p-4 sm:p-5 min-h-[88px]',
+      )}
     >
-      <span className={cn(
-        'w-2 h-2 rounded-full mt-2 flex-shrink-0',
-        task.status === 'completed' ? 'bg-sage-500' :
-        isOverdue ? 'bg-clay-500 animate-pulse' :
-        task.status === 'in_progress' ? 'bg-clay-400' : 'bg-sage-300',
-      )} />
+      {done ? (
+        <AnimatedCheck checked size={compact ? 32 : 48} />
+      ) : (
+        <ProgressRing pct={task.completion_percentage} overdue={isOverdue} />
+      )}
       <div className="flex-1 min-w-0">
-        <div className="flex items-start justify-between gap-2 flex-wrap">
-          <p className={cn(
-            'text-sm font-medium',
-            task.status === 'completed' ? 'text-ink-400' : 'text-ink-700',
-          )}>
+        <div className="flex items-center gap-2 flex-wrap">
+          <p className={cn('font-medium leading-snug', compact ? 'text-sm' : 'text-[15px]', done ? 'text-ink-400' : 'text-ink-700')}>
             {task.template_name}
           </p>
-          {task.completion_percentage > 0 && task.status !== 'completed' && (
-            <span className="text-[11px] text-clay-700 tabular-nums font-medium">
-              {task.completion_percentage}%
-            </span>
+          {task.status === 'in_progress' && !isOverdue && (
+            <span className="cc-badge-passive !py-0.5">{STATUS_LABEL.in_progress}</span>
           )}
         </div>
-        <div className="flex items-center gap-3 mt-1 text-[11px] text-ink-500 flex-wrap">
+        <div className="flex items-center gap-3 mt-1.5 text-xs text-ink-400 flex-wrap">
           <span className="inline-flex items-center gap-1">
-            <Clock size={11} strokeWidth={1.5} />
-            {due.toLocaleString(getBcpLocaleNow(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+            <Clock size={12} strokeWidth={1.5} />
+            <span className="font-mono tabular-nums">
+              {due.toLocaleString(getBcpLocaleNow(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+            </span>
           </span>
           {task.area && (
             <span className="inline-flex items-center gap-1">
-              <MapPin size={11} strokeWidth={1.5} />
+              <MapPin size={12} strokeWidth={1.5} />
               {task.area}
             </span>
           )}
           {isOverdue && (
-            <span className="inline-flex items-center gap-1 text-clay-700 font-medium">
-              <AlertCircle size={11} strokeWidth={1.5} />
-              Atrasada
+            <span className="inline-flex items-center gap-1 text-status-alert font-medium">
+              <AlertCircle size={12} strokeWidth={1.5} />
+              {STATUS_LABEL.overdue}
             </span>
           )}
         </div>
-        {task.completion_percentage > 0 && task.status !== 'completed' && (
-          <div className="h-1 bg-bone-100 rounded-full overflow-hidden mt-2">
-            <div className="h-full bg-clay-400 transition-all" style={{ width: `${task.completion_percentage}%` }} />
-          </div>
-        )}
       </div>
-      <ChevronRight size={14} strokeWidth={1.5} className="text-ink-300 group-hover:text-ink-500 flex-shrink-0 mt-1" />
+      <ChevronRight
+        size={16}
+        strokeWidth={1.5}
+        className="text-ink-300 shrink-0 transition-transform duration-mh-fast ease-mh group-hover:translate-x-0.5 group-hover:text-ink-500"
+      />
     </Link>
+  )
+}
+
+/** Anel de progresso do checklist — desenha até a porcentagem ao entrar. */
+function ProgressRing({ pct, overdue }: { pct: number; overdue: boolean }) {
+  const { mode } = useFx()
+  const reduce = useReducedMotion()
+  const rich = mode === 'full' && !reduce
+  const value = Math.max(0, Math.min(100, pct)) / 100
+  return (
+    <span className="relative w-12 h-12 shrink-0 inline-flex items-center justify-center">
+      <svg viewBox="0 0 48 48" className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle cx="24" cy="24" r="20" fill="none" strokeWidth="3.5" className="stroke-ink-700/10 dark:stroke-white/10" />
+        <motion.circle
+          cx="24"
+          cy="24"
+          r="20"
+          fill="none"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          className={overdue ? 'stroke-alert-soft' : 'stroke-sage-500'}
+          initial={rich ? { pathLength: 0 } : false}
+          animate={{ pathLength: value, opacity: value > 0 ? 1 : 0 }}
+          transition={rich ? { duration: 0.9, ease: [0.2, 0.8, 0.2, 1], delay: 0.15 } : { duration: 0 }}
+        />
+      </svg>
+      <span className="relative font-mono text-[11px] tabular-nums text-ink-600">
+        {Math.round(value * 100)}
+        <span className="text-ink-400">%</span>
+      </span>
+    </span>
   )
 }
