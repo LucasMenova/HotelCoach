@@ -45,6 +45,10 @@
     {
       "path": "/api/cron/rdstation-sync",
       "schedule": "17 6 * * *"
+    },
+    {
+      "path": "/api/integrations/omie/cron",
+      "schedule": "23 7 * * *"
     }
   ]
 }

@@ -150,7 +150,10 @@ DECLARE
   v_guest      text;
   v_confidential boolean;
 BEGIN
+  -- Ordem de travas igual à de check-in/cancelamento: reserva, depois item.
   IF p_lock THEN
+    PERFORM 1 FROM reservations
+     WHERE id = (SELECT x.reservation_id FROM reservation_items x WHERE x.id = p_item_id) FOR UPDATE;
     SELECT * INTO it FROM reservation_items WHERE id = p_item_id FOR UPDATE;
   ELSE
     SELECT * INTO it FROM reservation_items WHERE id = p_item_id;
@@ -159,11 +162,7 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'error', 'item_not_found',
       'errors', jsonb_build_array(jsonb_build_object('code', 'item_not_found', 'message', 'Reserva não encontrada.')));
   END IF;
-  IF p_lock THEN
-    SELECT * INTO r FROM reservations WHERE id = it.reservation_id FOR UPDATE;
-  ELSE
-    SELECT * INTO r FROM reservations WHERE id = it.reservation_id;
-  END IF;
+  SELECT * INTO r FROM reservations WHERE id = it.reservation_id;
 
   v_today    := pms_hotel_today(it.property_id);
   v_closed   := night_audit__closed_through(it.property_id);

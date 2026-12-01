@@ -22,6 +22,7 @@ troque pela frequência recomendada:
 | `/api/payments/cron/sync` | `25 5 * * *` | `*/10 * * * *` | Reconcilia cobranças com o PSP |
 | `/api/fiscal/cron/sync` | `35 5 * * *` | `*/15 * * * *` | Consulta notas pendentes na prefeitura/SEFAZ |
 | `/api/cron/rdstation-sync` | `17 6 * * *` | igual | Envia ao RD Station hóspedes com consentimento e tags de segmento |
+| `/api/integrations/omie/cron` | `23 7 * * *` | `17 * * * *` | Processa a fila de sincronização com o Omie (só hotéis com envio automático ligado) |
 | `/api/kiosk/cron/purge` | `55 3 * * *` | igual | Apaga fotos/dados temporários do quiosque |
 
 `/api/cron/myallocator-sync` é legado (substituído por `channels-ari` e

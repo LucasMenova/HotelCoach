@@ -32,7 +32,28 @@ Banco padrão `mh_qa_full`; portas próprias (mini-supabase `:54397`, `next dev
 
 ## 2. Resultado
 
-RESULTADOS_PLACEHOLDER
+Rodada final (01/12/2026), banco recriado do zero a cada execução:
+
+| Suíte | Checks | Falhas 120+122 | Falhas 120+121+122 |
+|---|---:|---:|---:|
+| SQL 01 inventário de schema | 20 | 0 | 0 |
+| SQL 02 matriz de isolamento | 380 | 0 | 0 |
+| SQL 03 matriz de RPCs | 427 | 0 | 0 |
+| SQL 04 integração (7 fluxos) | 120 | 1 (A3, corrigido pela 121) | 0 |
+| SQL 05 injeção/escalonamento | 22 | 0 | 0 |
+| REST mini-supabase | 184 | 0 | 0 |
+| HTTP rotas Next (com varredura) | 285 | 0 | 0 |
+| XSS Playwright | 13 | 0 | 0 |
+| grep `dangerouslySetInnerHTML` | 1 | 0 | 0 |
+| **Total** | **1.452** | **1** | **0 — veredito verde** |
+
+`security-check.sh` (139 checks da 115) continua 139/0 com 122 e com 121+122.
+
+Antes das correções (só até a 120) a mesma suíte reprovava: inventário 4
+(view que fura RLS, pgcrypto fora do search_path, FK e índices), matriz de
+RPCs 49 (1 IDOR entre hotéis + 48 RPCs de finanças/receita/LGPD abertas a
+staff), integração 3, escalonamento 3 (Mobius Drive, impersonação), REST 1
+(tokens do portal), HTTP 2 (chave revogada aceita, link MCP com `<script>`).
 
 ## 3. Achados
 
@@ -40,7 +61,7 @@ Severidade: crítico · alto · médio · baixo. Status: **corrigido** (122 ou T
 desta rodada), **121** (corrigido pela migration da outra frente),
 **pendente** (decisão/fora do escopo).
 
-### C1 · crítico · Data Cache do Next 14 repete respostas do Supabase em rotas GET — corrigido parcialmente
+### C1 · crítico · Data Cache do Next 14 repete respostas do Supabase em rotas GET — corrigido
 
 - **O quê:** em Route Handler que só exporta `GET`, o Next 14.2 guarda no Data
   Cache todo `fetch` — inclusive os `POST` do supabase-js para `/rest/v1/rpc/*`
@@ -63,12 +84,13 @@ desta rodada), **121** (corrigido pela migration da outra frente),
   `cache: 'no-store'` (`src/lib/supabase.ts`, helper exportado `noStoreFetch`).
   Cobre API v1, portal, motor, pagamentos, fiscal. Teste: "chave revogada → 401
   (mesmo depois de já ter sido usada)" e "contador de rate limit anda".
-- **Pendente:** as rotas que criam o próprio client — `src/app/api/cron/night-audit/route.ts:45`,
-  `cron/daily-pulse/route.ts:57`, `cron/revenue-daily/route.ts:45` — continuam
-  sujeitas ao cache (passar `{ global: { fetch: noStoreFetch } }`). Recomendado
-  também `export const fetchCache = 'force-no-store'` nas 27 rotas GET-only
-  (a edição em massa foi bloqueada pela política de permissões desta sessão).
-  Validar em um preview da Vercel.
+  Os três crons GET-only que criam o próprio client (`cron/night-audit`,
+  `cron/daily-pulse`, `cron/revenue-daily`) passaram a usar o mesmo
+  `noStoreFetch`.
+- **Pendente (defesa em profundidade):** `export const fetchCache = 'force-no-store'`
+  nas 27 rotas GET-only, para cobrir clients criados no futuro (a edição em
+  massa foi bloqueada pela política de permissões desta sessão). Validar o
+  comportamento num preview da Vercel.
 
 ### A1 · alto · Staff lia finanças, receita, LGPD e integrações pelos RPCs — corrigido (122 §2)
 
@@ -144,7 +166,7 @@ desta rodada), **121** (corrigido pela migration da outra frente),
 
 | # | Sev. | Achado | Onde | Sugestão |
 |---|---|---|---|---|
-| P1 | alto | Crons que criam client próprio seguem sujeitos ao Data Cache (C1) | `cron/night-audit/route.ts:45`, `cron/daily-pulse/route.ts:57`, `cron/revenue-daily/route.ts:45` | `createClient(…, { global: { fetch: noStoreFetch } })` e `fetchCache = 'force-no-store'` nas 27 rotas GET-only |
+| P1 | médio | Rotas GET-only sem `fetchCache = 'force-no-store'` (C1, defesa em profundidade) | 27 arquivos `src/app/api/**/route.ts` só com GET | adicionar a linha; validar em preview |
 | P2 | médio | Deduplicação do webhook de canal só por `(connection_id, revision_id)`, sem `cm_booking_id`: CM que numere revisões por reserva (1, 2…) perde a 2ª reserva com a mesma revisão. Channex usa UUID (ok hoje) | `114_channels_reservation_integrity.sql:1871` | incluir `cm_booking_id` na chave |
 | P3 | médio | Staff lê `fiscal_dashboard`, `fiscal_pending_documents`, `fiscal_invoice_list`, `fiscal_settings_get`, `fnrh_list`, `fnrh_export` | `fiscal_require_role` (110) | decidir com o domínio fiscal (121 §6 só revê a emissão) |
 | P4 | baixo | Staff lê `property_integrations` (config sem segredo), `property_fiscal_settings`, `property_fnrh_settings`, eventos/isenções fiscais | RLS por membership | owner/manager se não houver tela de staff que precise |

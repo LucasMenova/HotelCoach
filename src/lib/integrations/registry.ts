@@ -378,7 +378,7 @@ export const INTEGRATIONS: KindSpec[] = [
         id: 'omie',
         name: 'Omie',
         description: 'Lançamentos financeiros e notas no ERP.',
-        docsUrl: 'https://developer.omie.com.br',
+        docsUrl: 'https://developer.omie.com.br/service-list/',
         config: [],
         secrets: [
           { key: 'app_key', label: 'App key', required: true },

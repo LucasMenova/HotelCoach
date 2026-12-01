@@ -108,11 +108,11 @@ const CHECKS: Record<string, Check> = {
     return statusResult(r.status, 'Propriedade Channex acessível.')
   },
   async omie(i) {
-    const r = await probe('https://app.omie.com.br/api/v1/geral/empresas/', {
+    const r = await probe('https://app.omie.com.br/api/v1/geral/categorias/', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        call: 'ListarEmpresas',
+        call: 'ListarCategorias',
         app_key: i.secrets.app_key ?? '',
         app_secret: i.secrets.app_secret ?? '',
         param: [{ pagina: 1, registros_por_pagina: 1 }],

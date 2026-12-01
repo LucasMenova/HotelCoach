@@ -47,3 +47,6 @@ coverage/
 tests/e2e/screenshots/
 .partner-*.creds
 smoke-reports/
+
+# Saídas geradas pela suíte de QA local
+scripts/db-local/qa/out/
