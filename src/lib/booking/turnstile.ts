@@ -7,7 +7,10 @@
  * `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (ver src/components/booking/Turnstile.tsx).
  *
  * Tokens são de uso único e valem 300 s: cada hold/checkout pede um novo.
- * Falha de rede ao falar com a Cloudflare conta como falha (fail-closed).
+ * Token ausente/inválido ou recusado pela Cloudflare → bloqueia. Se a própria
+ * Cloudflare estiver fora (timeout, rede, 5xx), libera e registra no log:
+ * o motor não pode parar de vender por indisponibilidade de terceiro, e os
+ * limites por IP/e-mail e de holds continuam valendo.
  */
 import { clientIp, json } from './server'
 
@@ -47,12 +50,17 @@ export async function verifyCaptcha(req: Request, token: unknown, action: 'hold'
       cache: 'no-store',
       signal: AbortSignal.timeout(5000),
     })
+    if (res.status >= 500) {
+      console.warn('[turnstile] siteverify indisponível', res.status, action)
+      return true
+    }
     if (!res.ok) return false
     const data = (await res.json()) as SiteverifyResult
     if (!data.success) return false
     return !data.action || data.action === action
-  } catch {
-    return false
+  } catch (err) {
+    console.warn('[turnstile] siteverify sem resposta', action, err instanceof Error ? err.name : 'erro')
+    return true
   }
 }
 
