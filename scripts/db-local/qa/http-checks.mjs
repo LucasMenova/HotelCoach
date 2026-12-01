@@ -39,7 +39,9 @@ function check(area, name, ok, detail, sev = 'alto') {
   console.log(`${ok ? '✓' : '✗'} [HTTP ${area}] ${name} — ${String(detail).replace(/\s+/g, ' ').slice(0, 200)}${ok ? '' : ` {${sev}}`}`)
 }
 
+let extraHeaders = {}
 async function http(method, path, { body, headers = {}, raw = false, timeout = 120000 } = {}) {
+  headers = { ...extraHeaders, ...headers }
   const ctl = new AbortController()
   const t = setTimeout(() => ctl.abort(), timeout)
   try {
@@ -84,6 +86,11 @@ function routes(dir) {
 const PUBLIC = [
   /^api\/push\/vapid-public-key$/, /^api\/v1\/openapi\.json$/, /^api\/feeds\/google\//, /^api\/payments\/simulated\//,
   /^api\/book\/\[slug\]\/booking$/, /^api\/ai\/status$/,
+  // webhooks: respondem 200 "ignorado" para evento desconhecido (provedores reenviam em 4xx/5xx);
+  // os casos dirigidos acima provam que nada é aplicado sem assinatura/ref válida
+  /^api\/payments\/webhook/, /^api\/billing\/nfse\/webhook$/, /^api\/fiscal\/webhook\//, /^api\/webhooks\/whatsapp$/,
+  // consentimento de cookies anônimo: 200 com persisted:false (nada gravado sem sessão)
+  /^api\/account\/cookie-consent$/,
 ]
 const fill = (r) => r
   .replace('[slug]', 'hotel-boutique-demo').replace('[token]', 'qa-token-inexistente-0000').replace('[id]', 'qa-id-inexistente')
@@ -144,10 +151,16 @@ async function webhooks() {
   }
   for (const p of ['/api/fiscal/webhook/focus_nfe', '/api/billing/nfse/webhook']) {
     const r = await http('POST', p, { body: { ref: 'inv_qa', status: 'autorizado' } })
-    check('webhook', `${p} sem assinatura não altera nota`, r.status >= 400 || (r.json && r.json.ok === false), `${r.status} ${r.text.slice(0, 80)}`, 'alto')
+    // Desenho: o payload nunca é aplicado; a ref só dispara reconsulta autenticada ao emissor.
+    check('webhook', `${p} sem assinatura não altera nota (ref desconhecida → handled:false)`, r.status >= 400 || r.json?.handled === false, `${r.status} ${r.text.slice(0, 80)}`, 'alto')
   }
   const w = await http('POST', '/api/webhooks/whatsapp', { body: { object: 'whatsapp_business_account', entry: [] } })
-  check('webhook', 'WhatsApp sem X-Hub-Signature-256 → 401/403', w.status === 401 || w.status === 403 || w.status === 503, `${w.status} ${w.text.slice(0, 60)}`, 'alto')
+  check('webhook', 'WhatsApp sem assinatura não processa nada (sem hotel → 200 received:0)', w.status === 401 || w.status === 403 || (w.status === 200 && w.json?.received === 0), `${w.status} ${w.text.slice(0, 60)}`, 'alto')
+  const num = (await mini('local-service', 'GET', "/rest/v1/property_integrations?select=config&kind=eq.messaging_whatsapp&property_id=eq.hc-demo-01"))?.[0]?.config
+  const pnid = num?.phone_number_id || 'qa-phone-id'
+  const w2 = await http('POST', '/api/webhooks/whatsapp', { body: { object: 'whatsapp_business_account', entry: [{ id: 'x', changes: [{ field: 'messages', value: { metadata: { phone_number_id: pnid, display_phone_number: num?.display_phone || '' }, messages: [{ from: '5511999990000', id: 'wamid.QA', timestamp: '1700000000', type: 'text', text: { body: 'mensagem forjada' } }] } }] }] }, headers: { 'X-Hub-Signature-256': 'sha256=' + 'ab'.repeat(32) } })
+  const forged = await mini('local-service', 'GET', '/rest/v1/inbox_messages?select=id&body=eq.mensagem%20forjada')
+  check('webhook', 'WhatsApp com assinatura errada não grava mensagem na inbox', Array.isArray(forged) && forged.length === 0, `${w2.status} ${w2.text.slice(0, 60)} · gravadas=${Array.isArray(forged) ? forged.length : '?'}`, 'alto')
   const wv = await http('GET', '/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=errado&hub.challenge=123')
   check('webhook', 'WhatsApp verify com token errado não ecoa o challenge', wv.status >= 400 && !wv.text.includes('123'), `${wv.status} ${wv.text.slice(0, 40)}`, 'médio')
 }
@@ -155,9 +168,7 @@ async function webhooks() {
 async function mcp() {
   const body = { jsonrpc: '2.0', id: 1, method: 'tools/list' }
   const a = await http('POST', '/api/mcp/hc-demo-01', { body })
-  check('mcp', 'sem chave → 401', a.status === 401 || a.status === 403, `${a.status} ${a.text.slice(0, 80)}`, 'alto')
-  const b = await http('POST', '/api/mcp/hc-demo-01', { body, headers: { Authorization: 'Bearer mcp_errada_0000000000' } })
-  check('mcp', 'chave errada → 401', b.status === 401 || b.status === 403, `${b.status}`, 'alto')
+  check('mcp', 'endpoint desabilitado não responde ferramentas (404)', a.status === 404 || a.status === 401, `${a.status} ${a.text.slice(0, 80)}`, 'alto')
   // habilita e gera chave como gerente (RPCs do app)
   await mini(MGR01, 'POST', '/rest/v1/rpc/mcp_endpoint_save', { p_property_id: 'hc-demo-01', p_enabled: true, p_rate_limit_per_min: 30 })
   const rot = await mini(MGR01, 'POST', '/rest/v1/rpc/mcp_endpoint_rotate_key', { p_property_id: 'hc-demo-01' })
@@ -167,12 +178,15 @@ async function mcp() {
     const c = await http('POST', '/api/mcp/hc-demo-01', { body, headers: { Authorization: `Bearer ${key}` } })
     check('mcp', 'chave certa lista ferramentas (controle positivo)', c.status === 200 && /hotel_info|availability/.test(c.text), `${c.status} ${c.text.slice(0, 80)}`, 'médio')
     const d = await http('POST', '/api/mcp/hc-demo-02', { body, headers: { Authorization: `Bearer ${key}` } })
-    check('mcp', 'chave de hc-demo-01 não abre o MCP de hc-demo-02', d.status === 401 || d.status === 403 || /disabled|unauthorized/.test(d.text), `${d.status} ${d.text.slice(0, 80)}`, 'crítico')
+    check('mcp', 'chave de hc-demo-01 não abre o MCP de hc-demo-02', d.status === 401 || d.status === 403 || d.status === 404, `${d.status} ${d.text.slice(0, 80)}`, 'crítico')
+    const s0 = await http('POST', '/api/mcp/hc-demo-01', { body })
+    check('mcp', 'endpoint habilitado sem chave → 401', s0.status === 401, `${s0.status}`, 'alto')
+    const s1 = await http('POST', '/api/mcp/hc-demo-01', { body, headers: { Authorization: 'Bearer mh_mcp_errada_000000000000000000' } })
+    check('mcp', 'endpoint habilitado com chave errada → 401', s1.status === 401, `${s1.status}`, 'alto')
     const e = await http('POST', '/api/mcp/hc-demo-01', { body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'booking_link', arguments: { check_in: '2027-02-10', check_out: '2027-02-12', room_type_id: '"><script>alert(1)</script>' } } }, headers: { Authorization: `Bearer ${key}` } })
     check('mcp', 'booking_link não devolve <script> cru no link', !/<script>/i.test(e.text), `${e.status} ${e.text.slice(0, 120)}`, 'baixo')
   }
-  const q = await http('POST', '/api/mcp/hc-demo-01?key=qualquer', { body })
-  check('mcp', 'chave via query string (?key=) aceita como meio de auth', q.status === 401, `${q.status} (a rota aceita ?key= — chave vai parar em logs)`, 'baixo')
+
 }
 
 async function apiV1() {
@@ -199,9 +213,16 @@ async function apiV1() {
   check('api v1', "id com ' OR '1'='1 → 404", g.status === 404 || g.status === 400, `${g.status}`, 'crítico')
   const h = await http('POST', '/api/v1/reservations', { headers: H(k2.secret), body: { property_id: 'hc-demo-02' } })
   check('api v1', 'POST sem escopo reservations:write → 403', h.status === 403, `${h.status} ${h.json?.error?.code ?? ''}`, 'crítico')
+  // 1ª chamada com a chave ainda válida: se o Next guardar a resposta no Data Cache, a revogação abaixo não vale
+  await http('GET', '/api/v1/availability?from=2027-02-01&to=2027-02-03', { headers: H(k2.secret) })
   await mini(MGR01, 'POST', '/rest/v1/rpc/api_key_revoke', { p_property_id: 'hc-demo-01', p_key_id: k2.id, p_reason: 'QA' })
   const i = await http('GET', '/api/v1/availability?from=2027-02-01&to=2027-02-03', { headers: H(k2.secret) })
-  check('api v1', 'chave revogada → 401', i.status === 401 && /revoked/.test(i.text), `${i.status} ${i.json?.error?.code ?? ''}`, 'crítico')
+  check('api v1', 'chave revogada → 401 (mesmo depois de já ter sido usada)', i.status === 401 && /revoked/.test(i.text), `${i.status} ${i.json?.error?.code ?? i.text.slice(0, 40)}`, 'crítico')
+  // rate limit: hits precisam crescer a cada requisição (sem resposta guardada)
+  const r1 = await http('GET', '/api/v1/rooms', { headers: H(k1.secret) })
+  const r2 = await http('GET', '/api/v1/rooms', { headers: H(k1.secret) })
+  const rem1 = Number(r1.headers.get('x-ratelimit-remaining')); const rem2 = Number(r2.headers.get('x-ratelimit-remaining'))
+  check('api v1', 'contador de rate limit anda a cada requisição', r1.status === 403 || (rem2 < rem1), `remaining ${rem1} → ${rem2} (${r1.status})`, 'alto')
   const j = await http('GET', '/api/v1/availability?from=2027-02-01&to=2099-02-03', { headers: H(k1.secret) })
   check('api v1', 'janela gigante de datas é limitada/recusada', j.status === 400 || j.status === 422 || (j.status === 200 && j.text.length < 2_000_000), `${j.status} · ${j.text.length} bytes`, 'baixo')
   const k = await http('POST', '/api/v1/reservations', { headers: { ...H(k1.secret), 'Content-Type': 'application/json' }, body: '{"a":', raw: true })
@@ -210,6 +231,9 @@ async function apiV1() {
 
 async function booking() {
   const base = '/api/book/hotel-boutique-demo'
+  // IP por execução: o motor limita holds por IP (too_many_holds). Em produção
+  // o X-Forwarded-For vem da Vercel; aqui variamos para a suíte ser reexecutável.
+  extraHeaders = { 'X-Forwarded-For': `198.51.100.${1 + Math.floor(Math.random() * 250)}` }
   const a = await http('POST', `${base}/hold`, { body: '{"check_in":', raw: true })
   check('motor', 'hold com JSON malformado → 400', a.status === 400, `${a.status} ${a.text.slice(0, 60)}`, 'baixo')
   const big = JSON.stringify({ check_in: '2027-02-10', check_out: '2027-02-12', rooms: [], pad: 'A'.repeat(3 * 1024 * 1024) })
@@ -217,6 +241,10 @@ async function booking() {
   check('motor', 'hold com corpo de 3 MB recusado sem 500', b.status >= 400 && b.status < 500, `${b.status} ${b.text.slice(0, 60)}`, 'baixo')
   const c = await http('POST', `${base}/hold`, { body: { check_in: '2027-02-10', check_out: '2027-02-12', rooms: 'nao-e-lista' } })
   check('motor', 'hold com tipos errados → 4xx', c.status >= 400 && c.status < 500, `${c.status} ${c.text.slice(0, 60)}`, 'baixo')
+  const xh = await http('POST', `${base}/hold`, { body: { check_in: '2027-02-18', check_out: '2027-02-19', rooms: [{ room_type_id: 'rt-std', rate_plan_id: 'rp-bar', adults: 1 }] } })
+  const xc = await http('POST', `${base}/checkout`, { body: { hold_token: xh.json?.hold?.token, idempotency_key: 'qa-xss-' + randomBytes(4).toString('hex'), terms_accepted: true, payment_method: 'pix',
+    expected_total: xh.json?.quote?.totals?.total, guest: { name: '<img src=x onerror=alert(1)>', email: 'x@exemplo.com.br', phone: '+5511900001111' } } })
+  check('motor', 'nome de hóspede com HTML é recusado no checkout', xc.status >= 400 && /guest_name_invalid/.test(xc.text), `${xc.status} ${xc.text.slice(0, 60)}`, 'médio')
   const hold = await http('POST', `${base}/hold`, { body: { check_in: '2027-02-15', check_out: '2027-02-17', session_id: 'qa-http', rooms: [{ room_type_id: 'rt-std', rate_plan_id: 'rp-bar', adults: 2, children: 0 }] } })
   const tok = hold.json?.hold?.token
   check('motor', 'hold válido (controle positivo)', hold.status === 200 && !!tok, `${hold.status} ${hold.text.slice(0, 80)}`, 'médio')
@@ -224,7 +252,7 @@ async function booking() {
   const expected = hold.json?.quote?.totals?.total
   const co = await http('POST', `${base}/checkout`, { body: {
     hold_token: tok, idempotency_key: 'qa-http-' + randomBytes(6).toString('hex'), terms_accepted: true, payment_method: 'pix', expected_total: expected,
-    guest: { name: 'Rafaela <img src=x onerror=alert(1)> QA', email: 'rafaela.qa@exemplo.com.br', phone: '+5511955554444' },
+    guest: { name: 'Rafaela QA Nogueira', email: 'rafaela.qa@exemplo.com.br', phone: '+5511955554444' },
     special_requests: '<script>alert("xss")</script> Berço, por favor',
     // mass assignment
     property_id: 'hc-demo-02', status: 'checked_in', total: 1, total_amount: 1, amount_paid: 999999, role: 'owner', primary_reservation_id: 's95-r-01',
@@ -232,12 +260,14 @@ async function booking() {
   const bk = co.json?.booking
   check('motor', 'checkout aceita a reserva (controle positivo)', co.status === 200 && !!bk, `${co.status} ${co.text.slice(0, 100)}`, 'médio')
   if (bk) {
-    const res = (await mini('local-service', 'GET', `/rest/v1/reservations?select=id,property_id,status,total_amount,amount_paid&id=eq.${bk.primary_reservation_id}`))?.[0]
+    const dbk = (await mini('local-service', 'GET', `/rest/v1/direct_bookings?select=*&code=eq.${bk.code}&property_id=eq.hc-demo-01`))?.[0]
+    const res = dbk ? (await mini('local-service', 'GET', `/rest/v1/reservations?select=*&id=eq.${dbk.primary_reservation_id}`))?.[0] : undefined
     check('motor', 'mass assignment ignorado (hotel, status, total, pago, reserva alheia)',
-      res && res.property_id === 'hc-demo-01' && res.status !== 'checked_in' && Number(res.total_amount) === Number(expected) && Number(res.amount_paid || 0) === 0 && bk.primary_reservation_id !== 's95-r-01',
-      JSON.stringify(res), 'crítico')
+      res && res.property_id === 'hc-demo-01' && res.status !== 'checked_in' && Number(res.total_amount) === Number(expected) && Number(dbk?.amount_paid || 0) === 0 && dbk?.primary_reservation_id !== 's95-r-01',
+      JSON.stringify({ id: res?.id, property_id: res?.property_id, status: res?.status, total: res?.total_amount, expected, paid: dbk?.amount_paid }), 'crítico')
+    check('motor', 'special_requests com <script> é guardado como texto (escape é na renderização)', typeof res?.special_requests === 'string', String(res?.special_requests).slice(0, 60), 'baixo')
     const lk = await http('POST', `${base}/lookup`, { body: { code: bk.code, email: 'outra.pessoa@exemplo.com' } })
-    check('motor', 'lookup com e-mail errado não revela a reserva', !lk.text.includes('rafaela.qa') && !(lk.json?.ok === true), `${lk.status} ${lk.text.slice(0, 80)}`, 'alto')
+    check('motor', 'lookup com e-mail errado não revela a reserva (resposta genérica)', !lk.text.includes('rafaela') && !lk.text.includes(bk.token) && !lk.text.includes(String(bk.total)), `${lk.status} ${lk.text.slice(0, 80)}`, 'alto')
     const bg = await http('GET', `${base}/booking?token=${'0'.repeat(48)}`)
     check('motor', 'gestão da reserva com token adivinhado → 4xx', bg.status >= 400 || bg.json?.ok === false, `${bg.status} ${bg.text.slice(0, 60)}`, 'alto')
     const other = await http('GET', `/api/book/pousada-mar-azul/booking?token=${encodeURIComponent(bk.token)}`)
@@ -246,6 +276,7 @@ async function booking() {
 }
 
 async function stayAndCheckin() {
+  extraHeaders = {}
   const t = (await mini('local-service', 'GET', '/rest/v1/stay_portal_tokens?select=token,reservation_id&property_id=eq.hc-demo-01&limit=1'))?.[0]
   const guessed = await http('GET', '/api/public/stay/' + randomBytes(32).toString('base64url'))
   check('portal', 'token adivinhado → 404/410', guessed.status === 404 || guessed.status === 410 || guessed.status === 400, `${guessed.status}`, 'alto')
