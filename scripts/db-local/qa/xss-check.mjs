@@ -101,7 +101,7 @@ async function main() {
     if (enabled) break
     await page.waitForTimeout(2000)
   }
-  await page.click('button[type=submit]', { force: true })
+  await page.press('#password', 'Enter')
   await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 120000 }).catch(() => {})
   check('login', 'login pelo formulário real', !page.url().includes('/login'), page.url(), 'médio')
 
@@ -111,7 +111,9 @@ async function main() {
   for (const r of routes) {
     let status = 0
     try {
+      // next dev pode abortar a navegação no meio de uma recompilação: tenta de novo
       const resp = await page.goto(APP + r, { waitUntil: 'domcontentloaded', timeout: 180000 })
+        .catch(() => page.waitForTimeout(3000).then(() => page.goto(APP + r, { waitUntil: 'domcontentloaded', timeout: 180000 })))
       status = resp?.status() ?? 0
       await page.waitForTimeout(3500)
       // abre a primeira conversa da inbox / clica links de concorrente para provar o href
