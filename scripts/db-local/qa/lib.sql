@@ -133,3 +133,13 @@ RETURNS void LANGUAGE sql AS $$
   SELECT pg_temp.qa_record(p_area, p_name, p_got IS NOT DISTINCT FROM p_want,
     'obtido=' || coalesce(left(p_got::text, 200), '<null>') || ' esperado=' || coalesce(left(p_want::text, 200), '<null>'), p_sev)
 $$;
+
+-- Default privileges da 115 tiram EXECUTE de PUBLIC: libera os helpers
+-- temporários para serem chamados depois de um qa_as() (papel de cliente).
+DO $$
+DECLARE f record;
+BEGIN
+  FOR f IN SELECT p.oid::regprocedure AS sig FROM pg_proc p WHERE p.pronamespace = pg_my_temp_schema() LOOP
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO PUBLIC', f.sig);
+  END LOOP;
+END $$;
