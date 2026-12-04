@@ -1026,9 +1026,10 @@ BEGIN
   END IF;
   -- Não-superusuário (Supabase): o dono das migrations precisa poder
   -- assumir o papel para transferir a função para ele.
-  IF NOT pg_has_role(current_user, 'mh_sql_console', 'MEMBER') THEN
+  -- PG16+: quem cria o papel recebe ADMIN sem SET; ALTER ... OWNER TO exige SET.
+  IF NOT pg_has_role(current_user, 'mh_sql_console', 'SET') THEN
     BEGIN
-      EXECUTE format('GRANT mh_sql_console TO %I', current_user);
+      EXECUTE format('GRANT mh_sql_console TO %I WITH SET TRUE, INHERIT FALSE', current_user);
     EXCEPTION WHEN OTHERS THEN
       RAISE NOTICE 'sec: não foi possível conceder mh_sql_console a %: %', current_user, SQLERRM;
     END;
